@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MetricBreak.Api.Persistence;
 
 namespace MetricBreak.Api.Investigations;
 
@@ -13,14 +14,49 @@ public sealed class SessionInvestigationStore
     private readonly string _storageDirectory;
 
     public SessionInvestigationStore(string? storageDirectory = null)
-    {
-        _storageDirectory = Path.GetFullPath(
+        : this(
             storageDirectory ?? Path.Combine(
-                Path.GetTempPath(),
-                "metricbreak",
-                "investigations"));
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MetricBreak",
+                "investigations"),
+            storageDirectory is null
+                ? Path.Combine(Path.GetTempPath(), "metricbreak", "investigations")
+                : null)
+    {
+    }
 
+    internal SessionInvestigationStore(string storageDirectory, string? legacyDirectory)
+    {
+        _storageDirectory = Path.GetFullPath(storageDirectory);
         Directory.CreateDirectory(_storageDirectory);
+
+        if (legacyDirectory is not null && Directory.Exists(legacyDirectory))
+            MigrateLegacyInvestigations(legacyDirectory);
+    }
+
+    private void MigrateLegacyInvestigations(string legacyDirectory)
+    {
+        foreach (var legacyPath in Directory.EnumerateFiles(legacyDirectory, "*.json"))
+        {
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(legacyPath), "N", out var id))
+                continue;
+
+            var destinationPath = GetFilePath(id);
+
+            // The old and new locations can be on different volumes.
+            // Publish a complete file in the new location before removing the old copy.
+            try
+            {
+                if (!File.Exists(destinationPath))
+                    AtomicJsonFile.Write(destinationPath, File.ReadAllText(legacyPath), overwrite: false);
+            }
+            catch (IOException) when (File.Exists(destinationPath))
+            {
+                // A concurrent migration or save already published this ID.
+            }
+
+            File.Delete(legacyPath);
+        }
     }
 
     public string Save(ExportedInvestigation investigation)
@@ -33,7 +69,7 @@ public sealed class SessionInvestigationStore
             investigation,
             _jsonOptions);
 
-        File.WriteAllText(filePath, json);
+        AtomicJsonFile.Write(filePath, json);
 
         return filePath;
     }

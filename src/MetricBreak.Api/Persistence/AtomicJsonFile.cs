@@ -13,7 +13,8 @@ internal static class AtomicJsonFile
     internal static void Write(
         string destinationPath,
         string json,
-        Action? beforeCommit = null)
+        Action? beforeCommit = null,
+        bool overwrite = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         ArgumentNullException.ThrowIfNull(json);
@@ -50,7 +51,7 @@ internal static class AtomicJsonFile
             File.Move(
                 temporaryPath,
                 fullPath,
-                overwrite: true);
+                overwrite);
         }
         finally
         {
