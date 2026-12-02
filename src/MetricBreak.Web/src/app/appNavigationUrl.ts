@@ -8,6 +8,7 @@ export interface AppUrlState {
 
 const validSections: AppSection[] = [
     "dashboard",
+    "triage",
     "recordings",
     "investigations",
     "analysis",

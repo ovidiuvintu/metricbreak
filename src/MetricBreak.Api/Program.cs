@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<ReplaySessionManager>();
 builder.Services.AddSingleton<RecordingCatalogStore>();
 builder.Services.AddSingleton<CsvRecordingImporter>();
+builder.Services.AddSingleton<CsvCatalogScanner>();
 builder.Services.AddSingleton<InvestigationOpenService>();
 builder.Services.AddSingleton<SessionInvestigationStore>();
 builder.Services.AddSingleton<ProjectWorkspaceStore>();
@@ -37,6 +38,7 @@ _ = app.Services
 
 app.MapProjectEndpoints();
 app.MapRecordingEndpoints();
+app.MapTriageEndpoints();
 app.MapSessionEndpoints();
 app.MapReplayEndpoints();
 app.MapInvestigationEndpoints();

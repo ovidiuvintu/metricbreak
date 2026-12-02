@@ -1,0 +1,345 @@
+using MetricBreak.Domain.Analysis;
+
+namespace MetricBreak.Ingestion.Csv;
+
+/// <summary>
+/// Reads metadata for many CSV files without opening a replay session.
+/// A folder scan includes only the CSV files in that folder, not its subfolders.
+/// </summary>
+public sealed class CsvCatalogScanner
+{
+    public const int DefaultMaxFiles = 200;
+
+    public const string ScannedStatus = "Scanned";
+
+    public const string FailedStatus = "Failed";
+
+    private readonly int _maxFiles;
+    private readonly CsvRecordingImporter _importer;
+
+    public CsvCatalogScanner()
+        : this(DefaultMaxFiles)
+    {
+    }
+
+    public CsvCatalogScanner(int maxFiles)
+    {
+        if (maxFiles < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxFiles));
+
+        _maxFiles = maxFiles;
+        _importer = new CsvRecordingImporter();
+    }
+
+    public CsvCatalogScan ScanFolder(
+        string folderPath,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+            throw new ArgumentException("Folder path is required.", nameof(folderPath));
+
+        var fullPath = Path.GetFullPath(folderPath);
+        if (!Directory.Exists(fullPath))
+        {
+            throw new DirectoryNotFoundException(
+                $"Folder was not found: {fullPath}");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var csvFiles = Directory.EnumerateFiles(fullPath)
+            .Where(path => path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var selected = csvFiles.Take(_maxFiles).ToArray();
+        var sources = selected
+            .Select(path => new CsvCatalogSource(path, path, ReadLastWriteTime: true))
+            .ToArray();
+
+        var files = ScanSources(sources, cancellationToken);
+        var omitted = csvFiles.Length - selected.Length;
+
+        return new CsvCatalogScan(
+            fullPath,
+            DateTimeOffset.UtcNow,
+            files,
+            omitted > 0,
+            omitted);
+    }
+
+    public CsvCatalogScan ScanPaths(
+        IReadOnlyList<CsvCatalogSource> sources,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+
+        var selected = sources.Take(_maxFiles).ToArray();
+        var files = ScanSources(selected, cancellationToken);
+        var omitted = sources.Count - selected.Length;
+
+        return new CsvCatalogScan(
+            FolderPath: null,
+            DateTimeOffset.UtcNow,
+            files,
+            omitted > 0,
+            omitted);
+    }
+
+    private CsvCatalogFile[] ScanSources(
+        IReadOnlyList<CsvCatalogSource> sources,
+        CancellationToken cancellationToken)
+    {
+        var files = new CsvCatalogFile[sources.Count];
+        for (var index = 0; index < sources.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            files[index] = ScanSource(sources[index], cancellationToken);
+        }
+
+        return files;
+    }
+
+    private CsvCatalogFile ScanSource(
+        CsvCatalogSource source,
+        CancellationToken cancellationToken)
+    {
+        var displayPath = string.IsNullOrWhiteSpace(source.DisplayPath)
+            ? source.FilePath
+            : source.DisplayPath;
+        var fileName = FileNameFrom(displayPath);
+        if (string.IsNullOrWhiteSpace(fileName))
+            fileName = FileNameFrom(source.FilePath);
+        if (string.IsNullOrWhiteSpace(fileName))
+            fileName = "recording.csv";
+
+        long size = 0;
+        DateTimeOffset? lastWrite = null;
+
+        try
+        {
+            var info = new FileInfo(source.FilePath);
+            if (!info.Exists)
+            {
+                return Failed(fileName, displayPath, 0, null, "File was not found.");
+            }
+
+            size = info.Length;
+            if (source.ReadLastWriteTime)
+            {
+                lastWrite = new DateTimeOffset(
+                    DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Failed(fileName, displayPath, size, lastWrite, exception.Message);
+        }
+
+        if (!fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            return Failed(
+                fileName,
+                displayPath,
+                size,
+                lastWrite,
+                "Only CSV files can be cataloged.");
+        }
+
+        if (size == 0)
+        {
+            return Failed(
+                fileName,
+                displayPath,
+                0,
+                lastWrite,
+                "The CSV file is empty.");
+        }
+
+        try
+        {
+            var imported = _importer.Import(
+                source.FilePath,
+                mapping: null,
+                cancellationToken: cancellationToken);
+
+            return Describe(fileName, displayPath, size, lastWrite, imported);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return Failed(fileName, displayPath, size, lastWrite, exception.Message);
+        }
+    }
+
+    private static CsvCatalogFile Describe(
+        string fileName,
+        string displayPath,
+        long size,
+        DateTimeOffset? lastWrite,
+        ImportedCsvRecording imported)
+    {
+        SamplingHealth? health = null;
+        if (imported.Reader.SampleCount > 0 && imported.Channels.Count > 0)
+        {
+            health = SamplingHealthAnalyzer.Analyze(
+                imported.Reader,
+                imported.Channels,
+                declaredCadenceNanoseconds: null);
+        }
+
+        var missingByChannel = new Dictionary<Guid, long>();
+        if (health is not null)
+        {
+            foreach (var coverage in health.MissingChannels)
+                missingByChannel[coverage.ChannelId] = coverage.MissingCount;
+        }
+
+        var channels = new CsvCatalogChannel[imported.Channels.Count];
+        long missingValueCount = 0;
+        var channelsWithMissing = 0;
+        for (var index = 0; index < imported.Channels.Count; index++)
+        {
+            var channel = imported.Channels[index];
+            var missing = missingByChannel.GetValueOrDefault(channel.Id);
+            if (missing > 0)
+            {
+                missingValueCount += missing;
+                channelsWithMissing++;
+            }
+
+            channels[index] = new CsvCatalogChannel(
+                channel.Name,
+                channel.Unit,
+                channel.ValueType.ToString(),
+                missing);
+        }
+
+        string? timestampStart = null;
+        string? timestampEnd = null;
+        long? startNanoseconds = null;
+        long? endNanoseconds = null;
+        if (health is not null)
+        {
+            startNanoseconds = health.StartTimestampNanoseconds;
+            endNanoseconds = health.EndTimestampNanoseconds;
+            var elapsed = imported.TimestampOrigin == TimestampOrigin.Elapsed;
+            timestampStart = FormatTimestamp(startNanoseconds.Value, elapsed);
+            timestampEnd = FormatTimestamp(endNanoseconds.Value, elapsed);
+        }
+
+        CsvCatalogTimestampQuality? quality = null;
+        if (health is not null)
+        {
+            quality = new CsvCatalogTimestampQuality(
+                health.CadenceSource,
+                health.CadenceNanoseconds,
+                health.DuplicateGroupCount,
+                health.GapCount,
+                health.MissingTimestampCount,
+                health.IntervalMinimumNanoseconds,
+                health.IntervalMaximumNanoseconds);
+        }
+
+        return new CsvCatalogFile(
+            fileName,
+            displayPath,
+            size,
+            lastWrite,
+            ScannedStatus,
+            Error: null,
+            imported.Reader.SampleCount,
+            startNanoseconds,
+            endNanoseconds,
+            timestampStart,
+            timestampEnd,
+            imported.TimestampOrigin.ToString(),
+            channels,
+            quality,
+            new CsvCatalogMissingData(missingValueCount, channelsWithMissing),
+            imported.ImportIssues);
+    }
+
+    private static string FormatTimestamp(long nanoseconds, bool elapsed) =>
+        elapsed
+            ? TimestampFormatter.FormatElapsed(nanoseconds)
+            : TimestampFormatter.FormatUtc(nanoseconds);
+
+    private static CsvCatalogFile Failed(
+        string fileName,
+        string displayPath,
+        long size,
+        DateTimeOffset? lastWrite,
+        string error) =>
+        new(
+            fileName,
+            displayPath,
+            size,
+            lastWrite,
+            FailedStatus,
+            error,
+            SampleCount: null,
+            StartTimestampNanoseconds: null,
+            EndTimestampNanoseconds: null,
+            TimestampStart: null,
+            TimestampEnd: null,
+            TimestampOrigin: null,
+            Channels: [],
+            TimestampQuality: null,
+            MissingData: null,
+            ImportIssues: []);
+
+    private static string FileNameFrom(string path)
+    {
+        var normalized = path.Replace('/', Path.DirectorySeparatorChar);
+        return Path.GetFileName(normalized);
+    }
+}
+
+public sealed record CsvCatalogSource(
+    string FilePath,
+    string DisplayPath,
+    bool ReadLastWriteTime);
+
+public sealed record CsvCatalogScan(
+    string? FolderPath,
+    DateTimeOffset ScannedAtUtc,
+    IReadOnlyList<CsvCatalogFile> Files,
+    bool Truncated,
+    int OmittedFileCount);
+
+public sealed record CsvCatalogFile(
+    string FileName,
+    string FilePath,
+    long SizeInBytes,
+    DateTimeOffset? LastWriteTimeUtc,
+    string Status,
+    string? Error,
+    long? SampleCount,
+    long? StartTimestampNanoseconds,
+    long? EndTimestampNanoseconds,
+    string? TimestampStart,
+    string? TimestampEnd,
+    string? TimestampOrigin,
+    IReadOnlyList<CsvCatalogChannel> Channels,
+    CsvCatalogTimestampQuality? TimestampQuality,
+    CsvCatalogMissingData? MissingData,
+    IReadOnlyList<string> ImportIssues);
+
+public sealed record CsvCatalogChannel(
+    string Name,
+    string? Unit,
+    string ValueType,
+    long MissingCount);
+
+public sealed record CsvCatalogTimestampQuality(
+    string? CadenceSource,
+    long? CadenceNanoseconds,
+    long DuplicateGroupCount,
+    long GapCount,
+    long? MissingTimestampCount,
+    long? IntervalMinimumNanoseconds,
+    long? IntervalMaximumNanoseconds);
+
+public sealed record CsvCatalogMissingData(
+    long MissingValueCount,
+    int ChannelsWithMissingValues);

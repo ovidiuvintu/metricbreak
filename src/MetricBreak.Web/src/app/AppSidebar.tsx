@@ -22,6 +22,7 @@ import {
 } from "@mui/material";
 
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import ManageSearchOutlinedIcon from "@mui/icons-material/ManageSearchOutlined";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
@@ -36,6 +37,7 @@ import { OpenProjectDialog } from "../features/projects/OpenProjectDialog";
 
 export type AppSection =
   | "dashboard"
+  | "triage"
   | "recordings"
   | "investigations"
   | "analysis"
@@ -43,6 +45,7 @@ export type AppSection =
   | "settings";
 
 const projectNavigation = [
+  { id: "triage", label: "Triage", icon: FactCheckOutlinedIcon },
   { id: "recordings", label: "Recordings", icon: StorageOutlinedIcon },
   { id: "investigations", label: "Investigations", icon: ManageSearchOutlinedIcon },
   { id: "analysis", label: "Analysis", icon: AnalyticsOutlinedIcon },
