@@ -49,6 +49,7 @@ import { tryQuickBookmark } from "../investigations/quickBookmark";
 import { useActiveInvestigationBookmarks } from "../investigations/useActiveInvestigationBookmarks";
 import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashboard";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
+import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
 import { SaveAsProjectDialog } from "../projects/SaveAsProjectDialog";
@@ -2503,6 +2504,11 @@ export function RecordingDashboard({
 
         {section === "dashboard" ? dashboardView
           : section === "investigations" ? investigationsView
+          : section === "triage" ? (
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+              <TriageCatalogPanel />
+            </Box>
+          )
           : section === "recordings" ? (
             session ? (
             <RecordingWorkspace
