@@ -512,7 +512,7 @@ public sealed class TimestampMappingTests
     }
 
     [Fact]
-    public void LaterMalformedRow_IsRejectedAfterDetection()
+    public void LaterMalformedRow_IsSkippedAndReported()
     {
         var lines = new List<string> { "Timestamp,Pressure" };
         for (var i = 0; i < 40; i++)
@@ -522,11 +522,14 @@ public sealed class TimestampMappingTests
 
         lines.Add("bad,41");
 
-        var error = Assert.Throws<FormatException>(() =>
-            new IndexedCsvTelemetryParser().Parse(new StringReader(string.Join('\n', lines))));
+        var parsed = new IndexedCsvTelemetryParser()
+            .Parse(new StringReader(string.Join('\n', lines)));
 
-        Assert.Contains("Malformed", error.Message, StringComparison.Ordinal);
-        Assert.Contains("record 42", error.Message, StringComparison.Ordinal);
+        Assert.Equal(40, parsed.Samples.Count);
+        Assert.Contains(
+            parsed.ImportIssues,
+            issue => issue.Contains("record 42", StringComparison.Ordinal)
+                && issue.Contains("skipped", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

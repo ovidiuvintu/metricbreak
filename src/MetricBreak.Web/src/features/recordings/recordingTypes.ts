@@ -5,4 +5,5 @@ export interface CreateSessionResponse {
   recordingName: string;
   sampleCount: number;
   status: string;
+  warnings?: string[] | null;
 }

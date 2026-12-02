@@ -1,6 +1,5 @@
 
 using System.Security.Cryptography;
-using System.Text;
 using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Ingestion.Csv;
@@ -13,9 +12,11 @@ public sealed class CsvRecordingImporter
     public ImportedCsvRecording Import(
         string filePath,
         TimestampMapping? mapping,
-        Guid? recordingId = null)
+        Guid? recordingId = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Read the original file bytes once.
         // Preserve the exact source identity.
@@ -35,15 +36,19 @@ public sealed class CsvRecordingImporter
             bytes,
             writable: false);
 
-        using var reader = new StreamReader(
-            stream,
-            new UTF8Encoding(
-                encoderShouldEmitUTF8Identifier: false,
-                throwOnInvalidBytes: true),
-            detectEncodingFromByteOrderMarks: true);
+        using var reader = CsvText.Open(stream);
 
-        var parsed = new IndexedCsvTelemetryParser()
-            .Parse(reader, mapping);
+        IndexedCsvTelemetryResult parsed;
+        try
+        {
+            parsed = new IndexedCsvTelemetryParser()
+                .Parse(reader, mapping, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            CsvText.ThrowIfUnsupportedEncoding(exception);
+            throw;
+        }
 
         var resolvedRecordingId = recordingId is Guid stableId && stableId != Guid.Empty
             ? stableId
@@ -65,6 +70,7 @@ public sealed class CsvRecordingImporter
             telemetryReader,
             parsed.TimestampOrigin,
             parsed.Timeline,
-            parsed.TimestampMapping);
+            parsed.TimestampMapping,
+            parsed.ImportIssues);
     }
 }

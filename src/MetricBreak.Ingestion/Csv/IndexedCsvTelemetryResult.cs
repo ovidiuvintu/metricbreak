@@ -18,12 +18,15 @@ public sealed class IndexedCsvTelemetryResult
 
     public TimestampMapping? TimestampMapping { get; }
 
+    public IReadOnlyList<string> ImportIssues { get; }
+
     public IndexedCsvTelemetryResult(
         IEnumerable<ChannelDefinition> channels,
         IEnumerable<TelemetrySample> samples,
         TimestampOrigin timestampOrigin = TimestampOrigin.Unix,
         RecordingTimeline? timeline = null,
-        TimestampMapping? timestampMapping = null)
+        TimestampMapping? timestampMapping = null,
+        IReadOnlyList<string>? importIssues = null)
     {
         ArgumentNullException.ThrowIfNull(channels);
         ArgumentNullException.ThrowIfNull(samples);
@@ -38,6 +41,7 @@ public sealed class IndexedCsvTelemetryResult
         TimestampOrigin = timestampOrigin;
         Timeline = timeline ?? RecordingTimeline.Empty;
         TimestampMapping = timestampMapping;
+        ImportIssues = importIssues ?? Array.Empty<string>();
     }
 }
 

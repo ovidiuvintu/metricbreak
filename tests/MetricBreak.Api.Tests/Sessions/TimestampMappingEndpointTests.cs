@@ -81,6 +81,51 @@ public sealed class TimestampMappingEndpointTests
         Assert.Equal(0, json.RootElement.GetProperty("currentSample").GetProperty("timestampNanoseconds").GetInt64());
     }
 
+    [Fact]
+    public async Task MalformedRows_AreSkippedAndReported()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        const string csv = """
+            Timestamp,Pressure
+            2026-11-08T10:00:00Z,10
+            2026-11-08T10:00:01Z
+            not-a-time,12
+            2026-11-08T10:00:03Z,N/A
+            2026-11-08T10:00:04Z,14
+            """;
+
+        using var response = await client.PostAsync("/api/sessions", Csv(csv));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var created = JsonDocument.Parse(body);
+        Assert.Equal(3, created.RootElement.GetProperty("sampleCount").GetInt32());
+        var warnings = created.RootElement.GetProperty("warnings");
+        Assert.Equal(JsonValueKind.Array, warnings.ValueKind);
+        Assert.Contains(
+            warnings.EnumerateArray(),
+            warning => warning.GetString()!.Contains("record 3", StringComparison.Ordinal));
+        Assert.Contains(
+            warnings.EnumerateArray(),
+            warning => warning.GetString()!.Contains("record 4", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task UnsupportedEncoding_ReturnsASaveInstruction()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent("Timestamp,Pressure\n"u8.ToArray().Concat(new byte[] { 0xFF }).ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        content.Add(file, "file", "recording.csv");
+
+        using var response = await client.PostAsync("/api/sessions", content);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("UTF-8", body, StringComparison.Ordinal);
+    }
+
     private static MultipartFormDataContent Csv(string csv)
     {
         var content = new MultipartFormDataContent();

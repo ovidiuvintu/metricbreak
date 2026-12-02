@@ -121,7 +121,8 @@ public static class TimestampColumnDetector
     public static IReadOnlyList<TimestampPreviewRow> BuildPreview(
         IReadOnlyList<IReadOnlyList<string>> rows,
         TimestampMapping mapping,
-        int count = PreviewRowCount)
+        int count = PreviewRowCount,
+        IReadOnlyList<int>? recordNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(mapping);
@@ -129,16 +130,33 @@ public static class TimestampColumnDetector
         if (count < 1)
             throw new ArgumentOutOfRangeException(nameof(count));
 
-        var take = Math.Min(count, rows.Count);
-        var preview = new TimestampPreviewRow[take];
-        for (var row = 0; row < take; row++)
+        var preview = new List<TimestampPreviewRow>();
+        FormatException? firstFailure = null;
+        for (var row = 0; row < rows.Count && preview.Count < count; row++)
         {
             var raw = Cell(rows[row], mapping.ColumnIndex);
-            var timestamp = TimestampParser.Parse(raw, mapping.Format, row + 2);
-            preview[row] = new TimestampPreviewRow(
+            var recordNumber = RecordNumber(recordNumbers, row);
+            if (!TimestampParser.TryParse(
+                    raw,
+                    mapping.Format,
+                    out var timestamp,
+                    out var failure))
+            {
+                firstFailure ??= new FormatException(
+                    TimestampParser.Describe(failure, mapping.Format, recordNumber));
+                continue;
+            }
+
+            preview.Add(new TimestampPreviewRow(
                 row,
                 raw.Trim(),
-                TimestampFormatter.Format(timestamp, mapping.Format));
+                TimestampFormatter.Format(timestamp, mapping.Format)));
+        }
+
+        if (preview.Count == 0)
+        {
+            throw firstFailure ?? new FormatException(
+                "CSV contains no telemetry samples.");
         }
 
         return preview;
@@ -146,15 +164,33 @@ public static class TimestampColumnDetector
 
     public static void Validate(
         IReadOnlyList<IReadOnlyList<string>> rows,
-        TimestampMapping mapping)
+        TimestampMapping mapping,
+        IReadOnlyList<int>? recordNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(mapping);
 
+        var parsed = 0;
+        FormatException? firstFailure = null;
         for (var row = 0; row < rows.Count; row++)
         {
             var raw = Cell(rows[row], mapping.ColumnIndex);
-            _ = TimestampParser.Parse(raw, mapping.Format, row + 2);
+            if (TimestampParser.TryParse(raw, mapping.Format, out _, out var failure))
+            {
+                parsed++;
+                continue;
+            }
+
+            firstFailure ??= new FormatException(TimestampParser.Describe(
+                failure,
+                mapping.Format,
+                RecordNumber(recordNumbers, row)));
+        }
+
+        if (parsed == 0)
+        {
+            throw firstFailure ?? new FormatException(
+                "CSV contains no telemetry samples.");
         }
     }
 
@@ -192,6 +228,32 @@ public static class TimestampColumnDetector
             format = hint is not null && plausible.Contains(hint.Value)
                 ? hint.Value
                 : plausible[0];
+            ambiguous = true;
+            return true;
+        }
+
+        if (TryAcceptConsistent(cells, TimestampFormat.Iso8601))
+        {
+            format = TimestampFormat.Iso8601;
+            ambiguous = hint is not null && hint != TimestampFormat.Iso8601;
+            return true;
+        }
+
+        var partialEpoch = _epochFormats
+            .Where(candidate => TryAcceptConsistent(cells, candidate))
+            .ToArray();
+        if (partialEpoch.Length == 1)
+        {
+            format = partialEpoch[0];
+            ambiguous = hint != partialEpoch[0];
+            return true;
+        }
+
+        if (partialEpoch.Length > 1)
+        {
+            format = hint is not null && partialEpoch.Contains(hint.Value)
+                ? hint.Value
+                : partialEpoch[0];
             ambiguous = true;
             return true;
         }
@@ -285,6 +347,62 @@ public static class TimestampColumnDetector
 
         return TimestampParseFailure.None;
     }
+
+    private static bool TryAcceptConsistent(
+        IReadOnlyList<string> cells,
+        TimestampFormat format)
+    {
+        var parsed = 0;
+        foreach (var cell in cells)
+        {
+            if (string.IsNullOrWhiteSpace(cell))
+                continue;
+
+            if (TimestampParser.TryParse(cell, format, out var timestamp, out var failure))
+            {
+                if (format is not TimestampFormat.Iso8601
+                    and not TimestampFormat.RelativeElapsedSeconds
+                    && !InWindow(timestamp))
+                {
+                    return false;
+                }
+
+                parsed++;
+                continue;
+            }
+
+            if (failure == TimestampParseFailure.OutOfRange ||
+                ParsesAsAnotherFormat(cell, format))
+            {
+                return false;
+            }
+        }
+
+        return parsed > 0;
+    }
+
+    private static bool ParsesAsAnotherFormat(string cell, TimestampFormat format)
+    {
+        foreach (var candidate in TimestampFormatList.All)
+        {
+            if (candidate == format)
+                continue;
+
+            if (TimestampParser.TryParse(cell, candidate, out _, out _))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool InWindow(TelemetryTimestamp timestamp) =>
+        timestamp.UnixNanoseconds >= _windowStartNanoseconds &&
+        timestamp.UnixNanoseconds < _windowEndNanoseconds;
+
+    private static int RecordNumber(IReadOnlyList<int>? recordNumbers, int row) =>
+        recordNumbers is not null && row < recordNumbers.Count
+            ? recordNumbers[row]
+            : row + 2;
 
     private static bool All(IReadOnlyList<string> cells, TimestampFormat format) =>
         cells.All(cell => TimestampParser.TryParse(cell, format, out _, out _));

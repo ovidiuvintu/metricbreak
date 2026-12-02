@@ -69,7 +69,8 @@ internal static class RecordingEndpoints
                         imported.Recording.Id,
                         imported.Recording.Name,
                         imported.Reader.SampleCount,
-                        "Ready"));
+                        "Ready",
+                        CsvImportWarnings.ForResponse(imported.ImportIssues)));
             })
             .WithName("OpenCatalogRecording")
             .WithTags(_recordingTag)

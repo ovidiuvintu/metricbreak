@@ -89,6 +89,7 @@ export function CsvOpenWizard({
   const [columnIndex, setColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
   const [error, setError] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [created, setCreated] = useState<CreateSessionResponse | null>(null);
   const [seenOpen, setSeenOpen] = useState(open);
   const [launchId, setLaunchId] = useState(0);
@@ -111,6 +112,7 @@ export function CsvOpenWizard({
       setColumnIndex("");
       setFormat("");
       setError("");
+      setWarnings([]);
       setCreated(null);
       if (initialFile) setLaunchId((id) => id + 1);
     }
@@ -127,6 +129,7 @@ export function CsvOpenWizard({
     importingRef.current = true;
     setPhase("importing");
     setError("");
+    setWarnings([]);
     try {
       const session = await recordingApi.importCsv(selected, mapping);
       if (!stillCurrent(request)) return;
@@ -138,6 +141,7 @@ export function CsvOpenWizard({
         return;
       }
       setCreated(session);
+      setWarnings(session.warnings ?? []);
       setPhase("setup");
       setStep(0);
     } catch (err) {
@@ -151,6 +155,7 @@ export function CsvOpenWizard({
 
   async function readFile(selected: File, request: number, confirm: boolean) {
     let nextPreview: TimestampPreview | null = null;
+    setWarnings([]);
     try {
       nextPreview = await recordingApi.previewTimestamp(selected);
       if (!stillCurrent(request)) return;
@@ -273,6 +278,15 @@ export function CsvOpenWizard({
         </Stepper>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {warnings.length > 0 && (
+          <Alert severity="warning">
+            {warnings.map((warning, index) => (
+              <Typography key={index} variant="body2">
+                {warning}
+              </Typography>
+            ))}
+          </Alert>
+        )}
 
         {phase === "pick" && (
           <Stack spacing={1.5} sx={{ alignItems: "flex-start", pt: 1 }}>

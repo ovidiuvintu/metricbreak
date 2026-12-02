@@ -23,7 +23,8 @@ public sealed class ImportedCsvRecording
         ITelemetryReader reader,
         TimestampOrigin timestampOrigin = TimestampOrigin.Unix,
         RecordingTimeline? timeline = null,
-        TimestampMapping? timestampMapping = null)
+        TimestampMapping? timestampMapping = null,
+        IReadOnlyList<string>? importIssues = null)
     {
         ArgumentNullException.ThrowIfNull(recording);
         ArgumentNullException.ThrowIfNull(channels);
@@ -44,6 +45,9 @@ public sealed class ImportedCsvRecording
         TimestampOrigin = timestampOrigin;
         Timeline = timeline ?? RecordingTimeline.Empty;
         TimestampMapping = timestampMapping;
+        ImportIssues = importIssues ?? Array.Empty<string>();
     }
+
+    public IReadOnlyList<string> ImportIssues { get; }
 }
 

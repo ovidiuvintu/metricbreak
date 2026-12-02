@@ -7,11 +7,12 @@ public static class CsvTimestampInspector
 {
     public static TimestampInspection Inspect(
         TextReader reader,
-        TimestampMapping? mapping = null)
+        TimestampMapping? mapping = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
-        var table = CsvTable.Read(reader);
+        var table = CsvTable.Read(reader, cancellationToken);
         return Inspect(table, mapping);
     }
 
@@ -37,12 +38,19 @@ public static class CsvTimestampInspector
                 $"Timestamp column index {applied.ColumnIndex} is outside the CSV header.");
         }
 
-        TimestampColumnDetector.Validate(table.Rows, applied);
+        TimestampColumnDetector.Validate(
+            table.Rows,
+            applied,
+            table.RecordNumbers);
 
         return new TimestampInspection(
             detection,
             applied,
-            TimestampColumnDetector.BuildPreview(table.Rows, applied));
+            TimestampColumnDetector.BuildPreview(
+                table.Rows,
+                applied,
+                recordNumbers: table.RecordNumbers),
+            RecoveryNote(table, applied, detection.Note));
     }
 
     private static TimestampDetection SyntheticDetection(
@@ -71,6 +79,41 @@ public static class CsvTimestampInspector
             columns,
             note);
     }
+
+    private static string? RecoveryNote(
+        CsvTable table,
+        TimestampMapping applied,
+        string? detectionNote)
+    {
+        var notes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(detectionNote))
+            notes.Add(detectionNote);
+
+        notes.AddRange(table.Issues.Take(8));
+        var skipped = 0;
+        string? firstTimestamp = null;
+        for (var row = 0; row < table.Rows.Count; row++)
+        {
+            var raw = table.Rows[row][applied.ColumnIndex];
+            if (TimestampParser.TryParse(raw, applied.Format, out _, out var failure))
+                continue;
+
+            skipped++;
+            firstTimestamp ??= TimestampParser.Describe(
+                failure,
+                applied.Format,
+                table.RecordNumbers[row]) + " That record was skipped.";
+        }
+
+        if (firstTimestamp is not null)
+        {
+            notes.Add(skipped == 1
+                ? firstTimestamp
+                : $"{firstTimestamp} {skipped - 1} more records were skipped.");
+        }
+
+        return notes.Count == 0 ? null : string.Join(" ", notes);
+    }
 }
 
 public sealed class TimestampInspection
@@ -78,7 +121,8 @@ public sealed class TimestampInspection
     public TimestampInspection(
         TimestampDetection detection,
         TimestampMapping applied,
-        IReadOnlyList<TimestampPreviewRow> preview)
+        IReadOnlyList<TimestampPreviewRow> preview,
+        string? note = null)
     {
         ArgumentNullException.ThrowIfNull(detection);
         ArgumentNullException.ThrowIfNull(applied);
@@ -87,6 +131,7 @@ public sealed class TimestampInspection
         Detection = detection;
         Applied = applied;
         Preview = preview;
+        Note = note ?? detection.Note;
     }
 
     public TimestampDetection Detection { get; }
@@ -94,4 +139,6 @@ public sealed class TimestampInspection
     public TimestampMapping Applied { get; }
 
     public IReadOnlyList<TimestampPreviewRow> Preview { get; }
+
+    public string? Note { get; }
 }
