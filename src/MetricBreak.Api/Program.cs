@@ -21,6 +21,13 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+var bundledUiIndex = ResolveBundledUiIndex(app.Environment.WebRootPath);
+if (bundledUiIndex is not null)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -39,7 +46,44 @@ app.MapInvestigationEndpoints();
 app.MapBreakpointEndpoints();
 app.MapChannelEndpoints();
 
+if (bundledUiIndex is not null)
+{
+    app.MapFallback(async context =>
+    {
+        if (IsApiPath(context.Request.Path) || HasFileExtension(context.Request.Path))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(bundledUiIndex);
+    });
+}
+
 app.Run();
+
+static string? ResolveBundledUiIndex(string? webRootPath)
+{
+    if (string.IsNullOrWhiteSpace(webRootPath))
+    {
+        return null;
+    }
+
+    var indexPath = Path.Combine(webRootPath, "index.html");
+    return File.Exists(indexPath) ? indexPath : null;
+}
+
+static bool IsApiPath(PathString path)
+{
+    return path.StartsWithSegments("/api");
+}
+
+static bool HasFileExtension(PathString path)
+{
+    var value = path.Value;
+    return !string.IsNullOrEmpty(value) && Path.HasExtension(value);
+}
 
 public partial class Program { }
 

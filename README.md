@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. MetricBreak is a strong technical-alpha / near-MVP foundation for CSV-based telemetry investigation. The core replay and breakpoint workflow exists, but end-to-end validation, large-file testing, packaging, and release hardening remain in progress. This is not yet a production-readiness claim.
+> **Status:** Active development. MetricBreak is a strong technical-alpha / near-MVP foundation for CSV-based telemetry investigation. The core replay and breakpoint workflow exists, but end-to-end validation, large-file testing, an installer, and release hardening remain in progress. This is not yet a production-readiness claim.
 
 ## The problem
 
@@ -155,7 +155,7 @@ MetricBreak is closest to a **CSV-based technical MVP**, not a finished producti
 | Multi-file CSV triage | Required MVP capability; not yet implemented |
 | Browser and end-to-end validation | Incomplete |
 | Large-file and performance validation | Incomplete |
-| Packaging and installation | Not yet a polished release experience |
+| Packaging and installation | Windows one-step package via `Launch-MetricBreak.cmd`; no installer yet |
 
 Before calling the CSV MVP complete, the project needs to prove the full workflow with browser tests, multi-file triage, malformed-input recovery, large-file behavior, and investigation save/reopen scenarios.
 
@@ -210,7 +210,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [ ] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
 - [ ] Large-file performance and memory validation with explicit targets.
 - [ ] Versioned investigation schema and migration handling.
-- [ ] Polished local packaging and one-step startup.
+- [x] One-step Windows launch (`Launch-MetricBreak.cmd`) that serves the UI and API locally without external network access.
 
 ### Make investigations shareable
 
@@ -300,6 +300,14 @@ The replay engine, recording model, breakpoint evaluation, and analysis logic ar
 - Local filesystem persistence
 - CSV as the initial import format
 - Modular domain, ingestion, replay, API, and UI components
+
+## Local launch (Windows)
+
+`Launch-MetricBreak.cmd` builds a self-contained package and starts the API and web UI as one process at <http://127.0.0.1:5069>. The first run needs the .NET SDK and Node.js. The package is written to `artifacts/metricbreak-windows`.
+
+After that build, `artifacts\metricbreak-windows\Launch.cmd` starts the same package with no SDK, Node, or network access. The UI is served by the API and uses local fonts, so it does not request Google Fonts or other external assets.
+
+The two-process development setup below remains the way to work on the API and the Vite dev server separately.
 
 ## Development setup
 
