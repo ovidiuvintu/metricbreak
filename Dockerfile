@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
-# Builds the web UI and API into one image. The running container serves
-# both on port 8080 and does not call external services.
+# Builds two images: the API (target api) and the web client (target client).
+# The client proxies /api to the API container.
 #
 # If antivirus or a proxy replaces HTTPS certificates, pass that CA at build time:
-#   docker build --secret id=extra-ca,src=path/to/ca.crt -t metricbreak:local .
+#   docker build --secret id=extra-ca,src=path/to/ca.crt --target api -t metricbreak-api:local .
+#   docker build --secret id=extra-ca,src=path/to/ca.crt --target client -t metricbreak-client:local .
 
 FROM node:22-bookworm-slim AS web
 WORKDIR /src/MetricBreak.Web
@@ -14,7 +15,7 @@ RUN --mount=type=secret,id=extra-ca,required=false \
 COPY src/MetricBreak.Web/ ./
 RUN npm run build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
 WORKDIR /src
 RUN --mount=type=secret,id=extra-ca,required=false \
     if [ -s /run/secrets/extra-ca ]; then \
@@ -32,10 +33,9 @@ RUN dotnet publish src/MetricBreak.Api/MetricBreak.Api.csproj \
     -p:UseAppHost=false \
     -p:SatelliteResourceLanguages=en
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS api
 WORKDIR /app
-COPY --from=api /app/publish ./
-COPY --from=web /src/MetricBreak.Web/dist ./wwwroot
+COPY --from=api-build /app/publish ./
 
 USER root
 RUN mkdir -p /var/lib/metricbreak \
@@ -50,3 +50,10 @@ USER app
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /api/projects/open HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3'
 ENTRYPOINT ["dotnet", "MetricBreak.Api.dll"]
+
+FROM nginx:1.27-alpine AS client
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=web /src/MetricBreak.Web/dist /usr/share/nginx/html
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1

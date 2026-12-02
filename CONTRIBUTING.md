@@ -32,7 +32,7 @@ npm run dev
 
 On Windows, `Launch-MetricBreak.cmd` builds a self-contained package and starts the API and web UI together at <http://127.0.0.1:5069>. Once built, `artifacts\metricbreak-windows\Launch.cmd` starts that package without network access.
 
-`docker compose up --build` builds the same combined app as a local image and publishes it at <http://127.0.0.1:5069>.
+`docker compose up --build` starts the API at <http://127.0.0.1:5070> and the web client at <http://127.0.0.1:5069>. The client forwards `/api` to the API.
 
 Stop a running `MetricBreak.Api` process before rebuilding if Windows file locks block the build.
 
