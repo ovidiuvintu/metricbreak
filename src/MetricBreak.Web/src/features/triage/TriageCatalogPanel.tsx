@@ -1,9 +1,7 @@
 import { useRef, useState } from "react";
 import {
   Alert,
-  Box,
   Button,
-  Chip,
   CircularProgress,
   Stack,
   TextField,
@@ -12,69 +10,20 @@ import {
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
-import { triageApi, type TriageFile, type TriageRuleResult, type TriageScan } from "./triageApi";
+import { triageApi, type TriageScan } from "./triageApi";
+import { TriageFileCard } from "./TriageFileCard";
+import { TriageResultToolbar } from "./TriageResultToolbar";
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import { rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
-
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatNanoseconds(nanoseconds: number | null): string {
-  if (nanoseconds === null) return "unknown";
-  const abs = Math.abs(nanoseconds);
-  if (abs % 1_000_000_000 === 0) return `${nanoseconds / 1_000_000_000} s`;
-  if (abs >= 1_000_000_000) return `${(nanoseconds / 1_000_000_000).toFixed(3)} s`;
-  if (abs >= 1_000_000) return `${(nanoseconds / 1_000_000).toFixed(3)} ms`;
-  return `${nanoseconds} ns`;
-}
-
-function channelText(file: TriageFile): string {
-  if (file.channels.length === 0) return "No channels";
-  return file.channels
-    .map((channel) => {
-      const missing = channel.missingCount > 0 ? `, ${channel.missingCount} missing` : "";
-      const unit = channel.unit ? `, ${channel.unit}` : "";
-      return `${channel.name} (${channel.valueType}${unit}${missing})`;
-    })
-    .join(" · ");
-}
-
-function qualityText(file: TriageFile): string {
-  const quality = file.timestampQuality;
-  if (!quality) return "Timestamp quality unavailable";
-  const cadence = quality.cadenceSource
-    ? `${quality.cadenceSource} cadence ${formatNanoseconds(quality.cadenceNanoseconds)}`
-    : "No confirmed cadence";
-  const gaps = `${quality.gapCount} gap${quality.gapCount === 1 ? "" : "s"}`;
-  const duplicates = `${quality.duplicateGroupCount} duplicate timestamp group${quality.duplicateGroupCount === 1 ? "" : "s"}`;
-  const missingTimes = quality.missingTimestampCount === null
-    ? ""
-    : ` · ${quality.missingTimestampCount} missing timestamps`;
-  return `${cadence} · ${gaps} · ${duplicates}${missingTimes}`;
-}
-
-function ruleStatusText(result: TriageRuleResult): string {
-  if (result.status === "Matched") {
-    if (result.firstTimestamp) {
-      const matches = `${result.matchCount.toLocaleString()} match${result.matchCount === 1 ? "" : "es"}`;
-      return `${matches}, first at ${result.firstTimestamp}`;
-    }
-    return "matched";
-  }
-  if (result.status === "NotApplicable") {
-    return result.detail ?? "does not apply";
-  }
-  return result.detail ? `no match · ${result.detail}` : "no match";
-}
-
-function rangeText(file: TriageFile): string {
-  if (!file.timestampStart || !file.timestampEnd) return "No timestamp range";
-  if (file.timestampStart === file.timestampEnd) return file.timestampStart;
-  return `${file.timestampStart} – ${file.timestampEnd}`;
-}
+import {
+  defaultTriageFilters,
+  emptyReview,
+  fileKey,
+  visibleFiles,
+  type TriageFilters,
+  type TriageReview,
+  type TriageSort,
+} from "./triageReview";
 
 export function TriageCatalogPanel() {
   const [folderPath, setFolderPath] = useState("");
@@ -83,6 +32,9 @@ export function TriageCatalogPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rules, setRules] = useState<TriageRuleDraft[]>([]);
+  const [reviews, setReviews] = useState<Record<string, TriageReview>>({});
+  const [filters, setFilters] = useState<TriageFilters>(defaultTriageFilters);
+  const [sort, setSort] = useState<TriageSort>("priority");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
 
@@ -102,7 +54,7 @@ export function TriageCatalogPanel() {
     setError(null);
     setNotice(null);
     try {
-      setScan(await triageApi.scanFolder(folderPath.trim(), parsed.rules));
+      rememberScan(await triageApi.scanFolder(folderPath.trim(), parsed.rules));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to scan that folder.");
     } finally {
@@ -145,7 +97,7 @@ export function TriageCatalogPanel() {
       ? `Skipped ${skipped} file${skipped === 1 ? "" : "s"} that ${skipped === 1 ? "is" : "are"} not CSV.`
       : null);
     try {
-      setScan(await triageApi.scanFiles(body));
+      rememberScan(await triageApi.scanFiles(body));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to scan those files.");
     } finally {
@@ -153,8 +105,25 @@ export function TriageCatalogPanel() {
     }
   }
 
+  function rememberScan(next: TriageScan) {
+    setScan(next);
+    setReviews((current) => {
+      const kept: Record<string, TriageReview> = {};
+      for (const file of next.files) {
+        const key = fileKey(file);
+        if (current[key]) kept[key] = current[key];
+      }
+      return kept;
+    });
+  }
+
+  function updateReview(key: string, review: TriageReview) {
+    setReviews((current) => ({ ...current, [key]: review }));
+  }
+
   const scannedCount = scan?.files.filter((file) => file.status === "Scanned").length ?? 0;
   const failedCount = scan?.files.filter((file) => file.status === "Failed").length ?? 0;
+  const shown = scan ? visibleFiles(scan.files, reviews, filters, sort) : [];
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 880, p: 2 }}>
@@ -163,6 +132,7 @@ export function TriageCatalogPanel() {
         Catalog CSV files and scan their metadata. Replay still opens one recording at a time.
         A folder path is read on the API host. Choosing files uploads them from this computer.
         Subfolders of an API-host folder are not included. Rules use the same comparisons as breakpoints.
+        Status, priority, and notes apply to the files in this session and are not saved yet.
       </Typography>
 
       <TriageRulesEditor rules={rules} disabled={busy} onChange={setRules} />
@@ -231,8 +201,17 @@ export function TriageCatalogPanel() {
       {scan && (
         <Stack spacing={1.5}>
           <Typography variant="body2" color="text.secondary">
-            {`${scan.files.length.toLocaleString()} ${scan.files.length === 1 ? "file" : "files"} · ${scannedCount.toLocaleString()} scanned · ${failedCount.toLocaleString()} failed${scan.folderPath ? ` · ${scan.folderPath}` : ""}`}
+            {`${scan.files.length.toLocaleString()} ${scan.files.length === 1 ? "file" : "files"} · ${scannedCount.toLocaleString()} scanned · ${failedCount.toLocaleString()} failed · ${shown.length.toLocaleString()} shown${scan.folderPath ? ` · ${scan.folderPath}` : ""}`}
           </Typography>
+          {scan.files.length > 0 && (
+            <TriageResultToolbar
+              files={scan.files}
+              filters={filters}
+              sort={sort}
+              onFilters={setFilters}
+              onSort={setSort}
+            />
+          )}
           {scan.truncated && (
             <Alert severity="warning">
               {scan.omittedFileCount.toLocaleString()} more CSV file{scan.omittedFileCount === 1 ? "" : "s"} were left out of this scan.
@@ -242,75 +221,22 @@ export function TriageCatalogPanel() {
             <Typography variant="body2" color="text.secondary">
               No CSV files were found.
             </Typography>
+          ) : shown.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No files match these filters.
+            </Typography>
           ) : (
-            scan.files.map((file) => (
-              <Box
-                key={`${file.filePath}:${file.fileName}`}
-                sx={{
-                  border: 1,
-                  borderColor: "divider",
-                  borderRadius: 1,
-                  p: 1.5,
-                }}
-              >
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
-                  <Typography variant="subtitle2" sx={{ flex: 1, minWidth: 0, wordBreak: "break-all" }}>
-                    {file.fileName}
-                  </Typography>
-                  <Chip
-                    size="small"
-                    label={file.status}
-                    color={file.status === "Failed" ? "error" : "default"}
-                  />
-                </Stack>
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", wordBreak: "break-all" }}>
-                  {file.filePath}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 1 }}>
-                  {[
-                    formatBytes(file.sizeInBytes),
-                    file.sampleCount !== null ? `${file.sampleCount.toLocaleString()} samples` : null,
-                    file.lastWriteTimeUtc ? `modified ${new Date(file.lastWriteTimeUtc).toLocaleString()}` : null,
-                  ].filter((part) => part !== null).join(" · ")}
-                </Typography>
-                {file.matchedRuleCount !== null && (
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {`${file.matchedRuleCount.toLocaleString()} of ${(file.ruleResults ?? []).length.toLocaleString()} ${(file.ruleResults ?? []).length === 1 ? "rule" : "rules"} matched${file.firstRuleTimestamp ? ` · first at ${file.firstRuleTimestamp}` : ""}`}
-                  </Typography>
-                )}
-                {(file.ruleResults ?? []).map((result) => (
-                  <Typography
-                    key={`${file.filePath}:${result.ruleIndex}`}
-                    variant="body2"
-                    color={result.status === "Matched" ? "text.primary" : "text.secondary"}
-                  >
-                    {`${result.summary} · ${ruleStatusText(result)}`}
-                  </Typography>
-                ))}
-                {file.status === "Failed" ? (
-                  <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
-                    {file.error}
-                  </Typography>
-                ) : (
-                  <Stack spacing={0.5} sx={{ mt: 0.5 }}>
-                    <Typography variant="body2">{rangeText(file)}</Typography>
-                    <Typography variant="body2">{channelText(file)}</Typography>
-                    <Typography variant="body2" color="text.secondary">{qualityText(file)}</Typography>
-                    {file.missingData && file.missingData.missingValueCount > 0 && (
-                      <Typography variant="body2" color="text.secondary">
-                        {file.missingData.missingValueCount.toLocaleString()} missing value{file.missingData.missingValueCount === 1 ? "" : "s"} across {file.missingData.channelsWithMissingValues.toLocaleString()} channel{file.missingData.channelsWithMissingValues === 1 ? "" : "s"}
-                      </Typography>
-                    )}
-                    {file.importIssues.length > 0 && (
-                      <Typography variant="body2" color="text.secondary">
-                        {file.importIssues[0]}
-                        {file.importIssues.length > 1 ? ` (+${file.importIssues.length - 1} more)` : ""}
-                      </Typography>
-                    )}
-                  </Stack>
-                )}
-              </Box>
-            ))
+            shown.map((file) => {
+              const key = fileKey(file);
+              return (
+                <TriageFileCard
+                  key={key}
+                  file={file}
+                  review={reviews[key] ?? emptyReview()}
+                  onReview={(review) => updateReview(key, review)}
+                />
+              );
+            })
           )}
         </Stack>
       )}
