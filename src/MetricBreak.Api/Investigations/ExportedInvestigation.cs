@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MetricBreak.Api.Investigations;
 
 public sealed record ExportedInvestigation(
@@ -12,14 +14,34 @@ public sealed record ExportedInvestigation(
     InvestigationUiStateSnapshot? UiState = null,
     RecordingTimelineSnapshot? Timeline = null);
 
+[JsonConverter(typeof(RecordingExportSnapshotConverter))]
 public sealed record RecordingExportSnapshot(
     string SourceName,
     string SourceContentHash,
     long SourceSizeInBytes,
     string RecordingName,
     long SampleCount,
-    Guid RecordingId = default,
-    TimestampMappingSnapshot? TimestampMapping = null);
+    Guid RecordingId,
+    TimestampMappingSnapshot? TimestampMapping = null)
+{
+    public RecordingExportSnapshot(
+        string SourceName,
+        string SourceContentHash,
+        long SourceSizeInBytes,
+        string RecordingName,
+        long SampleCount,
+        TimestampMappingSnapshot? TimestampMapping = null)
+        : this(
+            SourceName,
+            SourceContentHash,
+            SourceSizeInBytes,
+            RecordingName,
+            SampleCount,
+            Guid.Empty,
+            TimestampMapping)
+    {
+    }
+}
 
 /// <summary>
 /// The timestamp column and format used when this recording was imported.
