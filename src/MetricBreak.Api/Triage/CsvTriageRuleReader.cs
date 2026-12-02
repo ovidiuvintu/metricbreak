@@ -1,0 +1,173 @@
+using System.Globalization;
+using System.Text.Json;
+using MetricBreak.Domain.Breakpoints;
+using MetricBreak.Ingestion.Csv;
+
+namespace MetricBreak.Api.Triage;
+
+internal static class CsvTriageRuleReader
+{
+    public const int MaxRules = 20;
+
+    private static readonly JsonSerializerOptions _json = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public static IReadOnlyList<CsvTriageRule> Read(
+        IReadOnlyList<CsvTriageRuleRequest>? rules)
+    {
+        if (rules is null || rules.Count == 0)
+            return [];
+
+        if (rules.Count > MaxRules)
+        {
+            throw new TriageRuleException(
+                $"A triage scan can apply at most {MaxRules.ToString(CultureInfo.InvariantCulture)} rules.");
+        }
+
+        var resolved = new CsvTriageRule[rules.Count];
+        for (var index = 0; index < rules.Count; index++)
+            resolved[index] = ReadOne(rules[index], index);
+
+        return resolved;
+    }
+
+    public static IReadOnlyList<CsvTriageRule> ReadJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        try
+        {
+            var rules = JsonSerializer.Deserialize<List<CsvTriageRuleRequest>>(json, _json);
+            return Read(rules);
+        }
+        catch (JsonException)
+        {
+            throw new TriageRuleException("Rules must be a JSON list.");
+        }
+    }
+
+    private static CsvTriageRule ReadOne(CsvTriageRuleRequest request, int index)
+    {
+        var label = $"Rule {index + 1}";
+        if (request is null || string.IsNullOrWhiteSpace(request.Kind))
+            throw new TriageRuleException($"{label} needs a kind.");
+
+        if (Is(request.Kind, "Condition"))
+            return ReadCondition(request, label);
+
+        if (Is(request.Kind, "MissingData"))
+            return ReadMissingData(request, label);
+
+        if (Is(request.Kind, "RequiredChannel"))
+            return new CsvTriageRule.ChannelPresence(RequiredName(request, label), Required: true);
+
+        if (Is(request.Kind, "AbsentChannel"))
+            return new CsvTriageRule.ChannelPresence(RequiredName(request, label), Required: false);
+
+        if (Is(request.Kind, "MinimumSamples"))
+            return new CsvTriageRule.SampleCount(RequiredCount(request, label), AtLeast: true);
+
+        if (Is(request.Kind, "MaximumSamples"))
+            return new CsvTriageRule.SampleCount(RequiredCount(request, label), AtLeast: false);
+
+        if (Is(request.Kind, "MinimumDuration"))
+            return new CsvTriageRule.Duration(RequiredDuration(request, label), AtLeast: true);
+
+        if (Is(request.Kind, "MaximumDuration"))
+            return new CsvTriageRule.Duration(RequiredDuration(request, label), AtLeast: false);
+
+        throw new TriageRuleException($"{label} has an unknown kind '{request.Kind.Trim()}'.");
+    }
+
+    private static CsvTriageRule ReadCondition(CsvTriageRuleRequest request, string label)
+    {
+        var name = RequiredName(request, label);
+        if (!Enum.TryParse<ComparisonOperator>(request.Operator, ignoreCase: true, out var op) ||
+            !Enum.IsDefined(op))
+        {
+            throw new TriageRuleException($"{label} has an unknown comparison operator.");
+        }
+
+        var threshold = request.Threshold ?? 0;
+        if (op != ComparisonOperator.Changed && request.Threshold is null)
+            throw new TriageRuleException($"{label} needs a threshold.");
+
+        if (!double.IsFinite(threshold))
+            throw new TriageRuleException($"{label} threshold must be a finite number.");
+
+        return new CsvTriageRule.Condition(
+            name,
+            op,
+            threshold,
+            string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim());
+    }
+
+    private static CsvTriageRule ReadMissingData(CsvTriageRuleRequest request, string label)
+    {
+        if (request.MinimumSeconds is not double seconds ||
+            !double.IsFinite(seconds) ||
+            seconds <= 0)
+        {
+            throw new TriageRuleException(
+                $"{label} needs a missing-data duration greater than zero.");
+        }
+
+        var name = string.IsNullOrWhiteSpace(request.ChannelName)
+            ? null
+            : request.ChannelName.Trim();
+
+        return new CsvTriageRule.MissingData(name, seconds);
+    }
+
+    private static string RequiredName(CsvTriageRuleRequest request, string label)
+    {
+        if (string.IsNullOrWhiteSpace(request.ChannelName))
+            throw new TriageRuleException($"{label} needs a channel name.");
+
+        return request.ChannelName.Trim();
+    }
+
+    private static long RequiredCount(CsvTriageRuleRequest request, string label)
+    {
+        if (request.SampleCount is not long count || count < 0)
+            throw new TriageRuleException($"{label} needs a sample count of zero or more.");
+
+        return count;
+    }
+
+    private static double RequiredDuration(CsvTriageRuleRequest request, string label)
+    {
+        if (request.DurationSeconds is not double seconds ||
+            !double.IsFinite(seconds) ||
+            seconds < 0)
+        {
+            throw new TriageRuleException($"{label} needs a duration of zero or more seconds.");
+        }
+
+        return seconds;
+    }
+
+    private static bool Is(string actual, string expected) =>
+        string.Equals(actual.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+}
+
+internal sealed class TriageRuleException : ArgumentException
+{
+    public TriageRuleException(string message)
+        : base(message)
+    {
+    }
+}
+
+public sealed record CsvTriageRuleRequest(
+    string Kind,
+    string? ChannelName = null,
+    string? Operator = null,
+    double? Threshold = null,
+    string? Value = null,
+    double? MinimumSeconds = null,
+    long? SampleCount = null,
+    double? DurationSeconds = null);

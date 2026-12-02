@@ -1,0 +1,129 @@
+import type { ComparisonOperator } from "../recordings/breakpointApi";
+import type { TriageRuleKind, TriageRuleRequest } from "./triageApi";
+
+export interface TriageRuleDraft {
+  id: string;
+  kind: TriageRuleKind;
+  channelName: string;
+  operator: ComparisonOperator;
+  threshold: string;
+  value: string;
+  minimumSeconds: string;
+  sampleCount: string;
+  durationSeconds: string;
+}
+
+export const ruleKindOptions: { value: TriageRuleKind; label: string }[] = [
+  { value: "Condition", label: "Channel condition" },
+  { value: "MissingData", label: "Missing data" },
+  { value: "RequiredChannel", label: "Required channel" },
+  { value: "AbsentChannel", label: "Absent channel" },
+  { value: "MinimumSamples", label: "Minimum samples" },
+  { value: "MaximumSamples", label: "Maximum samples" },
+  { value: "MinimumDuration", label: "Minimum duration" },
+  { value: "MaximumDuration", label: "Maximum duration" },
+];
+
+export const conditionOperators: { value: ComparisonOperator; label: string }[] = [
+  { value: "GreaterThan", label: ">" },
+  { value: "GreaterThanOrEqual", label: ">=" },
+  { value: "LessThan", label: "<" },
+  { value: "LessThanOrEqual", label: "<=" },
+  { value: "Equal", label: "==" },
+  { value: "NotEqual", label: "!=" },
+  { value: "Changed", label: "Changed" },
+  { value: "RisingEdge", label: "Rising edge" },
+  { value: "FallingEdge", label: "Falling edge" },
+];
+
+export function createRuleDraft(): TriageRuleDraft {
+  return {
+    id: crypto.randomUUID(),
+    kind: "Condition",
+    channelName: "",
+    operator: "GreaterThan",
+    threshold: "",
+    value: "",
+    minimumSeconds: "",
+    sampleCount: "",
+    durationSeconds: "",
+  };
+}
+
+export function rulesFromDrafts(drafts: TriageRuleDraft[]): { rules: TriageRuleRequest[] } | { error: string } {
+  const rules: TriageRuleRequest[] = [];
+  for (let index = 0; index < drafts.length; index++) {
+    const parsed = parseDraft(drafts[index], index + 1);
+    if ("error" in parsed) return parsed;
+    rules.push(parsed.rule);
+  }
+
+  return { rules };
+}
+
+function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleRequest } | { error: string } {
+  const label = `Rule ${number}`;
+  const channelName = draft.channelName.trim();
+
+  if (draft.kind === "Condition") {
+    if (!channelName) return { error: `${label} needs a channel name.` };
+    const needsThreshold = draft.operator !== "Changed";
+    const threshold = parseNumber(draft.threshold);
+    if (needsThreshold && threshold === null) {
+      return { error: `${label} needs a finite threshold.` };
+    }
+    return {
+      rule: {
+        kind: "Condition",
+        channelName,
+        operator: draft.operator,
+        threshold: threshold ?? 0,
+        value: draft.value.trim() || undefined,
+      },
+    };
+  }
+
+  if (draft.kind === "MissingData") {
+    const minimumSeconds = parseNumber(draft.minimumSeconds);
+    if (minimumSeconds === null || minimumSeconds <= 0) {
+      return { error: `${label} needs a missing-data duration greater than zero.` };
+    }
+    return {
+      rule: {
+        kind: "MissingData",
+        channelName: channelName || undefined,
+        minimumSeconds,
+      },
+    };
+  }
+
+  if (draft.kind === "RequiredChannel" || draft.kind === "AbsentChannel") {
+    if (!channelName) return { error: `${label} needs a channel name.` };
+    return { rule: { kind: draft.kind, channelName } };
+  }
+
+  if (draft.kind === "MinimumSamples" || draft.kind === "MaximumSamples") {
+    const sampleCount = parseCount(draft.sampleCount);
+    if (sampleCount === null) return { error: `${label} needs a sample count of zero or more.` };
+    return { rule: { kind: draft.kind, sampleCount } };
+  }
+
+  const durationSeconds = parseNumber(draft.durationSeconds);
+  if (durationSeconds === null || durationSeconds < 0) {
+    return { error: `${label} needs a duration of zero or more seconds.` };
+  }
+  return { rule: { kind: draft.kind, durationSeconds } };
+}
+
+function parseNumber(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
+
+function parseCount(text: string): number | null {
+  const value = parseNumber(text);
+  if (value === null || value < 0 || !Number.isInteger(value)) return null;
+  return value;
+}

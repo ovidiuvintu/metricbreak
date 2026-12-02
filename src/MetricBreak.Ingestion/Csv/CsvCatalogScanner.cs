@@ -33,6 +33,7 @@ public sealed class CsvCatalogScanner
 
     public CsvCatalogScan ScanFolder(
         string folderPath,
+        IReadOnlyList<CsvTriageRule>? rules = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(folderPath))
@@ -57,7 +58,7 @@ public sealed class CsvCatalogScanner
             .Select(path => new CsvCatalogSource(path, path, ReadLastWriteTime: true))
             .ToArray();
 
-        var files = ScanSources(sources, cancellationToken);
+        var files = ScanSources(sources, rules, cancellationToken);
         var omitted = csvFiles.Length - selected.Length;
 
         return new CsvCatalogScan(
@@ -70,12 +71,13 @@ public sealed class CsvCatalogScanner
 
     public CsvCatalogScan ScanPaths(
         IReadOnlyList<CsvCatalogSource> sources,
+        IReadOnlyList<CsvTriageRule>? rules = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sources);
 
         var selected = sources.Take(_maxFiles).ToArray();
-        var files = ScanSources(selected, cancellationToken);
+        var files = ScanSources(selected, rules, cancellationToken);
         var omitted = sources.Count - selected.Length;
 
         return new CsvCatalogScan(
@@ -88,13 +90,14 @@ public sealed class CsvCatalogScanner
 
     private CsvCatalogFile[] ScanSources(
         IReadOnlyList<CsvCatalogSource> sources,
+        IReadOnlyList<CsvTriageRule>? rules,
         CancellationToken cancellationToken)
     {
         var files = new CsvCatalogFile[sources.Count];
         for (var index = 0; index < sources.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            files[index] = ScanSource(sources[index], cancellationToken);
+            files[index] = ScanSource(sources[index], rules, cancellationToken);
         }
 
         return files;
@@ -102,6 +105,7 @@ public sealed class CsvCatalogScanner
 
     private CsvCatalogFile ScanSource(
         CsvCatalogSource source,
+        IReadOnlyList<CsvTriageRule>? rules,
         CancellationToken cancellationToken)
     {
         var displayPath = string.IsNullOrWhiteSpace(source.DisplayPath)
@@ -163,7 +167,7 @@ public sealed class CsvCatalogScanner
                 mapping: null,
                 cancellationToken: cancellationToken);
 
-            return Describe(fileName, displayPath, size, lastWrite, imported);
+            return Describe(fileName, displayPath, size, lastWrite, imported, rules, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -176,7 +180,9 @@ public sealed class CsvCatalogScanner
         string displayPath,
         long size,
         DateTimeOffset? lastWrite,
-        ImportedCsvRecording imported)
+        ImportedCsvRecording imported,
+        IReadOnlyList<CsvTriageRule>? rules,
+        CancellationToken cancellationToken)
     {
         SamplingHealth? health = null;
         if (imported.Reader.SampleCount > 0 && imported.Channels.Count > 0)
@@ -240,6 +246,34 @@ public sealed class CsvCatalogScanner
                 health.IntervalMaximumNanoseconds);
         }
 
+        IReadOnlyList<CsvTriageRuleResult> ruleResults = [];
+        int? matchedRuleCount = null;
+        long? firstRuleSample = null;
+        string? firstRuleTimestamp = null;
+        if (rules is { Count: > 0 })
+        {
+            ruleResults = CsvTriageRuleEvaluator.Evaluate(
+                imported,
+                rules,
+                cancellationToken);
+            matchedRuleCount = 0;
+            foreach (var result in ruleResults)
+            {
+                if (result.Status != CsvTriageRuleEvaluator.MatchedStatus)
+                    continue;
+
+                matchedRuleCount++;
+                if (result.FirstSampleSequence is not long sequence)
+                    continue;
+
+                if (firstRuleSample is null || sequence < firstRuleSample)
+                {
+                    firstRuleSample = sequence;
+                    firstRuleTimestamp = result.FirstTimestamp;
+                }
+            }
+        }
+
         return new CsvCatalogFile(
             fileName,
             displayPath,
@@ -256,7 +290,11 @@ public sealed class CsvCatalogScanner
             channels,
             quality,
             new CsvCatalogMissingData(missingValueCount, channelsWithMissing),
-            imported.ImportIssues);
+            imported.ImportIssues,
+            ruleResults,
+            matchedRuleCount,
+            firstRuleSample,
+            firstRuleTimestamp);
     }
 
     private static string FormatTimestamp(long nanoseconds, bool elapsed) =>
@@ -323,7 +361,11 @@ public sealed record CsvCatalogFile(
     IReadOnlyList<CsvCatalogChannel> Channels,
     CsvCatalogTimestampQuality? TimestampQuality,
     CsvCatalogMissingData? MissingData,
-    IReadOnlyList<string> ImportIssues);
+    IReadOnlyList<string> ImportIssues,
+    IReadOnlyList<CsvTriageRuleResult>? RuleResults = null,
+    int? MatchedRuleCount = null,
+    long? FirstRuleSampleSequence = null,
+    string? FirstRuleTimestamp = null);
 
 public sealed record CsvCatalogChannel(
     string Name,

@@ -22,6 +22,37 @@ export interface TriageMissingData {
   channelsWithMissingValues: number;
 }
 
+export type TriageRuleKind =
+  | "Condition"
+  | "MissingData"
+  | "RequiredChannel"
+  | "AbsentChannel"
+  | "MinimumSamples"
+  | "MaximumSamples"
+  | "MinimumDuration"
+  | "MaximumDuration";
+
+export interface TriageRuleRequest {
+  kind: TriageRuleKind;
+  channelName?: string;
+  operator?: string;
+  threshold?: number;
+  value?: string;
+  minimumSeconds?: number;
+  sampleCount?: number;
+  durationSeconds?: number;
+}
+
+export interface TriageRuleResult {
+  ruleIndex: number;
+  summary: string;
+  status: string;
+  matchCount: number;
+  firstSampleSequence: number | null;
+  firstTimestamp: string | null;
+  detail: string | null;
+}
+
 export interface TriageFile {
   fileName: string;
   filePath: string;
@@ -39,6 +70,10 @@ export interface TriageFile {
   timestampQuality: TriageTimestampQuality | null;
   missingData: TriageMissingData | null;
   importIssues: string[];
+  ruleResults: TriageRuleResult[] | null;
+  matchedRuleCount: number | null;
+  firstRuleSampleSequence: number | null;
+  firstRuleTimestamp: string | null;
 }
 
 export interface TriageScan {
@@ -50,10 +85,10 @@ export interface TriageScan {
 }
 
 export const triageApi = {
-  scanFolder(folderPath: string): Promise<TriageScan> {
+  scanFolder(folderPath: string, rules: TriageRuleRequest[]): Promise<TriageScan> {
     return apiRequest<TriageScan>("/api/triage/scans", {
       method: "POST",
-      body: JSON.stringify({ folderPath }),
+      body: JSON.stringify({ folderPath, rules }),
     });
   },
 
