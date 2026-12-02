@@ -5,3 +5,7 @@
 **/.vs/
 .git/
 .gitignore
+artifacts/
+tests/
+benchmarks/
+docs/
