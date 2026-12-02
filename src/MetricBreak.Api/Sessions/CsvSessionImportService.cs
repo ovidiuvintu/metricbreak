@@ -1,4 +1,3 @@
-using System.Text;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Ingestion.Csv;
 
@@ -34,7 +33,10 @@ public sealed class CsvSessionImportService
             file,
             path =>
             {
-                var imported = _importer.Import(path, mapping);
+                var imported = _importer.Import(
+                    path,
+                    mapping,
+                    cancellationToken: cancellationToken);
                 _catalog.RegisterImportedRecording(imported, path);
                 var sessionId = _manager.Create(imported);
 
@@ -43,7 +45,8 @@ public sealed class CsvSessionImportService
                     imported.Recording.Id,
                     imported.Recording.Name,
                     imported.Reader.SampleCount,
-                    "Ready"));
+                    "Ready",
+                    CsvImportWarnings.ForResponse(imported.ImportIssues)));
             },
             cancellationToken);
     }
@@ -56,7 +59,19 @@ public sealed class CsvSessionImportService
         return UseTemporaryFileAsync(file, path =>
         {
             using var reader = OpenReader(path);
-            var inspection = CsvTimestampInspector.Inspect(reader, mapping);
+            TimestampInspection inspection;
+            try
+            {
+                inspection = CsvTimestampInspector.Inspect(
+                    reader,
+                    mapping,
+                    cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                CsvText.ThrowIfUnsupportedEncoding(exception);
+                throw;
+            }
             var detection = inspection.Detection;
             var applied = inspection.Applied;
 
@@ -79,7 +94,7 @@ public sealed class CsvSessionImportService
                         row.Raw,
                         row.Normalized))
                     .ToArray(),
-                detection.Note));
+                inspection.Note));
         }, cancellationToken);
     }
 
@@ -95,7 +110,10 @@ public sealed class CsvSessionImportService
     {
         return UseTemporaryFileAsync(
             file,
-            path => Task.FromResult(_importer.Import(path, mapping)),
+            path => Task.FromResult(_importer.Import(
+                path,
+                mapping,
+                cancellationToken: cancellationToken)),
             cancellationToken);
     }
 
@@ -151,11 +169,37 @@ public sealed class CsvSessionImportService
         }
     }
 
-    private static StreamReader OpenReader(string path) =>
-        new(
-            path,
-            new UTF8Encoding(
-                encoderShouldEmitUTF8Identifier: false,
-                throwOnInvalidBytes: true),
-            detectEncodingFromByteOrderMarks: true);
+    private static StreamReader OpenReader(string path)
+    {
+        var stream = File.OpenRead(path);
+        try
+        {
+            return CsvText.Open(stream);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+}
+
+internal static class CsvImportWarnings
+{
+    public static IReadOnlyList<string>? ForResponse(IReadOnlyList<string>? issues)
+    {
+        if (issues is null || issues.Count == 0)
+            return null;
+
+        const int limit = 12;
+        if (issues.Count <= limit)
+            return issues;
+
+        var reported = new string[limit + 1];
+        for (var index = 0; index < limit; index++)
+            reported[index] = issues[index];
+
+        reported[limit] = $"{issues.Count - limit} more CSV problems were found.";
+        return reported;
+    }
 }

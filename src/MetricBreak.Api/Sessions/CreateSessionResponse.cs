@@ -5,4 +5,5 @@ public sealed record CreateSessionResponse(
     Guid RecordingId,
     string RecordingName,
     long SampleCount,
-    string Status);
+    string Status,
+    IReadOnlyList<string>? Warnings = null);

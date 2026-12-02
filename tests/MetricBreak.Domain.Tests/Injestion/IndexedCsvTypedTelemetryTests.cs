@@ -68,11 +68,17 @@ public sealed class IndexedCsvTypedTelemetryTests
     [InlineData("NaN")]
     [InlineData("Infinity")]
     [InlineData("-Infinity")]
-    public void NonFiniteTokens_AreRejected(string token)
+    public void NonFiniteTokens_AreMissingMeasurements(string token)
     {
-        var csv = $"Timestamp,Pressure\n2026-11-15T10:00:00Z,{token}\n";
-        Assert.Throws<FormatException>(() =>
-            new IndexedCsvTelemetryParser().Parse(new StringReader(csv)));
+        var csv = $"Timestamp,Pressure\n2026-11-15T10:00:00Z,12\n2026-11-15T10:00:01Z,{token}\n";
+        var result = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+
+        Assert.Equal(ChannelValueType.Numeric, result.Channels[0].ValueType);
+        Assert.Equal(12d, result.Samples[0].GetValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[1].GetTypedValue(result.Channels[0].Id));
+        Assert.Contains(
+            result.ImportIssues,
+            issue => issue.Contains(token, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -81,5 +87,70 @@ public sealed class IndexedCsvTypedTelemetryTests
         const string csv = "Timestamp,Pressure\n2026-11-15T10:00:00Z,\n";
         Assert.Throws<FormatException>(() =>
             new IndexedCsvTelemetryParser().Parse(new StringReader(csv)));
+    }
+
+    [Fact]
+    public void MissingDataTokens_KeepANumericChannelNumeric()
+    {
+        const string csv = """
+            Timestamp,Pressure,Enabled
+            2026-11-15T10:00:00Z,12,true
+            2026-11-15T10:00:01Z,N/A,N/A
+            2026-11-15T10:00:02Z,15,false
+            """;
+
+        var result = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+
+        Assert.Equal(ChannelValueType.Numeric, result.Channels[0].ValueType);
+        Assert.Equal(ChannelValueType.Boolean, result.Channels[1].ValueType);
+        Assert.Null(result.Samples[1].GetTypedValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[1].GetTypedValue(result.Channels[1].Id));
+        Assert.False(Assert.IsType<ChannelValue.Boolean>(
+            result.Samples[2].GetTypedValue(result.Channels[1].Id)).Value);
+        Assert.Contains(result.ImportIssues, issue => issue.Contains("Pressure", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ShortRecord_IsSkippedAndTheRestIsImported()
+    {
+        const string csv = """
+            Timestamp,Pressure,Rate
+            2026-11-15T10:00:00Z,12,1
+            2026-11-15T10:00:01Z,13
+            2026-11-15T10:00:02Z,14,2
+            """;
+
+        var result = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+
+        Assert.Equal(2, result.Samples.Count);
+        Assert.Equal(14d, result.Samples[1].GetValue(result.Channels[0].Id));
+        Assert.Contains(
+            result.ImportIssues,
+            issue => issue.Contains("record 3", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void UnterminatedQuote_NamesTheRecord()
+    {
+        const string csv = "Timestamp,Pressure\n2026-11-15T10:00:00Z,\"12\n";
+        var error = Assert.Throws<FormatException>(() =>
+            new IndexedCsvTelemetryParser().Parse(new StringReader(csv)));
+
+        Assert.Contains("record 2", error.Message, StringComparison.Ordinal);
+        Assert.Contains("column 2", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CancelledImport_Stops()
+    {
+        const string csv = "Timestamp,Pressure\n2026-11-15T10:00:00Z,12\n";
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            new IndexedCsvTelemetryParser().Parse(
+                new StringReader(csv),
+                mapping: null,
+                cancelled.Token));
     }
 }

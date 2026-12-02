@@ -207,7 +207,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [ ] Open a selected recording directly at its first relevant match.
 - [ ] Persist catalog identity, scan metadata, rule-set version, and stale-file state.
 - [ ] Browser end-to-end coverage for the complete CSV workflow.
-- [ ] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
+- [x] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
 - [ ] Large-file performance and memory validation with explicit targets.
 - [ ] Versioned investigation schema and migration handling.
 - [x] One-step Windows launch (`Launch-MetricBreak.cmd`) that serves the UI and API locally without external network access.

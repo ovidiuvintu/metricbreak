@@ -219,7 +219,7 @@ public sealed class CsvRecordingImporterTests
     }
 
     [Fact]
-    public void Import_InvalidUtf8_ThrowsDecoderFallbackException()
+    public void Import_InvalidUtf8_ExplainsHowToSaveTheFile()
     {
         var path = Path.Combine(
             Path.GetTempPath(),
@@ -234,8 +234,35 @@ public sealed class CsvRecordingImporterTests
                 0x70, 0x0A, 0xFF
             });
 
-            Assert.Throws<DecoderFallbackException>(() =>
+            var error = Assert.Throws<FormatException>(() =>
                 new CsvRecordingImporter().Import(path));
+            Assert.Contains("UTF-8", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Import_Utf16Bom_IsAccepted()
+    {
+        const string csv = "Timestamp,Pressure\n2026-11-15T10:00:00Z,12\n";
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            $"{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            var encoding = new UnicodeEncoding(bigEndian: false, byteOrderMark: true);
+            var payload = encoding.GetBytes(csv);
+            var preamble = encoding.GetPreamble();
+            var bytes = new byte[preamble.Length + payload.Length];
+            preamble.CopyTo(bytes, 0);
+            payload.CopyTo(bytes, preamble.Length);
+            File.WriteAllBytes(path, bytes);
+            var imported = new CsvRecordingImporter().Import(path);
+            Assert.Equal(1, imported.Reader.SampleCount);
         }
         finally
         {

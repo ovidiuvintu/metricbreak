@@ -10,11 +10,12 @@ public sealed class IndexedCsvTelemetryParser
 
     public IndexedCsvTelemetryResult Parse(
         TextReader reader,
-        TimestampMapping? mapping)
+        TimestampMapping? mapping,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
-        var table = CsvTable.Read(reader);
+        var table = CsvTable.Read(reader, cancellationToken);
         var inspection = CsvTimestampInspector.Inspect(table, mapping);
         if (mapping is null && inspection.Detection.Ambiguous)
         {
@@ -37,50 +38,72 @@ public sealed class IndexedCsvTelemetryParser
             .Select(index => table.Headers[index])
             .ToArray();
 
+        var issues = new List<string>(table.Issues);
+        var omittedIssues = 0;
         var stamped = new List<(TelemetryTimestamp Timestamp, string[] Values)>(table.Rows.Count);
+        string? firstTimestampIssue = null;
         for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
-            var recordNumber = rowIndex + 2;
+            cancellationToken.ThrowIfCancellationRequested();
+            var recordNumber = table.RecordNumbers[rowIndex];
             var row = table.Rows[rowIndex];
-            var timestamp = TimestampParser.Parse(
-                row[applied.ColumnIndex],
-                applied.Format,
-                recordNumber);
+            if (!TimestampParser.TryParse(
+                    row[applied.ColumnIndex],
+                    applied.Format,
+                    out var timestamp,
+                    out var failure))
+            {
+                var message = TimestampParser.Describe(failure, applied.Format, recordNumber)
+                    + " That record was skipped.";
+                firstTimestampIssue ??= message;
+                AddIssue(issues, ref omittedIssues, message);
+                continue;
+            }
 
             var values = new string[channelIndexes.Length];
             for (var i = 0; i < channelIndexes.Length; i++)
-            {
                 values[i] = row[channelIndexes[i]];
-                if (IsNonFiniteToken(values[i]))
-                {
-                    throw new FormatException(
-                        $"Invalid numeric value at record {recordNumber}, column {channelIndexes[i] + 1}.");
-                }
-            }
 
             stamped.Add((timestamp, values));
+        }
+
+        if (stamped.Count == 0)
+        {
+            throw new FormatException(
+                firstTimestampIssue ?? "CSV contains no telemetry samples.");
         }
 
         var types = new ChannelValueType[names.Length];
         for (var column = 0; column < names.Length; column++)
         {
-            var nonEmpty = stamped
+            var measured = stamped
                 .Select(row => row.Values[column])
-                .Where(value => value.Length != 0)
+                .Where(value => !IsExplicitMissingToken(value) && value.Length != 0)
                 .ToArray();
 
-            if (nonEmpty.Length == 0)
+            if (measured.Length == 0)
             {
                 throw new FormatException(
                     $"Cannot infer type for empty channel '{names[column]}'.");
             }
 
-            if (nonEmpty.All(IsFiniteNumeric))
+            if (measured.All(IsFiniteNumeric))
                 types[column] = ChannelValueType.Numeric;
-            else if (nonEmpty.All(IsBoolean))
+            else if (measured.All(IsBoolean))
                 types[column] = ChannelValueType.Boolean;
             else
                 types[column] = ChannelValueType.Categorical;
+
+            var example = stamped
+                .Select(row => row.Values[column])
+                .FirstOrDefault(IsExplicitMissingToken);
+            if (example is not null)
+            {
+                AddIssue(
+                    issues,
+                    ref omittedIssues,
+                    $"Channel '{names[column]}' contains missing-data tokens such as '{example.Trim()}'. Those cells were left empty.");
+            }
         }
 
         var channels = names.Select((name, i) =>
@@ -94,7 +117,7 @@ public sealed class IndexedCsvTelemetryParser
             for (var column = 0; column < channels.Length; column++)
             {
                 var raw = row.Values[column];
-                if (raw.Length == 0)
+                if (raw.Length == 0 || IsExplicitMissingToken(raw))
                     continue;
 
                 values[column] = types[column] switch
@@ -117,12 +140,27 @@ public sealed class IndexedCsvTelemetryParser
             applied.Format,
             samples);
 
+        if (omittedIssues > 0)
+            issues.Add($"{omittedIssues} more CSV problems were found.");
+
         return new IndexedCsvTelemetryResult(
             channels,
             samples,
             applied.Origin,
             timeline,
-            applied);
+            applied,
+            issues);
+    }
+
+    private static void AddIssue(
+        List<string> issues,
+        ref int omittedIssues,
+        string message)
+    {
+        if (issues.Count < 32)
+            issues.Add(message);
+        else
+            omittedIssues++;
     }
 
     private static bool IsFiniteNumeric(string value) =>
@@ -132,7 +170,36 @@ public sealed class IndexedCsvTelemetryParser
     private static bool IsBoolean(string value) =>
         bool.TryParse(value, out _);
 
-    private static bool IsNonFiniteToken(string value) =>
-        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture,
-            out var number) && !double.IsFinite(number);
+    private static bool IsExplicitMissingToken(string value)
+    {
+        if (value.Length == 0)
+            return false;
+
+        if (_missingTokens.Contains(value.Trim()))
+            return true;
+
+        return double.TryParse(
+                value,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var number)
+            && !double.IsFinite(number);
+    }
+
+    private static readonly HashSet<string> _missingTokens =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "n/a",
+            "na",
+            "null",
+            "nan",
+            "infinity",
+            "-infinity",
+            "+infinity",
+            "-",
+            "--",
+            "#n/a",
+            "#value!",
+            "#div/0!"
+        };
 }

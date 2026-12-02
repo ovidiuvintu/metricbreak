@@ -5,7 +5,7 @@ namespace MetricBreak.Ingestion.Csv;
 
 internal static class CsvRecordReader
 {
-    public static List<string>? ReadRecord(TextReader reader)
+    public static List<string>? ReadRecord(TextReader reader, int recordNumber = 0)
     {
         var fields = new List<string>();
         var field = new StringBuilder();
@@ -22,8 +22,10 @@ internal static class CsvRecordReader
             if (next == -1)
             {
                 if (inQuotes)
-                    throw new FormatException(
-                        "Unterminated quoted CSV field.");
+                    throw new FormatException(Locate(
+                        "Unterminated quoted CSV field",
+                        recordNumber,
+                        fields.Count + 1));
 
                 if (!sawInput)
                     return null;
@@ -78,16 +80,20 @@ internal static class CsvRecordReader
 
             if (quotedFieldClosed)
             {
-                throw new FormatException(
-                    "Unexpected character after closing CSV quote.");
+                throw new FormatException(Locate(
+                    "Unexpected character after closing CSV quote",
+                    recordNumber,
+                    fields.Count + 1));
             }
 
             if (c == '"')
             {
                 if (!atFieldStart)
                 {
-                    throw new FormatException(
-                        "Unexpected quote inside unquoted CSV field.");
+                    throw new FormatException(Locate(
+                        "Unexpected quote inside unquoted CSV field",
+                        recordNumber,
+                        fields.Count + 1));
                 }
 
                 inQuotes = true;
@@ -99,4 +105,9 @@ internal static class CsvRecordReader
             atFieldStart = false;
         }
     }
+
+    private static string Locate(string message, int recordNumber, int column) =>
+        recordNumber > 0
+            ? $"{message} at record {recordNumber}, column {column}."
+            : $"{message}.";
 }
