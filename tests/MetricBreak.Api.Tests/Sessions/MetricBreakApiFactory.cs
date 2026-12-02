@@ -11,7 +11,7 @@ using MetricBreak.Api.Workspaces;
 
 namespace MetricBreak.Api.Tests.Sessions;
 
-public sealed class MetricBreakApiFactory
+public class MetricBreakApiFactory
     : WebApplicationFactory<Program>
 {
     private readonly string _workspaceStatePath;

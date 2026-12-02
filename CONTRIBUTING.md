@@ -30,6 +30,8 @@ npm install
 npm run dev
 ```
 
+On Windows, `Launch-MetricBreak.cmd` builds a self-contained package and starts the API and web UI together at <http://127.0.0.1:5069>. Once built, `artifacts\metricbreak-windows\Launch.cmd` starts that package without network access.
+
 Stop a running `MetricBreak.Api` process before rebuilding if Windows file locks block the build.
 
 ## Pull requests

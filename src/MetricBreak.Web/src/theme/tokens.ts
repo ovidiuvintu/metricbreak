@@ -60,4 +60,4 @@ export const colors = {
 } as const;
 
 export const fontFamily =
-  '"Source Sans Pro", Arial, sans-serif';
+  '"Segoe UI", "Source Sans 3", "Source Sans Pro", Arial, sans-serif';
