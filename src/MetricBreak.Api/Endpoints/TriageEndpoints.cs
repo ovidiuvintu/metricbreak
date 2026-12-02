@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+using MetricBreak.Api.Triage;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Endpoints;
@@ -15,7 +17,16 @@ internal static class TriageEndpoints
             {
                 try
                 {
-                    return Results.Ok(scanner.ScanFolder(request.FolderPath, cancellationToken));
+                    var rules = CsvTriageRuleReader.Read(request.Rules);
+                    return Results.Ok(scanner.ScanFolder(request.FolderPath, rules, cancellationToken));
+                }
+                catch (TriageRuleException exception)
+                {
+                    return Results.BadRequest(new
+                    {
+                        Code = "InvalidRules",
+                        Error = exception.Message,
+                    });
                 }
                 catch (ArgumentException exception)
                 {
@@ -52,9 +63,24 @@ internal static class TriageEndpoints
             "/api/triage/scans/files",
             async (
                 IFormFileCollection files,
+                [FromForm] string? rules,
                 CsvCatalogScanner scanner,
                 CancellationToken cancellationToken) =>
             {
+                IReadOnlyList<CsvTriageRule> parsedRules;
+                try
+                {
+                    parsedRules = CsvTriageRuleReader.ReadJson(rules);
+                }
+                catch (TriageRuleException exception)
+                {
+                    return Results.BadRequest(new
+                    {
+                        Code = "InvalidRules",
+                        Error = exception.Message,
+                    });
+                }
+
                 if (files.Count == 0)
                 {
                     return Results.BadRequest(new
@@ -96,7 +122,7 @@ internal static class TriageEndpoints
                             ReadLastWriteTime: false);
                     }
 
-                    return Results.Ok(scanner.ScanPaths(sources, cancellationToken));
+                    return Results.Ok(scanner.ScanPaths(sources, parsedRules, cancellationToken));
                 }
                 finally
                 {
@@ -136,4 +162,6 @@ internal static class TriageEndpoints
     }
 }
 
-public sealed record ScanTriageFolderRequest(string FolderPath);
+public sealed record ScanTriageFolderRequest(
+    string FolderPath,
+    IReadOnlyList<CsvTriageRuleRequest>? Rules = null);

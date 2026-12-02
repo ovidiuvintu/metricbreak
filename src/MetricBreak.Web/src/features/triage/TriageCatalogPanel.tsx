@@ -12,7 +12,9 @@ import {
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
-import { triageApi, type TriageFile, type TriageScan } from "./triageApi";
+import { triageApi, type TriageFile, type TriageRuleResult, type TriageScan } from "./triageApi";
+import { TriageRulesEditor } from "./TriageRulesEditor";
+import { rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
 
 function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`;
@@ -54,6 +56,20 @@ function qualityText(file: TriageFile): string {
   return `${cadence} · ${gaps} · ${duplicates}${missingTimes}`;
 }
 
+function ruleStatusText(result: TriageRuleResult): string {
+  if (result.status === "Matched") {
+    if (result.firstTimestamp) {
+      const matches = `${result.matchCount.toLocaleString()} match${result.matchCount === 1 ? "" : "es"}`;
+      return `${matches}, first at ${result.firstTimestamp}`;
+    }
+    return "matched";
+  }
+  if (result.status === "NotApplicable") {
+    return result.detail ?? "does not apply";
+  }
+  return result.detail ? `no match · ${result.detail}` : "no match";
+}
+
 function rangeText(file: TriageFile): string {
   if (!file.timestampStart || !file.timestampEnd) return "No timestamp range";
   if (file.timestampStart === file.timestampEnd) return file.timestampStart;
@@ -66,6 +82,7 @@ export function TriageCatalogPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rules, setRules] = useState<TriageRuleDraft[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
 
@@ -75,11 +92,17 @@ export function TriageCatalogPanel() {
       return;
     }
 
+    const parsed = rulesFromDrafts(rules);
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
+    }
+
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      setScan(await triageApi.scanFolder(folderPath.trim()));
+      setScan(await triageApi.scanFolder(folderPath.trim(), parsed.rules));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to scan that folder.");
     } finally {
@@ -101,10 +124,19 @@ export function TriageCatalogPanel() {
       return;
     }
 
+    const parsed = rulesFromDrafts(rules);
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
+    }
+
     const body = new FormData();
     for (const file of csv) {
       const relative = file.webkitRelativePath || file.name;
       body.append("files", file, relative);
+    }
+    if (parsed.rules.length > 0) {
+      body.append("rules", JSON.stringify(parsed.rules));
     }
 
     setBusy(true);
@@ -130,8 +162,10 @@ export function TriageCatalogPanel() {
       <Typography variant="body2" color="text.secondary">
         Catalog CSV files and scan their metadata. Replay still opens one recording at a time.
         A folder path is read on the API host. Choosing files uploads them from this computer.
-        Subfolders of an API-host folder are not included.
+        Subfolders of an API-host folder are not included. Rules use the same comparisons as breakpoints.
       </Typography>
+
+      <TriageRulesEditor rules={rules} disabled={busy} onChange={setRules} />
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "flex-start" } }}>
         <TextField
@@ -239,6 +273,20 @@ export function TriageCatalogPanel() {
                     file.lastWriteTimeUtc ? `modified ${new Date(file.lastWriteTimeUtc).toLocaleString()}` : null,
                   ].filter((part) => part !== null).join(" · ")}
                 </Typography>
+                {file.matchedRuleCount !== null && (
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {`${file.matchedRuleCount.toLocaleString()} of ${(file.ruleResults ?? []).length.toLocaleString()} ${(file.ruleResults ?? []).length === 1 ? "rule" : "rules"} matched${file.firstRuleTimestamp ? ` · first at ${file.firstRuleTimestamp}` : ""}`}
+                  </Typography>
+                )}
+                {(file.ruleResults ?? []).map((result) => (
+                  <Typography
+                    key={`${file.filePath}:${result.ruleIndex}`}
+                    variant="body2"
+                    color={result.status === "Matched" ? "text.primary" : "text.secondary"}
+                  >
+                    {`${result.summary} · ${ruleStatusText(result)}`}
+                  </Typography>
+                ))}
                 {file.status === "Failed" ? (
                   <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
                     {file.error}

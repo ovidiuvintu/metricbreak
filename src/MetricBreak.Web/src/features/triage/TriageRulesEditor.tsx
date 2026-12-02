@@ -1,0 +1,199 @@
+import {
+  Box,
+  Button,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+
+import type { ComparisonOperator } from "../recordings/breakpointApi";
+import type { TriageRuleKind } from "./triageApi";
+import {
+  conditionOperators,
+  createRuleDraft,
+  ruleKindOptions,
+  type TriageRuleDraft,
+} from "./triageRules";
+
+interface TriageRulesEditorProps {
+  rules: TriageRuleDraft[];
+  disabled?: boolean;
+  onChange: (rules: TriageRuleDraft[]) => void;
+}
+
+export function TriageRulesEditor({
+  rules,
+  disabled = false,
+  onChange,
+}: TriageRulesEditorProps) {
+  function update(id: string, patch: Partial<TriageRuleDraft>) {
+    onChange(rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)));
+  }
+
+  return (
+    <Stack spacing={1}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Typography variant="subtitle2" sx={{ flex: 1 }}>
+          Rules
+        </Typography>
+        <Button
+          size="small"
+          startIcon={<AddIcon />}
+          disabled={disabled}
+          onClick={() => onChange([...rules, createRuleDraft()])}
+        >
+          Add rule
+        </Button>
+      </Stack>
+      {rules.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">
+          No rules yet. A scan without rules lists metadata only.
+        </Typography>
+      ) : (
+        rules.map((rule, index) => (
+          <Box
+            key={rule.id}
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "minmax(160px, 200px) 1fr auto" },
+              gap: 1,
+              alignItems: "start",
+            }}
+          >
+            <TextField
+              select
+              size="small"
+              label={`Rule ${index + 1}`}
+              value={rule.kind}
+              disabled={disabled}
+              onChange={(event) => update(rule.id, { kind: event.target.value as TriageRuleKind })}
+            >
+              {ruleKindOptions.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <RuleFields rule={rule} disabled={disabled} onChange={(patch) => update(rule.id, patch)} />
+            <Button
+              size="small"
+              color="inherit"
+              disabled={disabled}
+              onClick={() => onChange(rules.filter((item) => item.id !== rule.id))}
+              sx={{ mt: 0.5 }}
+            >
+              Remove
+            </Button>
+          </Box>
+        ))
+      )}
+    </Stack>
+  );
+}
+
+function RuleFields({
+  rule,
+  disabled,
+  onChange,
+}: {
+  rule: TriageRuleDraft;
+  disabled: boolean;
+  onChange: (patch: Partial<TriageRuleDraft>) => void;
+}) {
+  const needsChannel = rule.kind === "Condition"
+    || rule.kind === "RequiredChannel"
+    || rule.kind === "AbsentChannel"
+    || rule.kind === "MissingData";
+  const needsOperator = rule.kind === "Condition";
+  const needsThreshold = rule.kind === "Condition" && rule.operator !== "Changed";
+  const needsValue = rule.kind === "Condition"
+    && (rule.operator === "Equal" || rule.operator === "NotEqual");
+  const needsMissing = rule.kind === "MissingData";
+  const needsSamples = rule.kind === "MinimumSamples" || rule.kind === "MaximumSamples";
+  const needsDuration = rule.kind === "MinimumDuration" || rule.kind === "MaximumDuration";
+
+  return (
+    <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+      {needsChannel && (
+        <TextField
+          size="small"
+          label={rule.kind === "MissingData" ? "Channel (optional)" : "Channel"}
+          value={rule.channelName}
+          disabled={disabled}
+          onChange={(event) => onChange({ channelName: event.target.value })}
+          sx={{ flex: 1 }}
+        />
+      )}
+      {needsOperator && (
+        <TextField
+          select
+          size="small"
+          label="Operator"
+          value={rule.operator}
+          disabled={disabled}
+          onChange={(event) => onChange({ operator: event.target.value as ComparisonOperator })}
+          sx={{ minWidth: 140 }}
+        >
+          {conditionOperators.map((option) => (
+            <MenuItem key={option.value} value={option.value}>
+              {option.label}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
+      {needsThreshold && (
+        <TextField
+          size="small"
+          label="Threshold"
+          value={rule.threshold}
+          disabled={disabled}
+          onChange={(event) => onChange({ threshold: event.target.value })}
+          sx={{ width: { sm: 120 } }}
+        />
+      )}
+      {needsValue && (
+        <TextField
+          size="small"
+          label="Value"
+          placeholder="true, false, or text"
+          value={rule.value}
+          disabled={disabled}
+          onChange={(event) => onChange({ value: event.target.value })}
+          sx={{ flex: 1 }}
+        />
+      )}
+      {needsMissing && (
+        <TextField
+          size="small"
+          label="Longer than (seconds)"
+          value={rule.minimumSeconds}
+          disabled={disabled}
+          onChange={(event) => onChange({ minimumSeconds: event.target.value })}
+          sx={{ width: { sm: 180 } }}
+        />
+      )}
+      {needsSamples && (
+        <TextField
+          size="small"
+          label="Samples"
+          value={rule.sampleCount}
+          disabled={disabled}
+          onChange={(event) => onChange({ sampleCount: event.target.value })}
+          sx={{ width: { sm: 140 } }}
+        />
+      )}
+      {needsDuration && (
+        <TextField
+          size="small"
+          label="Seconds"
+          value={rule.durationSeconds}
+          disabled={disabled}
+          onChange={(event) => onChange({ durationSeconds: event.target.value })}
+          sx={{ width: { sm: 140 } }}
+        />
+      )}
+    </Stack>
+  );
+}
