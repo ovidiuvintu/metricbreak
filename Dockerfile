@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Builds two images: the API (target api) and the web client (target client).
-# The client proxies /api to the API container.
+# The client proxies /api, /scalar, and /openapi to the API container.
 #
 # If antivirus or a proxy replaces HTTPS certificates, pass that CA at build time:
 #   docker build --secret id=extra-ca,src=path/to/ca.crt --target api -t metricbreak-api:local .

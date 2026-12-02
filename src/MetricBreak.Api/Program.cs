@@ -28,11 +28,8 @@ if (bundledUiIndex is not null)
     app.UseStaticFiles();
 }
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-    app.MapScalarApiReference();
-}
+app.MapOpenApi();
+app.MapScalarApiReference();
 
 _ = app.Services
     .GetRequiredService<ProjectWorkspaceStore>()

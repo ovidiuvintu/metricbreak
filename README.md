@@ -319,7 +319,7 @@ docker compose up --build
 This starts two services:
 
 - Web client at <http://127.0.0.1:5069>. It serves the built UI and forwards `/api` to the API.
-- API at <http://127.0.0.1:5070>. Imported recordings and investigations are stored in the `metricbreak-data` volume.
+- API at <http://127.0.0.1:5070>. The Scalar reference is at <http://127.0.0.1:5070/scalar>. Imported recordings and investigations are stored in the `metricbreak-data` volume.
 
 Neither service calls external hosts while running. A project path entered in the UI is a path inside the API container. Mount a host folder on `/recordings` in `compose.yaml` when that project should stay on the host. CSV files chosen in the browser are uploaded and do not need that mount.
 
