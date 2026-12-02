@@ -1,0 +1,15 @@
+services:
+  metricbreak:
+    build:
+      context: .
+    image: metricbreak:local
+    ports:
+      - "127.0.0.1:5069:8080"
+    volumes:
+      - metricbreak-data:/var/lib/metricbreak
+      # Project paths typed in the UI are paths inside the container.
+      # Uncomment to keep a project on the host:
+      # - ./recordings:/recordings
+
+volumes:
+  metricbreak-data:

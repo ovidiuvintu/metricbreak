@@ -155,7 +155,7 @@ MetricBreak is closest to a **CSV-based technical MVP**, not a finished producti
 | Multi-file CSV triage | Required MVP capability; not yet implemented |
 | Browser and end-to-end validation | Incomplete |
 | Large-file and performance validation | Incomplete |
-| Packaging and installation | Windows one-step package via `Launch-MetricBreak.cmd`; no installer yet |
+| Packaging and installation | Windows package via `Launch-MetricBreak.cmd` and Docker Compose; no installer yet |
 
 Before calling the CSV MVP complete, the project needs to prove the full workflow with browser tests, multi-file triage, malformed-input recovery, large-file behavior, and investigation save/reopen scenarios.
 
@@ -211,6 +211,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [ ] Large-file performance and memory validation with explicit targets.
 - [ ] Versioned investigation schema and migration handling.
 - [x] One-step Windows launch (`Launch-MetricBreak.cmd`) that serves the UI and API locally without external network access.
+- [x] Docker Compose launch (`docker compose up --build`) that serves the UI and API locally without external network access.
 
 ### Make investigations shareable
 
@@ -308,6 +309,18 @@ The replay engine, recording model, breakpoint evaluation, and analysis logic ar
 After that build, `artifacts\metricbreak-windows\Launch.cmd` starts the same package with no SDK, Node, or network access. The UI is served by the API and uses local fonts, so it does not request Google Fonts or other external assets.
 
 The two-process development setup below remains the way to work on the API and the Vite dev server separately.
+
+## Local launch (Docker)
+
+```text
+docker compose up --build
+```
+
+This builds one image and serves the API and web UI at <http://127.0.0.1:5069>. Imported recordings and investigations are stored in the `metricbreak-data` volume. The running container does not call external services.
+
+A project path entered in the UI is a path inside the container. Mount a host folder on `/recordings` in `compose.yaml` when that project should stay on the host. CSV files chosen in the browser are uploaded and do not need that mount.
+
+If the build reports a certificate chain error because antivirus or a proxy replaces HTTPS certificates, export that CA in PEM form and run `docker compose build --secret id=extra-ca,src=path/to/ca.crt`.
 
 ## Development setup
 
