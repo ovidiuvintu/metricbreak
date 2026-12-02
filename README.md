@@ -152,7 +152,7 @@ MetricBreak is closest to a **CSV-based technical MVP**, not a finished producti
 | CSV investigation workflow | Mostly implemented |
 | Investigation persistence | Implemented foundation; further hardening needed |
 | Analysis | Initial functionality implemented; event-centered analysis remains |
-| Multi-file CSV triage | Catalog scan and deterministic rules are implemented; filtering, opening a match, and persistence remain |
+| Multi-file CSV triage | Catalog scan, rules, and filtering are implemented; opening a match and persistence remain |
 | Browser and end-to-end validation | Incomplete |
 | Large-file and performance validation | Incomplete |
 | Packaging and installation | Windows package via `Launch-MetricBreak.cmd` and Docker Compose; no installer yet |
@@ -203,7 +203,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Initial statistics, sampling-health, and channel comparison analysis.
 - [x] Catalog multiple CSV files or a folder and scan their metadata.
 - [x] Apply deterministic triage rules across the catalog.
-- [ ] Filter and prioritize triage results by status, priority, rule, and data quality.
+- [x] Filter and prioritize triage results by status, priority, rule, and data quality.
 - [ ] Open a selected recording directly at its first relevant match.
 - [ ] Persist catalog identity, scan metadata, rule-set version, and stale-file state.
 - [ ] Browser end-to-end coverage for the complete CSV workflow.
