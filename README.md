@@ -211,7 +211,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [ ] Large-file performance and memory validation with explicit targets.
 - [ ] Versioned investigation schema and migration handling.
 - [x] One-step Windows launch (`Launch-MetricBreak.cmd`) that serves the UI and API locally without external network access.
-- [x] Docker Compose launch (`docker compose up --build`) that serves the UI and API locally without external network access.
+- [x] Docker Compose launch (`docker compose up --build`) with a separate API and web client, and no external network access at runtime.
 
 ### Make investigations shareable
 
@@ -316,11 +316,20 @@ The two-process development setup below remains the way to work on the API and t
 docker compose up --build
 ```
 
-This builds one image and serves the API and web UI at <http://127.0.0.1:5069>. Imported recordings and investigations are stored in the `metricbreak-data` volume. The running container does not call external services.
+This starts two services:
 
-A project path entered in the UI is a path inside the container. Mount a host folder on `/recordings` in `compose.yaml` when that project should stay on the host. CSV files chosen in the browser are uploaded and do not need that mount.
+- Web client at <http://127.0.0.1:5069>. It serves the built UI and forwards `/api` to the API.
+- API at <http://127.0.0.1:5070>. Imported recordings and investigations are stored in the `metricbreak-data` volume.
 
-If the build reports a certificate chain error because antivirus or a proxy replaces HTTPS certificates, export that CA in PEM form and run `docker compose build --secret id=extra-ca,src=path/to/ca.crt`.
+Neither service calls external hosts while running. A project path entered in the UI is a path inside the API container. Mount a host folder on `/recordings` in `compose.yaml` when that project should stay on the host. CSV files chosen in the browser are uploaded and do not need that mount.
+
+If the build reports a certificate chain error because antivirus or a proxy replaces HTTPS certificates, export that CA in PEM form and build each image with it:
+
+```text
+docker build --secret id=extra-ca,src=path/to/ca.crt --target api -t metricbreak-api:local .
+docker build --secret id=extra-ca,src=path/to/ca.crt --target client -t metricbreak-client:local .
+docker compose up -d --no-build
+```
 
 ## Development setup
 
