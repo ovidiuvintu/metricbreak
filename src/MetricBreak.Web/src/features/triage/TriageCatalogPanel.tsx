@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -39,6 +39,14 @@ interface TriageCatalogPanelProps {
   onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
 }
 
+function logTriageEvent(event: string, details?: Record<string, unknown>) {
+  if (details) {
+    console.info("[triage]", event, details);
+    return;
+  }
+  console.info("[triage]", event);
+}
+
 export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const restoredSession = loadTriageSessionState();
   const [folderPath, setFolderPath] = useState(restoredSession?.folderPath ?? "");
@@ -56,6 +64,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [staleByPath, setStaleByPath] = useState<Record<string, { isStale: boolean; reason: string | null }>>({});
   const [staleCheckBusy, setStaleCheckBusy] = useState(false);
   const [restoredFromLastScan, setRestoredFromLastScan] = useState(false);
+  const [autoAdvanceEnabled, setAutoAdvanceEnabled] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
 
@@ -113,10 +122,16 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    logTriageEvent("scan_folder_started", { folderPath: folderPath.trim() });
     try {
       rememberScan(await triageApi.scanFolder(folderPath.trim(), parsed.rules));
       setUploadedFiles({});
+      logTriageEvent("scan_folder_succeeded", { folderPath: folderPath.trim() });
     } catch (err) {
+      logTriageEvent("scan_folder_failed", {
+        folderPath: folderPath.trim(),
+        message: err instanceof Error ? err.message : "Unable to scan that folder.",
+      });
       setError(err instanceof Error ? err.message : "Unable to scan that folder.");
     } finally {
       setBusy(false);
@@ -157,6 +172,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     setNotice(skipped > 0
       ? `Skipped ${skipped} file${skipped === 1 ? "" : "s"} that ${skipped === 1 ? "is" : "are"} not CSV.`
       : null);
+    logTriageEvent("scan_files_started", { selectedCount: selected.length, csvCount: csv.length, skippedCount: skipped });
     try {
       rememberScan(await triageApi.scanFiles(body));
       const byDisplayPath: Record<string, File> = {};
@@ -165,7 +181,12 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         byDisplayPath[key] = file;
       }
       setUploadedFiles(byDisplayPath);
+      logTriageEvent("scan_files_succeeded", { csvCount: csv.length, skippedCount: skipped });
     } catch (err) {
+      logTriageEvent("scan_files_failed", {
+        csvCount: csv.length,
+        message: err instanceof Error ? err.message : "Unable to scan those files.",
+      });
       setError(err instanceof Error ? err.message : "Unable to scan those files.");
     } finally {
       setBusy(false);
@@ -194,6 +215,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
   async function refreshStale(manifestId: string) {
     setStaleCheckBusy(true);
+    logTriageEvent("stale_check_started", { manifestId });
     try {
       const report = await triageApi.checkStale(manifestId);
       const next: Record<string, { isStale: boolean; reason: string | null }> = {};
@@ -204,7 +226,13 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         };
       }
       setStaleByPath(next);
+      const staleCount = report.files.filter((file) => file.isStale).length;
+      logTriageEvent("stale_check_succeeded", { manifestId, fileCount: report.files.length, staleCount });
     } catch (err) {
+      logTriageEvent("stale_check_failed", {
+        manifestId,
+        message: err instanceof Error ? err.message : "Stale check unavailable.",
+      });
       setNotice(err instanceof Error
         ? `Stale check unavailable: ${err.message}`
         : "Stale check unavailable.");
@@ -226,15 +254,21 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   async function openFile(
     file: { filePath: string; firstRuleSampleSequence: number | null; sizeInBytes: number; lastWriteTimeUtc: string | null; },
     options?: { allowStale?: boolean },
-  ) {
+  ): Promise<boolean> {
     setOpeningKey(file.filePath);
     setError(null);
+    logTriageEvent("open_attempted", {
+      filePath: file.filePath,
+      fromFolderScan: Boolean(scan?.folderPath),
+      allowStale: options?.allowStale === true,
+    });
     try {
       if (scan?.folderPath) {
         const isStale = staleByPath[file.filePath]?.isStale === true;
         if (isStale && !options?.allowStale) {
+          logTriageEvent("open_blocked_stale", { filePath: file.filePath });
           setError("This file is marked stale. Use 'Open anyway' or rescan first.");
-          return;
+          return false;
         }
 
         const opened = await triageApi.openFile(
@@ -243,24 +277,33 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           file.sizeInBytes,
           file.lastWriteTimeUtc,
         );
+        logTriageEvent("open_succeeded", { filePath: file.filePath, firstRuleSampleSequence: file.firstRuleSampleSequence });
         onOpened(opened, file.firstRuleSampleSequence);
-        return;
+        return true;
       }
 
       const uploaded = uploadedFiles[file.filePath];
       if (!uploaded) {
+        logTriageEvent("open_failed_missing_upload", { filePath: file.filePath });
         setError("This scanned file is no longer available locally. Scan again before opening.");
-        return;
+        return false;
       }
 
       const opened = await recordingApi.importCsv(uploaded);
+      logTriageEvent("open_succeeded", { filePath: file.filePath, firstRuleSampleSequence: file.firstRuleSampleSequence });
       onOpened(opened, file.firstRuleSampleSequence);
+      return true;
     } catch (err) {
+      logTriageEvent("open_failed", {
+        filePath: file.filePath,
+        message: err instanceof Error ? err.message : "Unable to open recording.",
+      });
       if (err instanceof ApiError && (err.code === "FileNotFound" || err.code === "FileChanged")) {
         setError(`${err.message}`);
-        return;
+        return false;
       }
       setError(err instanceof Error ? err.message : "Unable to open recording.");
+      return false;
     } finally {
       setOpeningKey(null);
     }
@@ -277,14 +320,68 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const failedCount = scan?.files.filter((file) => file.status === "Failed").length ?? 0;
   const shown = scan ? visibleFiles(filesWithStale, reviews, filters, sort) : [];
 
-  async function openBestNext() {
+  const openBestNext = useCallback(async () => {
     const ranked = rankBestNext(shown, reviews);
     if (ranked.length === 0) {
+      logTriageEvent("open_best_next_skipped", { reason: "no_visible_files" });
       return;
     }
 
-    await openFile(ranked[0]);
-  }
+    logTriageEvent("open_best_next_started", {
+      filePath: ranked[0].filePath,
+      visibleCount: shown.length,
+      autoAdvanceEnabled,
+    });
+    const opened = await openFile(ranked[0]);
+    if (!opened || !autoAdvanceEnabled || ranked.length < 2) {
+      return;
+    }
+
+    logTriageEvent("auto_advance_started", {
+      currentFilePath: ranked[0].filePath,
+      nextFilePath: ranked[1].filePath,
+    });
+    await openFile(ranked[1]);
+  }, [autoAdvanceEnabled, shown, reviews]);
+
+  useEffect(() => {
+    function isTextEntryActive(element: Element | null): boolean {
+      if (!element) return false;
+      if (element instanceof HTMLTextAreaElement) return true;
+      if (element instanceof HTMLSelectElement) return true;
+      if (element instanceof HTMLInputElement) {
+        const type = element.type.toLowerCase();
+        return type === "text"
+          || type === "search"
+          || type === "email"
+          || type === "password"
+          || type === "url"
+          || type === "tel"
+          || type === "number";
+      }
+      if (element.getAttribute("role") === "textbox") return true;
+      return element instanceof HTMLElement && element.isContentEditable;
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey && event.key === "Enter")) {
+        return;
+      }
+
+      if (isTextEntryActive(document.activeElement)) {
+        return;
+      }
+
+      event.preventDefault();
+      logTriageEvent("shortcut_open_best_next", { key: "Ctrl+Enter" });
+      void openBestNext();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openBestNext]);
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 880, p: 2 }}>
@@ -387,6 +484,8 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
               onSort={setSort}
               onOpenBestNext={() => void openBestNext()}
               openBestNextDisabled={openingKey !== null}
+              autoAdvanceEnabled={autoAdvanceEnabled}
+              onAutoAdvanceEnabledChange={setAutoAdvanceEnabled}
             />
           )}
           {scan.truncated && (

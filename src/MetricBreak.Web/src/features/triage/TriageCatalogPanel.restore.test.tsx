@@ -134,6 +134,87 @@ describe("TriageCatalogPanel restore flow", () => {
     });
   });
 
+  it("supports Ctrl+Enter shortcut and optional auto-advance", async () => {
+    const user = userEvent.setup();
+    const manifestId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+    saveSessionWithLastScan(manifestId, {
+      filters: {
+        stale: "Any",
+      },
+    });
+    triageApiMocks.getManifestScan.mockResolvedValue({
+      ...createScan(manifestId),
+      files: [
+        {
+          ...createScan(manifestId).files[0],
+          fileName: "first.csv",
+          filePath: "C:/Telemetry/first.csv",
+          firstRuleSampleSequence: 11,
+          matchedRuleCount: 2,
+        },
+        {
+          ...createScan(manifestId).files[0],
+          fileName: "second.csv",
+          filePath: "C:/Telemetry/second.csv",
+          firstRuleSampleSequence: 22,
+          matchedRuleCount: 1,
+        },
+      ],
+    });
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [
+        {
+          filePath: "C:/Telemetry/first.csv",
+          isStale: false,
+          reason: null,
+        },
+        {
+          filePath: "C:/Telemetry/second.csv",
+          isStale: false,
+          reason: null,
+        },
+      ],
+    });
+    triageApiMocks.openFile.mockResolvedValue({
+      sessionId: "77777777-7777-7777-7777-777777777777",
+      recordingId: "66666666-6666-6666-6666-666666666666",
+      recordingName: "first.csv",
+      sampleCount: 2,
+      status: "Ready",
+      warnings: null,
+    });
+
+    const view = render(<TriageCatalogPanel onOpened={() => {}} />);
+
+    expect(await screen.findByText("first.csv")).toBeInTheDocument();
+    expect(await screen.findByText("second.csv")).toBeInTheDocument();
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() => {
+      expect(triageApiMocks.openFile).toHaveBeenCalledTimes(1);
+      expect(triageApiMocks.openFile.mock.calls[0][0]).toBe("C:/Telemetry/first.csv");
+    });
+
+    triageApiMocks.openFile.mockClear();
+
+    const autoAdvanceSwitch = within(view.container).getByLabelText("Auto-advance");
+    await user.click(autoAdvanceSwitch);
+
+    await waitFor(() => {
+      expect(autoAdvanceSwitch).toBeChecked();
+    });
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() => {
+      expect(triageApiMocks.openFile).toHaveBeenCalledTimes(2);
+      expect(triageApiMocks.openFile.mock.calls[0][0]).toBe("C:/Telemetry/first.csv");
+      expect(triageApiMocks.openFile.mock.calls[1][0]).toBe("C:/Telemetry/second.csv");
+    });
+  });
+
   it("shows restore notice and clears last scan reference when manifest restore fails", async () => {
     const manifestId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
     saveSessionWithLastScan(manifestId);
