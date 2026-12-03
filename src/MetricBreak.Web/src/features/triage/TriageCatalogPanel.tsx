@@ -12,6 +12,7 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { ApiError } from "../../shared/api/httpClient";
 import { triageApi, type TriageFile, type TriageScan } from "./triageApi";
+import { rankBestNext } from "./triageBestNext";
 import { TriageFileCard } from "./TriageFileCard";
 import { TriageResultToolbar } from "./TriageResultToolbar";
 import { TriageRulesEditor } from "./TriageRulesEditor";
@@ -276,6 +277,15 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const failedCount = scan?.files.filter((file) => file.status === "Failed").length ?? 0;
   const shown = scan ? visibleFiles(filesWithStale, reviews, filters, sort) : [];
 
+  async function openBestNext() {
+    const ranked = rankBestNext(shown, reviews);
+    if (ranked.length === 0) {
+      return;
+    }
+
+    await openFile(ranked[0]);
+  }
+
   return (
     <Stack spacing={2} sx={{ maxWidth: 880, p: 2 }}>
       <Typography variant="h6">Triage</Typography>
@@ -370,11 +380,13 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           </Typography>
           {scan.files.length > 0 && (
             <TriageResultToolbar
-              files={scan.files}
+              files={shown}
               filters={filters}
               sort={sort}
               onFilters={setFilters}
               onSort={setSort}
+              onOpenBestNext={() => void openBestNext()}
+              openBestNextDisabled={openingKey !== null}
             />
           )}
           {scan.truncated && (
@@ -421,3 +433,4 @@ function shortToken(value: string | null): string {
   if (!value) return "n/a";
   return value.length <= 12 ? value : `${value.slice(0, 12)}…`;
 }
+
