@@ -1,4 +1,4 @@
-import { Button, MenuItem, Stack, TextField } from "@mui/material";
+import { Button, FormControlLabel, MenuItem, Stack, Switch, TextField } from "@mui/material";
 
 import {
   defaultTriageFilters,
@@ -44,6 +44,8 @@ interface TriageResultToolbarProps {
   onSort: (sort: TriageSort) => void;
   onOpenBestNext?: () => void;
   openBestNextDisabled?: boolean;
+  autoAdvanceEnabled?: boolean;
+  onAutoAdvanceEnabledChange?: (enabled: boolean) => void;
 }
 
 export function TriageResultToolbar({
@@ -54,6 +56,8 @@ export function TriageResultToolbar({
   onSort,
   onOpenBestNext,
   openBestNextDisabled = false,
+  autoAdvanceEnabled = false,
+  onAutoAdvanceEnabledChange,
 }: TriageResultToolbarProps) {
   const rules = ruleFilterOptions(files);
 
@@ -155,6 +159,18 @@ export function TriageResultToolbar({
           >
             Open best next
           </Button>
+        )}
+        {onAutoAdvanceEnabledChange && (
+          <FormControlLabel
+            control={(
+              <Switch
+                size="small"
+                checked={autoAdvanceEnabled}
+                onChange={(event) => onAutoAdvanceEnabledChange(event.target.checked)}
+              />
+            )}
+            label="Auto-advance"
+          />
         )}
       </Stack>
     </Stack>
