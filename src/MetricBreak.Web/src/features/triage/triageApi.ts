@@ -1,4 +1,5 @@
 import { apiRequest } from "../../shared/api/httpClient";
+import type { CreateSessionResponse } from "../recordings/recordingTypes";
 
 export interface TriageChannel {
   name: string;
@@ -74,6 +75,8 @@ export interface TriageFile {
   matchedRuleCount: number | null;
   firstRuleSampleSequence: number | null;
   firstRuleTimestamp: string | null;
+  isStale?: boolean;
+  staleReason?: string | null;
 }
 
 export interface TriageScan {
@@ -82,6 +85,21 @@ export interface TriageScan {
   files: TriageFile[];
   truncated: boolean;
   omittedFileCount: number;
+  manifestId: string | null;
+  rulesVersion: string | null;
+  parserVersion: string | null;
+}
+
+export interface TriageStaleFile {
+  filePath: string;
+  isStale: boolean;
+  reason: string | null;
+}
+
+export interface TriageStaleReport {
+  manifestId: string;
+  scannedAtUtc: string;
+  files: TriageStaleFile[];
 }
 
 export const triageApi = {
@@ -97,5 +115,33 @@ export const triageApi = {
       method: "POST",
       body: files,
     });
+  },
+
+  openFile(
+    filePath: string,
+    initialSequence: number | null,
+    expectedSizeInBytes: number | null,
+    expectedLastWriteTimeUtc: string | null,
+  ): Promise<CreateSessionResponse> {
+    return apiRequest<CreateSessionResponse>("/api/triage/open", {
+      method: "POST",
+      body: JSON.stringify({
+        filePath,
+        initialSequence,
+        expectedSizeInBytes,
+        expectedLastWriteTimeUtc,
+      }),
+    });
+  },
+
+  checkStale(manifestId: string): Promise<TriageStaleReport> {
+    return apiRequest<TriageStaleReport>("/api/triage/stale-check", {
+      method: "POST",
+      body: JSON.stringify({ manifestId }),
+    });
+  },
+
+  getManifestScan(manifestId: string): Promise<TriageScan> {
+    return apiRequest<TriageScan>(`/api/triage/manifests/${encodeURIComponent(manifestId)}`);
   },
 };

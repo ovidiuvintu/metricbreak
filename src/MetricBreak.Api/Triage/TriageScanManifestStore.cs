@@ -1,0 +1,256 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using MetricBreak.Api.Persistence;
+using MetricBreak.Ingestion.Csv;
+
+namespace MetricBreak.Api.Triage;
+
+internal sealed class TriageScanManifestStore
+{
+    private static readonly JsonSerializerOptions _json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
+
+    private readonly string _rootDirectory;
+
+    public TriageScanManifestStore()
+        : this(Path.Combine(Path.GetTempPath(), "metricbreak", "triage-manifests"))
+    {
+    }
+
+    internal TriageScanManifestStore(string rootDirectory)
+    {
+        _rootDirectory = Path.GetFullPath(rootDirectory);
+    }
+
+    public bool TrySave(
+        CsvCatalogScan scan,
+        IReadOnlyList<CsvTriageRule> rules,
+        out TriageScanManifestInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(scan);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        var manifestId = Guid.NewGuid();
+        var rulesVersion = ComputeRulesVersion(rules);
+        var parserVersion = ResolveParserVersion();
+        var scanWithMetadata = scan with
+        {
+            ManifestId = manifestId,
+            RulesVersion = rulesVersion,
+            ParserVersion = parserVersion,
+        };
+
+        var manifest = new TriageScanManifest(
+            SchemaVersion: 1,
+            ManifestId: manifestId,
+            ScannedAtUtc: scan.ScannedAtUtc,
+            RulesVersion: rulesVersion,
+            ParserVersion: parserVersion,
+            Files: scanWithMetadata.Files
+                .Select(file => new TriageScanManifestFile(
+                    file.FilePath,
+                    file.SizeInBytes,
+                    file.LastWriteTimeUtc,
+                    file.Status))
+                .ToArray(),
+            Scan: scanWithMetadata);
+
+        var json = JsonSerializer.Serialize(manifest, _json);
+        var path = Path.Combine(_rootDirectory, $"{manifestId:N}.json");
+
+        try
+        {
+            AtomicJsonFile.Write(path, json, overwrite: true);
+            info = new TriageScanManifestInfo(manifestId, rulesVersion, parserVersion);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            info = new TriageScanManifestInfo(null, rulesVersion, parserVersion);
+            return false;
+        }
+    }
+
+    public bool TryGetScan(
+        Guid manifestId,
+        out CsvCatalogScan? scan)
+    {
+        scan = null;
+
+        if (!TryLoad(manifestId, out var manifest) || manifest is null)
+            return false;
+
+        scan = manifest.Scan;
+        return scan is not null;
+    }
+
+    public bool TryGetStaleReport(
+        Guid manifestId,
+        out TriageScanStaleReport? report)
+    {
+        report = null;
+
+        if (!TryLoad(manifestId, out var manifest) || manifest is null)
+            return false;
+
+        var files = new List<TriageScanStaleFile>(manifest.Files.Count);
+        for (var index = 0; index < manifest.Files.Count; index++)
+        {
+            var file = manifest.Files[index];
+            files.Add(CheckFile(file));
+        }
+
+        report = new TriageScanStaleReport(
+            manifest.ManifestId,
+            manifest.ScannedAtUtc,
+            files);
+        return true;
+    }
+
+    private bool TryLoad(Guid manifestId, out TriageScanManifest? manifest)
+    {
+        manifest = null;
+
+        var path = Path.Combine(_rootDirectory, $"{manifestId:N}.json");
+        if (!File.Exists(path))
+            return false;
+
+        try
+        {
+            var json = File.ReadAllText(path);
+            manifest = JsonSerializer.Deserialize<TriageScanManifest>(json, _json);
+            return manifest is not null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static TriageScanStaleFile CheckFile(TriageScanManifestFile file)
+    {
+        var fullPath = SafeGetFullPath(file.FilePath);
+        if (fullPath is null)
+        {
+            return new TriageScanStaleFile(
+                file.FilePath,
+                IsStale: true,
+                Reason: "InvalidPath");
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            return new TriageScanStaleFile(
+                file.FilePath,
+                IsStale: true,
+                Reason: "Missing");
+        }
+
+        FileInfo info;
+        try
+        {
+            info = new FileInfo(fullPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new TriageScanStaleFile(
+                file.FilePath,
+                IsStale: true,
+                Reason: "NotAccessible");
+        }
+
+        if (info.Length != file.SizeInBytes)
+        {
+            return new TriageScanStaleFile(
+                file.FilePath,
+                IsStale: true,
+                Reason: "SizeChanged");
+        }
+
+        if (file.LastWriteTimeUtc is DateTimeOffset expectedLastWriteUtc)
+        {
+            var actualLastWriteUtc = new DateTimeOffset(
+                DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
+            if (actualLastWriteUtc.UtcDateTime != expectedLastWriteUtc.UtcDateTime)
+            {
+                return new TriageScanStaleFile(
+                    file.FilePath,
+                    IsStale: true,
+                    Reason: "LastWriteChanged");
+            }
+        }
+
+        return new TriageScanStaleFile(
+            file.FilePath,
+            IsStale: false,
+            Reason: null);
+    }
+
+    private static string? SafeGetFullPath(string filePath)
+    {
+        try
+        {
+            return Path.GetFullPath(filePath);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static string ComputeRulesVersion(IReadOnlyList<CsvTriageRule> rules)
+    {
+        var json = JsonSerializer.Serialize(rules, _json);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var hash = SHA256.HashData(bytes);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static string ResolveParserVersion()
+    {
+        var version = typeof(CsvRecordingImporter).Assembly
+            .GetName()
+            .Version;
+
+        if (version is null)
+        {
+            return "0.0.0";
+        }
+
+        return version.ToString(3);
+    }
+}
+
+internal sealed record TriageScanManifestInfo(
+    Guid? ManifestId,
+    string RulesVersion,
+    string ParserVersion);
+
+internal sealed record TriageScanManifest(
+    int SchemaVersion,
+    Guid ManifestId,
+    DateTimeOffset ScannedAtUtc,
+    string RulesVersion,
+    string ParserVersion,
+    IReadOnlyList<TriageScanManifestFile> Files,
+    CsvCatalogScan? Scan = null);
+
+internal sealed record TriageScanManifestFile(
+    string FilePath,
+    long SizeInBytes,
+    DateTimeOffset? LastWriteTimeUtc,
+    string Status);
+
+internal sealed record TriageScanStaleReport(
+    Guid ManifestId,
+    DateTimeOffset ScannedAtUtc,
+    IReadOnlyList<TriageScanStaleFile> Files);
+
+internal sealed record TriageScanStaleFile(
+    string FilePath,
+    bool IsStale,
+    string? Reason);

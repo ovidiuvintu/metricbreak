@@ -105,6 +105,7 @@ type SessionNavigationAction =
       kind: "import";
       result: CreateSessionResponse;
       destination?: "dashboard" | "recordings";
+      initialSequence?: number | null;
     };
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -723,12 +724,19 @@ export function RecordingDashboard({
   const executeImportSuccess = async (
     result: CreateSessionResponse,
     destination: "dashboard" | "recordings" = "dashboard",
+    options?: { initialSequence?: number | null },
   ) => {
     setImportSuccess(null);
 
-    const loaded = await loadRecording(result.sessionId);
+    const loaded = await loadRecording(result.sessionId, {
+      resumeCursor: options?.initialSequence == null,
+    });
 
     if (loaded) {
+      if (options?.initialSequence != null) {
+        const seeked = await replayApi.seek(result.sessionId, options.initialSequence);
+        setSession(seeked.session);
+      }
       setImportSuccess("Recording imported successfully.");
       onSelectSection(destination);
     }
@@ -739,7 +747,11 @@ export function RecordingDashboard({
       await executeOpenInvestigation(action.investigationId, action.projectId);
       return;
     }
-    await executeImportSuccess(action.result, action.destination ?? "dashboard");
+    await executeImportSuccess(
+      action.result,
+      action.destination ?? "dashboard",
+      { initialSequence: action.initialSequence ?? null },
+    );
   };
 
   const requestSessionNavigation = (action: SessionNavigationAction) => {
@@ -753,6 +765,18 @@ export function RecordingDashboard({
 
   const handleImportSuccess = (result: CreateSessionResponse) => {
     requestSessionNavigation({ kind: "import", result });
+  };
+
+  const handleTriageOpen = (
+    result: CreateSessionResponse,
+    initialSequence: number | null,
+  ) => {
+    requestSessionNavigation({
+      kind: "import",
+      result,
+      destination: "recordings",
+      initialSequence,
+    });
   };
 
   const handleRefresh = async () => {
@@ -2506,7 +2530,7 @@ export function RecordingDashboard({
           : section === "investigations" ? investigationsView
           : section === "triage" ? (
             <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-              <TriageCatalogPanel />
+              <TriageCatalogPanel onOpened={handleTriageOpen} />
             </Box>
           )
           : section === "recordings" ? (

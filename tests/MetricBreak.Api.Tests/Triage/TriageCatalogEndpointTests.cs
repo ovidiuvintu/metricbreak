@@ -31,12 +31,198 @@ public sealed class TriageCatalogEndpointTests
             using var scan = JsonDocument.Parse(body);
             Assert.Equal(Path.GetFullPath(folder), scan.RootElement.GetProperty("folderPath").GetString());
             Assert.False(scan.RootElement.GetProperty("truncated").GetBoolean());
+            Assert.NotEqual(Guid.Empty, scan.RootElement.GetProperty("manifestId").GetGuid());
+            Assert.Matches("^[0-9a-f]{64}$", scan.RootElement.GetProperty("rulesVersion").GetString() ?? "");
+            Assert.False(string.IsNullOrWhiteSpace(scan.RootElement.GetProperty("parserVersion").GetString()));
             var file = Assert.Single(scan.RootElement.GetProperty("files").EnumerateArray());
             Assert.Equal("pump.csv", file.GetProperty("fileName").GetString());
             Assert.Equal("Scanned", file.GetProperty("status").GetString());
             Assert.Equal(2, file.GetProperty("sampleCount").GetInt32());
             Assert.Equal("Numeric", file.GetProperty("channels")[0].GetProperty("valueType").GetString());
             Assert.Equal("confirmed", file.GetProperty("timestampQuality").GetProperty("cadenceSource").GetString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanFolder_RulesVersion_IsReturned()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "pump.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                2026-11-08T10:00:01Z,12
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var firstResponse = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new
+                {
+                    folderPath = folder,
+                    rules = new object[]
+                    {
+                        new
+                        {
+                            kind = "Condition",
+                            channelName = "Pressure",
+                            @operator = "GreaterThan",
+                            threshold = 11,
+                        },
+                    },
+                }));
+            var firstBody = await firstResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+
+            using var secondResponse = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new
+                {
+                    folderPath = folder,
+                    rules = new object[]
+                    {
+                        new
+                        {
+                            kind = "Condition",
+                            channelName = "Pressure",
+                            @operator = "GreaterThan",
+                            threshold = 11,
+                        },
+                    },
+                }));
+            var secondBody = await secondResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
+
+            using var first = JsonDocument.Parse(firstBody);
+            using var second = JsonDocument.Parse(secondBody);
+
+            var firstRulesVersion = first.RootElement.GetProperty("rulesVersion").GetString();
+            var secondRulesVersion = second.RootElement.GetProperty("rulesVersion").GetString();
+
+            Assert.False(string.IsNullOrWhiteSpace(firstRulesVersion));
+            Assert.False(string.IsNullOrWhiteSpace(secondRulesVersion));
+            Assert.Equal(firstRulesVersion, secondRulesVersion);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StaleCheck_ReportsUnchangedChangedAndMissingFiles()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var unchangedPath = Path.Combine(folder, "a.csv");
+            var changedPath = Path.Combine(folder, "b.csv");
+            var missingPath = Path.Combine(folder, "c.csv");
+
+            File.WriteAllText(unchangedPath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                """);
+            File.WriteAllText(changedPath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,20
+                """);
+            File.WriteAllText(missingPath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,30
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var scanResponse = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new { folderPath = folder }));
+            var scanBody = await scanResponse.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, scanResponse.StatusCode);
+            using var scan = JsonDocument.Parse(scanBody);
+            var manifestId = scan.RootElement.GetProperty("manifestId").GetGuid();
+
+            File.AppendAllText(changedPath, "2026-11-08T10:00:01Z,21\n");
+            File.Delete(missingPath);
+
+            using var staleResponse = await client.PostAsync(
+                "/api/triage/stale-check",
+                Json(new { manifestId }));
+            var staleBody = await staleResponse.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, staleResponse.StatusCode);
+            using var stale = JsonDocument.Parse(staleBody);
+            var files = stale.RootElement.GetProperty("files").EnumerateArray().ToArray();
+
+            var unchanged = files.Single(file =>
+                string.Equals(file.GetProperty("filePath").GetString(), unchangedPath, StringComparison.OrdinalIgnoreCase));
+            Assert.False(unchanged.GetProperty("isStale").GetBoolean());
+
+            var changed = files.Single(file =>
+                string.Equals(file.GetProperty("filePath").GetString(), changedPath, StringComparison.OrdinalIgnoreCase));
+            Assert.True(changed.GetProperty("isStale").GetBoolean());
+            Assert.Equal("SizeChanged", changed.GetProperty("reason").GetString());
+
+            var missing = files.Single(file =>
+                string.Equals(file.GetProperty("filePath").GetString(), missingPath, StringComparison.OrdinalIgnoreCase));
+            Assert.True(missing.GetProperty("isStale").GetBoolean());
+            Assert.Equal("Missing", missing.GetProperty("reason").GetString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetManifest_ReturnsSavedScanSnapshot()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "pump.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                2026-11-08T10:00:01Z,11
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var scanResponse = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new { folderPath = folder }));
+            var scanBody = await scanResponse.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, scanResponse.StatusCode);
+            using var scan = JsonDocument.Parse(scanBody);
+            var manifestId = scan.RootElement.GetProperty("manifestId").GetGuid();
+
+            using var manifestResponse = await client.GetAsync($"/api/triage/manifests/{manifestId}");
+            var manifestBody = await manifestResponse.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, manifestResponse.StatusCode);
+            using var manifest = JsonDocument.Parse(manifestBody);
+            Assert.Equal(manifestId, manifest.RootElement.GetProperty("manifestId").GetGuid());
+            Assert.Equal(scan.RootElement.GetProperty("scannedAtUtc").GetString(), manifest.RootElement.GetProperty("scannedAtUtc").GetString());
+            Assert.Equal(scan.RootElement.GetProperty("rulesVersion").GetString(), manifest.RootElement.GetProperty("rulesVersion").GetString());
+            Assert.Equal(scan.RootElement.GetProperty("parserVersion").GetString(), manifest.RootElement.GetProperty("parserVersion").GetString());
+            Assert.Equal(scan.RootElement.GetProperty("folderPath").GetString(), manifest.RootElement.GetProperty("folderPath").GetString());
+            var scanFiles = scan.RootElement.GetProperty("files").EnumerateArray().ToArray();
+            var manifestFiles = manifest.RootElement.GetProperty("files").EnumerateArray().ToArray();
+            Assert.Equal(scanFiles.Length, manifestFiles.Length);
+            Assert.Equal(scanFiles[0].GetProperty("filePath").GetString(), manifestFiles[0].GetProperty("filePath").GetString());
+            Assert.Equal(scanFiles[0].GetProperty("status").GetString(), manifestFiles[0].GetProperty("status").GetString());
+            Assert.Equal(scanFiles[0].GetProperty("sampleCount").GetInt32(), manifestFiles[0].GetProperty("sampleCount").GetInt32());
         }
         finally
         {
@@ -126,6 +312,271 @@ public sealed class TriageCatalogEndpointTests
             var rule = Assert.Single(file.GetProperty("ruleResults").EnumerateArray());
             Assert.Equal("Matched", rule.GetProperty("status").GetString());
             Assert.Equal(1, rule.GetProperty("matchCount").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OpenFile_SeeksToRequestedInitialSequence()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var filePath = Path.Combine(folder, "pump.csv");
+            File.WriteAllText(filePath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                2026-11-08T10:00:01Z,12
+                2026-11-08T10:00:02Z,15
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var openResponse = await client.PostAsync(
+                "/api/triage/open",
+                Json(new { filePath, initialSequence = 1 }));
+            var openBody = await openResponse.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
+            using var opened = JsonDocument.Parse(openBody);
+            var sessionId = opened.RootElement.GetProperty("sessionId").GetGuid();
+
+            using var stateResponse = await client.GetAsync($"/api/sessions/{sessionId}");
+            var stateBody = await stateResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
+
+            using var state = JsonDocument.Parse(stateBody);
+            Assert.Equal(1, state.RootElement
+                .GetProperty("currentSample")
+                .GetProperty("sequence")
+                .GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OpenFile_RejectsOutOfRangeInitialSequence()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var filePath = Path.Combine(folder, "pump.csv");
+            File.WriteAllText(filePath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var response = await client.PostAsync(
+                "/api/triage/open",
+                Json(new { filePath, initialSequence = 5 }));
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("outside the recording", body, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanThenOpen_OpensAtFirstRelevantMatch()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var filePath = Path.Combine(folder, "pump.csv");
+            File.WriteAllText(filePath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                2026-11-08T10:00:01Z,12
+                2026-11-08T10:00:02Z,15
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var scanResponse = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new
+                {
+                    folderPath = folder,
+                    rules = new object[]
+                    {
+                        new
+                        {
+                            kind = "Condition",
+                            channelName = "Pressure",
+                            @operator = "GreaterThan",
+                            threshold = 11,
+                        },
+                    },
+                }));
+            var scanBody = await scanResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, scanResponse.StatusCode);
+
+            using var scan = JsonDocument.Parse(scanBody);
+            var file = Assert.Single(scan.RootElement.GetProperty("files").EnumerateArray());
+            var firstSequence = file.GetProperty("firstRuleSampleSequence").GetInt64();
+
+            using var openResponse = await client.PostAsync(
+                "/api/triage/open",
+                Json(new { filePath, initialSequence = firstSequence }));
+            var openBody = await openResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
+
+            using var opened = JsonDocument.Parse(openBody);
+            var sessionId = opened.RootElement.GetProperty("sessionId").GetGuid();
+
+            using var stateResponse = await client.GetAsync($"/api/sessions/{sessionId}");
+            var stateBody = await stateResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
+
+            using var state = JsonDocument.Parse(stateBody);
+            Assert.Equal(firstSequence, state.RootElement
+                .GetProperty("currentSample")
+                .GetProperty("sequence")
+                .GetInt64());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanFilesThenImportAndSeek_OpensAtFirstRelevantMatch()
+    {
+        const string csv = """
+            Timestamp,Pressure
+            2026-11-08T10:00:00Z,10
+            2026-11-08T10:00:01Z,12
+            2026-11-08T10:00:02Z,15
+            """;
+
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+
+        using var scanContent = new MultipartFormDataContent();
+        scanContent.Add(Csv(csv), "files", "pump.csv");
+        scanContent.Add(new StringContent("""
+            [
+              {
+                "kind": "Condition",
+                "channelName": "Pressure",
+                "operator": "GreaterThan",
+                "threshold": 11
+              }
+            ]
+            """, Encoding.UTF8, "application/json"), "rules");
+
+        using var scanResponse = await client.PostAsync("/api/triage/scans/files", scanContent);
+        var scanBody = await scanResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, scanResponse.StatusCode);
+
+        using var scan = JsonDocument.Parse(scanBody);
+        var file = Assert.Single(scan.RootElement.GetProperty("files").EnumerateArray());
+        var firstSequence = file.GetProperty("firstRuleSampleSequence").GetInt64();
+        Assert.Equal(1, firstSequence);
+
+        using var importContent = new MultipartFormDataContent();
+        importContent.Add(Csv(csv), "file", "pump.csv");
+
+        using var createSessionResponse = await client.PostAsync("/api/sessions", importContent);
+        var createBody = await createSessionResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.Created, createSessionResponse.StatusCode);
+
+        using var createJson = JsonDocument.Parse(createBody);
+        var sessionId = createJson.RootElement.GetProperty("sessionId").GetGuid();
+
+        using var seekResponse = await client.PostAsync(
+            $"/api/sessions/{sessionId}/seek",
+            Json(new { sequenceNumber = firstSequence }));
+        var seekBody = await seekResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, seekResponse.StatusCode);
+
+        using var seekJson = JsonDocument.Parse(seekBody);
+        Assert.Equal(firstSequence, seekJson.RootElement
+            .GetProperty("session")
+            .GetProperty("currentSample")
+            .GetProperty("sequence")
+            .GetInt64());
+    }
+
+    [Fact]
+    public async Task OpenFile_ReturnsConflict_WhenFileWasDeletedAfterScan()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var filePath = Path.Combine(folder, "pump.csv");
+            File.WriteAllText(filePath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                """);
+
+            var info = new FileInfo(filePath);
+            var expectedSizeInBytes = info.Length;
+            var expectedLastWriteTimeUtc = new DateTimeOffset(
+                DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
+
+            File.Delete(filePath);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var response = await client.PostAsync(
+                "/api/triage/open",
+                Json(new { filePath, expectedSizeInBytes, expectedLastWriteTimeUtc }));
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Contains("no longer available", body, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OpenFile_ReturnsConflict_WhenFileWasChangedAfterScan()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var filePath = Path.Combine(folder, "pump.csv");
+            File.WriteAllText(filePath, """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,10
+                """);
+
+            var info = new FileInfo(filePath);
+            var expectedSizeInBytes = info.Length;
+
+            File.AppendAllText(filePath, "2026-11-08T10:00:01Z,12\n");
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var response = await client.PostAsync(
+                "/api/triage/open",
+                Json(new { filePath, expectedSizeInBytes }));
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Contains("changed after scan", body, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

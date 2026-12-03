@@ -30,6 +30,12 @@ const sortOptions: { value: TriageSort; label: string }[] = [
   { value: "name", label: "Name" },
 ];
 
+const staleOptions: { value: TriageFilters["stale"]; label: string }[] = [
+  { value: "Any", label: "Any freshness" },
+  { value: "Stale", label: "Stale only" },
+  { value: "Fresh", label: "Fresh only" },
+];
+
 interface TriageResultToolbarProps {
   files: TriageFile[];
   filters: TriageFilters;
@@ -97,6 +103,18 @@ export function TriageResultToolbar({
           sx={{ minWidth: 200 }}
         >
           {qualityOptions.map((option) => (
+            <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          size="small"
+          label="Freshness"
+          value={filters.stale}
+          onChange={(event) => onFilters({ ...filters, stale: event.target.value as TriageFilters["stale"] })}
+          sx={{ minWidth: 160 }}
+        >
+          {staleOptions.map((option) => (
             <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
           ))}
         </TextField>

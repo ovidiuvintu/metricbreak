@@ -1,4 +1,6 @@
 import {
+  Alert,
+  Button,
   Box,
   Chip,
   MenuItem,
@@ -6,6 +8,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { useState } from "react";
 
 import type { TriageFile, TriageRuleResult } from "./triageApi";
 import {
@@ -18,9 +21,22 @@ interface TriageFileCardProps {
   file: TriageFile;
   review: TriageReview;
   onReview: (review: TriageReview) => void;
+  onOpen?: () => void;
+  onOpenAnyway?: () => void;
+  openBusy?: boolean;
 }
 
-export function TriageFileCard({ file, review, onReview }: TriageFileCardProps) {
+export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, openBusy = false }: TriageFileCardProps) {
+  const [confirmOpenAnyway, setConfirmOpenAnyway] = useState(false);
+  const firstMatchSample = file.firstRuleSampleSequence;
+  const hasFirstMatch = firstMatchSample !== null;
+  const isStale = file.isStale === true;
+  const canOpen = file.status === "Scanned" && hasFirstMatch && !isStale;
+  const canOpenAnyway = file.status === "Scanned" && hasFirstMatch && isStale;
+  const openHint = hasFirstMatch
+    ? `Will open at sample ${firstMatchSample.toLocaleString()}${file.firstRuleTimestamp ? ` (${file.firstRuleTimestamp})` : ""}`
+    : "No rule match (opens at start).";
+
   return (
     <Box
       sx={{
@@ -37,6 +53,7 @@ export function TriageFileCard({ file, review, onReview }: TriageFileCardProps) 
         </Typography>
         {review.priority !== "None" && <Chip size="small" label={review.priority} />}
         <Chip size="small" label={review.status} color={statusColor(review.status)} />
+        {file.isStale === true && <Chip size="small" label="Stale" color="warning" />}
         <Chip size="small" label={file.status} color={file.status === "Failed" ? "error" : "default"} />
       </Stack>
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", wordBreak: "break-all" }}>
@@ -72,6 +89,11 @@ export function TriageFileCard({ file, review, onReview }: TriageFileCardProps) 
           <Typography variant="body2">{rangeText(file)}</Typography>
           <Typography variant="body2">{channelText(file)}</Typography>
           <Typography variant="body2" color="text.secondary">{qualityText(file)}</Typography>
+          {file.isStale === true && (
+            <Typography variant="body2" color="warning.main">
+              {`Stale since scan${file.staleReason ? ` (${staleReasonLabel(file.staleReason)})` : ""}. Rescan recommended.`}
+            </Typography>
+          )}
           {file.missingData && file.missingData.missingValueCount > 0 && (
             <Typography variant="body2" color="text.secondary">
               {`${file.missingData.missingValueCount.toLocaleString()} missing ${file.missingData.missingValueCount === 1 ? "value" : "values"} across ${file.missingData.channelsWithMissingValues.toLocaleString()} ${file.missingData.channelsWithMissingValues === 1 ? "channel" : "channels"}`}
@@ -86,6 +108,64 @@ export function TriageFileCard({ file, review, onReview }: TriageFileCardProps) 
         </Stack>
       )}
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1.5 }}>
+        {onOpen && (
+          <Stack spacing={0.25}>
+            <Button
+              variant="contained"
+              size="small"
+              onClick={onOpen}
+              disabled={!canOpen || openBusy}
+              sx={{ alignSelf: { sm: "center" } }}
+            >
+              Open at first match
+            </Button>
+            <Typography variant="caption" color="text.secondary">
+              {openHint}
+            </Typography>
+          </Stack>
+        )}
+        {canOpenAnyway && onOpenAnyway && (
+          <Stack spacing={0.5}>
+            <Button
+              variant="outlined"
+              color="warning"
+              size="small"
+              onClick={() => setConfirmOpenAnyway(true)}
+              disabled={openBusy}
+            >
+              Open anyway
+            </Button>
+            {confirmOpenAnyway && (
+              <Stack spacing={0.5}>
+                <Alert severity="warning" sx={{ py: 0 }}>
+                  This file is stale. Confirm to open using the last scan position.
+                </Alert>
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    variant="contained"
+                    color="warning"
+                    size="small"
+                    onClick={() => {
+                      setConfirmOpenAnyway(false);
+                      onOpenAnyway();
+                    }}
+                    disabled={openBusy}
+                  >
+                    Confirm open anyway
+                  </Button>
+                  <Button
+                    variant="text"
+                    size="small"
+                    onClick={() => setConfirmOpenAnyway(false)}
+                    disabled={openBusy}
+                  >
+                    Cancel
+                  </Button>
+                </Stack>
+              </Stack>
+            )}
+          </Stack>
+        )}
         <TextField
           select
           size="small"
@@ -130,6 +210,15 @@ export function TriageFileCard({ file, review, onReview }: TriageFileCardProps) 
       />
     </Box>
   );
+}
+
+function staleReasonLabel(reason: string): string {
+  if (reason === "Missing") return "file missing";
+  if (reason === "SizeChanged") return "file size changed";
+  if (reason === "LastWriteChanged") return "timestamp changed";
+  if (reason === "NotAccessible") return "not accessible";
+  if (reason === "InvalidPath") return "invalid path";
+  return reason;
 }
 
 function statusColor(status: TriageReview["status"]): "default" | "primary" | "warning" | "success" {
