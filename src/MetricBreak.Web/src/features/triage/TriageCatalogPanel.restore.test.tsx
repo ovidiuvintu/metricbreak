@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { TriageCatalogPanel } from "./TriageCatalogPanel";
 import type { TriageScan } from "./triageApi";
 
 const triageApiMocks = vi.hoisted(() => ({
+  openFile: vi.fn(),
   getManifestScan: vi.fn<(manifestId: string) => Promise<TriageScan>>(),
   checkStale: vi.fn<(manifestId: string) => Promise<{ manifestId: string; scannedAtUtc: string; files: { filePath: string; isStale: boolean; reason: string | null }[] }>>(),
 }));
@@ -16,7 +18,7 @@ vi.mock("./triageApi", async () => {
     triageApi: {
       scanFolder: vi.fn(),
       scanFiles: vi.fn(),
-      openFile: vi.fn(),
+      openFile: triageApiMocks.openFile,
       getManifestScan: triageApiMocks.getManifestScan,
       checkStale: triageApiMocks.checkStale,
     },
@@ -59,7 +61,18 @@ function createScan(manifestId: string): TriageScan {
   };
 }
 
-function saveSessionWithLastScan(manifestId: string) {
+function saveSessionWithLastScan(
+  manifestId: string,
+  overrides?: {
+    filters?: {
+      status?: "Any" | "Unreviewed" | "Interesting" | "Needs investigation" | "Reviewed" | "Excluded";
+      priority?: "Any" | "None" | "Low" | "Medium" | "High";
+      rule?: string;
+      quality?: "Any" | "Problem" | "failed" | "missing-values" | "gaps" | "duplicate-timestamps" | "missing-timestamps" | "no-cadence" | "import-issues";
+      stale?: "Any" | "Stale" | "Fresh";
+    };
+  },
+) {
   localStorage.setItem(
     "metricbreak-triage-session",
     JSON.stringify({
@@ -72,6 +85,7 @@ function saveSessionWithLastScan(manifestId: string) {
         rule: "Any",
         quality: "Any",
         stale: "Any",
+        ...overrides?.filters,
       },
       sort: "priority",
       lastScan: {
@@ -88,6 +102,7 @@ function saveSessionWithLastScan(manifestId: string) {
 describe("TriageCatalogPanel restore flow", () => {
   beforeEach(() => {
     localStorage.clear();
+    triageApiMocks.openFile.mockReset();
     triageApiMocks.getManifestScan.mockReset();
     triageApiMocks.checkStale.mockReset();
   });
@@ -136,5 +151,81 @@ describe("TriageCatalogPanel restore flow", () => {
     });
 
     expect(triageApiMocks.checkStale).not.toHaveBeenCalled();
+  });
+
+  it("opens best next from currently filtered files", async () => {
+    const user = userEvent.setup();
+    const manifestId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+    saveSessionWithLastScan(manifestId, {
+      filters: {
+        stale: "Fresh",
+      },
+    });
+    triageApiMocks.getManifestScan.mockResolvedValue({
+      ...createScan(manifestId),
+      files: [
+        {
+          ...createScan(manifestId).files[0],
+          fileName: "fresh.csv",
+          filePath: "C:/Telemetry/fresh.csv",
+          firstRuleSampleSequence: 1,
+          matchedRuleCount: 1,
+        },
+        {
+          ...createScan(manifestId).files[0],
+          fileName: "stale.csv",
+          filePath: "C:/Telemetry/stale.csv",
+          firstRuleSampleSequence: 1,
+          matchedRuleCount: 5,
+        },
+      ],
+    });
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [
+        {
+          filePath: "C:/Telemetry/fresh.csv",
+          isStale: false,
+          reason: null,
+        },
+        {
+          filePath: "C:/Telemetry/stale.csv",
+          isStale: true,
+          reason: "Missing",
+        },
+      ],
+    });
+    triageApiMocks.openFile.mockResolvedValue({
+      sessionId: "99999999-9999-9999-9999-999999999999",
+      recordingId: "88888888-8888-8888-8888-888888888888",
+      recordingName: "fresh.csv",
+      sampleCount: 2,
+      status: "Ready",
+      warnings: null,
+    });
+
+    const view = render(<TriageCatalogPanel onOpened={() => {}} />);
+
+    expect(await screen.findByText("fresh.csv")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(triageApiMocks.checkStale).toHaveBeenCalledWith(manifestId);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("stale.csv")).not.toBeInTheDocument();
+    });
+
+    const openBestNextButton = within(view.container)
+      .getAllByTestId("triage-open-best-next")
+      .find((button) => !button.hasAttribute("disabled"));
+    expect(openBestNextButton).toBeDefined();
+    await user.click(openBestNextButton!);
+
+    await waitFor(() => {
+      expect(triageApiMocks.openFile).toHaveBeenCalled();
+      expect(triageApiMocks.openFile.mock.calls[0][0]).toBe("C:/Telemetry/fresh.csv");
+    });
   });
 });

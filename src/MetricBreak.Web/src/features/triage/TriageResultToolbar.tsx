@@ -42,6 +42,8 @@ interface TriageResultToolbarProps {
   sort: TriageSort;
   onFilters: (filters: TriageFilters) => void;
   onSort: (sort: TriageSort) => void;
+  onOpenBestNext?: () => void;
+  openBestNextDisabled?: boolean;
 }
 
 export function TriageResultToolbar({
@@ -50,6 +52,8 @@ export function TriageResultToolbar({
   sort,
   onFilters,
   onSort,
+  onOpenBestNext,
+  openBestNextDisabled = false,
 }: TriageResultToolbarProps) {
   const rules = ruleFilterOptions(files);
 
@@ -141,6 +145,17 @@ export function TriageResultToolbar({
         >
           Clear
         </Button>
+        {onOpenBestNext && (
+          <Button
+            data-testid="triage-open-best-next"
+            size="small"
+            variant="contained"
+            onClick={onOpenBestNext}
+            disabled={openBestNextDisabled || files.length === 0}
+          >
+            Open best next
+          </Button>
+        )}
       </Stack>
     </Stack>
   );
