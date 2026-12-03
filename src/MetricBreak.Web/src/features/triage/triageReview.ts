@@ -37,6 +37,7 @@ export interface TriageFilters {
   priority: TriagePriority | "Any";
   rule: string;
   quality: "Any" | "Problem" | QualityFlag;
+  stale: "Any" | "Stale" | "Fresh";
 }
 
 export const defaultTriageFilters: TriageFilters = {
@@ -44,6 +45,7 @@ export const defaultTriageFilters: TriageFilters = {
   priority: "Any",
   rule: "Any",
   quality: "Any",
+  stale: "Any",
 };
 
 export function emptyReview(): TriageReview {
@@ -89,7 +91,8 @@ export function filtersAreDefault(filters: TriageFilters, sort: TriageSort): boo
     && filters.status === "Any"
     && filters.priority === "Any"
     && filters.rule === "Any"
-    && filters.quality === "Any";
+    && filters.quality === "Any"
+    && filters.stale === "Any";
 }
 
 export function visibleFiles(
@@ -112,7 +115,16 @@ function matchesFilters(file: TriageFile, review: TriageReview, filters: TriageF
   if (filters.priority !== "Any" && review.priority !== filters.priority) return false;
   if (!matchesRule(file, filters.rule)) return false;
   if (!matchesQuality(file, filters.quality)) return false;
+  if (!matchesStale(file, filters.stale)) return false;
   return true;
+}
+
+function matchesStale(file: TriageFile, stale: TriageFilters["stale"]): boolean {
+  if (stale === "Any") return true;
+
+  const isStale = file.isStale === true;
+  if (stale === "Stale") return isStale;
+  return !isStale;
 }
 
 function matchesRule(file: TriageFile, rule: string): boolean {

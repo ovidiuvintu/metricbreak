@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -10,11 +10,20 @@ import {
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
-import { triageApi, type TriageScan } from "./triageApi";
+import { ApiError } from "../../shared/api/httpClient";
+import { triageApi, type TriageFile, type TriageScan } from "./triageApi";
 import { TriageFileCard } from "./TriageFileCard";
 import { TriageResultToolbar } from "./TriageResultToolbar";
 import { TriageRulesEditor } from "./TriageRulesEditor";
+import { loadTriageReviews, saveTriageReviews } from "./triageReviewStorage";
+import {
+  loadTriageSessionState,
+  saveTriageSessionState,
+  type TriageScanReference,
+} from "./triageSessionStorage";
 import { rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
+import { recordingApi } from "../recordings/recordingApi";
+import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import {
   defaultTriageFilters,
   emptyReview,
@@ -25,18 +34,68 @@ import {
   type TriageSort,
 } from "./triageReview";
 
-export function TriageCatalogPanel() {
-  const [folderPath, setFolderPath] = useState("");
+interface TriageCatalogPanelProps {
+  onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
+}
+
+export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
+  const restoredSession = loadTriageSessionState();
+  const [folderPath, setFolderPath] = useState(restoredSession?.folderPath ?? "");
   const [scan, setScan] = useState<TriageScan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [rules, setRules] = useState<TriageRuleDraft[]>([]);
+  const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [rules, setRules] = useState<TriageRuleDraft[]>(restoredSession?.rules ?? []);
   const [reviews, setReviews] = useState<Record<string, TriageReview>>({});
-  const [filters, setFilters] = useState<TriageFilters>(defaultTriageFilters);
-  const [sort, setSort] = useState<TriageSort>("priority");
+  const [filters, setFilters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
+  const [sort, setSort] = useState<TriageSort>(restoredSession?.sort ?? "priority");
+  const [lastScan, setLastScan] = useState<TriageScanReference | null>(restoredSession?.lastScan ?? null);
+  const [uploadedFiles, setUploadedFiles] = useState<Record<string, File>>({});
+  const [staleByPath, setStaleByPath] = useState<Record<string, { isStale: boolean; reason: string | null }>>({});
+  const [staleCheckBusy, setStaleCheckBusy] = useState(false);
+  const [restoredFromLastScan, setRestoredFromLastScan] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const manifestId = restoredSession?.lastScan?.manifestId;
+    if (!manifestId) {
+      return;
+    }
+
+    let cancelled = false;
+    void triageApi
+      .getManifestScan(manifestId)
+      .then((savedScan) => {
+        if (cancelled) return;
+        rememberScan(savedScan, { restored: true });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLastScan(null);
+        setRestoredFromLastScan(false);
+        setNotice(err instanceof Error
+          ? `Last scan could not be restored: ${err.message}`
+          : "Last scan could not be restored. Run a new scan.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  // Restore once on mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    saveTriageSessionState({
+      folderPath,
+      rules,
+      filters,
+      sort,
+      lastScan,
+    });
+  }, [folderPath, rules, filters, sort, lastScan]);
 
   async function scanFolder() {
     if (!folderPath.trim()) {
@@ -55,6 +114,7 @@ export function TriageCatalogPanel() {
     setNotice(null);
     try {
       rememberScan(await triageApi.scanFolder(folderPath.trim(), parsed.rules));
+      setUploadedFiles({});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to scan that folder.");
     } finally {
@@ -98,6 +158,12 @@ export function TriageCatalogPanel() {
       : null);
     try {
       rememberScan(await triageApi.scanFiles(body));
+      const byDisplayPath: Record<string, File> = {};
+      for (const file of csv) {
+        const key = normalizeDisplayPath(file.webkitRelativePath || file.name);
+        byDisplayPath[key] = file;
+      }
+      setUploadedFiles(byDisplayPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to scan those files.");
     } finally {
@@ -105,25 +171,110 @@ export function TriageCatalogPanel() {
     }
   }
 
-  function rememberScan(next: TriageScan) {
+  function rememberScan(next: TriageScan, options?: { restored?: boolean }) {
     setScan(next);
-    setReviews((current) => {
-      const kept: Record<string, TriageReview> = {};
-      for (const file of next.files) {
-        const key = fileKey(file);
-        if (current[key]) kept[key] = current[key];
-      }
-      return kept;
+    setRestoredFromLastScan(options?.restored === true);
+    setLastScan({
+      manifestId: next.manifestId,
+      scannedAtUtc: next.scannedAtUtc,
+      rulesVersion: next.rulesVersion,
+      parserVersion: next.parserVersion,
+      folderPath: next.folderPath,
     });
+    setStaleByPath({});
+    const restored = loadTriageReviews(next);
+    saveTriageReviews(next, restored);
+    setReviews(restored);
+
+    if (next.manifestId) {
+      void refreshStale(next.manifestId);
+    }
+  }
+
+  async function refreshStale(manifestId: string) {
+    setStaleCheckBusy(true);
+    try {
+      const report = await triageApi.checkStale(manifestId);
+      const next: Record<string, { isStale: boolean; reason: string | null }> = {};
+      for (const file of report.files) {
+        next[file.filePath] = {
+          isStale: file.isStale,
+          reason: file.reason,
+        };
+      }
+      setStaleByPath(next);
+    } catch (err) {
+      setNotice(err instanceof Error
+        ? `Stale check unavailable: ${err.message}`
+        : "Stale check unavailable.");
+    } finally {
+      setStaleCheckBusy(false);
+    }
   }
 
   function updateReview(key: string, review: TriageReview) {
-    setReviews((current) => ({ ...current, [key]: review }));
+    setReviews((current) => {
+      const next = { ...current, [key]: review };
+      if (scan) {
+        saveTriageReviews(scan, next);
+      }
+      return next;
+    });
   }
+
+  async function openFile(
+    file: { filePath: string; firstRuleSampleSequence: number | null; sizeInBytes: number; lastWriteTimeUtc: string | null; },
+    options?: { allowStale?: boolean },
+  ) {
+    setOpeningKey(file.filePath);
+    setError(null);
+    try {
+      if (scan?.folderPath) {
+        const isStale = staleByPath[file.filePath]?.isStale === true;
+        if (isStale && !options?.allowStale) {
+          setError("This file is marked stale. Use 'Open anyway' or rescan first.");
+          return;
+        }
+
+        const opened = await triageApi.openFile(
+          file.filePath,
+          file.firstRuleSampleSequence,
+          file.sizeInBytes,
+          file.lastWriteTimeUtc,
+        );
+        onOpened(opened, file.firstRuleSampleSequence);
+        return;
+      }
+
+      const uploaded = uploadedFiles[file.filePath];
+      if (!uploaded) {
+        setError("This scanned file is no longer available locally. Scan again before opening.");
+        return;
+      }
+
+      const opened = await recordingApi.importCsv(uploaded);
+      onOpened(opened, file.firstRuleSampleSequence);
+    } catch (err) {
+      if (err instanceof ApiError && (err.code === "FileNotFound" || err.code === "FileChanged")) {
+        setError(`${err.message}`);
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Unable to open recording.");
+    } finally {
+      setOpeningKey(null);
+    }
+  }
+
+  const filesWithStale: TriageFile[] =
+    scan?.files.map((file) => ({
+      ...file,
+      isStale: staleByPath[file.filePath]?.isStale,
+      staleReason: staleByPath[file.filePath]?.reason ?? null,
+    })) ?? [];
 
   const scannedCount = scan?.files.filter((file) => file.status === "Scanned").length ?? 0;
   const failedCount = scan?.files.filter((file) => file.status === "Failed").length ?? 0;
-  const shown = scan ? visibleFiles(scan.files, reviews, filters, sort) : [];
+  const shown = scan ? visibleFiles(filesWithStale, reviews, filters, sort) : [];
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 880, p: 2 }}>
@@ -197,11 +348,25 @@ export function TriageCatalogPanel() {
 
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="info">{notice}</Alert>}
+      {restoredFromLastScan && (
+        <Alert severity="info">
+          Restored from last scan snapshot.
+        </Alert>
+      )}
+
+      {!scan && lastScan && (
+        <Typography variant="caption" color="text.secondary">
+          {`Last scan ${new Date(lastScan.scannedAtUtc).toLocaleString()} · manifest ${shortToken(lastScan.manifestId)} · rules ${shortToken(lastScan.rulesVersion)} · parser ${lastScan.parserVersion ?? "unknown"}${lastScan.folderPath ? ` · ${lastScan.folderPath}` : ""}`}
+        </Typography>
+      )}
 
       {scan && (
         <Stack spacing={1.5}>
           <Typography variant="body2" color="text.secondary">
             {`${scan.files.length.toLocaleString()} ${scan.files.length === 1 ? "file" : "files"} · ${scannedCount.toLocaleString()} scanned · ${failedCount.toLocaleString()} failed · ${shown.length.toLocaleString()} shown${scan.folderPath ? ` · ${scan.folderPath}` : ""}`}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {`Scan ${new Date(scan.scannedAtUtc).toLocaleString()} · manifest ${shortToken(scan.manifestId)} · rules ${shortToken(scan.rulesVersion)} · parser ${scan.parserVersion ?? "unknown"}${staleCheckBusy ? " · checking staleness…" : ""}`}
           </Typography>
           {scan.files.length > 0 && (
             <TriageResultToolbar
@@ -234,6 +399,9 @@ export function TriageCatalogPanel() {
                   file={file}
                   review={reviews[key] ?? emptyReview()}
                   onReview={(review) => updateReview(key, review)}
+                  onOpen={() => void openFile(file)}
+                  onOpenAnyway={() => void openFile(file, { allowStale: true })}
+                  openBusy={openingKey === file.filePath}
                 />
               );
             })
@@ -242,4 +410,14 @@ export function TriageCatalogPanel() {
       )}
     </Stack>
   );
+}
+
+function normalizeDisplayPath(path: string): string {
+  const normalized = path.replaceAll("\\", "/").trim().replace(/^\/+/, "");
+  return normalized.length === 0 ? "recording.csv" : normalized;
+}
+
+function shortToken(value: string | null): string {
+  if (!value) return "n/a";
+  return value.length <= 12 ? value : `${value.slice(0, 12)}…`;
 }

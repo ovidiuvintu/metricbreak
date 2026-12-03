@@ -1,0 +1,61 @@
+import type { TriageFilters, TriageSort } from "./triageReview";
+import type { TriageRuleDraft } from "./triageRules";
+
+const STORAGE_KEY = "metricbreak-triage-session";
+const SCHEMA_VERSION = 1;
+
+export interface TriageScanReference {
+  manifestId: string | null;
+  scannedAtUtc: string;
+  rulesVersion: string | null;
+  parserVersion: string | null;
+  folderPath: string | null;
+}
+
+export interface TriageSessionState {
+  folderPath: string;
+  rules: TriageRuleDraft[];
+  filters: TriageFilters;
+  sort: TriageSort;
+  lastScan: TriageScanReference | null;
+}
+
+interface StoredTriageSessionState extends TriageSessionState {
+  schemaVersion: number;
+}
+
+export function loadTriageSessionState(): TriageSessionState | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as StoredTriageSessionState;
+    if (!parsed || parsed.schemaVersion !== SCHEMA_VERSION) {
+      return null;
+    }
+
+    return {
+      folderPath: typeof parsed.folderPath === "string" ? parsed.folderPath : "",
+      rules: Array.isArray(parsed.rules) ? parsed.rules : [],
+      filters: parsed.filters,
+      sort: parsed.sort,
+      lastScan: parsed.lastScan ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveTriageSessionState(state: TriageSessionState): void {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: SCHEMA_VERSION,
+        ...state,
+      } satisfies StoredTriageSessionState),
+    );
+  } catch {
+    // Storage may be unavailable.
+  }
+}

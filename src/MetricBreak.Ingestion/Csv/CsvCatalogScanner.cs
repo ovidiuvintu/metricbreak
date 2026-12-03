@@ -343,7 +343,10 @@ public sealed record CsvCatalogScan(
     DateTimeOffset ScannedAtUtc,
     IReadOnlyList<CsvCatalogFile> Files,
     bool Truncated,
-    int OmittedFileCount);
+    int OmittedFileCount,
+    Guid? ManifestId = null,
+    string? RulesVersion = null,
+    string? ParserVersion = null);
 
 public sealed record CsvCatalogFile(
     string FileName,
