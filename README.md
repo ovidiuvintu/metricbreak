@@ -22,16 +22,30 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 ## The core workflow
 
-1. Import a CSV recording.
+1. Start from Dashboard and open a CSV (or enter from Triage for multi-file intake).
 2. Select the channels to inspect.
 3. Define a conditional, missing-data, or composite breakpoint.
 4. Run or debug the recording.
 5. Stop at a matching event.
 6. Traverse forward or backward through the recorded samples.
 7. Inspect values before and after the event.
-8. Bookmark the finding and save the investigation.
+8. Bookmark the finding immediately (draft-first), then save the investigation when ready.
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
+
+### Sidebar navigation order
+
+The recommended navigation order in the UI is aligned with the investigation flow:
+
+1. Dashboard
+2. Recordings
+3. Triage
+4. Investigations
+5. Analysis
+6. Projects
+7. Settings
+
+This keeps first actions (open/replay) ahead of follow-up actions (investigate/analyze) and configuration surfaces.
 
 ## Why MetricBreak?
 
@@ -85,7 +99,9 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Investigations and projects
 
 - Quick CSV analysis without creating a project.
-- Explicit Save as Project workflow for work that should be resumed.
+- Draft-first investigation flow: bookmark evidence from the recording workspace before naming the investigation.
+- Save investigation directly from the recording workspace (project assignment optional; project-free is supported).
+- Explicit Save as Project workflow for work that should be resumed as a project container.
 - Local project manifests under `.metricbreak`.
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
 - Investigation restoration and URL deep links for the CSV workspace flow.
@@ -104,7 +120,7 @@ Analysis remains an area for expansion. The most valuable next steps are event-c
 
 ### Multi-file triage
 
-The next required MVP capability is triaging a collection of CSV recordings before opening one for detailed replay. The intended workflow is:
+MetricBreak supports triaging a collection of CSV recordings before opening one for detailed replay. The workflow is:
 
 ```text
 Select files or a folder
