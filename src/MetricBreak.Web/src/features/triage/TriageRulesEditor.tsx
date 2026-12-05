@@ -57,9 +57,9 @@ export function TriageRulesEditor({
             key={rule.id}
             sx={{
               display: "grid",
-              gridTemplateColumns: { xs: "1fr", sm: "minmax(160px, 200px) 1fr auto" },
+              gridTemplateColumns: { xs: "1fr", sm: "minmax(180px, 220px) minmax(0, 1fr) auto" },
               gap: 1,
-              alignItems: "start",
+              alignItems: "center",
             }}
           >
             <TextField
@@ -82,7 +82,7 @@ export function TriageRulesEditor({
               color="inherit"
               disabled={disabled}
               onClick={() => onChange(rules.filter((item) => item.id !== rule.id))}
-              sx={{ mt: 0.5 }}
+              sx={{ justifySelf: "end", height: 40 }}
             >
               Remove
             </Button>
@@ -119,7 +119,12 @@ function RuleFields({
   const needsDuration = rule.kind === "MinimumDuration" || rule.kind === "MaximumDuration";
 
   return (
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+    <Stack
+      direction={{ xs: "column", sm: "row" }}
+      spacing={1}
+      useFlexGap
+      sx={{ alignItems: { sm: "center" }, flexWrap: "wrap" }}
+    >
       {needsChannel && (
         <TextField
           size="small"
@@ -127,7 +132,7 @@ function RuleFields({
           value={rule.channelName}
           disabled={disabled}
           onChange={(event) => onChange({ channelName: event.target.value })}
-          sx={{ flex: 1 }}
+          sx={{ flex: "2 1 200px" }}
         />
       )}
       {needsOperator && (
@@ -138,7 +143,7 @@ function RuleFields({
           value={rule.operator}
           disabled={disabled}
           onChange={(event) => onChange({ operator: event.target.value as ComparisonOperator })}
-          sx={{ minWidth: 140 }}
+          sx={{ flex: "1 1 140px" }}
         >
           {conditionOperators.map((option) => (
             <MenuItem key={option.value} value={option.value}>
@@ -154,7 +159,7 @@ function RuleFields({
           value={rule.threshold}
           disabled={disabled}
           onChange={(event) => onChange({ threshold: event.target.value })}
-          sx={{ width: { sm: 120 } }}
+          sx={{ flex: "1 1 120px" }}
         />
       )}
       {needsValue && (
@@ -165,7 +170,7 @@ function RuleFields({
           value={rule.value}
           disabled={disabled}
           onChange={(event) => onChange({ value: event.target.value })}
-          sx={{ flex: 1 }}
+          sx={{ flex: "2 1 160px" }}
         />
       )}
       {needsMissing && (
@@ -175,7 +180,7 @@ function RuleFields({
           value={rule.minimumSeconds}
           disabled={disabled}
           onChange={(event) => onChange({ minimumSeconds: event.target.value })}
-          sx={{ width: { sm: 180 } }}
+          sx={{ flex: "1 1 180px" }}
         />
       )}
       {needsSamples && (
@@ -185,7 +190,7 @@ function RuleFields({
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}
-          sx={{ width: { sm: 140 } }}
+          sx={{ flex: "1 1 140px" }}
         />
       )}
       {needsAtLeast && (
@@ -195,7 +200,7 @@ function RuleFields({
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}
-          sx={{ width: { sm: 140 } }}
+          sx={{ flex: "1 1 140px" }}
         />
       )}
       {needsDuration && (
@@ -205,7 +210,7 @@ function RuleFields({
           value={rule.durationSeconds}
           disabled={disabled}
           onChange={(event) => onChange({ durationSeconds: event.target.value })}
-          sx={{ width: { sm: 140 } }}
+          sx={{ flex: "1 1 140px" }}
         />
       )}
     </Stack>

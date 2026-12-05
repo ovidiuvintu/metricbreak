@@ -59,14 +59,19 @@ export function TriageResultToolbar({
 
   return (
     <Stack spacing={1}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ flexWrap: "wrap" }}>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: { sm: "center" }, flexWrap: "wrap" }}
+      >
         <TextField
           select
           size="small"
           label="Status"
           value={filters.status}
           onChange={(event) => onFilters({ ...filters, status: event.target.value as TriageFilters["status"] })}
-          sx={{ minWidth: 180 }}
+          sx={{ flex: "1 1 180px" }}
         >
           <MenuItem value="Any">Any status</MenuItem>
           {triageStatuses.map((status) => (
@@ -79,7 +84,7 @@ export function TriageResultToolbar({
           label="Priority"
           value={filters.priority}
           onChange={(event) => onFilters({ ...filters, priority: event.target.value as TriageFilters["priority"] })}
-          sx={{ minWidth: 140 }}
+          sx={{ flex: "1 1 160px" }}
         >
           <MenuItem value="Any">Any priority</MenuItem>
           {triagePriorities.map((priority) => (
@@ -92,7 +97,7 @@ export function TriageResultToolbar({
           label="Rule"
           value={rules.some((option) => option.value === filters.rule) ? filters.rule : "Any"}
           onChange={(event) => onFilters({ ...filters, rule: event.target.value })}
-          sx={{ minWidth: 180, flex: 1 }}
+          sx={{ flex: "1 1 200px" }}
         >
           {rules.map((option) => (
             <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
@@ -104,7 +109,7 @@ export function TriageResultToolbar({
           label="Data quality"
           value={filters.quality}
           onChange={(event) => onFilters({ ...filters, quality: event.target.value as TriageFilters["quality"] })}
-          sx={{ minWidth: 200 }}
+          sx={{ flex: "1 1 200px" }}
         >
           {qualityOptions.map((option) => (
             <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
@@ -116,7 +121,7 @@ export function TriageResultToolbar({
           label="Freshness"
           value={filters.stale}
           onChange={(event) => onFilters({ ...filters, stale: event.target.value as TriageFilters["stale"] })}
-          sx={{ minWidth: 160 }}
+          sx={{ flex: "1 1 160px" }}
         >
           {staleOptions.map((option) => (
             <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
@@ -128,7 +133,7 @@ export function TriageResultToolbar({
           label="Sort"
           value={sort}
           onChange={(event) => onSort(event.target.value as TriageSort)}
-          sx={{ minWidth: 180 }}
+          sx={{ flex: "1 1 180px" }}
         >
           {sortOptions.map((option) => (
             <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
@@ -141,7 +146,7 @@ export function TriageResultToolbar({
             onFilters(defaultTriageFilters);
             onSort("priority");
           }}
-          sx={{ alignSelf: "center" }}
+          sx={{ flexShrink: 0, height: 40 }}
         >
           Clear
         </Button>
@@ -151,6 +156,7 @@ export function TriageResultToolbar({
             variant="contained"
             onClick={onOpenBestNext}
             disabled={openBestNextDisabled || files.length === 0}
+            sx={{ flexShrink: 0, height: 40 }}
           >
             Open best next
           </Button>
