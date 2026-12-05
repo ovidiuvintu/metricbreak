@@ -8,6 +8,7 @@ import {
   hasPendingBookmarkChanges,
   mergeVisibleBookmarks,
   snapshotBreakpoints,
+  suggestedInvestigationName,
   type PendingBookmarkChanges,
 } from "./investigationDraft";
 
@@ -25,6 +26,14 @@ function savedBookmark(id: string, sequence: number): InvestigationBookmark {
 }
 
 describe("investigation draft", () => {
+  it("suggests an editable investigation name from the recording", () => {
+    expect(suggestedInvestigationName("Pressure crossings.csv")).toBe("Pressure crossings");
+    expect(suggestedInvestigationName("pump.csv")).toBe("pump");
+    expect(suggestedInvestigationName("  sample.CSV  ")).toBe("sample");
+    expect(suggestedInvestigationName("")).toBe("");
+    expect(suggestedInvestigationName(null)).toBe("");
+  });
+
   it("keeps new bookmarks local until they are merged for display", () => {
     const draft = createDraftBookmark({
       sampleSequence: 12,

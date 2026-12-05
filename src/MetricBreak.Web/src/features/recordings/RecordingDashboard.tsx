@@ -58,6 +58,7 @@ import {
   isDraftBookmarkId,
   mergeVisibleBookmarks,
   snapshotBreakpoints,
+  suggestedInvestigationName,
   type BookmarkEdit,
   type DraftBookmark,
   type PendingBookmarkChanges,
@@ -1890,13 +1891,26 @@ export function RecordingDashboard({
       || isInvestigationUiDirty();
   }, [pendingBookmarkWork, notesDirty, breakpointsDirty, isInvestigationUiDirty]);
 
+  useEffect(() => {
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!hasUnsavedInvestigationWork()) return;
+      event.preventDefault();
+      event.returnValue = "Evidence in this investigation is not saved yet.";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [hasUnsavedInvestigationWork]);
+
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
+    const suggestedName = suggestedInvestigationName(session.recordingName);
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
     setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : "");
-    setSaveInvestigationName(updating ? (context.investigationName?.trim() ?? "") : "");
+    setSaveInvestigationName(
+      updating ? (context.investigationName?.trim() || suggestedName) : suggestedName,
+    );
 
     try {
       const projects = await projectApi.getOpenProjects();

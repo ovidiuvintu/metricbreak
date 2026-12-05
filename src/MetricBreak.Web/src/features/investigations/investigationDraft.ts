@@ -30,6 +30,10 @@ export interface BookmarkSaveTransaction {
 const bookmarkIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function suggestedInvestigationName(recordingName: string | null | undefined): string {
+  return recordingName?.trim().replace(/\.csv$/i, "").trim() ?? "";
+}
+
 export function isDraftBookmarkId(bookmarkId: string): boolean {
   return bookmarkId.startsWith("draft:");
 }

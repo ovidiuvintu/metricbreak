@@ -37,7 +37,7 @@ import {
     saveInvestigationSelection,
 } from "./investigationSelectionStorage";
 import type { PendingBookmarkChanges } from "./investigationDraft";
-import { mergeVisibleBookmarks } from "./investigationDraft";
+import { mergeVisibleBookmarks, suggestedInvestigationName } from "./investigationDraft";
 import type { InvestigationHit, InvestigationUiState } from "./investigationTypes";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 
@@ -286,6 +286,15 @@ export function InvestigationPanel({
     useEffect(() => {
         void loadProjects();
     }, [loadProjects]);
+
+    const nameSuggestionRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (context.investigationId || investigationId) return;
+        const suggested = suggestedInvestigationName(recordingName);
+        if (!suggested || nameSuggestionRef.current === suggested) return;
+        nameSuggestionRef.current = suggested;
+        setInvestigationName((current) => current.trim() ? current : suggested);
+    }, [recordingName, context.investigationId, investigationId]);
 
     useEffect(() => {
         if (!context.investigationId) return;
