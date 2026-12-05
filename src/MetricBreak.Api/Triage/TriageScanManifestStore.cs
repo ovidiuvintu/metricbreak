@@ -17,13 +17,58 @@ internal sealed class TriageScanManifestStore
     private readonly string _rootDirectory;
 
     public TriageScanManifestStore()
-        : this(Path.Combine(Path.GetTempPath(), "metricbreak", "triage-manifests"))
+        : this(DefaultDirectory(), LegacyDirectory())
     {
     }
 
-    internal TriageScanManifestStore(string rootDirectory)
+    public TriageScanManifestStore(string rootDirectory)
+        : this(rootDirectory, legacyDirectory: null)
+    {
+    }
+
+    internal TriageScanManifestStore(string rootDirectory, string? legacyDirectory)
     {
         _rootDirectory = Path.GetFullPath(rootDirectory);
+        Directory.CreateDirectory(_rootDirectory);
+
+        if (legacyDirectory is not null && Directory.Exists(legacyDirectory))
+            MigrateLegacyManifests(legacyDirectory);
+    }
+
+    private static string DefaultDirectory() =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MetricBreak",
+            "triage-manifests");
+
+    private static string LegacyDirectory() =>
+        Path.Combine(Path.GetTempPath(), "metricbreak", "triage-manifests");
+
+    private void MigrateLegacyManifests(string legacyDirectory)
+    {
+        foreach (var legacyPath in Directory.EnumerateFiles(legacyDirectory, "*.json"))
+        {
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(legacyPath), "N", out _))
+                continue;
+
+            var destinationPath = Path.Combine(
+                _rootDirectory,
+                Path.GetFileName(legacyPath));
+
+            // The temporary directory and the local data folder can be on different volumes.
+            // Publish a complete file in the new location before removing the old copy.
+            try
+            {
+                if (!File.Exists(destinationPath))
+                    AtomicJsonFile.Write(destinationPath, File.ReadAllText(legacyPath), overwrite: false);
+            }
+            catch (IOException) when (File.Exists(destinationPath))
+            {
+                // A concurrent migration or save already published this manifest.
+            }
+
+            File.Delete(legacyPath);
+        }
     }
 
     public bool TrySave(

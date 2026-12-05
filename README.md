@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage can scan a folder or chosen files, apply rules, and open one recording at its first match. A CSV MVP release still needs browser end-to-end coverage, large-file performance targets, triage scans stored outside the temporary directory, and an installer.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage can scan a folder or chosen files, apply rules, and open one recording at its first match. A CSV MVP release still needs browser end-to-end coverage, large-file performance targets, and an installer.
 
 ## The problem
 
@@ -161,7 +161,7 @@ After a scan, channel rules offer the scanned names in a dropdown. A saved name 
 
 The scan keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the last scan and checks whether each file is still unchanged. A missing, resized, or rewritten file is marked stale. A changed file can be opened from the start only after confirmation. Status, priority, and notes stay in this browser for that scan.
 
-Scan manifests are written under the operating-system temporary directory. A cleanup of that directory drops the restored scan even though the browser still remembers the manifest id.
+Scan manifests are stored next to saved investigations, in the local MetricBreak data folder. A manifest left in the temporary directory is moved there the next time the API starts.
 
 ## MVP assessment
 
@@ -173,12 +173,12 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
 | Analysis | Window statistics, sampling health, and channel comparison are implemented. Event-centered before/after analysis is still ahead |
-| Multi-file CSV triage | Implemented for a working session: rules, filters, open at the first match, stale-file checks, and restore of the last scan. Manifests live in the temporary directory |
+| Multi-file CSV triage | Implemented: rules, filters, open at the first match, stale-file checks, and restore of the last scan. Manifests are stored with the other local MetricBreak data |
 | Browser and end-to-end validation | Not started. Coverage today is domain, API, and web unit tests |
 | Large-file and performance validation | Not started. No published size or memory target yet |
 | Packaging and installation | Windows package via `Launch-MetricBreak.cmd` and Docker Compose. No installer yet |
 
-A CSV MVP release still needs a browser pass of the full workflow, a large-file target with measurements, and triage manifests stored with the other local MetricBreak data. Malformed CSV handling and investigation save/reopen are already covered by tests.
+A CSV MVP release still needs a browser pass of the full workflow and a large-file target with measurements. Malformed CSV handling and investigation save/reopen are already covered by tests.
 
 ## Intended first users
 
@@ -227,7 +227,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Filter and prioritize triage results by status, priority, rule, and data quality.
 - [x] Open a selected recording directly at its first relevant match.
 - [x] Persist catalog identity, scan metadata, rule-set version, and stale-file state for the life of the scan manifest.
-- [ ] Store triage scan manifests outside the temporary directory, with the other local MetricBreak data.
+- [x] Store triage scan manifests with the other local MetricBreak data, and move manifests left in the temporary directory.
 - [ ] Browser end-to-end coverage for the complete CSV workflow.
 - [x] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
 - [ ] Large-file performance and memory validation with explicit targets.
@@ -341,7 +341,7 @@ docker compose up --build
 This starts two services:
 
 - Web client at <http://127.0.0.1:5069>. It serves the built UI and forwards `/api` to the API.
-- API at <http://127.0.0.1:5070>. The Scalar reference is at <http://127.0.0.1:5070/scalar>. Imported recordings and investigations are stored in the `metricbreak-data` volume.
+- API at <http://127.0.0.1:5070>. The Scalar reference is at <http://127.0.0.1:5070/scalar>. Imported recordings, investigations, and triage scan manifests are stored in the `metricbreak-data` volume.
 
 Neither service calls external hosts while running. A project path entered in the UI is a path inside the API container. Mount a host folder on `/recordings` in `compose.yaml` when that project should stay on the host. CSV files chosen in the browser are uploaded and do not need that mount.
 
