@@ -135,7 +135,8 @@ describe("TriageFileCard stale open controls", () => {
 
     expect(screen.getAllByText("stage.csv")).toHaveLength(1);
     expect(screen.queryByText("Channel_7")).not.toBeInTheDocument();
-    expect(screen.getByText("At least 2 duplicate timestamp groups — 0 duplicate timestamp groups")).toBeInTheDocument();
+    expect(screen.getByText("At least 2 duplicate timestamp groups")).toBeInTheDocument();
+    expect(screen.getByText("0 duplicate timestamp groups")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "8 channels" }));
 

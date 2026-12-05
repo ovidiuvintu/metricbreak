@@ -19,12 +19,14 @@ import {
 
 interface TriageRulesEditorProps {
   rules: TriageRuleDraft[];
+  channelNames?: string[];
   disabled?: boolean;
   onChange: (rules: TriageRuleDraft[]) => void;
 }
 
 export function TriageRulesEditor({
   rules,
+  channelNames = [],
   disabled = false,
   onChange,
 }: TriageRulesEditorProps) {
@@ -76,7 +78,12 @@ export function TriageRulesEditor({
                 </MenuItem>
               ))}
             </TextField>
-            <RuleFields rule={rule} disabled={disabled} onChange={(patch) => update(rule.id, patch)} />
+            <RuleFields
+              rule={rule}
+              channelNames={channelNames}
+              disabled={disabled}
+              onChange={(patch) => update(rule.id, patch)}
+            />
             <Button
               size="small"
               color="inherit"
@@ -93,12 +100,59 @@ export function TriageRulesEditor({
   );
 }
 
+function channelOptions(channelNames: string[], current: string): string[] {
+  const trimmed = current.trim();
+  if (!trimmed || channelNames.includes(trimmed)) return channelNames;
+  return [trimmed, ...channelNames];
+}
+
+function ChannelSelect({
+  label,
+  value,
+  channelNames,
+  emptyLabel,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  channelNames: string[];
+  emptyLabel?: string;
+  disabled: boolean;
+  onChange: (channelName: string) => void;
+}) {
+  const optional = emptyLabel !== undefined;
+  return (
+    <TextField
+      select
+      size="small"
+      label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+      sx={{ flex: "2 1 220px" }}
+      slotProps={optional
+        ? { inputLabel: { shrink: true }, select: { displayEmpty: true } }
+        : undefined}
+    >
+      {optional
+        ? <MenuItem value="">{emptyLabel}</MenuItem>
+        : value.trim() === "" && <MenuItem value="" sx={{ display: "none" }} />}
+      {channelOptions(channelNames, value).map((name) => (
+        <MenuItem key={name} value={name}>{name}</MenuItem>
+      ))}
+    </TextField>
+  );
+}
+
 function RuleFields({
   rule,
+  channelNames,
   disabled,
   onChange,
 }: {
   rule: TriageRuleDraft;
+  channelNames: string[];
   disabled: boolean;
   onChange: (patch: Partial<TriageRuleDraft>) => void;
 }) {
@@ -125,7 +179,16 @@ function RuleFields({
       useFlexGap
       sx={{ alignItems: { sm: "center" }, flexWrap: "wrap" }}
     >
-      {needsChannel && (
+      {needsChannel && channelNames.length > 0 && (rule.kind === "Condition" || rule.kind === "MissingData" || rule.kind === "FrozenChannel") ? (
+        <ChannelSelect
+          label={rule.kind === "MissingData" ? "Channel (optional)" : "Channel"}
+          value={rule.channelName}
+          channelNames={channelNames}
+          emptyLabel={rule.kind === "MissingData" ? "Any timestamp gap" : undefined}
+          disabled={disabled}
+          onChange={(channelName) => onChange({ channelName })}
+        />
+      ) : needsChannel ? (
         <TextField
           size="small"
           label={rule.kind === "MissingData" ? "Channel (optional)" : "Channel"}
@@ -134,7 +197,7 @@ function RuleFields({
           onChange={(event) => onChange({ channelName: event.target.value })}
           sx={{ flex: "2 1 200px" }}
         />
-      )}
+      ) : null}
       {needsOperator && (
         <TextField
           select
