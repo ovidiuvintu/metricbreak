@@ -112,6 +112,93 @@ public sealed class Stage1WorkspaceEndpointTests
     }
 
     [Fact]
+    public async Task RetryingTheSameSaveLeavesOneInvestigation()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+
+        var sessionId = await CreateSessionAsync(client);
+        var investigationId = Guid.NewGuid();
+        var firstBookmarkId = Guid.NewGuid();
+        var secondBookmarkId = Guid.NewGuid();
+        var save = new
+        {
+            investigationId,
+            name = "Stage evidence",
+            description = "Pressure left the treating range.",
+            bookmarks = new object[]
+            {
+                new
+                {
+                    bookmarkId = firstBookmarkId,
+                    sampleSequence = 0L,
+                    timestampNanoseconds = 0L,
+                    title = "Start",
+                    annotation = "baseline",
+                },
+                new
+                {
+                    bookmarkId = secondBookmarkId,
+                    sampleSequence = 1L,
+                    timestampNanoseconds = 1_000_000_000L,
+                    title = "Crossing",
+                    annotation = "pressure rose",
+                },
+            },
+            uiState = new
+            {
+                selectedChannelIds = new[] { "Pressure" },
+                rightAxisChannelIds = new[] { "Rate" },
+                chartViewport = new
+                {
+                    pageStart = 0,
+                    dataZoomStartPercent = 10.0,
+                    dataZoomEndPercent = 40.0,
+                },
+            },
+        };
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var exportResponse = await client.PostAsJsonAsync(
+                $"/api/sessions/{sessionId}/export",
+                save);
+            var body = await exportResponse.Content.ReadAsStringAsync();
+            Assert.True(exportResponse.StatusCode == HttpStatusCode.Created, body);
+
+            using var exportJson = JsonDocument.Parse(body);
+            Assert.Equal(
+                investigationId,
+                exportJson.RootElement.GetProperty("investigationId").GetGuid());
+        }
+
+        using var detail = await client.GetAsync($"/api/investigations/{investigationId}");
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        using var detailJson = await ReadJsonAsync(detail);
+        var root = detailJson.RootElement;
+
+        Assert.Equal("Stage evidence", root.GetProperty("metadata").GetProperty("name").GetString());
+        Assert.Equal(
+            "Pressure left the treating range.",
+            root.GetProperty("metadata").GetProperty("description").GetString());
+
+        var bookmarks = root.GetProperty("bookmarks").EnumerateArray().ToArray();
+        Assert.Equal(2, bookmarks.Length);
+        Assert.Equal(
+            new[] { firstBookmarkId, secondBookmarkId }.OrderBy(id => id).ToArray(),
+            bookmarks.Select(bookmark => bookmark.GetProperty("bookmarkId").GetGuid()).OrderBy(id => id).ToArray());
+        Assert.Equal("Crossing", bookmarks.Single(bookmark =>
+            bookmark.GetProperty("bookmarkId").GetGuid() == secondBookmarkId)
+            .GetProperty("title")
+            .GetString());
+
+        var viewport = root.GetProperty("uiState").GetProperty("chartViewport");
+        Assert.Equal(0, viewport.GetProperty("pageStart").GetInt64());
+        Assert.Equal(10.0, viewport.GetProperty("dataZoomStartPercent").GetDouble(), 3);
+        Assert.Equal(40.0, viewport.GetProperty("dataZoomEndPercent").GetDouble(), 3);
+    }
+
+    [Fact]
     public async Task Export_PersistsChartViewportInUiState()
     {
         using var factory = new MetricBreakApiFactory();
