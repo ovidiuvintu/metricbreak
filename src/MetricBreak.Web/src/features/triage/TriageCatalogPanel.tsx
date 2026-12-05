@@ -233,17 +233,19 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       if (scan?.folderPath) {
         const isStale = staleByPath[file.filePath]?.isStale === true;
         if (isStale && !options?.allowStale) {
-          setError("This file is marked stale. Use 'Open anyway' or rescan first.");
+          setError("This file is marked stale. Rescan before opening it at the previous match.");
           return;
         }
 
+        const openChangedFile = options?.allowStale === true;
+        const initialSequence = openChangedFile ? null : file.firstRuleSampleSequence;
         const opened = await triageApi.openFile(
           file.filePath,
-          file.firstRuleSampleSequence,
-          file.sizeInBytes,
-          file.lastWriteTimeUtc,
+          initialSequence,
+          openChangedFile ? null : file.sizeInBytes,
+          openChangedFile ? null : file.lastWriteTimeUtc,
         );
-        onOpened(opened, file.firstRuleSampleSequence);
+        onOpened(opened, initialSequence);
         return;
       }
 

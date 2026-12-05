@@ -72,12 +72,28 @@ describe("TriageFileCard stale open controls", () => {
     await user.click(openAnywayButton);
 
     expect(onOpenAnyway).not.toHaveBeenCalled();
-    expect(screen.getByText("This file is stale. Confirm to open using the last scan position.")).toBeInTheDocument();
+    expect(screen.getByText("This file changed after the scan. The previous match belongs to that scan and will not be used. Open the current file from the start?")).toBeInTheDocument();
 
     const confirmButton = screen.getByRole("button", { name: "Confirm open anyway" });
     await user.click(confirmButton);
 
     expect(onOpenAnyway).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("does not offer open anyway when the file is missing", () => {
+    render(
+      <TriageFileCard
+        file={createFile({ isStale: true, staleReason: "Missing" })}
+        review={{ status: "Unreviewed", priority: "None", reason: "", note: "" }}
+        onReview={() => {}}
+        onOpen={() => {}}
+        onOpenAnyway={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Open at first match" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Open anyway" })).not.toBeInTheDocument();
+    expect(screen.getByText("Rescan before opening this file.")).toBeInTheDocument();
   });
 });

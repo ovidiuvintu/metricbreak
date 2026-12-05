@@ -142,6 +142,153 @@ public sealed class WorkspaceInvestigationEndpointTests
             item => item.GetProperty("investigationId").GetGuid() == investigationId);
     }
 
+    [Fact]
+    public async Task ExportWithBookmarks_FailedSaveThenRetry_WritesOneInvestigation()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var sessionId = await CreateSessionAsync(client);
+
+        var investigationId = Guid.NewGuid();
+        var firstBookmarkId = Guid.NewGuid();
+        var secondBookmarkId = Guid.NewGuid();
+
+        var invalid = new
+        {
+            investigationId,
+            name = "Pressure crossings",
+            bookmarks = new object[]
+            {
+                Bookmark(firstBookmarkId, 1, "Hit"),
+                Bookmark(secondBookmarkId, 99, "Out of range"),
+            },
+        };
+
+        using (var failed = await client.PostAsJsonAsync(
+                   $"/api/sessions/{sessionId}/export",
+                   invalid))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, failed.StatusCode);
+            var body = await failed.Content.ReadAsStringAsync();
+            Assert.Contains("outside the recording", body, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Empty(await ListInvestigationIdsAsync(client, investigationId));
+
+        var intended = new
+        {
+            investigationId,
+            name = "Pressure crossings",
+            bookmarks = new object[]
+            {
+                Bookmark(firstBookmarkId, 1, "Hit"),
+                Bookmark(secondBookmarkId, 2, "Later"),
+            },
+        };
+
+        await ExportAndAssertCreatedAsync(client, sessionId, intended, investigationId);
+        await ExportAndAssertCreatedAsync(client, sessionId, intended, investigationId);
+
+        var savedIds = await ListInvestigationIdsAsync(client, investigationId);
+        Assert.Single(savedIds);
+
+        await AssertBookmarksAsync(
+            client,
+            investigationId,
+            (firstBookmarkId, 1, "Hit"),
+            (secondBookmarkId, 2, "Later"));
+
+        using (var renamed = await client.PostAsJsonAsync(
+                   $"/api/sessions/{sessionId}/export",
+                   new { investigationId, name = "Pressure crossings" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, renamed.StatusCode);
+        }
+
+        await AssertBookmarksAsync(
+            client,
+            investigationId,
+            (firstBookmarkId, 1, "Hit"),
+            (secondBookmarkId, 2, "Later"));
+
+        var corrected = new
+        {
+            investigationId,
+            name = "Pressure crossings",
+            bookmarks = new object[]
+            {
+                Bookmark(firstBookmarkId, 1, "Kept"),
+            },
+        };
+
+        await ExportAndAssertCreatedAsync(client, sessionId, corrected, investigationId);
+        await ExportAndAssertCreatedAsync(client, sessionId, corrected, investigationId);
+
+        Assert.Single(await ListInvestigationIdsAsync(client, investigationId));
+        await AssertBookmarksAsync(
+            client,
+            investigationId,
+            (firstBookmarkId, 1, "Kept"));
+    }
+
+    private static object Bookmark(Guid bookmarkId, long sampleSequence, string title) =>
+        new
+        {
+            bookmarkId,
+            sampleSequence,
+            timestampNanoseconds = sampleSequence * 10,
+            title,
+        };
+
+    private static async Task ExportAndAssertCreatedAsync(
+        HttpClient client,
+        Guid sessionId,
+        object body,
+        Guid investigationId)
+    {
+        using var response = await client.PostAsJsonAsync(
+            $"/api/sessions/{sessionId}/export",
+            body);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var json = await ReadJsonAsync(response);
+        Assert.Equal(investigationId, json.RootElement.GetProperty("investigationId").GetGuid());
+    }
+
+    private static async Task<Guid[]> ListInvestigationIdsAsync(
+        HttpClient client,
+        Guid investigationId)
+    {
+        using var list = await client.GetAsync("/api/investigations");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        using var json = await ReadJsonAsync(list);
+        return json.RootElement
+            .GetProperty("investigations")
+            .EnumerateArray()
+            .Where(item => item.GetProperty("investigationId").GetGuid() == investigationId)
+            .Select(item => item.GetProperty("investigationId").GetGuid())
+            .ToArray();
+    }
+
+    private static async Task AssertBookmarksAsync(
+        HttpClient client,
+        Guid investigationId,
+        params (Guid BookmarkId, long SampleSequence, string Title)[] expected)
+    {
+        using var response = await client.GetAsync(
+            $"/api/investigations/{investigationId}/bookmarks");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await ReadJsonAsync(response);
+        var bookmarks = json.RootElement.GetProperty("bookmarks").EnumerateArray().ToArray();
+        Assert.Equal(expected.Length, bookmarks.Length);
+
+        for (var index = 0; index < expected.Length; index++)
+        {
+            Assert.Equal(expected[index].BookmarkId, bookmarks[index].GetProperty("bookmarkId").GetGuid());
+            Assert.Equal(expected[index].SampleSequence, bookmarks[index].GetProperty("sampleSequence").GetInt64());
+            Assert.Equal(expected[index].Title, bookmarks[index].GetProperty("title").GetString());
+        }
+    }
+
     private static async Task<Guid> CreateSessionAsync(
         HttpClient client,
         string csvContent = _csvContent,

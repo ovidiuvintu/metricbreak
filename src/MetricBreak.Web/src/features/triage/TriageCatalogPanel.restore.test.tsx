@@ -221,8 +221,68 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.click(openBestNextButton!);
 
     await waitFor(() => {
-      expect(triageApiMocks.openFile).toHaveBeenCalled();
-      expect(triageApiMocks.openFile.mock.calls[0][0]).toBe("C:/Telemetry/fresh.csv");
+      expect(triageApiMocks.openFile).toHaveBeenCalledWith(
+        "C:/Telemetry/fresh.csv",
+        1,
+        120,
+        "2026-11-08T10:00:00Z",
+      );
+    });
+  });
+
+  it("opens a changed file from the start without the prior scan metadata", async () => {
+    const user = userEvent.setup();
+    const manifestId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+    const onOpened = vi.fn();
+    saveSessionWithLastScan(manifestId);
+    triageApiMocks.getManifestScan.mockResolvedValue({
+      ...createScan(manifestId),
+      files: [
+        {
+          ...createScan(manifestId).files[0],
+          firstRuleSampleSequence: 4,
+          firstRuleTimestamp: "2026-11-08T10:00:04Z",
+          matchedRuleCount: 1,
+        },
+      ],
+    });
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [
+        {
+          filePath: "C:/Telemetry/pump.csv",
+          isStale: true,
+          reason: "SizeChanged",
+        },
+      ],
+    });
+    const opened = {
+      sessionId: "99999999-9999-9999-9999-999999999999",
+      recordingId: "88888888-8888-8888-8888-888888888888",
+      recordingName: "pump.csv",
+      sampleCount: 8,
+      status: "Ready",
+      warnings: null,
+    };
+    triageApiMocks.openFile.mockResolvedValue(opened);
+
+    render(<TriageCatalogPanel onOpened={onOpened} />);
+
+    expect(await screen.findByRole("button", { name: "Open anyway" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open at first match" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Open anyway" }));
+    await user.click(screen.getByRole("button", { name: "Confirm open anyway" }));
+
+    await waitFor(() => {
+      expect(triageApiMocks.openFile).toHaveBeenCalledWith(
+        "C:/Telemetry/pump.csv",
+        null,
+        null,
+        null,
+      );
+      expect(onOpened).toHaveBeenCalledWith(opened, null);
     });
   });
 });

@@ -585,6 +585,57 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
+    public async Task OpenFile_OpensChangedFileFromStart_WhenPriorScanMetadataIsOmitted()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var filePath = Path.Combine(folder, "pump.csv");
+            File.WriteAllText(
+                filePath,
+                "Timestamp,Pressure\n2026-11-08T10:00:00Z,10\n2026-11-08T10:00:01Z,12\n");
+            var sizeBeforeChange = new FileInfo(filePath).Length;
+            File.WriteAllText(
+                filePath,
+                "Timestamp,Pressure\n2026-11-08T10:00:00Z,10\n2026-11-08T10:00:01Z,12\n2026-11-08T10:00:02Z,15\n");
+            Assert.NotEqual(sizeBeforeChange, new FileInfo(filePath).Length);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            using var openResponse = await client.PostAsync(
+                "/api/triage/open",
+                Json(new
+                {
+                    filePath,
+                    initialSequence = (long?)null,
+                    expectedSizeInBytes = (long?)null,
+                    expectedLastWriteTimeUtc = (DateTimeOffset?)null,
+                }));
+            var openBody = await openResponse.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
+            using var opened = JsonDocument.Parse(openBody);
+            Assert.Equal(3, opened.RootElement.GetProperty("sampleCount").GetInt32());
+            var sessionId = opened.RootElement.GetProperty("sessionId").GetGuid();
+
+            using var stateResponse = await client.GetAsync($"/api/sessions/{sessionId}");
+            var stateBody = await stateResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, stateResponse.StatusCode);
+
+            using var state = JsonDocument.Parse(stateBody);
+            Assert.Equal(0, state.RootElement
+                .GetProperty("currentSample")
+                .GetProperty("sequence")
+                .GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ScanFolder_RejectsAnUnknownOperator()
     {
         using var factory = new MetricBreakApiFactory();
