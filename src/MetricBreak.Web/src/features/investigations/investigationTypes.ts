@@ -31,6 +31,14 @@ export interface InvestigationHit {
     label?: string | null;
 }
 
+export interface ExportBookmarkChange {
+    bookmarkId: string;
+    sampleSequence: number;
+    timestampNanoseconds: number;
+    title?: string | null;
+    annotation?: string | null;
+}
+
 export interface ExportInvestigationRequest {
     investigationId?: string | null;
     name?: string | null;
@@ -38,6 +46,8 @@ export interface ExportInvestigationRequest {
     projectId?: string | null;
     uiState?: InvestigationUiState | null;
     breakpointHit?: InvestigationHit | null;
+    bookmarks?: ExportBookmarkChange[];
+    deletedBookmarkIds?: string[];
 }
 
 export interface TimelineEntrySnapshot {

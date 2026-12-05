@@ -1,5 +1,5 @@
 import type { Breakpoint, CompositeBreakpoint } from "../recordings/breakpointApi";
-import type { InvestigationBookmark } from "./investigationTypes";
+import type { ExportBookmarkChange, InvestigationBookmark } from "./investigationTypes";
 
 export interface DraftBookmark {
   localId: string;
@@ -22,24 +22,13 @@ export interface PendingBookmarkChanges {
   deletes: string[];
 }
 
-export interface BookmarkPersistence {
-  create(
-    investigationId: string,
-    bookmark: DraftBookmark,
-    projectId: string | null,
-  ): Promise<void>;
-  update(
-    investigationId: string,
-    bookmarkId: string,
-    edit: BookmarkEdit,
-    projectId: string | null,
-  ): Promise<void>;
-  remove(
-    investigationId: string,
-    bookmarkId: string,
-    projectId: string | null,
-  ): Promise<void>;
+export interface BookmarkSaveTransaction {
+  bookmarks: ExportBookmarkChange[];
+  deletedBookmarkIds: string[];
 }
+
+const bookmarkIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isDraftBookmarkId(bookmarkId: string): boolean {
   return bookmarkId.startsWith("draft:");
@@ -143,54 +132,27 @@ export function snapshotBreakpoints(
   return JSON.stringify({ breakpoints: simple, compositeBreakpoints: composite });
 }
 
-/**
- * Applies pending bookmark changes in order. A failure keeps the failed change
- * and everything after it so a retry does not duplicate work that already landed.
- */
-export async function flushPendingBookmarks(
-  investigationId: string,
-  projectId: string | null,
+export function serverBookmarkId(localId: string): string {
+  const id = localId.startsWith("draft:") ? localId.slice("draft:".length) : localId;
+  if (!bookmarkIdPattern.test(id)) {
+    throw new Error("Bookmark id is invalid.");
+  }
+  return id;
+}
+
+export function buildBookmarkTransaction(
+  saved: InvestigationBookmark[],
   pending: PendingBookmarkChanges,
-  persistence: BookmarkPersistence,
-): Promise<{ pending: PendingBookmarkChanges; error: string | null }> {
-  const deletes = [...pending.deletes];
-  while (deletes.length > 0) {
-    try {
-      await persistence.remove(investigationId, deletes[0], projectId);
-      deletes.shift();
-    } catch (error) {
-      return {
-        pending: { adds: pending.adds, edits: pending.edits, deletes },
-        error: error instanceof Error ? error.message : "Unable to save bookmark changes.",
-      };
-    }
-  }
+): BookmarkSaveTransaction | null {
+  if (!hasPendingBookmarkChanges(pending)) return null;
 
-  const edits = { ...pending.edits };
-  for (const bookmarkId of Object.keys(edits)) {
-    try {
-      await persistence.update(investigationId, bookmarkId, edits[bookmarkId], projectId);
-      delete edits[bookmarkId];
-    } catch (error) {
-      return {
-        pending: { adds: pending.adds, edits, deletes: [] },
-        error: error instanceof Error ? error.message : "Unable to save bookmark changes.",
-      };
-    }
-  }
+  const bookmarks = mergeVisibleBookmarks(saved, pending).map((bookmark) => ({
+    bookmarkId: serverBookmarkId(bookmark.bookmarkId),
+    sampleSequence: bookmark.sampleSequence,
+    timestampNanoseconds: bookmark.timestampNanoseconds,
+    title: bookmark.title,
+    annotation: bookmark.annotation,
+  }));
 
-  const adds = [...pending.adds];
-  while (adds.length > 0) {
-    try {
-      await persistence.create(investigationId, adds[0], projectId);
-      adds.shift();
-    } catch (error) {
-      return {
-        pending: { adds, edits: {}, deletes: [] },
-        error: error instanceof Error ? error.message : "Unable to save bookmark changes.",
-      };
-    }
-  }
-
-  return { pending: emptyPendingBookmarkChanges(), error: null };
+  return { bookmarks, deletedBookmarkIds: [] };
 }

@@ -52,8 +52,8 @@ import { InvestigationsHomePanel } from "../investigations/InvestigationsHomePan
 import { saveInvestigationSelection } from "../investigations/investigationSelectionStorage";
 import { useActiveInvestigationBookmarks } from "../investigations/useActiveInvestigationBookmarks";
 import {
+  buildBookmarkTransaction,
   createDraftBookmark,
-  flushPendingBookmarks,
   hasPendingBookmarkChanges,
   isDraftBookmarkId,
   mergeVisibleBookmarks,
@@ -1456,7 +1456,7 @@ export function RecordingDashboard({
     }
     setInvestigationSetupHint(null);
     setBookmarkRevision((value) => value + 1);
-    const unnamed = !context.investigationId && !persistedInvestigationIdRef.current;
+    const unnamed = !context.investigationId;
     setBookmarkSnackMessage(
       unnamed
         ? `Bookmarked sample ${bookmark.sampleSequence.toLocaleString()} in draft investigation`
@@ -1792,36 +1792,6 @@ export function RecordingDashboard({
     chartViewport: chartViewportReaderRef.current?.read() ?? null,
   }), [selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
 
-  const bookmarkPersistence = {
-    create: async (
-      investigationId: string,
-      bookmark: DraftBookmark,
-      projectId: string | null,
-    ) => {
-      await investigationApi.createBookmark(investigationId, {
-        sampleSequence: bookmark.sampleSequence,
-        timestampNanoseconds: bookmark.timestampNanoseconds,
-        title: bookmark.title,
-        annotation: bookmark.annotation,
-      }, projectId);
-    },
-    update: async (
-      investigationId: string,
-      bookmarkId: string,
-      edit: BookmarkEdit,
-      projectId: string | null,
-    ) => {
-      await investigationApi.updateBookmark(investigationId, bookmarkId, edit, projectId);
-    },
-    remove: async (
-      investigationId: string,
-      bookmarkId: string,
-      projectId: string | null,
-    ) => {
-      await investigationApi.deleteBookmark(investigationId, bookmarkId, projectId);
-    },
-  };
-
   const persistInvestigation = async (input: {
     name: string;
     description: string | null;
@@ -1832,31 +1802,29 @@ export function RecordingDashboard({
     const name = input.name.trim();
     if (!name) throw new Error("Enter an investigation name.");
 
+    const investigationId = input.investigationId
+      ?? persistedInvestigationIdRef.current
+      ?? crypto.randomUUID();
+    persistedInvestigationIdRef.current = investigationId;
+
     const uiState = resolveExportUiState();
+    const bookmarkChanges = buildBookmarkTransaction(
+      savedInvestigationBookmarks,
+      pendingBookmarks,
+    );
     const exported = await investigationApi.exportSession(session.sessionId, {
-      investigationId: input.investigationId,
+      investigationId,
       name,
       description: input.description,
       projectId: input.projectId,
       uiState,
       breakpointHit: breakpointHitPayload(),
+      ...(bookmarkChanges ?? {}),
     });
-    persistedInvestigationIdRef.current = exported.investigationId;
 
-    const flushed = await flushPendingBookmarks(
-      exported.investigationId,
-      input.projectId,
-      pendingBookmarks,
-      bookmarkPersistence,
-    );
-    setDraftBookmarks(flushed.pending.adds);
-    setBookmarkEdits(flushed.pending.edits);
-    setDeletedBookmarkIds(flushed.pending.deletes);
-    if (flushed.error) {
-      setDraftMode(!context.investigationId);
-      throw new Error(flushed.error);
-    }
-
+    setDraftBookmarks([]);
+    setBookmarkEdits({});
+    setDeletedBookmarkIds([]);
     setDraftMode(false);
     setSavedProjectId(input.projectId);
     savedNotesRef.current = input.description ?? "";

@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { Breakpoint, CompositeBreakpoint } from "../recordings/breakpointApi";
 import type { InvestigationBookmark } from "./investigationTypes";
 import {
+  buildBookmarkTransaction,
   createDraftBookmark,
-  flushPendingBookmarks,
   hasPendingBookmarkChanges,
   mergeVisibleBookmarks,
   snapshotBreakpoints,
-  type BookmarkPersistence,
   type PendingBookmarkChanges,
 } from "./investigationDraft";
 
@@ -76,48 +75,49 @@ describe("investigation draft", () => {
       .toBe(snapshotBreakpoints([second, first], composite));
   });
 
-  it("retries a failed flush as one investigation without repeating completed bookmark writes", async () => {
-    const calls: string[] = [];
-    let failCreates = true;
-    const persistence: BookmarkPersistence = {
-      async remove(_investigationId, bookmarkId) {
-        calls.push(`delete:${bookmarkId}`);
-      },
-      async update(_investigationId, bookmarkId) {
-        calls.push(`update:${bookmarkId}`);
-      },
-      async create(_investigationId, bookmark) {
-        calls.push(`create:${bookmark.sampleSequence}`);
-        if (failCreates && bookmark.sampleSequence === 8) {
-          throw new Error("disk full");
-        }
-      },
-    };
-
+  it("builds one bookmark transaction that a retry can send unchanged", () => {
     const first = createDraftBookmark({ sampleSequence: 3, timestampNanoseconds: 1 });
     const second = createDraftBookmark({ sampleSequence: 8, timestampNanoseconds: 2 });
+    const savedId = "6f1c1c5a-1b2d-4c3e-8f90-1a2b3c4d5e6f";
+    const deletedId = "7a1c1c5a-1b2d-4c3e-8f90-1a2b3c4d5e6f";
     const pending: PendingBookmarkChanges = {
       adds: [first, second],
-      edits: { "saved-1": { title: "Kept", annotation: null } },
-      deletes: ["saved-2"],
+      edits: { [savedId]: { title: "Kept", annotation: null } },
+      deletes: [deletedId],
     };
+    const saved = [
+      savedBookmark(savedId, 4),
+      savedBookmark(deletedId, 9),
+    ];
 
-    const failed = await flushPendingBookmarks("inv-1", null, pending, persistence);
-    expect(failed.error).toBe("disk full");
-    expect(failed.pending.deletes).toEqual([]);
-    expect(failed.pending.edits).toEqual({});
-    expect(failed.pending.adds.map((bookmark) => bookmark.sampleSequence)).toEqual([8]);
+    const firstAttempt = buildBookmarkTransaction(saved, pending);
+    const retry = buildBookmarkTransaction(saved, pending);
 
-    failCreates = false;
-    const retried = await flushPendingBookmarks("inv-1", null, failed.pending, persistence);
-    expect(retried.error).toBeNull();
-    expect(hasPendingBookmarkChanges(retried.pending)).toBe(false);
-    expect(calls).toEqual([
-      "delete:saved-2",
-      "update:saved-1",
-      "create:3",
-      "create:8",
-      "create:8",
+    expect(firstAttempt).toEqual(retry);
+    expect(firstAttempt?.deletedBookmarkIds).toEqual([]);
+    expect(firstAttempt?.bookmarks).toEqual([
+      {
+        bookmarkId: savedId,
+        sampleSequence: 4,
+        timestampNanoseconds: 4,
+        title: "Kept",
+        annotation: null,
+      },
+      {
+        bookmarkId: first.localId.slice("draft:".length),
+        sampleSequence: 3,
+        timestampNanoseconds: 1,
+        title: "Sample 3",
+        annotation: null,
+      },
+      {
+        bookmarkId: second.localId.slice("draft:".length),
+        sampleSequence: 8,
+        timestampNanoseconds: 2,
+        title: "Sample 8",
+        annotation: null,
+      },
     ]);
+    expect(buildBookmarkTransaction(saved, { adds: [], edits: {}, deletes: [] })).toBeNull();
   });
 });
