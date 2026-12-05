@@ -2962,7 +2962,7 @@ export function RecordingDashboard({
         <DialogContent sx={{ pt: 1.5, minWidth: 360 }}>
           <Stack spacing={1.5} sx={{ mt: 0.5 }}>
             <FormControl size="small" fullWidth>
-              <InputLabel id="save-investigation-project-label">Project</InputLabel>
+              <InputLabel id="save-investigation-project-label" shrink>Project</InputLabel>
               <Select
                 labelId="save-investigation-project-label"
                 label="Project"

@@ -552,7 +552,7 @@ export function InvestigationPanel({
             {error && <Alert severity="error">{error}</Alert>}
 
             <FormControl size="small" fullWidth>
-                <InputLabel id="investigation-project-label">Project</InputLabel>
+                <InputLabel id="investigation-project-label" shrink>Project</InputLabel>
                 <Select
                     labelId="investigation-project-label"
                     label="Project"
@@ -627,7 +627,7 @@ export function InvestigationPanel({
             </Stack>
 
             <FormControl size="small" fullWidth>
-                <InputLabel id="investigation-select-label">Investigation</InputLabel>
+                <InputLabel id="investigation-select-label" shrink>Investigation</InputLabel>
                 <Select
                     labelId="investigation-select-label"
                     label="Investigation"
