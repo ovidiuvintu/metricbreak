@@ -6,10 +6,15 @@ import {
   Collapse,
   MenuItem,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
   TextField,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { TriageChannel, TriageFile, TriageRuleResult } from "./triageApi";
 import {
@@ -39,8 +44,8 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
     ? fileChanged
       ? "This file changed after the scan. Open anyway starts at the beginning of the current file."
       : "Rescan before opening this file."
-    : hasFirstMatch
-      ? `Will open at sample ${firstMatchSample.toLocaleString()}${file.firstRuleTimestamp ? ` (${file.firstRuleTimestamp})` : ""}`
+      : hasFirstMatch
+      ? `Will open at sample ${firstMatchSample.toLocaleString()}${file.firstRuleTimestamp ? ` (${formatClock(file.firstRuleTimestamp, file.timestampStart)})` : ""}`
       : "No rule match (opens at start).";
 
   return (
@@ -72,46 +77,25 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
           {staleAlert(file.staleReason)}
         </Alert>
       )}
-      <Typography variant="body2" sx={{ mt: 1 }}>
-        {[
-          formatBytes(file.sizeInBytes),
-          file.sampleCount !== null ? `${file.sampleCount.toLocaleString()} samples` : null,
-          rangeText(file),
-        ].filter((part) => part !== null && part !== "No timestamp range").join(" · ")}
-      </Typography>
-      {file.matchedRuleCount !== null && (
-        <Typography variant="body2" sx={{ mt: 0.5 }}>
-          {`${file.matchedRuleCount.toLocaleString()} of ${(file.ruleResults ?? []).length.toLocaleString()} ${(file.ruleResults ?? []).length === 1 ? "rule" : "rules"} matched${file.firstRuleTimestamp ? ` · first at ${file.firstRuleTimestamp}` : ""}`}
-        </Typography>
-      )}
-      {(file.ruleResults ?? []).map((result) => (
-        <Typography
-          key={`${file.filePath}:${result.ruleIndex}`}
-          variant="body2"
-          color={result.status === "Matched" ? "text.primary" : "text.secondary"}
-        >
-          {ruleLine(result)}
-        </Typography>
-      ))}
+      <FactRow mt={1.25}>
+        <Fact label="Size" value={formatBytes(file.sizeInBytes)} />
+        {file.sampleCount !== null && <Fact label="Samples" value={file.sampleCount.toLocaleString()} />}
+        {rangeText(file) && <Fact label="Time" value={rangeText(file) ?? ""} wide />}
+      </FactRow>
+      <RuleTable file={file} />
       {file.status === "Failed" ? (
-        <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="error" sx={{ mt: 1 }}>
           {file.error}
         </Typography>
       ) : (
-        <Stack spacing={0.5} sx={{ mt: 0.5 }}>
-          <Typography variant="body2" color="text.secondary">{qualityText(file)}</Typography>
+        <Stack spacing={1.25} sx={{ mt: 1.25 }}>
+          <FactRow>
+            {qualityFacts(file).map((fact) => (
+              <Fact key={fact.label} label={fact.label} value={fact.value} />
+            ))}
+          </FactRow>
           <ChannelList channels={file.channels} />
-          {file.missingData && file.missingData.missingValueCount > 0 && (
-            <Typography variant="body2" color="text.secondary">
-              {`${file.missingData.missingValueCount.toLocaleString()} missing ${file.missingData.missingValueCount === 1 ? "value" : "values"} across ${file.missingData.channelsWithMissingValues.toLocaleString()} ${file.missingData.channelsWithMissingValues === 1 ? "channel" : "channels"}`}
-            </Typography>
-          )}
-          {file.importIssues.length > 0 && (
-            <Typography variant="body2" color="text.secondary">
-              {file.importIssues[0]}
-              {file.importIssues.length > 1 ? ` (+${file.importIssues.length - 1} more)` : ""}
-            </Typography>
-          )}
+          <ImportIssues issues={file.importIssues} />
         </Stack>
       )}
       <Stack spacing={1} sx={{ mt: 1.5 }}>
@@ -224,6 +208,95 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
   );
 }
 
+function Fact({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <Box sx={{ minWidth: 0, gridColumn: wide ? { sm: "span 2" } : undefined }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.2 }}>
+        {label}
+      </Typography>
+      <Typography variant="body2">{value}</Typography>
+    </Box>
+  );
+}
+
+function FactRow({ children, mt = 0 }: { children: ReactNode; mt?: number }) {
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+        columnGap: 2,
+        rowGap: 1,
+        mt,
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
+function RuleTable({ file }: { file: TriageFile }) {
+  const results = file.ruleResults ?? [];
+  if (results.length === 0 && file.matchedRuleCount === null) return null;
+  const ruleCount = results.length;
+
+  return (
+    <Box sx={{ mt: 1.5 }}>
+      <Typography variant="caption" color="text.secondary">
+        {file.matchedRuleCount === null
+          ? "Rules"
+          : `${file.matchedRuleCount.toLocaleString()} of ${ruleCount.toLocaleString()} ${ruleCount === 1 ? "rule" : "rules"} matched`}
+      </Typography>
+      {results.length > 0 && (
+        <Table size="small" sx={{ "& td, & th": { px: 1, borderColor: "divider" }, "& td:first-of-type, & th:first-of-type": { pl: 0 } }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>Rule</TableCell>
+              <TableCell sx={{ width: "34%" }}>Result</TableCell>
+              <TableCell sx={{ width: "7.5rem", whiteSpace: "nowrap" }}>First</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {results.map((result) => (
+              <TableRow
+                key={`${file.filePath}:${result.ruleIndex}`}
+                sx={{ "& td": { color: result.status === "Matched" ? "text.primary" : "text.secondary" } }}
+              >
+                <TableCell>{result.summary}</TableCell>
+                <TableCell>{ruleResultValue(result)}</TableCell>
+                <TableCell sx={{ whiteSpace: "nowrap" }}>{ruleFirst(result, file.timestampStart)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Box>
+  );
+}
+
+function ImportIssues({ issues }: { issues: string[] }) {
+  const [open, setOpen] = useState(false);
+  if (issues.length === 0) return null;
+  const hidden = issues.length > 2 && !open;
+  const shown = hidden ? issues.slice(0, 2) : issues;
+
+  return (
+    <Box>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.2 }}>
+        Import
+      </Typography>
+      {shown.map((issue, index) => (
+        <Typography key={`${index}:${issue}`} variant="body2">{issue}</Typography>
+      ))}
+      {issues.length > 2 && (
+        <Button size="small" onClick={() => setOpen((current) => !current)} sx={{ px: 0 }}>
+          {open ? "Hide import issues" : `${(issues.length - 2).toLocaleString()} more`}
+        </Button>
+      )}
+    </Box>
+  );
+}
+
 function ChannelList({ channels }: { channels: TriageChannel[] }) {
   const [open, setOpen] = useState(false);
   if (channels.length === 0) {
@@ -305,38 +378,60 @@ function channelLabel(channel: TriageChannel): string {
   return extras.length === 0 ? channel.name : `${channel.name} (${extras.join(", ")})`;
 }
 
-function qualityText(file: TriageFile): string {
+function qualityFacts(file: TriageFile): { label: string; value: string }[] {
   const quality = file.timestampQuality;
-  if (!quality) return "Timestamp quality unavailable";
-  const cadence = quality.cadenceSource
-    ? `${formatNanoseconds(quality.cadenceNanoseconds)} cadence`
-    : "No confirmed cadence";
-  const gaps = `${quality.gapCount} gap${quality.gapCount === 1 ? "" : "s"}`;
-  const duplicates = `${quality.duplicateGroupCount} duplicate timestamp${quality.duplicateGroupCount === 1 ? "" : "s"}`;
-  const missingTimes = quality.missingTimestampCount === null
-    ? ""
-    : ` · ${quality.missingTimestampCount} missing timestamps`;
-  return `${cadence} · ${gaps} · ${duplicates}${missingTimes}`;
-}
-
-function ruleLine(result: TriageRuleResult): string {
-  return `${result.summary} — ${ruleStatusText(result)}`;
-}
-
-function ruleStatusText(result: TriageRuleResult): string {
-  if (result.status === "Matched") {
-    if (result.firstTimestamp) {
-      const matches = `${result.matchCount.toLocaleString()} match${result.matchCount === 1 ? "" : "es"}`;
-      return `${matches}, first at ${result.firstTimestamp}`;
-    }
-    return "matched";
+  if (!quality) return [{ label: "Recording", value: "Timestamp quality unavailable" }];
+  const facts = [
+    {
+      label: "Cadence",
+      value: quality.cadenceSource ? formatNanoseconds(quality.cadenceNanoseconds) : "Not confirmed",
+    },
+    { label: "Gaps", value: quality.gapCount.toLocaleString() },
+    { label: "Duplicate timestamps", value: quality.duplicateGroupCount.toLocaleString() },
+  ];
+  if (quality.missingTimestampCount !== null) {
+    facts.push({ label: "Missing timestamps", value: quality.missingTimestampCount.toLocaleString() });
   }
+  if (file.missingData && file.missingData.missingValueCount > 0) {
+    const channels = file.missingData.channelsWithMissingValues;
+    facts.push({
+      label: "Missing values",
+      value: `${file.missingData.missingValueCount.toLocaleString()} on ${channels.toLocaleString()} ${channels === 1 ? "channel" : "channels"}`,
+    });
+  }
+  return facts;
+}
+
+function ruleResultValue(result: TriageRuleResult): string {
+  if (result.status === "Matched") return result.matchCount.toLocaleString();
   if (result.status === "NotApplicable") return result.detail ?? "does not apply";
   return result.detail ?? "no match";
 }
 
-function rangeText(file: TriageFile): string {
-  if (!file.timestampStart || !file.timestampEnd) return "No timestamp range";
-  if (file.timestampStart === file.timestampEnd) return file.timestampStart;
-  return `${file.timestampStart} – ${file.timestampEnd}`;
+function ruleFirst(result: TriageRuleResult, fileStart: string | null): string {
+  if (result.status !== "Matched" || !result.firstTimestamp) return "—";
+  return formatClock(result.firstTimestamp, fileStart);
+}
+
+function rangeText(file: TriageFile): string | null {
+  if (!file.timestampStart || !file.timestampEnd) return null;
+  if (file.timestampStart === file.timestampEnd) return formatClock(file.timestampStart, null);
+  const sameDay = file.timestampStart.slice(0, 10) === file.timestampEnd.slice(0, 10);
+  const start = formatClock(file.timestampStart, null);
+  const end = formatClock(file.timestampEnd, sameDay ? file.timestampStart : null);
+  return `${start} – ${end}`;
+}
+
+function formatClock(iso: string, sameDayAs: string | null): string {
+  const parts = clockParts(iso);
+  if (!parts) return iso;
+  const context = sameDayAs ? clockParts(sameDayAs) : null;
+  if (context && context.day === parts.day) return parts.time;
+  return `${parts.day} ${parts.time}`;
+}
+
+function clockParts(iso: string): { day: string; time: string } | null {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}(?:\.\d+)?)(?:Z|[+-]\d{2}:\d{2})?$/.exec(iso);
+  if (!match) return null;
+  return { day: match[1], time: match[2] };
 }

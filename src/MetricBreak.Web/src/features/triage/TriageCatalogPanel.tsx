@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -278,6 +278,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const scannedCount = scan?.files.filter((file) => file.status === "Scanned").length ?? 0;
   const failedCount = scan?.files.filter((file) => file.status === "Failed").length ?? 0;
   const shown = scan ? visibleFiles(filesWithStale, reviews, filters, sort) : [];
+  const channelNames = useMemo(() => channelNamesFromScan(scan), [scan]);
 
   async function openBestNext() {
     const ranked = rankBestNext(shown, reviews);
@@ -298,7 +299,12 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         Status, priority, and notes apply to the files in this session and are not saved yet.
       </Typography>
 
-      <TriageRulesEditor rules={rules} disabled={busy} onChange={setRules} />
+      <TriageRulesEditor
+        rules={rules}
+        channelNames={channelNames}
+        disabled={busy}
+        onChange={setRules}
+      />
 
       <Stack
         direction={{ xs: "column", sm: "row" }}
@@ -428,6 +434,17 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       )}
     </Stack>
   );
+}
+
+function channelNamesFromScan(scan: TriageScan | null): string[] {
+  const names = new Set<string>();
+  for (const file of scan?.files ?? []) {
+    for (const channel of file.channels) {
+      const name = channel.name.trim();
+      if (name) names.add(name);
+    }
+  }
+  return [...names].sort((left, right) => left.localeCompare(right));
 }
 
 function normalizeDisplayPath(path: string): string {
