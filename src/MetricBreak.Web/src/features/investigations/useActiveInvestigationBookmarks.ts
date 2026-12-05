@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 import { investigationApi } from "./investigationApi";
-import { loadInvestigationSelection } from "./investigationSelectionStorage";
 import type { InvestigationBookmark } from "./investigationTypes";
 
 export function useActiveInvestigationBookmarks(
@@ -18,16 +17,8 @@ export function useActiveInvestigationBookmarks(
             return;
         }
 
-        const selection = loadInvestigationSelection(recordingName);
-        const investigationId =
-            workspaceInvestigationId?.trim()
-            || selection?.investigationId
-            || null;
-
-        const projectId =
-            workspaceProjectId?.trim()
-            || selection?.projectId
-            || null;
+        const investigationId = workspaceInvestigationId?.trim() || null;
+        const projectId = workspaceProjectId?.trim() || null;
 
         if (!investigationId) {
             setBookmarks([]);

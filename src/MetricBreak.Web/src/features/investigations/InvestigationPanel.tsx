@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Alert,
     Box,
@@ -36,7 +36,8 @@ import {
     loadInvestigationSelection,
     saveInvestigationSelection,
 } from "./investigationSelectionStorage";
-import { tryQuickBookmark } from "./quickBookmark";
+import type { PendingBookmarkChanges } from "./investigationDraft";
+import { mergeVisibleBookmarks } from "./investigationDraft";
 import type { InvestigationHit, InvestigationUiState } from "./investigationTypes";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 
@@ -54,6 +55,7 @@ interface InvestigationPanelProps {
     onRestoreUiState?: (uiState: InvestigationUiState) => void;
     resolveExportUiState?: () => InvestigationUiState;
     isUiStateDirty?: () => boolean;
+    isInvestigationDirty?: () => boolean;
     onUiStateBaselineSaved?: (
         investigationId: string,
         uiState: InvestigationUiState,
@@ -63,10 +65,31 @@ interface InvestigationPanelProps {
         projectId: string,
     ) => Promise<void>;
     breakpointHit?: InvestigationHit | null;
-    ensureInvestigation?: () => Promise<{
-        investigationId: string;
+    pendingBookmarks?: PendingBookmarkChanges;
+    isolateDraft?: boolean;
+    notes?: string;
+    onNotesChange?: (value: string) => void;
+    onNotesBaseline?: (value: string) => void;
+    onCaptureBookmark?: (payload: {
+        sampleSequence: number;
+        timestampNanoseconds: number;
+        title?: string | null;
+        annotation?: string | null;
+    }) => void;
+    onEditBookmark?: (
+        bookmarkId: string,
+        title: string | null,
+        annotation: string | null,
+    ) => void;
+    onDeleteBookmark?: (bookmarkId: string) => void;
+    onPersistInvestigation?: (input: {
+        name: string;
+        description: string | null;
         projectId: string | null;
-    } | null>;
+        investigationId: string | null;
+    }) => Promise<void>;
+    onDiscardUnsaved?: () => void;
+    linkedProjectId?: string | null;
 }
 
 export function InvestigationPanel({
@@ -83,10 +106,21 @@ export function InvestigationPanel({
     onRestoreUiState,
     resolveExportUiState,
     isUiStateDirty,
+    isInvestigationDirty,
     onUiStateBaselineSaved,
     onOpenInvestigation,
     breakpointHit = null,
-    ensureInvestigation,
+    pendingBookmarks,
+    isolateDraft = false,
+    notes,
+    onNotesChange,
+    onNotesBaseline,
+    onCaptureBookmark,
+    onEditBookmark,
+    onDeleteBookmark,
+    onPersistInvestigation,
+    onDiscardUnsaved,
+    linkedProjectId = null,
 }: InvestigationPanelProps) {
     const { context, setActiveInvestigation } = useWorkspace();
     const appliedContextInvestigation = useRef<string | null>(null);
@@ -144,7 +178,9 @@ export function InvestigationPanel({
                     chartViewport: document.uiState.chartViewport ?? null,
                 });
             }
-            setInvestigationDescription(document.metadata?.description?.trim() ?? "");
+            const description = document.metadata?.description?.trim() ?? "";
+            setInvestigationDescription(description);
+            onNotesBaseline?.(description);
         } catch {
             // Selection still works when detail load fails.
         }
@@ -155,7 +191,7 @@ export function InvestigationPanel({
             | { type: "select"; investigationId: string }
             | { type: "open" },
     ) => {
-        if (isUiStateDirty?.()) {
+        if ((isInvestigationDirty ?? isUiStateDirty)?.()) {
             setPendingInvestigationAction(action);
             setDiscardDialogOpen(true);
             return;
@@ -211,7 +247,9 @@ export function InvestigationPanel({
 
             setInvestigations(items);
 
-            if (items.length === 1) {
+            if (isolateDraft) {
+                setInvestigationId("");
+            } else if (items.length === 1) {
                 setInvestigationId(items[0].investigationId);
             } else if (!items.some((item) => item.investigationId === investigationId)) {
                 setInvestigationId("");
@@ -221,7 +259,7 @@ export function InvestigationPanel({
         } finally {
             setLoading(false);
         }
-    }, [projectId, recordingName, investigationId]);
+    }, [projectId, recordingName, investigationId, isolateDraft]);
 
     const loadBookmarks = useCallback(async () => {
         if (!investigationId) {
@@ -255,17 +293,17 @@ export function InvestigationPanel({
         appliedContextInvestigation.current = context.investigationId;
         setInvestigationId(context.investigationId);
         if (context.investigationName) setInvestigationName(context.investigationName);
-        if (context.projectId) setProjectId(context.projectId);
-    }, [context.investigationId, context.investigationName, context.projectId]);
+        setProjectId(linkedProjectId ?? "");
+    }, [context.investigationId, context.investigationName, linkedProjectId]);
 
     useEffect(() => {
-        if (!recordingName) return;
+        if (!recordingName || isolateDraft) return;
         const saved = loadInvestigationSelection(recordingName);
         if (saved) {
             setProjectId(saved.projectId);
             setInvestigationId(saved.investigationId);
         }
-    }, [recordingName]);
+    }, [recordingName, isolateDraft]);
 
     useEffect(() => {
         void loadInvestigations();
@@ -284,16 +322,33 @@ export function InvestigationPanel({
         });
     }, [recordingName, projectId, investigationId]);
 
-    const handleExport = async () => {
-        if (!sessionId) return;
+    const descriptionValue = notes !== undefined ? notes : investigationDescription;
+
+    const handleExport = async (): Promise<boolean> => {
+        if (!sessionId) return false;
+
+        const name = investigationName.trim();
+        if (!name) {
+            setError("Enter an investigation name.");
+            return false;
+        }
 
         setBusy(true);
         setError(null);
 
         try {
-            const name = investigationName.trim() ||
-                recordingName ||
-                "Investigation";
+            const description = descriptionValue.trim() || null;
+            if (onPersistInvestigation) {
+                await onPersistInvestigation({
+                    name,
+                    description,
+                    projectId: projectId || null,
+                    investigationId: isolateDraft ? null : (investigationId || null),
+                });
+                setInvestigationName(name);
+                setInvestigationDescription(description ?? "");
+                return true;
+            }
 
             const uiState = resolveExportUiState?.() ?? {
                 selectedChannelIds,
@@ -303,7 +358,7 @@ export function InvestigationPanel({
             const response = await investigationApi.exportSession(sessionId, {
                 investigationId: investigationId || null,
                 name,
-                description: investigationDescription.trim() || null,
+                description,
                 projectId: projectId || null,
                 uiState,
                 breakpointHit,
@@ -319,8 +374,10 @@ export function InvestigationPanel({
             await loadBookmarks();
             onBookmarksChanged?.();
             onUiStateBaselineSaved?.(response.investigationId, uiState);
+            return true;
         } catch (err) {
             setError(err instanceof Error ? err.message : "Unable to export investigation.");
+            return false;
         } finally {
             setBusy(false);
         }
@@ -334,42 +391,37 @@ export function InvestigationPanel({
         requestInvestigationSwitch({ type: "select", investigationId: nextId });
     };
 
-    const handleQuickBookmarkHere = async () => {
-        if (!recordingName || currentSequence == null || currentTimestampNanoseconds == null) {
+    const handleQuickBookmarkHere = () => {
+        if (currentSequence == null || currentTimestampNanoseconds == null) return;
+        if (!onCaptureBookmark) {
+            setError("Bookmarking is unavailable until a recording is open.");
             return;
         }
-
-        setBusy(true);
         setError(null);
-
-        try {
-            const result = await tryQuickBookmark({
-                recordingName,
-                investigationId,
-                projectId,
-                sampleSequence: currentSequence,
-                timestampNanoseconds: currentTimestampNanoseconds,
-                ensureInvestigation,
-            });
-
-            if (!result.ok) {
-                setError(result.message);
-                return;
-            }
-
-            await loadBookmarks();
-            onBookmarksChanged?.();
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to add bookmark.");
-        } finally {
-            setBusy(false);
-        }
+        onCaptureBookmark({
+            sampleSequence: currentSequence,
+            timestampNanoseconds: currentTimestampNanoseconds,
+        });
+        onBookmarksChanged?.();
     };
 
     const handleCreateBookmark = async (title: string, annotation: string) => {
-        if (!investigationId || currentSequence == null || currentTimestampNanoseconds == null) {
+        if (currentSequence == null || currentTimestampNanoseconds == null) return;
+
+        if (onCaptureBookmark) {
+            setError(null);
+            onCaptureBookmark({
+                sampleSequence: currentSequence,
+                timestampNanoseconds: currentTimestampNanoseconds,
+                title: title || null,
+                annotation: annotation || null,
+            });
+            setEditorOpen(false);
+            onBookmarksChanged?.();
             return;
         }
+
+        if (!investigationId) return;
 
         setBusy(true);
         setError(null);
@@ -396,7 +448,18 @@ export function InvestigationPanel({
     };
 
     const handleUpdateBookmark = async (title: string, annotation: string) => {
-        if (!investigationId || !editingBookmark) return;
+        if (!editingBookmark) return;
+
+        if (onEditBookmark) {
+            setError(null);
+            onEditBookmark(editingBookmark.bookmarkId, title || null, annotation || null);
+            setEditorOpen(false);
+            setEditingBookmark(null);
+            onBookmarksChanged?.();
+            return;
+        }
+
+        if (!investigationId) return;
 
         setBusy(true);
         setError(null);
@@ -420,6 +483,13 @@ export function InvestigationPanel({
     };
 
     const handleDeleteBookmark = async (bookmarkId: string) => {
+        if (onDeleteBookmark) {
+            setError(null);
+            onDeleteBookmark(bookmarkId);
+            onBookmarksChanged?.();
+            return;
+        }
+
         if (!investigationId) return;
 
         setBusy(true);
@@ -440,21 +510,28 @@ export function InvestigationPanel({
         }
     };
 
-    const canQuickBookmark = recordingName &&
+    const canQuickBookmark = Boolean(onCaptureBookmark) &&
         currentSequence != null &&
         currentTimestampNanoseconds != null;
 
-    const canBookmark = investigationId !== "" &&
+    const canBookmark = Boolean(onCaptureBookmark || investigationId) &&
         currentSequence != null &&
         currentTimestampNanoseconds != null;
+
+    const visibleBookmarks = useMemo(
+        () => pendingBookmarks
+            ? mergeVisibleBookmarks(bookmarks, pendingBookmarks)
+            : bookmarks,
+        [bookmarks, pendingBookmarks],
+    );
 
     return (
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
             <Typography variant="subtitle2">Investigation</Typography>
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
-                Save this debugging session as an investigation (project optional), bookmark a few
-                interesting samples from the chart or breakpoints, then resume from the Dashboard.
+                Bookmark samples from the chart or a breakpoint hit. They stay in an unsaved draft
+                until you save the investigation. Project is optional.
             </Alert>
 
             {setupHint && (
@@ -470,6 +547,7 @@ export function InvestigationPanel({
                 <Select
                     labelId="investigation-project-label"
                     label="Project"
+                    displayEmpty
                     value={projectId}
                     onChange={(event) => {
                         setProjectId(event.target.value);
@@ -504,8 +582,12 @@ export function InvestigationPanel({
             <TextField
                 size="small"
                 label="Description / notes"
-                value={investigationDescription}
-                onChange={(event) => setInvestigationDescription(event.target.value)}
+                value={descriptionValue}
+                onChange={(event) => {
+                    const value = event.target.value;
+                    if (notes === undefined) setInvestigationDescription(value);
+                    onNotesChange?.(value);
+                }}
                 placeholder="Optional summary of what you are investigating"
                 fullWidth
                 multiline
@@ -579,7 +661,7 @@ export function InvestigationPanel({
 
             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
                 <Typography variant="subtitle2">
-                    Bookmarks ({bookmarks.length})
+                    Bookmarks ({visibleBookmarks.length})
                 </Typography>
                 <Stack direction="row" spacing={0.5}>
                     <Button
@@ -608,17 +690,15 @@ export function InvestigationPanel({
                 <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
                     <CircularProgress size={24} />
                 </Box>
-            ) : !investigationId ? (
+            ) : visibleBookmarks.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-                    Save or select an investigation to attach bookmarks to this recording.
-                </Typography>
-            ) : bookmarks.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-                    No bookmarks yet. Pause at an interesting sample and add one.
+                    {investigationId
+                        ? "No bookmarks yet. Pause at an interesting sample and add one."
+                        : "Bookmarks stay in this draft until you save the investigation."}
                 </Typography>
             ) : (
                 <Stack divider={<Divider flexItem />} spacing={0}>
-                    {bookmarks.map((bookmark) => {
+                    {visibleBookmarks.map((bookmark) => {
                         const label = bookmark.title?.trim() ||
                             `Sample ${bookmark.sampleSequence.toLocaleString()}`;
 
@@ -690,11 +770,11 @@ export function InvestigationPanel({
                     setPendingInvestigationAction(null);
                 }}
             >
-                <DialogTitle>Discard unsaved chart layout?</DialogTitle>
+                <DialogTitle>Save investigation before switching?</DialogTitle>
                 <DialogContent>
                     <DialogContentText>
-                        Channel selection or chart zoom changed since the last save.
-                        Continue without saving?
+                        Bookmarks, notes, breakpoints, or chart layout have not been saved.
+                        Save, discard, or stay here.
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions>
@@ -707,11 +787,31 @@ export function InvestigationPanel({
                         Cancel
                     </Button>
                     <Button
+                        onClick={() => {
+                            void (async () => {
+                                const saved = await handleExport();
+                                if (!saved) return;
+                                const pending = pendingInvestigationAction;
+                                setDiscardDialogOpen(false);
+                                setPendingInvestigationAction(null);
+                                if (!pending) return;
+                                if (pending.type === "select") {
+                                    void applyInvestigationSelection(pending.investigationId);
+                                } else if (onOpenInvestigation && investigationId) {
+                                    void onOpenInvestigation(investigationId, projectId);
+                                }
+                            })();
+                        }}
+                    >
+                        Save and continue
+                    </Button>
+                    <Button
                         color="warning"
                         onClick={() => {
                             const pending = pendingInvestigationAction;
                             setDiscardDialogOpen(false);
                             setPendingInvestigationAction(null);
+                            onDiscardUnsaved?.();
                             if (!pending) return;
                             if (pending.type === "select") {
                                 void applyInvestigationSelection(pending.investigationId);
