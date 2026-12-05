@@ -45,8 +45,8 @@ export type AppSection =
   | "settings";
 
 const projectNavigation = [
-  { id: "triage", label: "Triage", icon: FactCheckOutlinedIcon },
   { id: "recordings", label: "Recordings", icon: StorageOutlinedIcon },
+  { id: "triage", label: "Triage", icon: FactCheckOutlinedIcon },
   { id: "investigations", label: "Investigations", icon: ManageSearchOutlinedIcon },
   { id: "analysis", label: "Analysis", icon: AnalyticsOutlinedIcon },
 ] as const;
@@ -109,42 +109,9 @@ export function AppSidebar({
 
       <Divider />
 
-      <List
-        sx={{ px: 1, py: 1 }}
-        subheader={showLabels ? (
-          <ListSubheader
-            disableSticky
-            sx={{ bgcolor: "transparent", lineHeight: "32px", px: 1.5 }}
-          >
-            {workspaceLabel}
-          </ListSubheader>
-        ) : undefined}
-      >
-        {!activeProject && (
-          <Tooltip title={showLabels ? "" : "Open a project or use quick CSV analysis"} placement="right">
-            <ListItemButton
-              onClick={() => setPromptOpen(true)}
-              sx={{ minHeight: 44, borderRadius: 1, justifyContent: showLabels ? "flex-start" : "center", px: 1.5, mb: 0.5 }}
-            >
-              <ListItemIcon sx={{ minWidth: showLabels ? 38 : 0 }}>
-                <FolderOpenOutlinedIcon fontSize="small" />
-              </ListItemIcon>
-              {showLabels && (
-                <ListItemText
-                  primary="Select a project"
-                  secondary="Optional for quick CSV analysis"
-                  slotProps={{ primary: { sx: { fontSize: 14 } }, secondary: { sx: { fontSize: 12 } } }}
-                />
-              )}
-            </ListItemButton>
-          </Tooltip>
-        )}
-        {projectNavigation.map(({ id, label, icon: Icon }) => (
-          <Tooltip
-            key={id}
-            title={showLabels ? "" : label}
-            placement="right"
-          >
+      <List sx={{ px: 1, py: 1 }}>
+        {generalNavigation.map(({ id, label, icon: Icon }) => (
+          <Tooltip key={id} title={showLabels ? "" : label} placement="right">
             <ListItemButton
               selected={selected === id}
               onClick={() => {
@@ -181,9 +148,42 @@ export function AppSidebar({
 
       <Divider />
 
-      <List sx={{ px: 1, py: 1 }}>
-        {generalNavigation.map(({ id, label, icon: Icon }) => (
-          <Tooltip key={id} title={showLabels ? "" : label} placement="right">
+      <List
+        sx={{ px: 1, py: 1 }}
+        subheader={showLabels ? (
+          <ListSubheader
+            disableSticky
+            sx={{ bgcolor: "transparent", lineHeight: "32px", px: 1.5 }}
+          >
+            {workspaceLabel}
+          </ListSubheader>
+        ) : undefined}
+      >
+        {!activeProject && (
+          <Tooltip title={showLabels ? "" : "Open a project or use quick CSV analysis"} placement="right">
+            <ListItemButton
+              onClick={() => setPromptOpen(true)}
+              sx={{ minHeight: 44, borderRadius: 1, justifyContent: showLabels ? "flex-start" : "center", px: 1.5, mb: 0.5 }}
+            >
+              <ListItemIcon sx={{ minWidth: showLabels ? 38 : 0 }}>
+                <FolderOpenOutlinedIcon fontSize="small" />
+              </ListItemIcon>
+              {showLabels && (
+                <ListItemText
+                  primary="Select a project"
+                  secondary="Optional for quick CSV analysis"
+                  slotProps={{ primary: { sx: { fontSize: 14 } }, secondary: { sx: { fontSize: 12 } } }}
+                />
+              )}
+            </ListItemButton>
+          </Tooltip>
+        )}
+        {projectNavigation.map(({ id, label, icon: Icon }) => (
+          <Tooltip
+            key={id}
+            title={showLabels ? "" : label}
+            placement="right"
+          >
             <ListItemButton
               selected={selected === id}
               onClick={() => {
