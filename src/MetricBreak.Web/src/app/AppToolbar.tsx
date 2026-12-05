@@ -27,7 +27,6 @@ import type { ProjectSummary } from "../features/projects/projectTypes";
 import { CreateProjectDialog } from "../features/projects/CreateProjectDialog";
 import { OpenProjectDialog } from "../features/projects/OpenProjectDialog";
 import { SaveAsProjectDialog } from "../features/projects/SaveAsProjectDialog";
-import { investigationApi } from "../features/investigations/investigationApi";
 
 interface AppToolbarProps {
   onToggleTheme: () => void;
@@ -45,9 +44,8 @@ export function AppToolbar({
     activeProject,
     projectInvestigations,
     setActiveProject,
-    setActiveInvestigation,
-    refreshProjectInvestigations,
     requestOpenInvestigation,
+    saveRecordingAsProject,
   } = useWorkspace();
   const [projectMenuAnchor, setProjectMenuAnchor] = useState<HTMLElement | null>(null);
   const [investigationMenuAnchor, setInvestigationMenuAnchor] = useState<HTMLElement | null>(null);
@@ -71,23 +69,7 @@ export function AppToolbar({
     setSaveBusy(true);
     setSaveError("");
     try {
-      const project = await projectApi.createProject({ projectName, rootPath });
-      const sessionId = context.sessionId;
-      if (sessionId) {
-        const exported = await investigationApi.exportSession(sessionId, {
-          name: projectName,
-          projectId: project.projectId,
-        });
-        setActiveProject(project, { keepSession: true });
-        setActiveInvestigation({
-          investigationId: exported.investigationId,
-          investigationName: projectName,
-          projectId: project.projectId,
-        });
-        await refreshProjectInvestigations();
-      } else {
-        setActiveProject(project);
-      }
+      await saveRecordingAsProject(projectName, rootPath);
       setSaveOpen(false);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Unable to save this session as a project.");

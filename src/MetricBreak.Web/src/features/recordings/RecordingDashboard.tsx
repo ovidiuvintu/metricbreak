@@ -182,6 +182,7 @@ export function RecordingDashboard({
     setActiveProject,
     clearInvestigation,
     refreshProjectInvestigations,
+    registerSaveRecordingAsProject,
   } = useWorkspace();
   const [session, setSession] = useState<SessionState | null>(
     null,
@@ -1849,23 +1850,32 @@ export function RecordingDashboard({
     return exported;
   };
 
-  const handleSaveAsProject = async (projectName: string, rootPath: string) => {
-    if (!session) return;
+  const saveRecordingAsProject = async (projectName: string, rootPath: string) => {
+    if (!session) throw new Error("No recording is loaded.");
 
+    const project = await projectApi.createProject({ projectName, rootPath });
+    setActiveProject(project, { keepSession: true });
+    await persistInvestigation({
+      name: projectName,
+      description: investigationNotes.trim() || null,
+      projectId: project.projectId,
+      investigationId: null,
+    });
+    setImportSuccess(`Saved as project ${project.projectName}.`);
+  };
+
+  useEffect(() => {
+    registerSaveRecordingAsProject(saveRecordingAsProject);
+    return () => registerSaveRecordingAsProject(null);
+  }, [registerSaveRecordingAsProject, saveRecordingAsProject]);
+
+  const handleSaveAsProject = async (projectName: string, rootPath: string) => {
     setSaveAsProjectBusy(true);
     setSaveAsProjectError("");
 
     try {
-      const project = await projectApi.createProject({ projectName, rootPath });
-      setActiveProject(project, { keepSession: true });
-      await persistInvestigation({
-        name: projectName,
-        description: investigationNotes.trim() || null,
-        projectId: project.projectId,
-        investigationId: null,
-      });
+      await saveRecordingAsProject(projectName, rootPath);
       setSaveAsProjectOpen(false);
-      setImportSuccess(`Saved as project ${project.projectName}.`);
     } catch (error) {
       setSaveAsProjectError(errorMessage(error, "Unable to save this session as a project."));
     } finally {

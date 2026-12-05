@@ -28,6 +28,8 @@ interface SetActiveProjectOptions {
   keepSession?: boolean;
 }
 
+type SaveRecordingAsProject = (projectName: string, rootPath: string) => Promise<void>;
+
 interface WorkspaceContextValue {
   context: WorkspaceContextState;
   activeProject: ProjectSummary | null;
@@ -52,6 +54,8 @@ interface WorkspaceContextValue {
   refreshProjectInvestigations: () => Promise<void>;
   requestOpenInvestigation: (investigationId: string) => void;
   setMode: (mode: WorkspaceMode) => void;
+  registerSaveRecordingAsProject: (handler: SaveRecordingAsProject | null) => void;
+  saveRecordingAsProject: SaveRecordingAsProject;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -79,6 +83,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     useState<InvestigationOpenRequest | null>(null);
   const activeProjectRef = useRef<ProjectSummary | null>(null);
   const requestNonce = useRef(0);
+  const saveRecordingAsProjectRef = useRef<SaveRecordingAsProject | null>(null);
 
   const commit = useCallback(
     (updater: (previous: WorkspaceContextState) => WorkspaceContextState) => {
@@ -192,6 +197,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const registerSaveRecordingAsProject = useCallback((handler: SaveRecordingAsProject | null) => {
+    saveRecordingAsProjectRef.current = handler;
+  }, []);
+
+  const saveRecordingAsProject = useCallback(async (projectName: string, rootPath: string) => {
+    const handler = saveRecordingAsProjectRef.current;
+    if (!handler) {
+      throw new Error("Open a recording before saving it as a project.");
+    }
+
+    await handler(projectName, rootPath);
+  }, []);
+
   const setMode = useCallback(
     (mode: WorkspaceMode) => {
       commit((previous) =>
@@ -301,6 +319,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       refreshProjectInvestigations,
       requestOpenInvestigation,
       setMode,
+      registerSaveRecordingAsProject,
+      saveRecordingAsProject,
     }),
     [
       context,
@@ -315,6 +335,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       refreshProjectInvestigations,
       requestOpenInvestigation,
       setMode,
+      registerSaveRecordingAsProject,
+      saveRecordingAsProject,
     ],
   );
 
