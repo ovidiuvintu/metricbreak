@@ -31,11 +31,16 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
   const firstMatchSample = file.firstRuleSampleSequence;
   const hasFirstMatch = firstMatchSample !== null;
   const isStale = file.isStale === true;
+  const fileChanged = file.staleReason === "SizeChanged" || file.staleReason === "LastWriteChanged";
   const canOpen = file.status === "Scanned" && hasFirstMatch && !isStale;
-  const canOpenAnyway = file.status === "Scanned" && hasFirstMatch && isStale;
-  const openHint = hasFirstMatch
-    ? `Will open at sample ${firstMatchSample.toLocaleString()}${file.firstRuleTimestamp ? ` (${file.firstRuleTimestamp})` : ""}`
-    : "No rule match (opens at start).";
+  const canOpenAnyway = file.status === "Scanned" && isStale && fileChanged;
+  const openHint = isStale
+    ? fileChanged
+      ? "This file changed after the scan. Open anyway starts at the beginning of the current file."
+      : "Rescan before opening this file."
+    : hasFirstMatch
+      ? `Will open at sample ${firstMatchSample.toLocaleString()}${file.firstRuleTimestamp ? ` (${file.firstRuleTimestamp})` : ""}`
+      : "No rule match (opens at start).";
 
   return (
     <Box
@@ -138,7 +143,7 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
             {confirmOpenAnyway && (
               <Stack spacing={0.5}>
                 <Alert severity="warning" sx={{ py: 0 }}>
-                  This file is stale. Confirm to open using the last scan position.
+                  This file changed after the scan. The previous match belongs to that scan and will not be used. Open the current file from the start?
                 </Alert>
                 <Stack direction="row" spacing={1}>
                   <Button
