@@ -12,10 +12,15 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
   Snackbar,
   Stack,
   Tab,
   Tabs,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -54,6 +59,7 @@ import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
 import { SaveAsProjectDialog } from "../projects/SaveAsProjectDialog";
 import { projectApi } from "../projects/projectApi";
+import type { ProjectSummary } from "../projects/projectTypes";
 import { AnalysisPanel } from "../analysis/AnalysisPanel";
 import type { PaletteMode } from "@mui/material";
 import { formatOpenInvestigationError } from "../investigations/formatOpenInvestigationError";
@@ -113,6 +119,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 const SLIDING_WINDOW_STORAGE_KEY = "metricbreak-sliding-window";
+const DRAFT_INVESTIGATION_LABEL = "Draft investigation";
 
 function readSlidingWindowEnabled(): boolean {
   try {
@@ -306,6 +313,15 @@ export function RecordingDashboard({
   const [saveAsProjectOpen, setSaveAsProjectOpen] = useState(false);
   const [saveAsProjectBusy, setSaveAsProjectBusy] = useState(false);
   const [saveAsProjectError, setSaveAsProjectError] = useState("");
+  const [saveInvestigationOpen, setSaveInvestigationOpen] = useState(false);
+  const [saveInvestigationBusy, setSaveInvestigationBusy] = useState(false);
+  const [saveInvestigationError, setSaveInvestigationError] = useState<string | null>(null);
+  const [saveInvestigationName, setSaveInvestigationName] = useState("");
+  const [saveInvestigationDescription, setSaveInvestigationDescription] = useState("");
+  const [saveInvestigationProjectId, setSaveInvestigationProjectId] = useState("");
+  const [saveInvestigationProjects, setSaveInvestigationProjects] = useState<ProjectSummary[]>([]);
+  const [draftDirty, setDraftDirty] = useState(false);
+  const [draftMode, setDraftMode] = useState(false);
 
   const [breakpointDialogOpen, setBreakpointDialogOpen] =
     useState(false);
@@ -641,6 +657,8 @@ export function RecordingDashboard({
       );
       if (!isSameSession) {
         clearInvestigation();
+        setDraftMode(false);
+        setDraftDirty(false);
       }
       setChannels(loadedChannels);
       setBreakpoints(loadedBreakpoints.breakpoints);
@@ -719,6 +737,7 @@ export function RecordingDashboard({
   };
 
   const [sessionNavDiscardOpen, setSessionNavDiscardOpen] = useState(false);
+  const [sessionNavSavePrompt, setSessionNavSavePrompt] = useState(false);
   const pendingSessionNavRef = useRef<SessionNavigationAction | null>(null);
 
   const executeImportSuccess = async (
@@ -755,8 +774,16 @@ export function RecordingDashboard({
   };
 
   const requestSessionNavigation = (action: SessionNavigationAction) => {
+    if (draftDirty && context.investigationId) {
+      pendingSessionNavRef.current = action;
+      setSessionNavSavePrompt(true);
+      setSessionNavDiscardOpen(true);
+      return;
+    }
+
     if (isInvestigationUiDirty()) {
       pendingSessionNavRef.current = action;
+      setSessionNavSavePrompt(false);
       setSessionNavDiscardOpen(true);
       return;
     }
@@ -1406,13 +1433,17 @@ export function RecordingDashboard({
 
     if (!result.ok) {
       setInvestigationSetupHint(result.message);
-      onSelectSection("investigations");
       return;
     }
 
     setBookmarkRevision((value) => value + 1);
+    setDraftDirty(true);
     setInvestigationSetupHint(null);
-    setBookmarkSnackMessage(`Bookmarked sample ${sequence.toLocaleString()}`);
+    setBookmarkSnackMessage(
+      draftMode
+        ? `Bookmarked sample ${sequence.toLocaleString()} in draft investigation`
+        : `Bookmarked sample ${sequence.toLocaleString()}`,
+    );
     setBookmarkSnackPrompt(false);
     setBookmarkSnackOpen(true);
   };
@@ -1516,7 +1547,9 @@ export function RecordingDashboard({
           <Chip
             size="small"
             label={
-              context.investigationName
+              draftMode
+                ? `Investigation: ${DRAFT_INVESTIGATION_LABEL}${draftDirty ? " (unsaved)" : ""}`
+                : context.investigationName
                 ? `Investigation: ${context.investigationName}`
                 : "Investigation active"
             }
@@ -1531,6 +1564,18 @@ export function RecordingDashboard({
       <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
         {session && (
           <>
+          <Button
+            size="small"
+            variant="contained"
+            onClick={() => {
+              void openSaveInvestigationDialog();
+            }}
+            disabled={
+              loading || breakpointBusy || playbackRunningRef.current || playbackBusy || saveInvestigationBusy
+            }
+          >
+            Save investigation
+          </Button>
           <Button
             size="small"
             variant="outlined"
@@ -1693,6 +1738,8 @@ export function RecordingDashboard({
       });
       rememberInvestigationUiBaseline(exported.investigationId, resolveExportUiState());
       setSaveAsProjectOpen(false);
+      setDraftMode(false);
+      setDraftDirty(false);
       setImportSuccess(`Saved as project ${project.projectName}.`);
     } catch (error) {
       setSaveAsProjectError(errorMessage(error, "Unable to save this session as a project."));
@@ -1712,6 +1759,106 @@ export function RecordingDashboard({
     );
   }, [context.investigationId, session, resolveExportUiState]);
 
+  const openSaveInvestigationDialog = useCallback(async () => {
+    if (!session) return;
+    setSaveInvestigationError(null);
+    setSaveInvestigationDescription("");
+    setSaveInvestigationProjectId(context.projectId ?? "");
+    setSaveInvestigationName(
+      draftMode
+        ? ""
+        : context.investigationName?.trim()
+          || session.recordingName.replace(/\.csv$/i, ""),
+    );
+
+    try {
+      const projects = await projectApi.getOpenProjects();
+      setSaveInvestigationProjects(projects);
+    } catch {
+      setSaveInvestigationProjects([]);
+    }
+
+    setSaveInvestigationOpen(true);
+  }, [context.investigationName, context.projectId, draftMode, session]);
+
+  const handleSaveInvestigation = useCallback(async () => {
+    if (!session) return;
+
+    const name = saveInvestigationName.trim()
+      || session.recordingName.replace(/\.csv$/i, "")
+      || "Investigation";
+    const selectedProjectId = saveInvestigationProjectId.trim() || null;
+    const uiState = resolveExportUiState();
+
+    setSaveInvestigationBusy(true);
+    setSaveInvestigationError(null);
+
+    try {
+      const exported = await investigationApi.exportSession(session.sessionId, {
+        investigationId: context.investigationId,
+        name,
+        description: saveInvestigationDescription.trim() || null,
+        projectId: selectedProjectId,
+        uiState,
+        breakpointHit: breakpointHitPayload(),
+      });
+
+      setActiveInvestigation({
+        investigationId: exported.investigationId,
+        investigationName: name,
+        projectId: selectedProjectId,
+      });
+
+      saveInvestigationSelection({
+        recordingName: session.recordingName,
+        projectId: selectedProjectId ?? "",
+        investigationId: exported.investigationId,
+      });
+
+      rememberInvestigationUiBaseline(exported.investigationId, uiState);
+      setDraftMode(false);
+      setDraftDirty(false);
+      setSaveInvestigationOpen(false);
+      setImportSuccess(`Saved investigation ${name}.`);
+
+      if (selectedProjectId) {
+        await refreshProjectInvestigations();
+      }
+
+      if (sessionNavSavePrompt) {
+        const pending = pendingSessionNavRef.current;
+        const pendingWizard = pendingWizardRef.current;
+        pendingSessionNavRef.current = null;
+        pendingWizardRef.current = null;
+        setSessionNavSavePrompt(false);
+        if (pending) {
+          void runSessionNavigation(pending);
+        }
+        if (pendingWizard) {
+          openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
+        }
+      }
+    } catch (error) {
+      setSaveInvestigationError(
+        errorMessage(error, "Unable to save this investigation."),
+      );
+    } finally {
+      setSaveInvestigationBusy(false);
+    }
+  }, [
+    breakpointHitPayload,
+    context.investigationId,
+    refreshProjectInvestigations,
+    rememberInvestigationUiBaseline,
+    resolveExportUiState,
+    saveInvestigationDescription,
+    saveInvestigationName,
+    saveInvestigationProjectId,
+    session,
+    sessionNavSavePrompt,
+    setActiveInvestigation,
+  ]);
+
   const openCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
     setLoadError(null);
     setWizardSessionId(null);
@@ -1727,14 +1874,22 @@ export function RecordingDashboard({
     }
     if (wizardOpen || loading) return;
 
+    if (draftDirty && context.investigationId) {
+      pendingWizardRef.current = { file, confirmTimestamp };
+      setSessionNavSavePrompt(true);
+      setSessionNavDiscardOpen(true);
+      return;
+    }
+
     if (isInvestigationUiDirty()) {
       pendingWizardRef.current = { file, confirmTimestamp };
+      setSessionNavSavePrompt(false);
       setSessionNavDiscardOpen(true);
       return;
     }
 
     openCsvWizard(file, confirmTimestamp);
-  }, [wizardOpen, loading, isInvestigationUiDirty, openCsvWizard]);
+  }, [context.investigationId, draftDirty, wizardOpen, loading, isInvestigationUiDirty, openCsvWizard]);
 
   useEffect(() => {
     requestCsvWizardRef.current = requestCsvWizard;
@@ -1817,14 +1972,15 @@ export function RecordingDashboard({
 
     const uiState = resolveExportUiState();
     const exported = await investigationApi.exportSession(session.sessionId, {
-      name: session.recordingName,
+      name: DRAFT_INVESTIGATION_LABEL,
       projectId: context.projectId,
       uiState,
       breakpointHit: breakpointHitPayload(),
     });
+    setDraftMode(true);
     setActiveInvestigation({
       investigationId: exported.investigationId,
-      investigationName: session.recordingName,
+      investigationName: DRAFT_INVESTIGATION_LABEL,
       projectId: context.projectId,
     });
     saveInvestigationSelection({
@@ -2217,6 +2373,9 @@ export function RecordingDashboard({
         document.metadata?.name?.trim() ||
         opened.investigationName ||
         opened.recordingName;
+      const isDraft = name.localeCompare(DRAFT_INVESTIGATION_LABEL, undefined, { sensitivity: "accent" }) === 0;
+      setDraftMode(isDraft);
+      setDraftDirty(false);
 
       setActiveInvestigation({
         investigationId,
@@ -2409,7 +2568,10 @@ export function RecordingDashboard({
         setupHint={investigationSetupHint}
         selectedChannelIds={selectedChannelIds}
         onSeek={(sequence) => void handleSeek(sequence)}
-        onBookmarksChanged={() => setBookmarkRevision((value) => value + 1)}
+        onBookmarksChanged={() => {
+          setBookmarkRevision((value) => value + 1);
+          setDraftDirty(true);
+        }}
         onRestoreUiState={applyInvestigationUiState}
         resolveExportUiState={resolveExportUiState}
         isUiStateDirty={isInvestigationUiDirty}
@@ -2429,6 +2591,7 @@ export function RecordingDashboard({
       breakpoints={breakpoints}
       compositeBreakpoints={compositeBreakpoints}
       onImport={() => requestCsvWizardRef.current(null, true)}
+      onOpenTriage={() => onSelectSection("triage")}
       onQuickOpenFile={(file) => requestCsvWizardRef.current(file, false)}
       quickOpenBusy={wizardOpen}
       onSaveAsProject={() => {
@@ -2643,38 +2806,134 @@ export function RecordingDashboard({
       />
 
       <Dialog
+        open={saveInvestigationOpen}
+        onClose={() => {
+          if (saveInvestigationBusy) return;
+          setSaveInvestigationOpen(false);
+          setSaveInvestigationError(null);
+        }}
+      >
+        <DialogTitle>Save investigation</DialogTitle>
+        <DialogContent sx={{ pt: 1.5, minWidth: 360 }}>
+          <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="save-investigation-project-label">Project</InputLabel>
+              <Select
+                labelId="save-investigation-project-label"
+                label="Project"
+                value={saveInvestigationProjectId}
+                onChange={(event) => setSaveInvestigationProjectId(event.target.value)}
+              >
+                <MenuItem value="">No project</MenuItem>
+                {saveInvestigationProjects.map((project) => (
+                  <MenuItem key={project.projectId} value={project.projectId}>
+                    {project.projectName}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <TextField
+              size="small"
+              label="Investigation name"
+              value={saveInvestigationName}
+              onChange={(event) => setSaveInvestigationName(event.target.value)}
+              placeholder={session?.recordingName?.replace(/\.csv$/i, "") || "Investigation"}
+              fullWidth
+            />
+
+            <TextField
+              size="small"
+              label="Description (optional)"
+              value={saveInvestigationDescription}
+              onChange={(event) => setSaveInvestigationDescription(event.target.value)}
+              placeholder="What did you find?"
+              fullWidth
+              multiline
+              minRows={2}
+            />
+
+            {saveInvestigationError && (
+              <Alert severity="error">{saveInvestigationError}</Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              if (saveInvestigationBusy) return;
+              setSaveInvestigationOpen(false);
+              setSaveInvestigationError(null);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              void handleSaveInvestigation();
+            }}
+            disabled={saveInvestigationBusy}
+          >
+            {saveInvestigationBusy ? "Saving..." : "Save"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
         open={sessionNavDiscardOpen}
         onClose={() => {
           setSessionNavDiscardOpen(false);
+          setSessionNavSavePrompt(false);
           pendingSessionNavRef.current = null;
           pendingWizardRef.current = null;
         }}
       >
-        <DialogTitle>Discard unsaved chart layout?</DialogTitle>
+        <DialogTitle>
+          {sessionNavSavePrompt
+            ? "Save draft before leaving this recording?"
+            : "Discard unsaved chart layout?"}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Channel selection or chart zoom changed since the last save.
-            Continue without saving?
+            {sessionNavSavePrompt
+              ? "You have unsaved draft investigation changes. Save, discard, or stay on this recording."
+              : "Channel selection or chart zoom changed since the last save. Continue without saving?"}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button
             onClick={() => {
               setSessionNavDiscardOpen(false);
+              setSessionNavSavePrompt(false);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
             }}
           >
             Cancel
           </Button>
+          {sessionNavSavePrompt && (
+            <Button
+              onClick={() => {
+                setSessionNavDiscardOpen(false);
+                void openSaveInvestigationDialog();
+              }}
+            >
+              Save and continue
+            </Button>
+          )}
           <Button
             color="warning"
             onClick={() => {
               const pending = pendingSessionNavRef.current;
               const pendingWizard = pendingWizardRef.current;
               setSessionNavDiscardOpen(false);
+              setSessionNavSavePrompt(false);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
+              if (sessionNavSavePrompt) {
+                setDraftDirty(false);
+              }
               if (pending) {
                 void runSessionNavigation(pending);
               }
@@ -2683,7 +2942,7 @@ export function RecordingDashboard({
               }
             }}
           >
-            Discard and continue
+            {sessionNavSavePrompt ? "Discard draft and continue" : "Discard and continue"}
           </Button>
         </DialogActions>
       </Dialog>

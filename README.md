@@ -104,7 +104,7 @@ Analysis remains an area for expansion. The most valuable next steps are event-c
 
 ### Multi-file triage
 
-MetricBreak now includes a multi-file triage catalog for scanning a collection of CSV recordings before opening one for detailed replay. The workflow is:
+The next required MVP capability is triaging a collection of CSV recordings before opening one for detailed replay. The intended workflow is:
 
 ```text
 Select files or a folder
@@ -121,33 +121,6 @@ Investigate and save evidence
 ```
 
 MetricBreak should not attempt to replay every file simultaneously in the first version. Instead, it should catalog and scan multiple files, then create a detailed replay session only for the selected recording.
-
-#### Triage workflow (step-by-step)
-
-1. Open **Triage** in the web UI.
-2. Provide an API-host folder path, choose files, or choose a local folder upload.
-3. Optionally add deterministic triage rules (same semantics as breakpoints).
-4. Run scan to build a catalog with metadata, quality indicators, and rule matches.
-5. Review the catalog summary and apply filters:
-   - Status (`Unreviewed`, `Interesting`, `Needs investigation`, `Reviewed`, `Excluded`)
-   - Priority
-   - Rule
-   - Data quality
-   - Freshness (`Any`, `Fresh`, `Stale`)
-6. Sort results and mark per-file review state (status, priority, reason, notes).
-7. Use **Open best next** to open the highest-ranked visible file.
-   - Keyboard shortcut: `Ctrl+Enter`
-   - Optional session toggle: **Auto-advance** (immediately opens the next ranked visible file after a successful open)
-8. Open a file directly at its first relevant match and enter replay/investigation view.
-9. If a scanned file changed or is missing, it is flagged stale; use stale checks/rescan or explicit open-anyway flow.
-10. Close and reopen triage later: scan manifest, filters, and per-file review state are restored from saved snapshot/session state.
-
-#### Triage implementation notes
-
-- Scan manifests persist rules version, parser version, scan time, and per-file identity.
-- Stale-file detection compares saved identity against current file state and reports reason (`Missing`, `SizeChanged`, `LastWriteChanged`, and related access/path states).
-- Restore flow reloads the previous manifest snapshot and re-runs stale checks.
-- Triage actions emit console telemetry events (scan/stale/open/best-next/shortcut/auto-advance) for debugging and validation.
 
 The triage catalog should provide:
 
@@ -231,8 +204,8 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Catalog multiple CSV files or a folder and scan their metadata.
 - [x] Apply deterministic triage rules across the catalog.
 - [x] Filter and prioritize triage results by status, priority, rule, and data quality.
-- [x] Open a selected recording directly at its first relevant match.
-- [x] Persist catalog identity, scan metadata, rule-set version, and stale-file state.
+- [ ] Open a selected recording directly at its first relevant match.
+- [ ] Persist catalog identity, scan metadata, rule-set version, and stale-file state.
 - [ ] Browser end-to-end coverage for the complete CSV workflow.
 - [x] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
 - [ ] Large-file performance and memory validation with explicit targets.
