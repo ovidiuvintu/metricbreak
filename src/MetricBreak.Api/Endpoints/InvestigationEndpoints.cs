@@ -179,6 +179,26 @@ internal static class InvestigationEndpoints
                     investigation,
                     prior);
 
+                if (exportRequest.Bookmarks is not null ||
+                    exportRequest.DeletedBookmarkIds is not null)
+                {
+                    if (!InvestigationBookmarkMutations.TryApplyTransaction(
+                            investigation,
+                            exportRequest.Bookmarks,
+                            exportRequest.DeletedBookmarkIds,
+                            out var withBookmarks,
+                            out var bookmarkError)
+                        || withBookmarks is null)
+                    {
+                        return Results.BadRequest(new
+                        {
+                            Error = bookmarkError ?? "Unable to save bookmarks.",
+                        });
+                    }
+
+                    investigation = withBookmarks;
+                }
+
                 investigation = InvestigationDocumentNormalizer.Normalize(investigation);
 
                 string filePath;
@@ -243,6 +263,7 @@ internal static class InvestigationEndpoints
             .WithTags(_investigationTag)
             .Produces<ExportSessionResponse>(
                 StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
 
         // IMPORT INVESTIGATION
