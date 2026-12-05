@@ -16,11 +16,14 @@ All contributions must follow **[docs/ORIGINATION.md](docs/ORIGINATION.md)**. In
 - **Web:** `src/MetricBreak.Web` (React + TypeScript + Vite)
 - **Tests:** `tests/MetricBreak.Domain.Tests`, `tests/MetricBreak.Api.Tests`
 
-Run API tests (example):
+Validate before a pull request:
 
 ```bash
-dotnet test tests/MetricBreak.Api.Tests/MetricBreak.Api.Tests.csproj
+dotnet test MetricBreak.slnx
+npm --prefix src/MetricBreak.Web run check
 ```
+
+`check` runs the web lint and Vitest suite. `dotnet test tests/MetricBreak.Api.Tests/MetricBreak.Api.Tests.csproj` runs the API tests on their own.
 
 Run the web app:
 

@@ -52,7 +52,7 @@ export interface Breakpoint {
   value?: string;
 }
 
-export interface BreakpointCondition extends CreateBreakpointRequest {}
+export type BreakpointCondition = CreateBreakpointRequest;
 
 export interface CreateCompositeBreakpointRequest {
   logicalOperator: LogicalOperator;

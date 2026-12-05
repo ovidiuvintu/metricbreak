@@ -269,7 +269,7 @@ function rgbToHue(r: number, g: number, b: number): number {
   const delta = max - min;
   if (delta === 0) return 0;
 
-  let hue = 0;
+  let hue: number;
   if (max === rn) hue = ((gn - bn) / delta) % 6;
   else if (max === gn) hue = (bn - rn) / delta + 2;
   else hue = (rn - gn) / delta + 4;
