@@ -34,6 +34,22 @@ public abstract record CsvTriageRule
     /// Matches when a confirmed cadence implies at least this many absent sample rows.
     /// </summary>
     public sealed record MissingRows(long MinimumCount) : CsvTriageRule;
+
+    /// <summary>
+    /// Matches when at least this many timestamps appear on more than one row.
+    /// </summary>
+    public sealed record DuplicateTimestamps(long MinimumCount) : CsvTriageRule;
+
+    /// <summary>
+    /// Matches when a channel keeps one value for longer than this many seconds.
+    /// </summary>
+    public sealed record FrozenChannel(string ChannelName, double MinimumSeconds) : CsvTriageRule;
+
+    /// <summary>
+    /// Matches when every channel value stays the same across different timestamps
+    /// for longer than this many seconds.
+    /// </summary>
+    public sealed record FrozenRow(double MinimumSeconds) : CsvTriageRule;
 }
 
 public sealed record CsvTriageRuleResult(

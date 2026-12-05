@@ -724,6 +724,136 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
+    public async Task ScanFolder_DuplicateTimestampsAndFrozenChannel_Match()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "stuck.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,5
+                2026-11-08T10:00:01Z,5
+                2026-11-08T10:00:02Z,5
+                2026-11-08T10:00:03Z,5
+                2026-11-08T10:00:03Z,9
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+            using var response = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new
+                {
+                    folderPath = folder,
+                    rules = new object[]
+                    {
+                        new { kind = "DuplicateTimestamps", sampleCount = 1 },
+                        new { kind = "FrozenChannel", channelName = "Pressure", minimumSeconds = 2 },
+                    },
+                }));
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var scan = JsonDocument.Parse(body);
+            var file = Assert.Single(scan.RootElement.GetProperty("files").EnumerateArray());
+            Assert.Equal(2, file.GetProperty("matchedRuleCount").GetInt32());
+            Assert.Equal(0, file.GetProperty("firstRuleSampleSequence").GetInt32());
+            var results = file.GetProperty("ruleResults").EnumerateArray().ToArray();
+            Assert.Equal("Matched", results[0].GetProperty("status").GetString());
+            Assert.Equal(4, results[0].GetProperty("firstSampleSequence").GetInt32());
+            Assert.Equal("Matched", results[1].GetProperty("status").GetString());
+            Assert.Equal(0, results[1].GetProperty("firstSampleSequence").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanFolder_DuplicateTimestamps_RejectsACountBelowOne()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync(
+            "/api/triage/scans",
+            Json(new
+            {
+                folderPath = Path.GetTempPath(),
+                rules = new object[]
+                {
+                    new { kind = "DuplicateTimestamps", sampleCount = 0 },
+                },
+            }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("duplicate-timestamp count", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ScanFolder_FrozenChannel_RejectsADurationOfZero()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync(
+            "/api/triage/scans",
+            Json(new
+            {
+                folderPath = Path.GetTempPath(),
+                rules = new object[]
+                {
+                    new { kind = "FrozenChannel", channelName = "Pressure", minimumSeconds = 0 },
+                },
+            }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("duration greater than zero", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ScanFolder_FrozenRow_MatchesAnUnchangedSample()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "frozen.csv"), """
+                Timestamp,Pressure,Valve
+                2026-11-08T10:00:00Z,5,true
+                2026-11-08T10:00:01Z,5,true
+                2026-11-08T10:00:02Z,5,true
+                2026-11-08T10:00:03Z,5,true
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+            using var response = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new
+                {
+                    folderPath = folder,
+                    rules = new object[]
+                    {
+                        new { kind = "FrozenRow", minimumSeconds = 2 },
+                    },
+                }));
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var scan = JsonDocument.Parse(body);
+            var file = Assert.Single(scan.RootElement.GetProperty("files").EnumerateArray());
+            var result = Assert.Single(file.GetProperty("ruleResults").EnumerateArray());
+            Assert.Equal("Matched", result.GetProperty("status").GetString());
+            Assert.Equal(0, result.GetProperty("firstSampleSequence").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ScanFiles_RequiresAFile()
     {
         using var factory = new MetricBreakApiFactory();

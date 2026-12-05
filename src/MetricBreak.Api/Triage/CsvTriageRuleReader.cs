@@ -82,6 +82,15 @@ internal static class CsvTriageRuleReader
         if (Is(request.Kind, "MissingRows"))
             return new CsvTriageRule.MissingRows(RequiredMissingRows(request, label));
 
+        if (Is(request.Kind, "DuplicateTimestamps"))
+            return new CsvTriageRule.DuplicateTimestamps(RequiredDuplicateGroups(request, label));
+
+        if (Is(request.Kind, "FrozenChannel"))
+            return new CsvTriageRule.FrozenChannel(RequiredName(request, label), RequiredPositiveSeconds(request, label));
+
+        if (Is(request.Kind, "FrozenRow"))
+            return new CsvTriageRule.FrozenRow(RequiredPositiveSeconds(request, label));
+
         throw new TriageRuleException($"{label} has an unknown kind '{request.Kind.Trim()}'.");
     }
 
@@ -150,6 +159,30 @@ internal static class CsvTriageRuleReader
         }
 
         return count;
+    }
+
+    private static long RequiredDuplicateGroups(CsvTriageRuleRequest request, string label)
+    {
+        if (request.SampleCount is not long count || count < 1)
+        {
+            throw new TriageRuleException(
+                $"{label} needs a duplicate-timestamp count of one or more.");
+        }
+
+        return count;
+    }
+
+    private static double RequiredPositiveSeconds(CsvTriageRuleRequest request, string label)
+    {
+        if (request.MinimumSeconds is not double seconds ||
+            !double.IsFinite(seconds) ||
+            seconds <= 0)
+        {
+            throw new TriageRuleException(
+                $"{label} needs a duration greater than zero.");
+        }
+
+        return seconds;
     }
 
     private static double RequiredDuration(CsvTriageRuleRequest request, string label)

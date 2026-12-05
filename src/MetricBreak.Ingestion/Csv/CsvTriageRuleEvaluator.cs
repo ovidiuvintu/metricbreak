@@ -56,6 +56,12 @@ public static class CsvTriageRuleEvaluator
                 EvaluateDuration(imported, duration, index),
             CsvTriageRule.MissingRows missingRows =>
                 EvaluateMissingRows(imported, missingRows, index, sampling),
+            CsvTriageRule.DuplicateTimestamps duplicates =>
+                EvaluateDuplicateTimestamps(imported, duplicates, index, sampling),
+            CsvTriageRule.FrozenChannel frozen =>
+                EvaluateFrozenChannel(imported, frozen, index, cancellationToken),
+            CsvTriageRule.FrozenRow frozenRow =>
+                EvaluateFrozenRow(imported, frozenRow, index, cancellationToken),
             _ => Result(
                 index,
                 "Rule",
@@ -296,6 +302,366 @@ public static class CsvTriageRuleEvaluator
             timestamp,
             detail);
     }
+
+    private static CsvTriageRuleResult EvaluateDuplicateTimestamps(
+        ImportedCsvRecording imported,
+        CsvTriageRule.DuplicateTimestamps rule,
+        int index,
+        SamplingHealth? sampling)
+    {
+        var summary =
+            $"At least {rule.MinimumCount.ToString(CultureInfo.InvariantCulture)} duplicate timestamp groups";
+        if (imported.Reader.SampleCount == 0)
+        {
+            return Result(
+                index,
+                summary,
+                UnmatchedStatus,
+                0,
+                null,
+                null,
+                "Recording has no samples.");
+        }
+
+        var duplicates = DuplicateGroups(imported, sampling);
+        var count = duplicates.Count;
+        var detail = count == 1
+            ? "1 duplicate timestamp group"
+            : $"{count.ToString(CultureInfo.InvariantCulture)} duplicate timestamp groups";
+        if (count < rule.MinimumCount)
+            return Result(index, summary, UnmatchedStatus, 0, null, null, detail);
+
+        long? firstSequence = null;
+        foreach (var group in duplicates)
+        {
+            if (group.Sequences.Count < 2)
+                continue;
+
+            var sequence = group.Sequences[1];
+            if (firstSequence is null || sequence < firstSequence)
+                firstSequence = sequence;
+        }
+
+        string? timestamp = null;
+        if (firstSequence is long hit)
+        {
+            timestamp = FormatTimestamp(
+                imported,
+                imported.Reader.Read(hit).Timestamp.UnixNanoseconds);
+        }
+
+        return Result(
+            index,
+            summary,
+            MatchedStatus,
+            count,
+            firstSequence,
+            timestamp,
+            detail);
+    }
+
+    private static CsvTriageRuleResult EvaluateFrozenChannel(
+        ImportedCsvRecording imported,
+        CsvTriageRule.FrozenChannel rule,
+        int index,
+        CancellationToken cancellationToken)
+    {
+        var name = rule.ChannelName.Trim();
+        var summary = $"{name} unchanged longer than {Seconds(rule.MinimumSeconds)}";
+        var channel = FindChannel(imported, name);
+        if (channel is null)
+        {
+            return Result(
+                index,
+                summary,
+                NotApplicableStatus,
+                0,
+                null,
+                null,
+                $"Channel '{name}' was not found.");
+        }
+
+        if (imported.Reader.SampleCount == 0)
+        {
+            return Result(index, summary, UnmatchedStatus, 0, null, null, "Recording has no samples.");
+        }
+
+        var minimum = MinimumNanoseconds(rule.MinimumSeconds);
+        long runs = 0;
+        long longest = 0;
+        long? firstSequence = null;
+        long? firstNanoseconds = null;
+        var inRun = false;
+        var counted = false;
+        ChannelValue? runValue = null;
+        long runStartNanoseconds = 0;
+        long runStartSequence = 0;
+        var reader = imported.Reader;
+
+        for (var sequence = 0L; sequence < reader.SampleCount; sequence++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var sample = reader.Read(sequence);
+            var value = PresentValue(channel, sample.GetTypedValue(channel.Id));
+            var nanoseconds = sample.Timestamp.UnixNanoseconds;
+
+            if (inRun && SameValue(value, runValue))
+            {
+                var elapsed = nanoseconds - runStartNanoseconds;
+                if (elapsed > longest)
+                    longest = elapsed;
+
+                if (!counted && elapsed > minimum)
+                {
+                    counted = true;
+                    runs++;
+                    if (firstSequence is null)
+                    {
+                        firstSequence = runStartSequence;
+                        firstNanoseconds = runStartNanoseconds;
+                    }
+                }
+
+                continue;
+            }
+
+            inRun = value is not null;
+            counted = false;
+            runValue = value;
+            runStartNanoseconds = nanoseconds;
+            runStartSequence = sequence;
+        }
+
+        if (runs == 0)
+        {
+            var seconds = longest / 1_000_000_000d;
+            return Result(
+                index,
+                summary,
+                UnmatchedStatus,
+                0,
+                null,
+                null,
+                $"Longest unchanged run is {Seconds(seconds)}");
+        }
+
+        string? timestamp = null;
+        if (firstNanoseconds is long hit)
+            timestamp = FormatTimestamp(imported, hit);
+
+        return Result(
+            index,
+            summary,
+            MatchedStatus,
+            runs,
+            firstSequence,
+            timestamp,
+            null);
+    }
+
+    private static CsvTriageRuleResult EvaluateFrozenRow(
+        ImportedCsvRecording imported,
+        CsvTriageRule.FrozenRow rule,
+        int index,
+        CancellationToken cancellationToken)
+    {
+        var summary = $"Row unchanged longer than {Seconds(rule.MinimumSeconds)}";
+        if (imported.Channels.Count == 0)
+        {
+            return Result(
+                index,
+                summary,
+                NotApplicableStatus,
+                0,
+                null,
+                null,
+                "Recording has no channels to compare.");
+        }
+
+        if (imported.Reader.SampleCount == 0)
+        {
+            return Result(index, summary, UnmatchedStatus, 0, null, null, "Recording has no samples.");
+        }
+
+        var minimum = MinimumNanoseconds(rule.MinimumSeconds);
+        long runs = 0;
+        long longest = 0;
+        long? firstSequence = null;
+        long? firstNanoseconds = null;
+        TelemetrySample? runStart = null;
+        long runStartNanoseconds = 0;
+        long runStartSequence = 0;
+        long previousNanoseconds = 0;
+        var counted = false;
+        var reader = imported.Reader;
+
+        for (var sequence = 0L; sequence < reader.SampleCount; sequence++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var sample = reader.Read(sequence);
+            var nanoseconds = sample.Timestamp.UnixNanoseconds;
+            var continues = runStart is not null
+                && nanoseconds != previousNanoseconds
+                && SameRow(imported, runStart, sample);
+
+            if (continues)
+            {
+                var elapsed = nanoseconds - runStartNanoseconds;
+                if (elapsed > longest)
+                    longest = elapsed;
+
+                if (!counted && elapsed > minimum)
+                {
+                    counted = true;
+                    runs++;
+                    if (firstSequence is null)
+                    {
+                        firstSequence = runStartSequence;
+                        firstNanoseconds = runStartNanoseconds;
+                    }
+                }
+
+                previousNanoseconds = nanoseconds;
+                continue;
+            }
+
+            runStart = sample;
+            runStartNanoseconds = nanoseconds;
+            runStartSequence = sequence;
+            previousNanoseconds = nanoseconds;
+            counted = false;
+        }
+
+        if (runs == 0)
+        {
+            var seconds = longest / 1_000_000_000d;
+            return Result(
+                index,
+                summary,
+                UnmatchedStatus,
+                0,
+                null,
+                null,
+                $"Longest unchanged run is {Seconds(seconds)}");
+        }
+
+        string? timestamp = null;
+        if (firstNanoseconds is long hit)
+            timestamp = FormatTimestamp(imported, hit);
+
+        return Result(
+            index,
+            summary,
+            MatchedStatus,
+            runs,
+            firstSequence,
+            timestamp,
+            null);
+    }
+
+    private static bool SameRow(
+        ImportedCsvRecording imported,
+        TelemetrySample left,
+        TelemetrySample right)
+    {
+        foreach (var channel in imported.Channels)
+        {
+            var leftValue = PresentValue(channel, left.GetTypedValue(channel.Id));
+            var rightValue = PresentValue(channel, right.GetTypedValue(channel.Id));
+            if (leftValue is null && rightValue is null)
+                continue;
+
+            if (!SameValue(leftValue, rightValue))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static IReadOnlyList<DuplicateTimestampGroup> DuplicateGroups(
+        ImportedCsvRecording imported,
+        SamplingHealth? sampling)
+    {
+        if (sampling is not null)
+            return sampling.Duplicates;
+
+        if (imported.Channels.Count > 0)
+        {
+            return SamplingHealthAnalyzer.Analyze(
+                imported.Reader,
+                imported.Channels,
+                declaredCadenceNanoseconds: null).Duplicates;
+        }
+
+        return CountDuplicateGroups(imported.Reader);
+    }
+
+    private static IReadOnlyList<DuplicateTimestampGroup> CountDuplicateGroups(ITelemetryReader reader)
+    {
+        var firstSequenceByTimestamp = new Dictionary<long, long>();
+        var groups = new Dictionary<long, List<long>>();
+        for (var sequence = 0L; sequence < reader.SampleCount; sequence++)
+        {
+            var timestamp = reader.Read(sequence).Timestamp.UnixNanoseconds;
+            if (groups.TryGetValue(timestamp, out var group))
+            {
+                group.Add(sequence);
+            }
+            else if (firstSequenceByTimestamp.TryGetValue(timestamp, out var first))
+            {
+                groups[timestamp] = [first, sequence];
+            }
+            else
+            {
+                firstSequenceByTimestamp[timestamp] = sequence;
+            }
+        }
+
+        return groups
+            .OrderBy(pair => pair.Value[0])
+            .Select(pair => new DuplicateTimestampGroup(pair.Key, pair.Value))
+            .ToArray();
+    }
+
+    private static ChannelValue? PresentValue(ChannelDefinition channel, ChannelValue? value)
+    {
+        return value switch
+        {
+            ChannelValue.Numeric number when channel.ValueType == ChannelValueType.Numeric &&
+                double.IsFinite(number.Value) => number,
+            ChannelValue.Boolean boolean when channel.ValueType == ChannelValueType.Boolean => boolean,
+            ChannelValue.Categorical text when channel.ValueType == ChannelValueType.Categorical &&
+                text.Value.Length > 0 => text,
+            _ => null,
+        };
+    }
+
+    private static bool SameValue(ChannelValue? left, ChannelValue? right)
+    {
+        if (left is null || right is null)
+            return false;
+
+        return (left, right) switch
+        {
+            (ChannelValue.Numeric a, ChannelValue.Numeric b) =>
+                a.Value.Equals(b.Value) || (double.IsNaN(a.Value) && double.IsNaN(b.Value)),
+            (ChannelValue.Boolean a, ChannelValue.Boolean b) => a.Value == b.Value,
+            (ChannelValue.Categorical a, ChannelValue.Categorical b) =>
+                string.Equals(a.Value, b.Value, StringComparison.Ordinal),
+            _ => false,
+        };
+    }
+
+    private static long MinimumNanoseconds(double seconds)
+    {
+        var nanos = seconds * 1_000_000_000d;
+        return (long)Math.Round(nanos, MidpointRounding.AwayFromZero);
+    }
+
+    private static string FormatTimestamp(ImportedCsvRecording imported, long nanoseconds) =>
+        imported.TimestampOrigin == TimestampOrigin.Elapsed
+            ? TimestampFormatter.FormatElapsed(nanoseconds)
+            : TimestampFormatter.FormatUtc(nanoseconds);
 
     private static CsvTriageRuleResult FromHits(
         ImportedCsvRecording imported,

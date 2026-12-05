@@ -105,14 +105,17 @@ function RuleFields({
   const needsChannel = rule.kind === "Condition"
     || rule.kind === "RequiredChannel"
     || rule.kind === "AbsentChannel"
-    || rule.kind === "MissingData";
+    || rule.kind === "MissingData"
+    || rule.kind === "FrozenChannel";
   const needsOperator = rule.kind === "Condition";
   const needsThreshold = rule.kind === "Condition" && rule.operator !== "Changed";
   const needsValue = rule.kind === "Condition"
     && (rule.operator === "Equal" || rule.operator === "NotEqual");
-  const needsMissing = rule.kind === "MissingData";
+  const needsMissing = rule.kind === "MissingData"
+    || rule.kind === "FrozenChannel"
+    || rule.kind === "FrozenRow";
   const needsSamples = rule.kind === "MinimumSamples" || rule.kind === "MaximumSamples";
-  const needsMissingRows = rule.kind === "MissingRows";
+  const needsAtLeast = rule.kind === "MissingRows" || rule.kind === "DuplicateTimestamps";
   const needsDuration = rule.kind === "MinimumDuration" || rule.kind === "MaximumDuration";
 
   return (
@@ -185,7 +188,7 @@ function RuleFields({
           sx={{ width: { sm: 140 } }}
         />
       )}
-      {needsMissingRows && (
+      {needsAtLeast && (
         <TextField
           size="small"
           label="At least"
