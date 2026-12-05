@@ -32,7 +32,7 @@ interface RecordingDebuggerDashboardProps {
     onOpenTriage: () => void;
     onQuickOpenFile: (file: File) => void;
     quickOpenBusy?: boolean;
-    onSaveAsProject?: () => void;
+    onTrySample?: () => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
     onOpenInvestigations: () => void;
@@ -68,7 +68,7 @@ export function RecordingDebuggerDashboard({
     onOpenTriage,
     onQuickOpenFile,
     quickOpenBusy = false,
-    onSaveAsProject,
+    onTrySample,
     onResumeDebugging,
     onManageBreakpoints,
     onOpenInvestigations,
@@ -218,13 +218,23 @@ export function RecordingDebuggerDashboard({
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                     Recording Dashboard
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>
-                    Drop a CSV here. Setup walks through channels, breakpoints, then debug or run.
+                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
+                    Try the sample recording, or drop your own CSV here. Setup walks through channels, breakpoints, then debug or run.
                 </Typography>
-                <Stack direction="row" spacing={1}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
+                    {onTrySample && (
+                        <Button
+                            variant="contained"
+                            size="small"
+                            onClick={onTrySample}
+                            disabled={quickOpenBusy}
+                        >
+                            Try the sample
+                        </Button>
+                    )}
                     <Button
                         component="label"
-                        variant="contained"
+                        variant="outlined"
                         size="small"
                         startIcon={<UploadFileIcon />}
                         disabled={quickOpenBusy}
@@ -334,16 +344,6 @@ export function RecordingDebuggerDashboard({
                         color="info"
                         sx={{ height: 22 }}
                     />
-                    {onSaveAsProject && (
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            onClick={onSaveAsProject}
-                            sx={{ height: 22 }}
-                        >
-                            Save as Project
-                        </Button>
-                    )}
                 </Box>
 
                 <Box

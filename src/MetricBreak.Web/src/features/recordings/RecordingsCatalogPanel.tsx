@@ -17,12 +17,14 @@ import type { CreateSessionResponse } from "./recordingTypes";
 
 interface RecordingsCatalogPanelProps {
   onImport: () => void;
+  onTrySample?: () => void;
   onOpened: (response: CreateSessionResponse) => void;
   busy?: boolean;
 }
 
 export function RecordingsCatalogPanel({
   onImport,
+  onTrySample,
   onOpened,
   busy = false,
 }: RecordingsCatalogPanelProps) {
@@ -68,14 +70,21 @@ export function RecordingsCatalogPanel({
         Imported recordings are stored locally. Open one to debug or import a new CSV.
       </Typography>
 
-      <Button
-        variant="contained"
-        startIcon={<UploadFileIcon />}
-        onClick={onImport}
-        disabled={busy}
-      >
-        Import recording
-      </Button>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+        {onTrySample && (
+          <Button variant="contained" onClick={onTrySample} disabled={busy}>
+            Try the sample
+          </Button>
+        )}
+        <Button
+          variant={onTrySample ? "outlined" : "contained"}
+          startIcon={<UploadFileIcon />}
+          onClick={onImport}
+          disabled={busy}
+        >
+          Import recording
+        </Button>
+      </Stack>
 
       {error && <Alert severity="error">{error}</Alert>}
 

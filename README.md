@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage can scan a folder or chosen files, apply rules, and open one recording at its first match. A CSV MVP release still needs browser end-to-end coverage, large-file performance targets, and an installer.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage can scan a folder or chosen files, apply rules, and open one recording at its first match. Before a public CSV MVP release, the full workflow needs browser end-to-end coverage, measured recording-size and memory targets, and offline launch validation on a clean Windows machine.
 
 ## The problem
 
@@ -109,14 +109,15 @@ The initial product is deliberately offline-first and does not require cloud ser
 
 ### Analysis
 
-The initial analysis surface currently includes:
+The analysis workspace includes:
 
 - Window-based channel statistics.
 - Sampling-health and cadence checks.
 - Numeric channel comparisons and correlations.
-- Navigation from the analysis surface back to a sample.
+- Breakpoint lead-up analysis showing what changed from the preceding sample and which channels first departed from their values at the start of a configurable lookback window.
+- Links to the underlying samples and an action to bookmark the changes immediately before the current sample.
 
-Analysis remains an area for expansion. The most valuable next steps are event-centered before/after analysis, state-transition timelines, and comparison of a failing recording with a known-good recording.
+Planned analysis includes state-transition timelines and comparison of a failing recording with a known-good recording.
 
 ### Multi-file triage
 
@@ -172,13 +173,13 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
-| Analysis | Window statistics, sampling health, and channel comparison are implemented. Event-centered before/after analysis is still ahead |
+| Analysis | Window statistics, sampling health, channel comparison, and breakpoint lead-up analysis are implemented |
 | Multi-file CSV triage | Implemented: rules, filters, open at the first match, stale-file checks, and restore of the last scan. Manifests are stored with the other local MetricBreak data |
-| Browser and end-to-end validation | Not started. Coverage today is domain, API, and web unit tests |
-| Large-file and performance validation | Not started. No published size or memory target yet |
-| Packaging and installation | Windows package via `Launch-MetricBreak.cmd` and Docker Compose. No installer yet |
+| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
+| Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
+| Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
-A CSV MVP release still needs a browser pass of the full workflow and a large-file target with measurements. Malformed CSV handling and investigation save/reopen are already covered by tests.
+A CSV MVP release still needs a browser pass from CSV import through investigation save and reopen, measured recording-size targets, and a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen.
 
 ## Intended first users
 
@@ -221,7 +222,8 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Recording dashboard with chart and sample inspection.
 - [x] Quick CSV workflow without requiring a project.
 - [x] Investigation persistence foundation, bookmarks, notes, and layout restoration.
-- [x] Initial statistics, sampling-health, and channel comparison analysis.
+- [x] Window statistics, sampling-health checks, and channel comparison.
+- [x] Breakpoint lead-up analysis with sample navigation and evidence bookmarks.
 - [x] Catalog multiple CSV files or a folder and scan their metadata.
 - [x] Apply deterministic triage rules across the catalog.
 - [x] Filter and prioritize triage results by status, priority, rule, and data quality.
@@ -239,7 +241,6 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 
 - [ ] Export a human-readable Markdown or HTML investigation report.
 - [ ] Include breakpoint definitions, hit timestamps, surrounding samples, notes, and source integrity metadata.
-- [ ] Add event-centered “what changed before this?” analysis.
 - [ ] Add categorical and Boolean state-transition timelines.
 - [ ] Improve portability of projects between machines.
 
@@ -371,7 +372,22 @@ npm run dev
 
 ### Tests
 
-Test projects are located under `tests/`. The repository includes domain and API tests covering ingestion, replay, breakpoints, investigations, and project persistence. Full browser and end-to-end validation remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, and project persistence. The web app has Vitest coverage for triage and investigation drafts. A full browser end-to-end test remains a release task.
+
+```powershell
+dotnet test MetricBreak.slnx
+npm --prefix src/MetricBreak.Web run test:run
+```
+
+### Performance benchmark
+
+Run the synthetic CSV benchmark from the repository root.
+
+```powershell
+dotnet run --project benchmarks/MetricBreak.Benchmarks -c Release
+```
+
+The benchmark uses 32,400 samples across 50 channels. It measures import time, peak memory, server-side chart-page reads, and memory across repeated session opens and closes. Browser rendering and supported recording-size limits still need separate validation.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution guidance.
 

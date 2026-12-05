@@ -13,6 +13,7 @@ import {
   DialogContentText,
   DialogTitle,
   FormControl,
+  FormHelperText,
   InputLabel,
   MenuItem,
   Select,
@@ -68,8 +69,13 @@ import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
-import { SaveAsProjectDialog } from "../projects/SaveAsProjectDialog";
 import { projectApi } from "../projects/projectApi";
+import { FirstInvestigationGuide } from "./FirstInvestigationGuide";
+import {
+  FIRST_INVESTIGATION_FILE,
+  FIRST_INVESTIGATION_URL,
+  firstInvestigationStep,
+} from "./firstInvestigation";
 import type { ProjectSummary } from "../projects/projectTypes";
 import { AnalysisPanel } from "../analysis/AnalysisPanel";
 import type { PaletteMode } from "@mui/material";
@@ -129,6 +135,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 const SLIDING_WINDOW_STORAGE_KEY = "metricbreak-sliding-window";
+const NEW_PROJECT_DESTINATION = "__new_project__";
 const DRAFT_INVESTIGATION_LABEL = "Draft investigation";
 
 function readSlidingWindowEnabled(): boolean {
@@ -321,9 +328,6 @@ export function RecordingDashboard({
   const requestCsvWizardRef = useRef<
     (file: File | null, confirmTimestamp: boolean) => void
   >(() => {});
-  const [saveAsProjectOpen, setSaveAsProjectOpen] = useState(false);
-  const [saveAsProjectBusy, setSaveAsProjectBusy] = useState(false);
-  const [saveAsProjectError, setSaveAsProjectError] = useState("");
   const [saveInvestigationOpen, setSaveInvestigationOpen] = useState(false);
   const [saveInvestigationBusy, setSaveInvestigationBusy] = useState(false);
   const [saveInvestigationError, setSaveInvestigationError] = useState<string | null>(null);
@@ -331,6 +335,11 @@ export function RecordingDashboard({
   const [saveInvestigationDescription, setSaveInvestigationDescription] = useState("");
   const [saveInvestigationProjectId, setSaveInvestigationProjectId] = useState("");
   const [saveInvestigationProjects, setSaveInvestigationProjects] = useState<ProjectSummary[]>([]);
+  const [saveNewProjectName, setSaveNewProjectName] = useState("");
+  const [saveNewProjectRoot, setSaveNewProjectRoot] = useState("");
+  const [firstInvestigationGuide, setFirstInvestigationGuide] = useState(false);
+  const [guideInspectedChange, setGuideInspectedChange] = useState(false);
+  const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
   const [bookmarkEdits, setBookmarkEdits] = useState<Record<string, BookmarkEdit>>({});
@@ -1687,19 +1696,6 @@ export function RecordingDashboard({
           >
             Add breakpoint
           </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => {
-              setSaveAsProjectError("");
-              setSaveAsProjectOpen(true);
-            }}
-            disabled={
-              loading || breakpointBusy || playbackRunningRef.current || playbackBusy || saveAsProjectBusy
-            }
-          >
-            Save as Project
-          </Button>
           </>
         )}
 
@@ -1869,20 +1865,6 @@ export function RecordingDashboard({
     return () => registerSaveRecordingAsProject(null);
   }, [registerSaveRecordingAsProject, saveRecordingAsProject]);
 
-  const handleSaveAsProject = async (projectName: string, rootPath: string) => {
-    setSaveAsProjectBusy(true);
-    setSaveAsProjectError("");
-
-    try {
-      await saveRecordingAsProject(projectName, rootPath);
-      setSaveAsProjectOpen(false);
-    } catch (error) {
-      setSaveAsProjectError(errorMessage(error, "Unable to save this session as a project."));
-    } finally {
-      setSaveAsProjectBusy(false);
-    }
-  };
-
   const isInvestigationUiDirty = useCallback(() => {
     const investigationId = context.investigationId;
     if (!investigationId || !session) return false;
@@ -1911,12 +1893,21 @@ export function RecordingDashboard({
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
   }, [hasUnsavedInvestigationWork]);
 
+  useEffect(() => {
+    if (!firstInvestigationGuide) return;
+    if (section === "analysis" && breakpointHit) {
+      setGuideInspectedChange(true);
+    }
+  }, [firstInvestigationGuide, section, breakpointHit]);
+
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
     const suggestedName = suggestedInvestigationName(session.recordingName);
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
+    setSaveNewProjectName("");
+    setSaveNewProjectRoot("");
     setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : "");
     setSaveInvestigationName(
       updating ? (context.investigationName?.trim() || suggestedName) : suggestedName,
@@ -1941,15 +1932,27 @@ export function RecordingDashboard({
       return;
     }
 
-    const selectedProjectId = saveInvestigationProjectId.trim() || null;
     setSaveInvestigationBusy(true);
     setSaveInvestigationError(null);
 
     try {
+      let projectId = saveInvestigationProjectId.trim() || null;
+      if (saveInvestigationProjectId === NEW_PROJECT_DESTINATION) {
+        const projectName = saveNewProjectName.trim();
+        const rootPath = saveNewProjectRoot.trim();
+        if (!projectName || !rootPath) {
+          setSaveInvestigationError("Enter a project name and root directory, or choose No project.");
+          return;
+        }
+        const project = await projectApi.createProject({ projectName, rootPath });
+        setActiveProject(project, { keepSession: true });
+        projectId = project.projectId;
+      }
+
       await persistInvestigation({
         name,
         description: saveInvestigationDescription.trim() || null,
-        projectId: selectedProjectId,
+        projectId,
         investigationId: persistedInvestigationIdRef.current || context.investigationId || null,
       });
       setSaveInvestigationOpen(false);
@@ -1983,6 +1986,10 @@ export function RecordingDashboard({
     setWizardFile(file);
     setWizardConfirmTimestamp(confirmTimestamp);
     setWizardOpen(true);
+    if (file?.name !== FIRST_INVESTIGATION_FILE) {
+      setFirstInvestigationGuide(false);
+      setGuideInspectedChange(false);
+    }
   }, []);
 
   const requestCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
@@ -2008,7 +2015,30 @@ export function RecordingDashboard({
   const handleWizardImported = async (result: CreateSessionResponse) => {
     const loaded = await loadRecording(result.sessionId, { selectChannels: "none" });
     if (loaded) setWizardSessionId(result.sessionId);
+    if (loaded && wizardFile?.name === FIRST_INVESTIGATION_FILE) {
+      setFirstInvestigationGuide(true);
+      setGuideInspectedChange(false);
+    }
     return loaded !== null;
+  };
+
+  const openSampleRecording = async () => {
+    if (sampleRecordingBusy) return;
+    setSampleRecordingBusy(true);
+    setLoadError(null);
+    try {
+      const response = await fetch(FIRST_INVESTIGATION_URL);
+      if (!response.ok) {
+        throw new Error("The sample recording could not be loaded.");
+      }
+      const blob = await response.blob();
+      const file = new File([blob], FIRST_INVESTIGATION_FILE, { type: "text/csv" });
+      requestCsvWizardRef.current(file, false);
+    } catch (error) {
+      setLoadError(errorMessage(error, "The sample recording could not be loaded."));
+    } finally {
+      setSampleRecordingBusy(false);
+    }
   };
 
   const registerSessionInActiveProject = async () => {
@@ -2692,11 +2722,8 @@ export function RecordingDashboard({
       onImport={() => requestCsvWizardRef.current(null, true)}
       onOpenTriage={() => onSelectSection("triage")}
       onQuickOpenFile={(file) => requestCsvWizardRef.current(file, false)}
-      quickOpenBusy={wizardOpen}
-      onSaveAsProject={() => {
-        setSaveAsProjectError("");
-        setSaveAsProjectOpen(true);
-      }}
+      quickOpenBusy={wizardOpen || sampleRecordingBusy}
+      onTrySample={() => void openSampleRecording()}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {
         onSelectSection("recordings");
@@ -2752,6 +2779,23 @@ export function RecordingDashboard({
           overflow: "hidden",
         }}
       >
+        {firstInvestigationGuide && session && (section === "recordings" || section === "analysis") && (
+          <FirstInvestigationGuide
+            step={firstInvestigationStep({
+              breakpointCount: breakpoints.length + compositeBreakpoints.length,
+              hasHit: breakpointHit !== null,
+              inspectedChange: guideInspectedChange,
+              bookmarkCount: chartInvestigationBookmarks.length,
+              saved: Boolean(context.investigationId),
+              unsavedEvidence: pendingBookmarkWork,
+            })}
+            onDismiss={() => setFirstInvestigationGuide(false)}
+            onSave={() => {
+              void openSaveInvestigationDialog();
+            }}
+          />
+        )}
+
         {breakpointHit && (section === "recordings" || section === "analysis") && (
           <Alert
             severity="info"
@@ -2823,8 +2867,9 @@ export function RecordingDashboard({
                 }}
               >
                 <RecordingsCatalogPanel
-                  busy={loading}
+                  busy={loading || sampleRecordingBusy}
                   onImport={() => requestCsvWizardRef.current(null, true)}
+                  onTrySample={() => void openSampleRecording()}
                   onOpened={(result) => void handleImportSuccess(result)}
                 />
                 <InvestigationsResumeList
@@ -2843,6 +2888,7 @@ export function RecordingDashboard({
         open={wizardOpen}
         initialFile={wizardFile}
         confirmTimestamp={wizardConfirmTimestamp}
+        guide={wizardFile?.name === FIRST_INVESTIGATION_FILE}
         sessionReady={
           wizardSessionId !== null
           && session?.sessionId === wizardSessionId
@@ -2865,17 +2911,6 @@ export function RecordingDashboard({
         onImported={handleWizardImported}
         onClose={closeCsvWizard}
         onFinish={(mode) => void completeCsvWizard(mode)}
-      />
-
-      <SaveAsProjectDialog
-        open={saveAsProjectOpen}
-        defaultName={session?.recordingName.replace(/\.csv$/i, "") ?? ""}
-        busy={saveAsProjectBusy}
-        error={saveAsProjectError}
-        onClose={() => {
-          if (!saveAsProjectBusy) setSaveAsProjectOpen(false);
-        }}
-        onSave={(projectName, rootPath) => void handleSaveAsProject(projectName, rootPath)}
       />
 
       <BreakpointDialog
@@ -2941,8 +2976,35 @@ export function RecordingDashboard({
                     {project.projectName}
                   </MenuItem>
                 ))}
+                <MenuItem value={NEW_PROJECT_DESTINATION}>New project…</MenuItem>
               </Select>
+              <FormHelperText>
+                Optional. No project keeps this investigation in the workspace list.
+              </FormHelperText>
             </FormControl>
+
+            {saveInvestigationProjectId === NEW_PROJECT_DESTINATION && (
+              <>
+                <TextField
+                  size="small"
+                  label="Project name"
+                  value={saveNewProjectName}
+                  onChange={(event) => setSaveNewProjectName(event.target.value)}
+                  disabled={saveInvestigationBusy}
+                  fullWidth
+                />
+                <TextField
+                  size="small"
+                  label="Root directory"
+                  value={saveNewProjectRoot}
+                  onChange={(event) => setSaveNewProjectRoot(event.target.value)}
+                  placeholder="C:\MetricBreak\Projects\MyProject"
+                  helperText="Folder on the machine running the MetricBreak API."
+                  disabled={saveInvestigationBusy}
+                  fullWidth
+                />
+              </>
+            )}
 
             <TextField
               size="small"
