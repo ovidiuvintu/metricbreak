@@ -45,6 +45,8 @@ interface CsvOpenWizardProps {
   initialFile: File | null;
   /** When true, always confirm the timestamp column before the three setup steps. */
   confirmTimestamp: boolean;
+  /** The built-in first investigation, with instructions for its planted pressure step. */
+  guide?: boolean;
   sessionReady: boolean;
   channels: ChannelMetadata[];
   selectedChannelIds: string[];
@@ -66,6 +68,7 @@ export function CsvOpenWizard({
   open,
   initialFile,
   confirmTimestamp,
+  guide = false,
   sessionReady,
   channels,
   selectedChannelIds,
@@ -425,7 +428,9 @@ export function CsvOpenWizard({
         {phase === "setup" && sessionReady && step === 0 && (
           <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
             <Typography variant="body2" color="text.secondary">
-              Select the channels to display.
+              {guide
+                ? "Select Pressure and Rate. Pressure holds at 100, then steps to 200. Rate stays at 10."
+                : "Select the channels to display."}
               {created
                 ? ` This file has ${created.sampleCount.toLocaleString()} samples and ${channels.length} channels.`
                 : ""}
@@ -444,8 +449,9 @@ export function CsvOpenWizard({
         {phase === "setup" && sessionReady && step === 1 && (
           <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
             <Typography variant="body2" color="text.secondary">
-              Add breakpoints if playback should stop on a value, a change, or missing data.
-              This step can be skipped.
+              {guide
+                ? "Add a breakpoint on Pressure, operator >, threshold 150. Run will stop where pressure steps from 100 to 200. You can also add it after setup."
+                : "Add breakpoints if playback should stop on a value, a change, or missing data. This step can be skipped."}
             </Typography>
             <Box sx={{ height: 340, overflow: "auto" }}>
               <BreakpointPanel
@@ -467,6 +473,16 @@ export function CsvOpenWizard({
 
         {phase === "setup" && sessionReady && step === 2 && (
           <Stack spacing={1.5}>
+            {guide && breakpointCount > 0 && (
+              <Typography variant="body2" color="text.secondary">
+                Choose Run. It jumps to the first sample where Pressure is above 150. Then inspect what changed, bookmark it, and save the investigation.
+              </Typography>
+            )}
+            {guide && breakpointCount === 0 && (
+              <Typography variant="body2" color="text.secondary">
+                Go back and add Pressure &gt; 150, or add it later with Add breakpoint. Then use Continue replay to find the hit.
+              </Typography>
+            )}
             <Typography variant="body2" color="text.secondary">
               {selectedChannelIds.length} {selectedChannelIds.length === 1 ? "channel" : "channels"} selected.
               {" "}

@@ -1,0 +1,142 @@
+export const ruleKindOptions = [
+    { value: "Condition", label: "Channel condition" },
+    { value: "MissingData", label: "Missing data" },
+    { value: "RequiredChannel", label: "Required channel" },
+    { value: "AbsentChannel", label: "Absent channel" },
+    { value: "MinimumSamples", label: "Minimum samples" },
+    { value: "MaximumSamples", label: "Maximum samples" },
+    { value: "MinimumDuration", label: "Minimum duration" },
+    { value: "MaximumDuration", label: "Maximum duration" },
+    { value: "MissingRows", label: "Missing rows" },
+    { value: "DuplicateTimestamps", label: "Duplicate timestamps" },
+    { value: "FrozenChannel", label: "Frozen channel" },
+    { value: "FrozenRow", label: "Frozen row" },
+];
+export const conditionOperators = [
+    { value: "GreaterThan", label: ">" },
+    { value: "GreaterThanOrEqual", label: ">=" },
+    { value: "LessThan", label: "<" },
+    { value: "LessThanOrEqual", label: "<=" },
+    { value: "Equal", label: "==" },
+    { value: "NotEqual", label: "!=" },
+    { value: "Changed", label: "Changed" },
+    { value: "RisingEdge", label: "Rising edge" },
+    { value: "FallingEdge", label: "Falling edge" },
+];
+export function createRuleDraft() {
+    return {
+        id: crypto.randomUUID(),
+        kind: "Condition",
+        channelName: "",
+        operator: "GreaterThan",
+        threshold: "",
+        value: "",
+        minimumSeconds: "",
+        sampleCount: "",
+        durationSeconds: "",
+    };
+}
+export function rulesFromDrafts(drafts) {
+    const rules = [];
+    for (let index = 0; index < drafts.length; index++) {
+        const parsed = parseDraft(drafts[index], index + 1);
+        if ("error" in parsed)
+            return parsed;
+        rules.push(parsed.rule);
+    }
+    return { rules };
+}
+function parseDraft(draft, number) {
+    const label = `Rule ${number}`;
+    const channelName = draft.channelName.trim();
+    if (draft.kind === "Condition") {
+        if (!channelName)
+            return { error: `${label} needs a channel name.` };
+        const needsThreshold = draft.operator !== "Changed";
+        const threshold = parseNumber(draft.threshold);
+        if (needsThreshold && threshold === null) {
+            return { error: `${label} needs a finite threshold.` };
+        }
+        return {
+            rule: {
+                kind: "Condition",
+                channelName,
+                operator: draft.operator,
+                threshold: threshold ?? 0,
+                value: draft.value.trim() || undefined,
+            },
+        };
+    }
+    if (draft.kind === "MissingData") {
+        const minimumSeconds = parseNumber(draft.minimumSeconds);
+        if (minimumSeconds === null || minimumSeconds <= 0) {
+            return { error: `${label} needs a missing-data duration greater than zero.` };
+        }
+        return {
+            rule: {
+                kind: "MissingData",
+                channelName: channelName || undefined,
+                minimumSeconds,
+            },
+        };
+    }
+    if (draft.kind === "RequiredChannel" || draft.kind === "AbsentChannel") {
+        if (!channelName)
+            return { error: `${label} needs a channel name.` };
+        return { rule: { kind: draft.kind, channelName } };
+    }
+    if (draft.kind === "MinimumSamples" || draft.kind === "MaximumSamples") {
+        const sampleCount = parseCount(draft.sampleCount);
+        if (sampleCount === null)
+            return { error: `${label} needs a sample count of zero or more.` };
+        return { rule: { kind: draft.kind, sampleCount } };
+    }
+    if (draft.kind === "MissingRows") {
+        const sampleCount = parseCount(draft.sampleCount);
+        if (sampleCount === null || sampleCount < 1) {
+            return { error: `${label} needs a missing-row count of one or more.` };
+        }
+        return { rule: { kind: "MissingRows", sampleCount } };
+    }
+    if (draft.kind === "DuplicateTimestamps") {
+        const sampleCount = parseCount(draft.sampleCount);
+        if (sampleCount === null || sampleCount < 1) {
+            return { error: `${label} needs a duplicate-timestamp count of one or more.` };
+        }
+        return { rule: { kind: "DuplicateTimestamps", sampleCount } };
+    }
+    if (draft.kind === "FrozenChannel") {
+        if (!channelName)
+            return { error: `${label} needs a channel name.` };
+        const minimumSeconds = parseNumber(draft.minimumSeconds);
+        if (minimumSeconds === null || minimumSeconds <= 0) {
+            return { error: `${label} needs a duration greater than zero.` };
+        }
+        return { rule: { kind: "FrozenChannel", channelName, minimumSeconds } };
+    }
+    if (draft.kind === "FrozenRow") {
+        const minimumSeconds = parseNumber(draft.minimumSeconds);
+        if (minimumSeconds === null || minimumSeconds <= 0) {
+            return { error: `${label} needs a duration greater than zero.` };
+        }
+        return { rule: { kind: "FrozenRow", minimumSeconds } };
+    }
+    const durationSeconds = parseNumber(draft.durationSeconds);
+    if (durationSeconds === null || durationSeconds < 0) {
+        return { error: `${label} needs a duration of zero or more seconds.` };
+    }
+    return { rule: { kind: draft.kind, durationSeconds } };
+}
+function parseNumber(text) {
+    const trimmed = text.trim();
+    if (!trimmed)
+        return null;
+    const value = Number(trimmed);
+    return Number.isFinite(value) ? value : null;
+}
+function parseCount(text) {
+    const value = parseNumber(text);
+    if (value === null || value < 0 || !Number.isInteger(value))
+        return null;
+    return value;
+}

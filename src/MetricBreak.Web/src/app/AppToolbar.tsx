@@ -26,7 +26,6 @@ import { projectApi } from "../features/projects/projectApi";
 import type { ProjectSummary } from "../features/projects/projectTypes";
 import { CreateProjectDialog } from "../features/projects/CreateProjectDialog";
 import { OpenProjectDialog } from "../features/projects/OpenProjectDialog";
-import { SaveAsProjectDialog } from "../features/projects/SaveAsProjectDialog";
 
 interface AppToolbarProps {
   onToggleTheme: () => void;
@@ -45,16 +44,12 @@ export function AppToolbar({
     projectInvestigations,
     setActiveProject,
     requestOpenInvestigation,
-    saveRecordingAsProject,
   } = useWorkspace();
   const [projectMenuAnchor, setProjectMenuAnchor] = useState<HTMLElement | null>(null);
   const [investigationMenuAnchor, setInvestigationMenuAnchor] = useState<HTMLElement | null>(null);
   const [openProjects, setOpenProjects] = useState<ProjectSummary[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [saveBusy, setSaveBusy] = useState(false);
-  const [saveError, setSaveError] = useState("");
 
   const openProjectMenu = async (anchor: HTMLElement) => {
     setProjectMenuAnchor(anchor);
@@ -62,19 +57,6 @@ export function AppToolbar({
       setOpenProjects(await projectApi.getOpenProjects());
     } catch {
       setOpenProjects(activeProject ? [activeProject] : []);
-    }
-  };
-
-  const saveSessionAsProject = async (projectName: string, rootPath: string) => {
-    setSaveBusy(true);
-    setSaveError("");
-    try {
-      await saveRecordingAsProject(projectName, rootPath);
-      setSaveOpen(false);
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Unable to save this session as a project.");
-    } finally {
-      setSaveBusy(false);
     }
   };
 
@@ -186,12 +168,6 @@ export function AppToolbar({
         <MenuItem onClick={() => { setProjectMenuAnchor(null); setCreateOpen(true); }}>
           New project…
         </MenuItem>
-        <MenuItem
-          disabled={!context.sessionId}
-          onClick={() => { setProjectMenuAnchor(null); setSaveError(""); setSaveOpen(true); }}
-        >
-          Save session as project…
-        </MenuItem>
       </Menu>
 
       <Menu
@@ -227,16 +203,6 @@ export function AppToolbar({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={(project) => setActiveProject(project)}
-      />
-      <SaveAsProjectDialog
-        open={saveOpen}
-        defaultName={context.recordingName?.replace(/\.csv$/i, "") ?? ""}
-        busy={saveBusy}
-        error={saveError}
-        onClose={() => {
-          if (!saveBusy) setSaveOpen(false);
-        }}
-        onSave={(projectName, rootPath) => void saveSessionAsProject(projectName, rootPath)}
       />
     </AppBar>
   );
