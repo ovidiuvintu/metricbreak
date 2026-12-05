@@ -3457,7 +3457,11 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                   fullWidth
                   sx={{ mt: 1 }}
                   onClick={() => {
-                    onQuickBookmarkSample({ sequence: inspectedSample.sequence });
+                    const sample = samples.find((item) => item.sequence === inspectedSample.sequence);
+                    onQuickBookmarkSample({
+                      sequence: inspectedSample.sequence,
+                      timestampNanoseconds: sample?.timestampNanoseconds,
+                    });
                     setInspectedSample(null);
                   }}
                 >
@@ -3606,7 +3610,11 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         {chartMenu && onQuickBookmarkSample && (
           <MenuItem
             onClick={() => {
-              onQuickBookmarkSample({ sequence: chartMenu.sequence });
+              const sample = samples.find((item) => item.sequence === chartMenu.sequence);
+              onQuickBookmarkSample({
+                sequence: chartMenu.sequence,
+                timestampNanoseconds: sample?.timestampNanoseconds,
+              });
               setChartMenu(null);
             }}
           >

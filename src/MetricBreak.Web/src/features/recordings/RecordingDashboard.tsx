@@ -50,8 +50,18 @@ import { InvestigationPanel } from "../investigations/InvestigationPanel";
 import { InvestigationsResumeList } from "../investigations/InvestigationsResumeList";
 import { InvestigationsHomePanel } from "../investigations/InvestigationsHomePanel";
 import { saveInvestigationSelection } from "../investigations/investigationSelectionStorage";
-import { tryQuickBookmark } from "../investigations/quickBookmark";
 import { useActiveInvestigationBookmarks } from "../investigations/useActiveInvestigationBookmarks";
+import {
+  createDraftBookmark,
+  flushPendingBookmarks,
+  hasPendingBookmarkChanges,
+  isDraftBookmarkId,
+  mergeVisibleBookmarks,
+  snapshotBreakpoints,
+  type BookmarkEdit,
+  type DraftBookmark,
+  type PendingBookmarkChanges,
+} from "../investigations/investigationDraft";
 import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashboard";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
@@ -68,7 +78,6 @@ import { clearLastInvestigation, loadLastInvestigation } from "../investigations
 import { resolveSavedChannelIds } from "../investigations/resolveSavedChannelIds";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { saveResumeSequence, getResumeSequence } from "../dashboard/replayResumeStorage";
-import { loadInvestigationSelection } from "../investigations/investigationSelectionStorage";
 import type { AxisPin, InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
 import {
   axisPinsFromLegacyRightAxis,
@@ -320,8 +329,20 @@ export function RecordingDashboard({
   const [saveInvestigationDescription, setSaveInvestigationDescription] = useState("");
   const [saveInvestigationProjectId, setSaveInvestigationProjectId] = useState("");
   const [saveInvestigationProjects, setSaveInvestigationProjects] = useState<ProjectSummary[]>([]);
-  const [draftDirty, setDraftDirty] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
+  const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
+  const [bookmarkEdits, setBookmarkEdits] = useState<Record<string, BookmarkEdit>>({});
+  const [deletedBookmarkIds, setDeletedBookmarkIds] = useState<string[]>([]);
+  const [investigationNotes, setInvestigationNotes] = useState("");
+  const [savedProjectId, setSavedProjectId] = useState<string | null>(null);
+  const savedNotesRef = useRef("");
+  const breakpointBaselineRef = useRef<string | null>(null);
+  const persistedInvestigationIdRef = useRef<string | null>(null);
+  const bookmarkHitSampleRef = useRef<{
+    sequence: number;
+    timestampNanoseconds: number;
+  } | null>(null);
+  const continueAfterSaveRef = useRef(false);
 
   const [breakpointDialogOpen, setBreakpointDialogOpen] =
     useState(false);
@@ -658,7 +679,18 @@ export function RecordingDashboard({
       if (!isSameSession) {
         clearInvestigation();
         setDraftMode(false);
-        setDraftDirty(false);
+        setDraftBookmarks([]);
+        setBookmarkEdits({});
+        setDeletedBookmarkIds([]);
+        setInvestigationNotes("");
+        setSavedProjectId(null);
+        savedNotesRef.current = "";
+        breakpointBaselineRef.current = snapshotBreakpoints(
+          loadedBreakpoints.breakpoints,
+          loadedBreakpoints.compositeBreakpoints ?? [],
+        );
+        persistedInvestigationIdRef.current = null;
+        continueAfterSaveRef.current = false;
       }
       setChannels(loadedChannels);
       setBreakpoints(loadedBreakpoints.breakpoints);
@@ -737,7 +769,6 @@ export function RecordingDashboard({
   };
 
   const [sessionNavDiscardOpen, setSessionNavDiscardOpen] = useState(false);
-  const [sessionNavSavePrompt, setSessionNavSavePrompt] = useState(false);
   const pendingSessionNavRef = useRef<SessionNavigationAction | null>(null);
 
   const executeImportSuccess = async (
@@ -774,16 +805,8 @@ export function RecordingDashboard({
   };
 
   const requestSessionNavigation = (action: SessionNavigationAction) => {
-    if (draftDirty && context.investigationId) {
+    if (hasUnsavedInvestigationWork()) {
       pendingSessionNavRef.current = action;
-      setSessionNavSavePrompt(true);
-      setSessionNavDiscardOpen(true);
-      return;
-    }
-
-    if (isInvestigationUiDirty()) {
-      pendingSessionNavRef.current = action;
-      setSessionNavSavePrompt(false);
       setSessionNavDiscardOpen(true);
       return;
     }
@@ -900,6 +923,15 @@ export function RecordingDashboard({
       label,
     });
     setInspectorTab(2);
+    bookmarkHitSampleRef.current = {
+      sequence: stop.sequence,
+      timestampNanoseconds: stop.timestampNanoseconds,
+    };
+    setBookmarkSnackMessage(`Stopped at sample ${stop.sequence.toLocaleString()}`);
+    setBookmarkSnackPrompt(true);
+    setBookmarkSnackOpen(true);
+    setViewportFocusSequence(stop.sequence);
+    setViewportFocusRequestId((value) => value + 1);
   };
 
   const handleReset = () => {
@@ -1320,14 +1352,6 @@ export function RecordingDashboard({
         );
       } else {
         setBreakpointError(null);
-        const hitSequence = response.session.currentSample?.sequence;
-        if (hitSequence != null) {
-          setBookmarkSnackMessage(`Stopped at sample ${hitSequence.toLocaleString()}`);
-          setBookmarkSnackPrompt(true);
-          setBookmarkSnackOpen(true);
-          setViewportFocusSequence(hitSequence);
-          setViewportFocusRequestId((value) => value + 1);
-        }
       }
       return response.session;
     }, "Unable to navigate to breakpoint occurrence.");
@@ -1408,55 +1432,115 @@ export function RecordingDashboard({
     }
   };
 
-  const handleQuickBookmark = async (payload?: {
-    sequence?: number;
-    timestampNanoseconds?: number | string;
-    title?: string;
-    annotation?: string;
+  const pendingBookmarks = useMemo<PendingBookmarkChanges>(() => ({
+    adds: draftBookmarks,
+    edits: bookmarkEdits,
+    deletes: deletedBookmarkIds,
+  }), [draftBookmarks, bookmarkEdits, deletedBookmarkIds]);
+
+  const pendingBookmarkWork = hasPendingBookmarkChanges(pendingBookmarks);
+  const notesDirty = investigationNotes !== savedNotesRef.current;
+  const breakpointsDirty = breakpointBaselineRef.current !== null
+    && breakpointBaselineRef.current !== snapshotBreakpoints(breakpoints, compositeBreakpoints);
+
+  const captureDraftBookmark = (payload: {
+    sampleSequence: number;
+    timestampNanoseconds: number | string;
+    title?: string | null;
+    annotation?: string | null;
   }) => {
-    if (!session?.currentSample) return;
-
-    const sequence = payload?.sequence ?? session.currentSample.sequence;
-    const timestampNanoseconds =
-      payload?.timestampNanoseconds ?? session.currentSample.timestampNanoseconds;
-
-    const result = await tryQuickBookmark({
-      recordingName: session.recordingName,
-      investigationId: context.investigationId,
-      projectId: context.projectId,
-      sampleSequence: sequence,
-      timestampNanoseconds,
-      title: payload?.title,
-      annotation: payload?.annotation,
-      ensureInvestigation: () => ensureSavedInvestigation(),
-    });
-
-    if (!result.ok) {
-      setInvestigationSetupHint(result.message);
-      return;
+    const bookmark = createDraftBookmark(payload);
+    setDraftBookmarks((current) => [...current, bookmark]);
+    if (!context.investigationId && !persistedInvestigationIdRef.current) {
+      setDraftMode(true);
     }
-
-    setBookmarkRevision((value) => value + 1);
-    setDraftDirty(true);
     setInvestigationSetupHint(null);
+    setBookmarkRevision((value) => value + 1);
+    const unnamed = !context.investigationId && !persistedInvestigationIdRef.current;
     setBookmarkSnackMessage(
-      draftMode
-        ? `Bookmarked sample ${sequence.toLocaleString()} in draft investigation`
-        : `Bookmarked sample ${sequence.toLocaleString()}`,
+      unnamed
+        ? `Bookmarked sample ${bookmark.sampleSequence.toLocaleString()} in draft investigation`
+        : `Bookmarked sample ${bookmark.sampleSequence.toLocaleString()}`,
     );
     setBookmarkSnackPrompt(false);
     setBookmarkSnackOpen(true);
   };
 
-  const activeInvestigationSelection = session
-    ? loadInvestigationSelection(session.recordingName)
-    : null;
+  const editDraftOrSavedBookmark = (
+    bookmarkId: string,
+    title: string | null,
+    annotation: string | null,
+  ) => {
+    const edit = { title: title?.trim() || null, annotation: annotation?.trim() || null };
+    if (isDraftBookmarkId(bookmarkId)) {
+      setDraftBookmarks((current) => current.map((bookmark) => (
+        bookmark.localId === bookmarkId
+          ? { ...bookmark, ...edit, modifiedAtUtc: new Date().toISOString() }
+          : bookmark
+      )));
+    } else {
+      setBookmarkEdits((current) => ({ ...current, [bookmarkId]: edit }));
+    }
+    setBookmarkRevision((value) => value + 1);
+  };
 
-  const chartInvestigationBookmarks = useActiveInvestigationBookmarks(
+  const deleteDraftOrSavedBookmark = (bookmarkId: string) => {
+    if (isDraftBookmarkId(bookmarkId)) {
+      setDraftBookmarks((current) => current.filter((bookmark) => bookmark.localId !== bookmarkId));
+    } else {
+      setDeletedBookmarkIds((current) => (
+        current.includes(bookmarkId) ? current : [...current, bookmarkId]
+      ));
+      setBookmarkEdits((current) => {
+        if (!current[bookmarkId]) return current;
+        const next = { ...current };
+        delete next[bookmarkId];
+        return next;
+      });
+    }
+    setBookmarkRevision((value) => value + 1);
+  };
+
+  const handleQuickBookmark = (payload?: {
+    sequence?: number;
+    timestampNanoseconds?: number | string;
+    title?: string;
+    annotation?: string;
+  }) => {
+    if (!session?.currentSample) {
+      setLoadError("No recording is loaded.");
+      return;
+    }
+
+    const sequence = payload?.sequence ?? session.currentSample.sequence;
+    if (!Number.isFinite(sequence)) {
+      setLoadError("No sample is selected to bookmark.");
+      return;
+    }
+
+    const timestampNanoseconds = payload?.timestampNanoseconds
+      ?? (sequence === session.currentSample.sequence
+        ? session.currentSample.timestampNanoseconds
+        : session.currentSample.timestampNanoseconds);
+
+    captureDraftBookmark({
+      sampleSequence: sequence,
+      timestampNanoseconds,
+      title: payload?.title,
+      annotation: payload?.annotation,
+    });
+  };
+
+  const savedInvestigationBookmarks = useActiveInvestigationBookmarks(
     session?.recordingName ?? null,
     context.investigationId,
-    context.projectId,
+    savedProjectId,
     bookmarkRevision,
+  );
+
+  const chartInvestigationBookmarks = useMemo(
+    () => mergeVisibleBookmarks(savedInvestigationBookmarks, pendingBookmarks),
+    [savedInvestigationBookmarks, pendingBookmarks],
   );
 
   const handleCreateCompositeBreakpoint = async (
@@ -1543,15 +1627,13 @@ export function RecordingDashboard({
           </Typography>
         )}
 
-        {session && (context.investigationName || activeInvestigationSelection) && (
+        {session && (context.investigationName || draftMode || pendingBookmarkWork || notesDirty) && (
           <Chip
             size="small"
             label={
-              draftMode
-                ? `Investigation: ${DRAFT_INVESTIGATION_LABEL}${draftDirty ? " (unsaved)" : ""}`
-                : context.investigationName
-                ? `Investigation: ${context.investigationName}`
-                : "Investigation active"
+              !context.investigationId
+                ? `Investigation: ${DRAFT_INVESTIGATION_LABEL} (unsaved)`
+                : `Investigation: ${context.investigationName ?? DRAFT_INVESTIGATION_LABEL}${(pendingBookmarkWork || notesDirty || breakpointsDirty) ? " (unsaved)" : ""}`
             }
             variant="outlined"
             color="primary"
@@ -1574,7 +1656,7 @@ export function RecordingDashboard({
               loading || breakpointBusy || playbackRunningRef.current || playbackBusy || saveInvestigationBusy
             }
           >
-            Save investigation
+            {context.investigationId ? "Save investigation" : "Save as investigation"}
           </Button>
           <Button
             size="small"
@@ -1710,6 +1792,94 @@ export function RecordingDashboard({
     chartViewport: chartViewportReaderRef.current?.read() ?? null,
   }), [selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
 
+  const bookmarkPersistence = {
+    create: async (
+      investigationId: string,
+      bookmark: DraftBookmark,
+      projectId: string | null,
+    ) => {
+      await investigationApi.createBookmark(investigationId, {
+        sampleSequence: bookmark.sampleSequence,
+        timestampNanoseconds: bookmark.timestampNanoseconds,
+        title: bookmark.title,
+        annotation: bookmark.annotation,
+      }, projectId);
+    },
+    update: async (
+      investigationId: string,
+      bookmarkId: string,
+      edit: BookmarkEdit,
+      projectId: string | null,
+    ) => {
+      await investigationApi.updateBookmark(investigationId, bookmarkId, edit, projectId);
+    },
+    remove: async (
+      investigationId: string,
+      bookmarkId: string,
+      projectId: string | null,
+    ) => {
+      await investigationApi.deleteBookmark(investigationId, bookmarkId, projectId);
+    },
+  };
+
+  const persistInvestigation = async (input: {
+    name: string;
+    description: string | null;
+    projectId: string | null;
+    investigationId: string | null;
+  }) => {
+    if (!session) throw new Error("No recording is loaded.");
+    const name = input.name.trim();
+    if (!name) throw new Error("Enter an investigation name.");
+
+    const uiState = resolveExportUiState();
+    const exported = await investigationApi.exportSession(session.sessionId, {
+      investigationId: input.investigationId,
+      name,
+      description: input.description,
+      projectId: input.projectId,
+      uiState,
+      breakpointHit: breakpointHitPayload(),
+    });
+    persistedInvestigationIdRef.current = exported.investigationId;
+
+    const flushed = await flushPendingBookmarks(
+      exported.investigationId,
+      input.projectId,
+      pendingBookmarks,
+      bookmarkPersistence,
+    );
+    setDraftBookmarks(flushed.pending.adds);
+    setBookmarkEdits(flushed.pending.edits);
+    setDeletedBookmarkIds(flushed.pending.deletes);
+    if (flushed.error) {
+      setDraftMode(!context.investigationId);
+      throw new Error(flushed.error);
+    }
+
+    setDraftMode(false);
+    setSavedProjectId(input.projectId);
+    savedNotesRef.current = input.description ?? "";
+    setInvestigationNotes(input.description ?? "");
+    breakpointBaselineRef.current = snapshotBreakpoints(breakpoints, compositeBreakpoints);
+    rememberInvestigationUiBaseline(exported.investigationId, uiState);
+    setActiveInvestigation({
+      investigationId: exported.investigationId,
+      investigationName: name,
+      projectId: input.projectId,
+    });
+    saveInvestigationSelection({
+      recordingName: session.recordingName,
+      projectId: input.projectId ?? "",
+      investigationId: exported.investigationId,
+    });
+    setBookmarkRevision((value) => value + 1);
+    if (input.projectId) {
+      await refreshProjectInvestigations();
+    }
+    return exported;
+  };
+
   const handleSaveAsProject = async (projectName: string, rootPath: string) => {
     if (!session) return;
 
@@ -1718,28 +1888,14 @@ export function RecordingDashboard({
 
     try {
       const project = await projectApi.createProject({ projectName, rootPath });
-      const exported = await investigationApi.exportSession(session.sessionId, {
-        name: projectName,
-        projectId: project.projectId,
-        uiState: resolveExportUiState(),
-        breakpointHit: breakpointHitPayload(),
-      });
       setActiveProject(project, { keepSession: true });
-      setActiveInvestigation({
-        investigationId: exported.investigationId,
-        investigationName: projectName,
+      await persistInvestigation({
+        name: projectName,
+        description: investigationNotes.trim() || null,
         projectId: project.projectId,
+        investigationId: null,
       });
-      await refreshProjectInvestigations();
-      saveInvestigationSelection({
-        recordingName: session.recordingName,
-        projectId: project.projectId,
-        investigationId: exported.investigationId,
-      });
-      rememberInvestigationUiBaseline(exported.investigationId, resolveExportUiState());
       setSaveAsProjectOpen(false);
-      setDraftMode(false);
-      setDraftDirty(false);
       setImportSuccess(`Saved as project ${project.projectName}.`);
     } catch (error) {
       setSaveAsProjectError(errorMessage(error, "Unable to save this session as a project."));
@@ -1759,17 +1915,20 @@ export function RecordingDashboard({
     );
   }, [context.investigationId, session, resolveExportUiState]);
 
+  const hasUnsavedInvestigationWork = useCallback(() => {
+    return pendingBookmarkWork
+      || notesDirty
+      || breakpointsDirty
+      || isInvestigationUiDirty();
+  }, [pendingBookmarkWork, notesDirty, breakpointsDirty, isInvestigationUiDirty]);
+
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
+    const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
     setSaveInvestigationError(null);
-    setSaveInvestigationDescription("");
-    setSaveInvestigationProjectId(context.projectId ?? "");
-    setSaveInvestigationName(
-      draftMode
-        ? ""
-        : context.investigationName?.trim()
-          || session.recordingName.replace(/\.csv$/i, ""),
-    );
+    setSaveInvestigationDescription(investigationNotes);
+    setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : "");
+    setSaveInvestigationName(updating ? (context.investigationName?.trim() ?? "") : "");
 
     try {
       const projects = await projectApi.getOpenProjects();
@@ -1779,58 +1938,37 @@ export function RecordingDashboard({
     }
 
     setSaveInvestigationOpen(true);
-  }, [context.investigationName, context.projectId, draftMode, session]);
+  }, [context.investigationId, context.investigationName, investigationNotes, savedProjectId, session]);
 
-  const handleSaveInvestigation = useCallback(async () => {
+  const handleSaveInvestigation = async () => {
     if (!session) return;
 
-    const name = saveInvestigationName.trim()
-      || session.recordingName.replace(/\.csv$/i, "")
-      || "Investigation";
-    const selectedProjectId = saveInvestigationProjectId.trim() || null;
-    const uiState = resolveExportUiState();
+    const name = saveInvestigationName.trim();
+    if (!name) {
+      setSaveInvestigationError("Enter an investigation name.");
+      return;
+    }
 
+    const selectedProjectId = saveInvestigationProjectId.trim() || null;
     setSaveInvestigationBusy(true);
     setSaveInvestigationError(null);
 
     try {
-      const exported = await investigationApi.exportSession(session.sessionId, {
-        investigationId: context.investigationId,
+      await persistInvestigation({
         name,
         description: saveInvestigationDescription.trim() || null,
         projectId: selectedProjectId,
-        uiState,
-        breakpointHit: breakpointHitPayload(),
+        investigationId: persistedInvestigationIdRef.current || context.investigationId || null,
       });
-
-      setActiveInvestigation({
-        investigationId: exported.investigationId,
-        investigationName: name,
-        projectId: selectedProjectId,
-      });
-
-      saveInvestigationSelection({
-        recordingName: session.recordingName,
-        projectId: selectedProjectId ?? "",
-        investigationId: exported.investigationId,
-      });
-
-      rememberInvestigationUiBaseline(exported.investigationId, uiState);
-      setDraftMode(false);
-      setDraftDirty(false);
       setSaveInvestigationOpen(false);
       setImportSuccess(`Saved investigation ${name}.`);
 
-      if (selectedProjectId) {
-        await refreshProjectInvestigations();
-      }
-
-      if (sessionNavSavePrompt) {
+      if (continueAfterSaveRef.current) {
+        continueAfterSaveRef.current = false;
         const pending = pendingSessionNavRef.current;
         const pendingWizard = pendingWizardRef.current;
         pendingSessionNavRef.current = null;
         pendingWizardRef.current = null;
-        setSessionNavSavePrompt(false);
         if (pending) {
           void runSessionNavigation(pending);
         }
@@ -1845,19 +1983,7 @@ export function RecordingDashboard({
     } finally {
       setSaveInvestigationBusy(false);
     }
-  }, [
-    breakpointHitPayload,
-    context.investigationId,
-    refreshProjectInvestigations,
-    rememberInvestigationUiBaseline,
-    resolveExportUiState,
-    saveInvestigationDescription,
-    saveInvestigationName,
-    saveInvestigationProjectId,
-    session,
-    sessionNavSavePrompt,
-    setActiveInvestigation,
-  ]);
+  };
 
   const openCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
     setLoadError(null);
@@ -1874,22 +2000,14 @@ export function RecordingDashboard({
     }
     if (wizardOpen || loading) return;
 
-    if (draftDirty && context.investigationId) {
+    if (hasUnsavedInvestigationWork()) {
       pendingWizardRef.current = { file, confirmTimestamp };
-      setSessionNavSavePrompt(true);
-      setSessionNavDiscardOpen(true);
-      return;
-    }
-
-    if (isInvestigationUiDirty()) {
-      pendingWizardRef.current = { file, confirmTimestamp };
-      setSessionNavSavePrompt(false);
       setSessionNavDiscardOpen(true);
       return;
     }
 
     openCsvWizard(file, confirmTimestamp);
-  }, [context.investigationId, draftDirty, wizardOpen, loading, isInvestigationUiDirty, openCsvWizard]);
+  }, [wizardOpen, loading, hasUnsavedInvestigationWork, openCsvWizard]);
 
   useEffect(() => {
     requestCsvWizardRef.current = requestCsvWizard;
@@ -1903,19 +2021,12 @@ export function RecordingDashboard({
 
   const registerSessionInActiveProject = async () => {
     if (!activeProject || !session) return;
-    const exported = await investigationApi.exportSession(session.sessionId, {
-      investigationId: context.investigationId,
-      name: session.recordingName,
+    await persistInvestigation({
+      name: context.investigationName?.trim() || session.recordingName,
+      description: investigationNotes.trim() || null,
       projectId: activeProject.projectId,
-      uiState: resolveExportUiState(),
-      breakpointHit: breakpointHitPayload(),
+      investigationId: persistedInvestigationIdRef.current || context.investigationId || null,
     });
-    setActiveInvestigation({
-      investigationId: exported.investigationId,
-      investigationName: context.investigationName ?? session.recordingName,
-      projectId: activeProject.projectId,
-    });
-    await refreshProjectInvestigations();
   };
 
   const closeCsvWizard = (imported: boolean) => {
@@ -1957,43 +2068,6 @@ export function RecordingDashboard({
     }
     await handlePlay(reset);
   };
-
-  async function ensureSavedInvestigation(): Promise<{
-    investigationId: string;
-    projectId: string | null;
-  } | null> {
-    if (!session) return null;
-    if (context.investigationId) {
-      return {
-        investigationId: context.investigationId,
-        projectId: context.projectId,
-      };
-    }
-
-    const uiState = resolveExportUiState();
-    const exported = await investigationApi.exportSession(session.sessionId, {
-      name: DRAFT_INVESTIGATION_LABEL,
-      projectId: context.projectId,
-      uiState,
-      breakpointHit: breakpointHitPayload(),
-    });
-    setDraftMode(true);
-    setActiveInvestigation({
-      investigationId: exported.investigationId,
-      investigationName: DRAFT_INVESTIGATION_LABEL,
-      projectId: context.projectId,
-    });
-    saveInvestigationSelection({
-      recordingName: session.recordingName,
-      projectId: context.projectId ?? "",
-      investigationId: exported.investigationId,
-    });
-    rememberInvestigationUiBaseline(exported.investigationId, uiState);
-    return {
-      investigationId: exported.investigationId,
-      projectId: context.projectId,
-    };
-  }
 
   const registerChartViewportReader = useCallback(
     (reader: ChartViewportReader | null) => {
@@ -2373,9 +2447,12 @@ export function RecordingDashboard({
         document.metadata?.name?.trim() ||
         opened.investigationName ||
         opened.recordingName;
-      const isDraft = name.localeCompare(DRAFT_INVESTIGATION_LABEL, undefined, { sensitivity: "accent" }) === 0;
-      setDraftMode(isDraft);
-      setDraftDirty(false);
+      const description = document.metadata?.description?.trim() ?? "";
+      savedNotesRef.current = description;
+      setInvestigationNotes(description);
+      setSavedProjectId(projectId || null);
+      persistedInvestigationIdRef.current = investigationId;
+      setDraftMode(false);
 
       setActiveInvestigation({
         investigationId,
@@ -2570,15 +2647,45 @@ export function RecordingDashboard({
         onSeek={(sequence) => void handleSeek(sequence)}
         onBookmarksChanged={() => {
           setBookmarkRevision((value) => value + 1);
-          setDraftDirty(true);
         }}
         onRestoreUiState={applyInvestigationUiState}
         resolveExportUiState={resolveExportUiState}
         isUiStateDirty={isInvestigationUiDirty}
+        isInvestigationDirty={hasUnsavedInvestigationWork}
         onUiStateBaselineSaved={rememberInvestigationUiBaseline}
         onOpenInvestigation={handleOpenInvestigation}
         breakpointHit={breakpointHitPayload()}
-        ensureInvestigation={() => ensureSavedInvestigation()}
+        pendingBookmarks={pendingBookmarks}
+        isolateDraft={draftMode && !context.investigationId}
+        linkedProjectId={savedProjectId}
+        notes={investigationNotes}
+        onNotesChange={setInvestigationNotes}
+        onNotesBaseline={(value) => {
+          savedNotesRef.current = value;
+          setInvestigationNotes(value);
+        }}
+        onCaptureBookmark={captureDraftBookmark}
+        onEditBookmark={editDraftOrSavedBookmark}
+        onDeleteBookmark={deleteDraftOrSavedBookmark}
+        onDiscardUnsaved={() => {
+          setDraftBookmarks([]);
+          setBookmarkEdits({});
+          setDeletedBookmarkIds([]);
+          setInvestigationNotes(savedNotesRef.current);
+          if (!context.investigationId) {
+            setDraftMode(false);
+            persistedInvestigationIdRef.current = null;
+          }
+        }}
+        onPersistInvestigation={async (input) => {
+          await persistInvestigation({
+            ...input,
+            investigationId: input.investigationId
+              || persistedInvestigationIdRef.current
+              || context.investigationId
+              || null,
+          });
+        }}
       />
       </Box>
     </Box>
@@ -2610,6 +2717,12 @@ export function RecordingDashboard({
       bookmarkRefreshKey={bookmarkRevision}
       onOpenInvestigation={handleOpenInvestigation}
       openInvestigationBusy={loading || navigationBusy}
+      liveBookmarks={chartInvestigationBookmarks}
+      investigationLabel={
+        context.investigationName
+        ?? ((draftMode || pendingBookmarkWork) ? DRAFT_INVESTIGATION_LABEL : null)
+      }
+      bookmarksAreDraft={!context.investigationId && (draftMode || pendingBookmarkWork)}
     />
   );
 
@@ -2811,9 +2924,14 @@ export function RecordingDashboard({
           if (saveInvestigationBusy) return;
           setSaveInvestigationOpen(false);
           setSaveInvestigationError(null);
+          continueAfterSaveRef.current = false;
+          pendingSessionNavRef.current = null;
+          pendingWizardRef.current = null;
         }}
       >
-        <DialogTitle>Save investigation</DialogTitle>
+        <DialogTitle>
+          {context.investigationId ? "Save investigation" : "Save as investigation"}
+        </DialogTitle>
         <DialogContent sx={{ pt: 1.5, minWidth: 360 }}>
           <Stack spacing={1.5} sx={{ mt: 0.5 }}>
             <FormControl size="small" fullWidth>
@@ -2821,6 +2939,7 @@ export function RecordingDashboard({
               <Select
                 labelId="save-investigation-project-label"
                 label="Project"
+                displayEmpty
                 value={saveInvestigationProjectId}
                 onChange={(event) => setSaveInvestigationProjectId(event.target.value)}
               >
@@ -2864,6 +2983,9 @@ export function RecordingDashboard({
               if (saveInvestigationBusy) return;
               setSaveInvestigationOpen(false);
               setSaveInvestigationError(null);
+              continueAfterSaveRef.current = false;
+              pendingSessionNavRef.current = null;
+              pendingWizardRef.current = null;
             }}
           >
             Cancel
@@ -2875,7 +2997,7 @@ export function RecordingDashboard({
             }}
             disabled={saveInvestigationBusy}
           >
-            {saveInvestigationBusy ? "Saving..." : "Save"}
+            {saveInvestigationBusy ? "Saving..." : (context.investigationId ? "Save investigation" : "Save as investigation")}
           </Button>
         </DialogActions>
       </Dialog>
@@ -2884,56 +3006,50 @@ export function RecordingDashboard({
         open={sessionNavDiscardOpen}
         onClose={() => {
           setSessionNavDiscardOpen(false);
-          setSessionNavSavePrompt(false);
           pendingSessionNavRef.current = null;
           pendingWizardRef.current = null;
         }}
       >
-        <DialogTitle>
-          {sessionNavSavePrompt
-            ? "Save draft before leaving this recording?"
-            : "Discard unsaved chart layout?"}
-        </DialogTitle>
+        <DialogTitle>Save investigation before leaving this recording?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {sessionNavSavePrompt
-              ? "You have unsaved draft investigation changes. Save, discard, or stay on this recording."
-              : "Channel selection or chart zoom changed since the last save. Continue without saving?"}
+            Bookmarks, notes, breakpoints, or the chart layout are not saved yet.
+            Save, discard, or stay on this recording.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button
             onClick={() => {
               setSessionNavDiscardOpen(false);
-              setSessionNavSavePrompt(false);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
             }}
           >
             Cancel
           </Button>
-          {sessionNavSavePrompt && (
-            <Button
-              onClick={() => {
-                setSessionNavDiscardOpen(false);
-                void openSaveInvestigationDialog();
-              }}
-            >
-              Save and continue
-            </Button>
-          )}
+          <Button
+            onClick={() => {
+              setSessionNavDiscardOpen(false);
+              continueAfterSaveRef.current = true;
+              void openSaveInvestigationDialog();
+            }}
+          >
+            Save and continue
+          </Button>
           <Button
             color="warning"
             onClick={() => {
               const pending = pendingSessionNavRef.current;
               const pendingWizard = pendingWizardRef.current;
               setSessionNavDiscardOpen(false);
-              setSessionNavSavePrompt(false);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
-              if (sessionNavSavePrompt) {
-                setDraftDirty(false);
-              }
+              setDraftBookmarks([]);
+              setBookmarkEdits({});
+              setDeletedBookmarkIds([]);
+              setDraftMode(false);
+              setInvestigationNotes(savedNotesRef.current);
+              persistedInvestigationIdRef.current = null;
               if (pending) {
                 void runSessionNavigation(pending);
               }
@@ -2942,7 +3058,7 @@ export function RecordingDashboard({
               }
             }}
           >
-            {sessionNavSavePrompt ? "Discard draft and continue" : "Discard and continue"}
+            Discard and continue
           </Button>
         </DialogActions>
       </Dialog>
@@ -2950,7 +3066,8 @@ export function RecordingDashboard({
       <Snackbar
         open={bookmarkSnackOpen}
         autoHideDuration={bookmarkSnackPrompt ? 8000 : 4000}
-        onClose={() => {
+        onClose={(_event, reason) => {
+          if (reason === "clickaway") return;
           setBookmarkSnackOpen(false);
           setBookmarkSnackPrompt(false);
         }}
@@ -2961,9 +3078,15 @@ export function RecordingDashboard({
               color="inherit"
               size="small"
               onClick={() => {
+                const hit = bookmarkHitSampleRef.current;
                 setBookmarkSnackOpen(false);
                 setBookmarkSnackPrompt(false);
-                void handleQuickBookmark();
+                handleQuickBookmark(hit
+                  ? {
+                      sequence: hit.sequence,
+                      timestampNanoseconds: hit.timestampNanoseconds,
+                    }
+                  : undefined);
               }}
             >
               Bookmark hit

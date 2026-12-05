@@ -43,6 +43,9 @@ interface RecordingDebuggerDashboardProps {
         projectId: string,
     ) => Promise<void>;
     openInvestigationBusy?: boolean;
+    liveBookmarks?: InvestigationBookmark[];
+    investigationLabel?: string | null;
+    bookmarksAreDraft?: boolean;
 }
 
 function executionLabel(state: string): string {
@@ -73,6 +76,9 @@ export function RecordingDebuggerDashboard({
     bookmarkRefreshKey = 0,
     onOpenInvestigation,
     openInvestigationBusy = false,
+    liveBookmarks,
+    investigationLabel = null,
+    bookmarksAreDraft = false,
 }: RecordingDebuggerDashboardProps) {
     const [durationLabel, setDurationLabel] = useState<string | null>(null);
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
@@ -121,9 +127,11 @@ export function RecordingDebuggerDashboard({
     }, [session]);
 
     useEffect(() => {
-        if (!session) {
-            setBookmarks([]);
-            setActiveInvestigationName(null);
+        if (!session || liveBookmarks) {
+            if (!session) {
+                setBookmarks([]);
+                setActiveInvestigationName(null);
+            }
             return;
         }
 
@@ -167,7 +175,7 @@ export function RecordingDebuggerDashboard({
         })();
 
         return () => { cancelled = true; };
-    }, [session, bookmarkRefreshKey]);
+    }, [session, bookmarkRefreshKey, liveBookmarks, investigationLabel]);
 
     const breakpointStats = useMemo(() => {
         const all = [
@@ -178,12 +186,17 @@ export function RecordingDebuggerDashboard({
         return { total: all.length, enabled, disabled: all.length - enabled };
     }, [breakpoints, compositeBreakpoints]);
 
+    const displayedBookmarks = liveBookmarks ?? bookmarks;
+    const displayedInvestigationName = liveBookmarks
+        ? investigationLabel
+        : activeInvestigationName;
+
     const latestBookmark = useMemo(() => {
-        if (bookmarks.length === 0) return null;
-        return [...bookmarks].sort(
+        if (displayedBookmarks.length === 0) return null;
+        return [...displayedBookmarks].sort(
             (a, b) => Date.parse(b.modifiedAtUtc) - Date.parse(a.modifiedAtUtc),
         )[0];
-    }, [bookmarks]);
+    }, [displayedBookmarks]);
 
     if (!session) {
         return (
@@ -216,7 +229,7 @@ export function RecordingDebuggerDashboard({
                         startIcon={<UploadFileIcon />}
                         disabled={quickOpenBusy}
                     >
-                        {quickOpenBusy ? "Opening..." : "Choose CSV"}
+                        {quickOpenBusy ? "Opening..." : "Open CSV"}
                         <input
                             type="file"
                             accept=".csv,text/csv"
@@ -428,11 +441,11 @@ export function RecordingDebuggerDashboard({
                 >
                     <Stack spacing={0.25} sx={{ justifyContent: "center", flex: 1, minWidth: 0 }}>
                         <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
-                            {bookmarks.length}
+                            {displayedBookmarks.length}
                         </Typography>
                         <Typography variant="caption" color="text.secondary" noWrap>
-                            Saved bookmarks
-                            {activeInvestigationName ? ` · ${activeInvestigationName}` : ""}
+                            {bookmarksAreDraft ? "Draft bookmarks" : "Saved bookmarks"}
+                            {displayedInvestigationName ? ` · ${displayedInvestigationName}` : ""}
                         </Typography>
                     </Stack>
                 </SectionCard>
@@ -461,7 +474,7 @@ export function RecordingDebuggerDashboard({
                         </Stack>
                     ) : (
                         <Typography variant="caption" color="text.secondary" sx={{ m: "auto 0" }}>
-                            No bookmarks yet. Save one from Investigations.
+                            No bookmarks yet. Bookmark a sample on the chart.
                         </Typography>
                     )}
                 </SectionCard>
