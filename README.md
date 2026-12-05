@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. MetricBreak is a strong technical-alpha / near-MVP foundation for CSV-based telemetry investigation. The core replay and breakpoint workflow exists, but end-to-end validation, large-file testing, an installer, and release hardening remain in progress. This is not yet a production-readiness claim.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage can scan a folder or chosen files, apply rules, and open one recording at its first match. A CSV MVP release still needs browser end-to-end coverage, large-file performance targets, triage scans stored outside the temporary directory, and an installer.
 
 ## The problem
 
@@ -120,7 +120,7 @@ Analysis remains an area for expansion. The most valuable next steps are event-c
 
 ### Multi-file triage
 
-MetricBreak supports triaging a collection of CSV recordings before opening one for detailed replay. The workflow is:
+Triage catalogs a collection of CSV recordings, then opens one file for replay. MetricBreak does not replay every file at once.
 
 ```text
 Select files or a folder
@@ -136,44 +136,49 @@ Open one recording at the first relevant match
 Investigate and save evidence
 ```
 
-MetricBreak should not attempt to replay every file simultaneously in the first version. Instead, it should catalog and scan multiple files, then create a detailed replay session only for the selected recording.
-
-The triage catalog should provide:
+Each scanned file shows:
 
 - File name, path, size, timestamp range, and sample count.
-- Channel names and inferred types.
-- Missing-data and timestamp-quality information.
-- Breakpoint or rule match counts and first-match timestamps.
-- Status such as `Unreviewed`, `Interesting`, `Needs investigation`, `Reviewed`, or `Excluded`.
-- Priority, reason, and user notes.
-- Direct navigation from a match to the selected recording and sample.
+- Channel names and inferred types, collapsed when the list is long.
+- Missing values, import issues, and timestamp quality: cadence, gaps, duplicate timestamps, and missing timestamps.
+- Each rule as its own row, with the match count and the clock time of the first match.
+- Status: `Unreviewed`, `Interesting`, `Needs investigation`, `Reviewed`, or `Excluded`.
+- Priority, reason, and notes.
+- **Open at first match**, which starts replay at the earliest matching sample.
 
-Initial rules should reuse the existing deterministic breakpoint semantics:
+Rules:
 
-- Numeric thresholds and edge conditions.
-- Boolean and categorical states or changes.
-- Missing-data duration and timestamp gaps.
-- Required or missing channels.
-- Recording duration, sample count, and basic data-quality checks.
+- Channel condition, using the same comparisons as breakpoints, including edges.
+- Missing data on one channel, or a timestamp gap when no channel is chosen.
+- Missing rows implied by a confirmed cadence.
+- Duplicate timestamps.
+- Frozen channel and frozen row, when a value or a whole sample stays unchanged longer than N seconds.
+- Required channel and absent channel.
+- Minimum and maximum sample count.
+- Minimum and maximum recording duration.
 
-Catalog results should retain file identity, last-write information, rule-set version, scan time, and parser version. If a source file changes, its previous triage result should become stale rather than being silently reused.
+After a scan, channel rules offer the scanned names in a dropdown. A saved name that is not in the latest scan stays selectable.
+
+The scan keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the last scan and checks whether each file is still unchanged. A missing, resized, or rewritten file is marked stale. A changed file can be opened from the start only after confirmation. Status, priority, and notes stay in this browser for that scan.
+
+Scan manifests are written under the operating-system temporary directory. A cleanup of that directory drops the restored scan even though the browser still remembers the manifest id.
 
 ## MVP assessment
 
-MetricBreak is closest to a **CSV-based technical MVP**, not a finished production product.
+The CSV investigation workflow is complete enough to use. The release checklist is not.
 
 | Area | Current assessment |
 | --- | --- |
-| Replay and breakpoint engine | Strong technical foundation |
-| CSV investigation workflow | Mostly implemented |
-| Investigation persistence | Implemented foundation; further hardening needed |
-| Analysis | Initial functionality implemented; event-centered analysis remains |
-| Multi-file CSV triage | Catalog scan, rules, and filtering are implemented; opening a match and persistence remain |
-| Browser and end-to-end validation | Incomplete |
-| Large-file and performance validation | Incomplete |
-| Packaging and installation | Windows package via `Launch-MetricBreak.cmd` and Docker Compose; no installer yet |
+| Replay and breakpoint engine | Implemented |
+| CSV investigation workflow | Implemented, including quick open without a project |
+| Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
+| Analysis | Window statistics, sampling health, and channel comparison are implemented. Event-centered before/after analysis is still ahead |
+| Multi-file CSV triage | Implemented for a working session: rules, filters, open at the first match, stale-file checks, and restore of the last scan. Manifests live in the temporary directory |
+| Browser and end-to-end validation | Not started. Coverage today is domain, API, and web unit tests |
+| Large-file and performance validation | Not started. No published size or memory target yet |
+| Packaging and installation | Windows package via `Launch-MetricBreak.cmd` and Docker Compose. No installer yet |
 
-Before calling the CSV MVP complete, the project needs to prove the full workflow with browser tests, multi-file triage, malformed-input recovery, large-file behavior, and investigation save/reopen scenarios.
+A CSV MVP release still needs a browser pass of the full workflow, a large-file target with measurements, and triage manifests stored with the other local MetricBreak data. Malformed CSV handling and investigation save/reopen are already covered by tests.
 
 ## Intended first users
 
@@ -220,12 +225,13 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Catalog multiple CSV files or a folder and scan their metadata.
 - [x] Apply deterministic triage rules across the catalog.
 - [x] Filter and prioritize triage results by status, priority, rule, and data quality.
-- [ ] Open a selected recording directly at its first relevant match.
-- [ ] Persist catalog identity, scan metadata, rule-set version, and stale-file state.
+- [x] Open a selected recording directly at its first relevant match.
+- [x] Persist catalog identity, scan metadata, rule-set version, and stale-file state for the life of the scan manifest.
+- [ ] Store triage scan manifests outside the temporary directory, with the other local MetricBreak data.
 - [ ] Browser end-to-end coverage for the complete CSV workflow.
 - [x] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
 - [ ] Large-file performance and memory validation with explicit targets.
-- [ ] Versioned investigation schema and migration handling.
+- [x] Versioned investigation schema and upgrade of older saved investigations.
 - [x] One-step Windows launch (`Launch-MetricBreak.cmd`) that serves the UI and API locally without external network access.
 - [x] Docker Compose launch (`docker compose up --build`) with a separate API and web client, and no external network access at runtime.
 
