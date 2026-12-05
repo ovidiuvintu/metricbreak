@@ -79,6 +79,9 @@ internal static class CsvTriageRuleReader
         if (Is(request.Kind, "MaximumDuration"))
             return new CsvTriageRule.Duration(RequiredDuration(request, label), AtLeast: false);
 
+        if (Is(request.Kind, "MissingRows"))
+            return new CsvTriageRule.MissingRows(RequiredMissingRows(request, label));
+
         throw new TriageRuleException($"{label} has an unknown kind '{request.Kind.Trim()}'.");
     }
 
@@ -134,6 +137,17 @@ internal static class CsvTriageRuleReader
     {
         if (request.SampleCount is not long count || count < 0)
             throw new TriageRuleException($"{label} needs a sample count of zero or more.");
+
+        return count;
+    }
+
+    private static long RequiredMissingRows(CsvTriageRuleRequest request, string label)
+    {
+        if (request.SampleCount is not long count || count < 1)
+        {
+            throw new TriageRuleException(
+                $"{label} needs a missing-row count of one or more.");
+        }
 
         return count;
     }

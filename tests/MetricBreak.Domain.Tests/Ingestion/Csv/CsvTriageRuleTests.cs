@@ -98,6 +98,66 @@ public sealed class CsvTriageRuleTests
         }
     }
 
+    [Fact]
+    public void MissingRows_MatchesWhenTheCadenceImpliesAtLeastThatMany()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "holes.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,1
+                2026-11-08T10:00:01Z,1
+                2026-11-08T10:00:02Z,1
+                2026-11-08T10:00:03Z,1
+                2026-11-08T10:00:04Z,1
+                2026-11-08T10:00:07Z,1
+                """);
+            File.WriteAllText(Path.Combine(folder, "steady.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,1
+                2026-11-08T10:00:01Z,1
+                2026-11-08T10:00:02Z,1
+                """);
+            File.WriteAllText(Path.Combine(folder, "irregular.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,1
+                2026-11-08T10:00:01Z,1
+                2026-11-08T10:00:02Z,1
+                2026-11-08T10:00:05Z,1
+                """);
+
+            var scan = new CsvCatalogScanner().ScanFolder(folder,
+            [
+                new CsvTriageRule.MissingRows(2),
+                new CsvTriageRule.MissingRows(3),
+            ]);
+
+            var holes = scan.Files.Single(file => file.FileName == "holes.csv");
+            Assert.Equal(1, holes.MatchedRuleCount);
+            Assert.Equal(5, holes.FirstRuleSampleSequence);
+            Assert.Equal("2026-11-08T10:00:07Z", holes.FirstRuleTimestamp);
+            Assert.Equal(CsvTriageRuleEvaluator.MatchedStatus, holes.RuleResults![0].Status);
+            Assert.Equal(2, holes.RuleResults[0].MatchCount);
+            Assert.Equal("At least 2 missing rows", holes.RuleResults[0].Summary);
+            Assert.Equal(CsvTriageRuleEvaluator.UnmatchedStatus, holes.RuleResults[1].Status);
+            Assert.Equal("2 missing rows", holes.RuleResults[1].Detail);
+
+            var steady = scan.Files.Single(file => file.FileName == "steady.csv");
+            Assert.Equal(0, steady.MatchedRuleCount);
+            Assert.Equal(CsvTriageRuleEvaluator.UnmatchedStatus, steady.RuleResults![0].Status);
+            Assert.Equal("0 missing rows", steady.RuleResults[0].Detail);
+
+            var irregular = scan.Files.Single(file => file.FileName == "irregular.csv");
+            Assert.Equal(CsvTriageRuleEvaluator.NotApplicableStatus, irregular.RuleResults![0].Status);
+            Assert.Contains("cadence", irregular.RuleResults[0].Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     private static string CreateFolder()
     {
         var folder = Path.Combine(

@@ -658,6 +658,72 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
+    public async Task ScanFolder_MissingRows_MatchesTheImpliedGap()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "holes.csv"), """
+                Timestamp,Pressure
+                2026-11-08T10:00:00Z,1
+                2026-11-08T10:00:01Z,1
+                2026-11-08T10:00:02Z,1
+                2026-11-08T10:00:03Z,1
+                2026-11-08T10:00:04Z,1
+                2026-11-08T10:00:07Z,1
+                """);
+
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+            using var response = await client.PostAsync(
+                "/api/triage/scans",
+                Json(new
+                {
+                    folderPath = folder,
+                    rules = new object[]
+                    {
+                        new { kind = "MissingRows", sampleCount = 2 },
+                    },
+                }));
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var scan = JsonDocument.Parse(body);
+            var file = Assert.Single(scan.RootElement.GetProperty("files").EnumerateArray());
+            Assert.Equal(1, file.GetProperty("matchedRuleCount").GetInt32());
+            var result = Assert.Single(file.GetProperty("ruleResults").EnumerateArray());
+            Assert.Equal("Matched", result.GetProperty("status").GetString());
+            Assert.Equal(2, result.GetProperty("matchCount").GetInt32());
+            Assert.Equal(5, result.GetProperty("firstSampleSequence").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScanFolder_MissingRows_RejectsACountBelowOne()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync(
+            "/api/triage/scans",
+            Json(new
+            {
+                folderPath = Path.GetTempPath(),
+                rules = new object[]
+                {
+                    new { kind = "MissingRows", sampleCount = 0 },
+                },
+            }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("missing-row count", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ScanFiles_RequiresAFile()
     {
         using var factory = new MetricBreakApiFactory();
