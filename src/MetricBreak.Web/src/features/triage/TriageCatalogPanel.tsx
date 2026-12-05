@@ -300,33 +300,36 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
       <TriageRulesEditor rules={rules} disabled={busy} onChange={setRules} />
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "flex-start" } }}>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: { sm: "center" }, flexWrap: "wrap" }}
+      >
         <TextField
           label="Folder on the API host"
           placeholder="C:\Telemetry\Recordings"
           value={folderPath}
           onChange={(event) => setFolderPath(event.target.value)}
           disabled={busy}
-          fullWidth
           size="small"
+          sx={{ flex: "1 1 280px" }}
         />
         <Button
           variant="contained"
           startIcon={<FolderOpenIcon />}
           onClick={() => void scanFolder()}
           disabled={busy}
-          sx={{ flexShrink: 0 }}
+          sx={{ flexShrink: 0, height: 40 }}
         >
           Scan folder
         </Button>
-      </Stack>
-
-      <Stack direction="row" spacing={1}>
         <Button
           variant="outlined"
           startIcon={<UploadFileIcon />}
           disabled={busy}
           onClick={() => fileInputRef.current?.click()}
+          sx={{ flexShrink: 0, height: 40 }}
         >
           Choose CSV files
         </Button>
@@ -335,10 +338,11 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           startIcon={<FolderOpenIcon />}
           disabled={busy}
           onClick={() => directoryInputRef.current?.click()}
+          sx={{ flexShrink: 0, height: 40 }}
         >
           Choose folder
         </Button>
-        {busy && <CircularProgress size={22} sx={{ alignSelf: "center" }} />}
+        {busy && <CircularProgress size={22} />}
       </Stack>
 
       <input

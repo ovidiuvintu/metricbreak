@@ -94,6 +94,51 @@ describe("TriageFileCard stale open controls", () => {
 
     expect(screen.getByRole("button", { name: "Open at first match" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Open anyway" })).not.toBeInTheDocument();
+    expect(screen.getByText("This file is missing since the scan. Rescan before opening it.")).toBeInTheDocument();
     expect(screen.getByText("Rescan before opening this file.")).toBeInTheDocument();
+  });
+
+  it("keeps a long channel list behind a count", async () => {
+    const user = userEvent.setup();
+    const channels = Array.from({ length: 8 }, (_, index) => ({
+      name: `Channel_${index}`,
+      unit: null,
+      valueType: "Numeric",
+      missingCount: 0,
+    }));
+
+    render(
+      <TriageFileCard
+        file={createFile({
+          fileName: "stage.csv",
+          filePath: "stage.csv",
+          channels,
+          ruleResults: [
+            {
+              ruleIndex: 0,
+              summary: "At least 2 duplicate timestamp groups",
+              status: "Unmatched",
+              matchCount: 0,
+              firstSampleSequence: null,
+              firstTimestamp: null,
+              detail: "0 duplicate timestamp groups",
+            },
+          ],
+          matchedRuleCount: 0,
+          firstRuleSampleSequence: null,
+          firstRuleTimestamp: null,
+        })}
+        review={{ status: "Unreviewed", priority: "None", reason: "", note: "" }}
+        onReview={() => {}}
+      />,
+    );
+
+    expect(screen.getAllByText("stage.csv")).toHaveLength(1);
+    expect(screen.queryByText("Channel_7")).not.toBeInTheDocument();
+    expect(screen.getByText("At least 2 duplicate timestamp groups — 0 duplicate timestamp groups")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "8 channels" }));
+
+    expect(screen.getByText("Channel_7")).toBeInTheDocument();
   });
 });
