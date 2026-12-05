@@ -23,6 +23,9 @@ export const ruleKindOptions: { value: TriageRuleKind; label: string }[] = [
   { value: "MinimumDuration", label: "Minimum duration" },
   { value: "MaximumDuration", label: "Maximum duration" },
   { value: "MissingRows", label: "Missing rows" },
+  { value: "DuplicateTimestamps", label: "Duplicate timestamps" },
+  { value: "FrozenChannel", label: "Frozen channel" },
+  { value: "FrozenRow", label: "Frozen row" },
 ];
 
 export const conditionOperators: { value: ComparisonOperator; label: string }[] = [
@@ -115,6 +118,31 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
       return { error: `${label} needs a missing-row count of one or more.` };
     }
     return { rule: { kind: "MissingRows", sampleCount } };
+  }
+
+  if (draft.kind === "DuplicateTimestamps") {
+    const sampleCount = parseCount(draft.sampleCount);
+    if (sampleCount === null || sampleCount < 1) {
+      return { error: `${label} needs a duplicate-timestamp count of one or more.` };
+    }
+    return { rule: { kind: "DuplicateTimestamps", sampleCount } };
+  }
+
+  if (draft.kind === "FrozenChannel") {
+    if (!channelName) return { error: `${label} needs a channel name.` };
+    const minimumSeconds = parseNumber(draft.minimumSeconds);
+    if (minimumSeconds === null || minimumSeconds <= 0) {
+      return { error: `${label} needs a duration greater than zero.` };
+    }
+    return { rule: { kind: "FrozenChannel", channelName, minimumSeconds } };
+  }
+
+  if (draft.kind === "FrozenRow") {
+    const minimumSeconds = parseNumber(draft.minimumSeconds);
+    if (minimumSeconds === null || minimumSeconds <= 0) {
+      return { error: `${label} needs a duration greater than zero.` };
+    }
+    return { rule: { kind: "FrozenRow", minimumSeconds } };
   }
 
   const durationSeconds = parseNumber(draft.durationSeconds);
