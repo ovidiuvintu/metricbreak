@@ -112,6 +112,7 @@ function RuleFields({
     && (rule.operator === "Equal" || rule.operator === "NotEqual");
   const needsMissing = rule.kind === "MissingData";
   const needsSamples = rule.kind === "MinimumSamples" || rule.kind === "MaximumSamples";
+  const needsMissingRows = rule.kind === "MissingRows";
   const needsDuration = rule.kind === "MinimumDuration" || rule.kind === "MaximumDuration";
 
   return (
@@ -178,6 +179,16 @@ function RuleFields({
         <TextField
           size="small"
           label="Samples"
+          value={rule.sampleCount}
+          disabled={disabled}
+          onChange={(event) => onChange({ sampleCount: event.target.value })}
+          sx={{ width: { sm: 140 } }}
+        />
+      )}
+      {needsMissingRows && (
+        <TextField
+          size="small"
+          label="At least"
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}

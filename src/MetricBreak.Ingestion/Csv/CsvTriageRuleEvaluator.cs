@@ -1,4 +1,5 @@
 using System.Globalization;
+using MetricBreak.Domain.Analysis;
 using MetricBreak.Domain.Breakpoints;
 using MetricBreak.Domain.Recordings;
 
@@ -15,7 +16,8 @@ public static class CsvTriageRuleEvaluator
     public static IReadOnlyList<CsvTriageRuleResult> Evaluate(
         ImportedCsvRecording imported,
         IReadOnlyList<CsvTriageRule> rules,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        SamplingHealth? sampling = null)
     {
         ArgumentNullException.ThrowIfNull(imported);
         ArgumentNullException.ThrowIfNull(rules);
@@ -27,7 +29,7 @@ public static class CsvTriageRuleEvaluator
         for (var index = 0; index < rules.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results[index] = EvaluateRule(imported, rules[index], index, cancellationToken);
+            results[index] = EvaluateRule(imported, rules[index], index, cancellationToken, sampling);
         }
 
         return results;
@@ -37,7 +39,8 @@ public static class CsvTriageRuleEvaluator
         ImportedCsvRecording imported,
         CsvTriageRule rule,
         int index,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SamplingHealth? sampling)
     {
         return rule switch
         {
@@ -51,6 +54,8 @@ public static class CsvTriageRuleEvaluator
                 EvaluateSampleCount(imported, sampleCount, index),
             CsvTriageRule.Duration duration =>
                 EvaluateDuration(imported, duration, index),
+            CsvTriageRule.MissingRows missingRows =>
+                EvaluateMissingRows(imported, missingRows, index, sampling),
             _ => Result(
                 index,
                 "Rule",
@@ -223,6 +228,73 @@ public static class CsvTriageRuleEvaluator
             null,
             null,
             $"Duration is {Seconds(seconds)}");
+    }
+
+    private static CsvTriageRuleResult EvaluateMissingRows(
+        ImportedCsvRecording imported,
+        CsvTriageRule.MissingRows rule,
+        int index,
+        SamplingHealth? sampling)
+    {
+        var summary = $"At least {rule.MinimumCount.ToString(CultureInfo.InvariantCulture)} missing rows";
+        if (imported.Reader.SampleCount == 0 || imported.Channels.Count == 0)
+        {
+            return Result(
+                index,
+                summary,
+                UnmatchedStatus,
+                0,
+                null,
+                null,
+                "Recording has no samples.");
+        }
+
+        var health = sampling ?? SamplingHealthAnalyzer.Analyze(
+            imported.Reader,
+            imported.Channels,
+            declaredCadenceNanoseconds: null);
+
+        if (health.CadenceNanoseconds is null || health.MissingTimestampCount is not long missing)
+        {
+            return Result(
+                index,
+                summary,
+                NotApplicableStatus,
+                0,
+                null,
+                null,
+                "No confirmed cadence, so missing rows cannot be counted.");
+        }
+
+        var detail = $"{missing.ToString(CultureInfo.InvariantCulture)} missing rows";
+        if (missing < rule.MinimumCount)
+        {
+            return Result(index, summary, UnmatchedStatus, 0, null, null, detail);
+        }
+
+        long? firstSequence = null;
+        string? timestamp = null;
+        foreach (var gap in health.Gaps)
+        {
+            if (gap.MissingTimestamps is not > 0)
+                continue;
+
+            firstSequence = gap.AfterSequence;
+            var nanoseconds = imported.Reader.Read(gap.AfterSequence).Timestamp.UnixNanoseconds;
+            timestamp = imported.TimestampOrigin == TimestampOrigin.Elapsed
+                ? TimestampFormatter.FormatElapsed(nanoseconds)
+                : TimestampFormatter.FormatUtc(nanoseconds);
+            break;
+        }
+
+        return Result(
+            index,
+            summary,
+            MatchedStatus,
+            missing,
+            firstSequence,
+            timestamp,
+            detail);
     }
 
     private static CsvTriageRuleResult FromHits(

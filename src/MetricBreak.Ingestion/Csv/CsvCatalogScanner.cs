@@ -255,7 +255,8 @@ public sealed class CsvCatalogScanner
             ruleResults = CsvTriageRuleEvaluator.Evaluate(
                 imported,
                 rules,
-                cancellationToken);
+                cancellationToken,
+                health);
             matchedRuleCount = 0;
             foreach (var result in ruleResults)
             {

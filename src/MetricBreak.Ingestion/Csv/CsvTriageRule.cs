@@ -29,6 +29,11 @@ public abstract record CsvTriageRule
     public sealed record Duration(
         double Seconds,
         bool AtLeast) : CsvTriageRule;
+
+    /// <summary>
+    /// Matches when a confirmed cadence implies at least this many absent sample rows.
+    /// </summary>
+    public sealed record MissingRows(long MinimumCount) : CsvTriageRule;
 }
 
 public sealed record CsvTriageRuleResult(

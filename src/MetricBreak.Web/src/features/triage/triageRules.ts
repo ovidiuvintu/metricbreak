@@ -22,6 +22,7 @@ export const ruleKindOptions: { value: TriageRuleKind; label: string }[] = [
   { value: "MaximumSamples", label: "Maximum samples" },
   { value: "MinimumDuration", label: "Minimum duration" },
   { value: "MaximumDuration", label: "Maximum duration" },
+  { value: "MissingRows", label: "Missing rows" },
 ];
 
 export const conditionOperators: { value: ComparisonOperator; label: string }[] = [
@@ -106,6 +107,14 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     const sampleCount = parseCount(draft.sampleCount);
     if (sampleCount === null) return { error: `${label} needs a sample count of zero or more.` };
     return { rule: { kind: draft.kind, sampleCount } };
+  }
+
+  if (draft.kind === "MissingRows") {
+    const sampleCount = parseCount(draft.sampleCount);
+    if (sampleCount === null || sampleCount < 1) {
+      return { error: `${label} needs a missing-row count of one or more.` };
+    }
+    return { rule: { kind: "MissingRows", sampleCount } };
   }
 
   const durationSeconds = parseNumber(draft.durationSeconds);

@@ -31,7 +31,8 @@ export type TriageRuleKind =
   | "MinimumSamples"
   | "MaximumSamples"
   | "MinimumDuration"
-  | "MaximumDuration";
+  | "MaximumDuration"
+  | "MissingRows";
 
 export interface TriageRuleRequest {
   kind: TriageRuleKind;
