@@ -29,6 +29,7 @@ interface RecordingDebuggerDashboardProps {
     breakpoints: Breakpoint[];
     compositeBreakpoints: CompositeBreakpoint[];
     onImport: () => void;
+    onOpenTriage: () => void;
     onQuickOpenFile: (file: File) => void;
     quickOpenBusy?: boolean;
     onSaveAsProject?: () => void;
@@ -61,6 +62,7 @@ export function RecordingDebuggerDashboard({
     breakpoints,
     compositeBreakpoints,
     onImport,
+    onOpenTriage,
     onQuickOpenFile,
     quickOpenBusy = false,
     onSaveAsProject,
@@ -233,6 +235,14 @@ export function RecordingDebuggerDashboard({
                         disabled={quickOpenBusy}
                     >
                         Import options
+                    </Button>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={onOpenTriage}
+                        disabled={quickOpenBusy}
+                    >
+                        Triage files
                     </Button>
                 </Stack>
                 {onOpenInvestigation && (
