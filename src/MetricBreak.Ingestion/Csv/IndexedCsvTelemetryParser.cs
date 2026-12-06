@@ -24,6 +24,15 @@ public sealed class IndexedCsvTelemetryParser
         }
 
         var applied = inspection.Applied;
+        if (TimestampParser.TryParse(
+                table.Headers[applied.ColumnIndex],
+                applied.Format,
+                out _,
+                out _))
+        {
+            throw new FormatException(CsvImportMessages.MissingHeader);
+        }
+
         var channelIndexes = Enumerable.Range(0, table.Headers.Count)
             .Where(index => index != applied.ColumnIndex)
             .ToArray();
@@ -41,11 +50,12 @@ public sealed class IndexedCsvTelemetryParser
         var issues = new List<string>(table.Issues);
         var omittedIssues = 0;
         var stamped = new List<(TelemetryTimestamp Timestamp, string[] Values)>(table.Rows.Count);
-        string? firstTimestampIssue = null;
+        var timestampSkips = 0;
+        TimestampParseFailure? onlyFailure = null;
+        var mixedFailures = false;
         for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var recordNumber = table.RecordNumbers[rowIndex];
             var row = table.Rows[rowIndex];
             if (!TimestampParser.TryParse(
                     row[applied.ColumnIndex],
@@ -53,10 +63,11 @@ public sealed class IndexedCsvTelemetryParser
                     out var timestamp,
                     out var failure))
             {
-                var message = TimestampParser.Describe(failure, applied.Format, recordNumber)
-                    + " That record was skipped.";
-                firstTimestampIssue ??= message;
-                AddIssue(issues, ref omittedIssues, message);
+                timestampSkips++;
+                if (onlyFailure is null)
+                    onlyFailure = failure;
+                else if (onlyFailure != failure)
+                    mixedFailures = true;
                 continue;
             }
 
@@ -67,10 +78,18 @@ public sealed class IndexedCsvTelemetryParser
             stamped.Add((timestamp, values));
         }
 
+        if (timestampSkips > 0)
+            issues.Add(CsvImportMessages.UnparseableTimestamps(timestampSkips));
+
         if (stamped.Count == 0)
         {
             throw new FormatException(
-                firstTimestampIssue ?? "CSV contains no telemetry samples.");
+                timestampSkips > 0
+                    ? CsvImportMessages.RejectedTimestamps(
+                        timestampSkips,
+                        mixedFailures ? null : onlyFailure,
+                        applied.Format) + " No rows were imported."
+                    : issues.FirstOrDefault() ?? CsvImportMessages.NoRowsImported());
         }
 
         var types = new ChannelValueType[names.Length];

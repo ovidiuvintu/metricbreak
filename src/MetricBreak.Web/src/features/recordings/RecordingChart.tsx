@@ -346,6 +346,16 @@ function formatSampleValue(sample: SampleRangeItem, channelId: string): string {
   return numeric == null ? "N/A" : numeric.toLocaleString();
 }
 
+function visibleNoDataSpan(start: number, end: number, pageStart: number, pageEnd: number): [number, number] {
+  const visible = Math.max(1, pageEnd - pageStart);
+  const natural = Math.max(1, end - start + 1);
+  const minWidth = visible * 0.02;
+  const pad = natural < minWidth ? (minWidth - natural) / 2 : 0;
+  const left = Math.max(pageStart, start - 0.5 - pad);
+  const right = Math.min(pageEnd, end + 0.5 + pad);
+  return [left, Math.max(left + 1, right)];
+}
+
 function findNoDataWindows(samples: SampleRangeItem[], channelIds: string[]) {
   const windows: { start: number; end: number }[] = [];
   if (!channelIds.length) return windows;
@@ -1828,23 +1838,31 @@ export function RecordingChart({
           });
 
     const noDataWindows = findNoDataWindows(samples, series.map((item) => item.id));
+    const darkChart = theme.palette.mode === "dark";
     const noDataArea = noDataWindows.length === 0 ? undefined : {
       silent: true,
       animation: false,
+      z: 3,
       itemStyle: {
-        color: theme.palette.mode === "dark" ? "rgba(148,163,184,0.10)" : "rgba(100,116,139,0.09)",
+        color: darkChart ? "rgba(186,210,230,0.38)" : "rgba(51,65,85,0.24)",
+        borderColor: darkChart ? "rgba(226,232,240,0.92)" : "rgba(30,41,59,0.80)",
+        borderWidth: 2,
       },
       label: {
         show: true,
         position: "insideTop" as const,
-        color: chartTheme.axisTextColor,
-        fontSize: 10,
+        color: darkChart ? "rgba(248,250,252,0.95)" : chartTheme.axisTextColor,
+        fontSize: 11,
+        fontWeight: 600,
+        backgroundColor: darkChart ? "rgba(15,23,42,0.72)" : "rgba(255,255,255,0.82)",
+        padding: [2, 5],
+        borderRadius: 2,
         formatter: "No Data",
       },
-      data: noDataWindows.map(({ start, end }) => [
-        { xAxis: Math.max(pageStart, start - 0.5) },
-        { xAxis: Math.min(pageEnd - 1, end + 0.5) },
-      ]),
+      data: noDataWindows.map(({ start, end }) => {
+        const [left, right] = visibleNoDataSpan(start, end, pageStart, pageEnd);
+        return [{ xAxis: left }, { xAxis: right }];
+      }),
     };
 
     const chartSeries = series.map((item, index) =>

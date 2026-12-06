@@ -38,10 +38,7 @@ public static class CsvTimestampInspector
                 $"Timestamp column index {applied.ColumnIndex} is outside the CSV header.");
         }
 
-        TimestampColumnDetector.Validate(
-            table.Rows,
-            applied,
-            table.RecordNumbers);
+        TimestampColumnDetector.Validate(table.Rows, applied);
 
         return new TimestampInspection(
             detection,
@@ -89,28 +86,19 @@ public static class CsvTimestampInspector
         if (!string.IsNullOrWhiteSpace(detectionNote))
             notes.Add(detectionNote);
 
-        notes.AddRange(table.Issues.Take(8));
+        notes.AddRange(table.Issues);
         var skipped = 0;
-        string? firstTimestamp = null;
         for (var row = 0; row < table.Rows.Count; row++)
         {
             var raw = table.Rows[row][applied.ColumnIndex];
-            if (TimestampParser.TryParse(raw, applied.Format, out _, out var failure))
+            if (TimestampParser.TryParse(raw, applied.Format, out _, out _))
                 continue;
 
             skipped++;
-            firstTimestamp ??= TimestampParser.Describe(
-                failure,
-                applied.Format,
-                table.RecordNumbers[row]) + " That record was skipped.";
         }
 
-        if (firstTimestamp is not null)
-        {
-            notes.Add(skipped == 1
-                ? firstTimestamp
-                : $"{firstTimestamp} {skipped - 1} more records were skipped.");
-        }
+        if (skipped > 0)
+            notes.Add(CsvImportMessages.UnparseableTimestamps(skipped));
 
         return notes.Count == 0 ? null : string.Join(" ", notes);
     }

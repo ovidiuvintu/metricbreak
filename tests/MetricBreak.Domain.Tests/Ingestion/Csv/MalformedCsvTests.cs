@@ -23,8 +23,7 @@ public sealed class MalformedCsvTests
         Assert.Equal(3d, parsed.Samples[1].GetValue(parsed.Channels[1].Id));
         Assert.Contains(
             parsed.ImportIssues,
-            issue => issue.Contains("record 3", StringComparison.Ordinal)
-                && issue.Contains("4 columns", StringComparison.Ordinal));
+            issue => issue.Contains("1 row skipped because it did not match the header.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -42,9 +41,8 @@ public sealed class MalformedCsvTests
         Assert.Equal([10d, 12d], parsed.Samples.Select(sample =>
             sample.GetValue(parsed.Channels[0].Id)));
         Assert.Contains(
-            parsed.ImportIssues,
-            issue => issue.Contains("record 3", StringComparison.Ordinal)
-                && issue.Contains("skipped", StringComparison.OrdinalIgnoreCase));
+            "1 row skipped due to an unparseable timestamp.",
+            parsed.ImportIssues);
     }
 
     [Fact]
@@ -59,8 +57,7 @@ public sealed class MalformedCsvTests
         var error = Assert.Throws<FormatException>(() =>
             new IndexedCsvTelemetryParser().Parse(new StringReader(csv)));
 
-        Assert.Contains("record 2", error.Message, StringComparison.Ordinal);
-        Assert.Contains("columns", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("2 rows skipped because they did not match the header.", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,7 +74,7 @@ public sealed class MalformedCsvTests
                 new StringReader(csv),
                 new TimestampMapping(0, TimestampFormat.RelativeElapsedSeconds)));
 
-        Assert.Contains("record 2", error.Message, StringComparison.Ordinal);
+        Assert.Contains("2 rows skipped due to unparseable timestamps.", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -147,8 +144,7 @@ public sealed class MalformedCsvTests
         var inspection = CsvTimestampInspector.Inspect(new StringReader(csv));
 
         Assert.Equal(2, inspection.Preview.Count);
-        Assert.Contains("record 3", inspection.Note, StringComparison.Ordinal);
-        Assert.Contains("skipped", inspection.Note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("1 row skipped due to an unparseable timestamp.", inspection.Note, StringComparison.Ordinal);
     }
 
     [Fact]

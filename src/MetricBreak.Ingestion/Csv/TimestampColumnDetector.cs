@@ -164,14 +164,15 @@ public static class TimestampColumnDetector
 
     public static void Validate(
         IReadOnlyList<IReadOnlyList<string>> rows,
-        TimestampMapping mapping,
-        IReadOnlyList<int>? recordNumbers = null)
+        TimestampMapping mapping)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(mapping);
 
         var parsed = 0;
-        FormatException? firstFailure = null;
+        var failed = 0;
+        TimestampParseFailure? onlyFailure = null;
+        var mixedFailures = false;
         for (var row = 0; row < rows.Count; row++)
         {
             var raw = Cell(rows[row], mapping.ColumnIndex);
@@ -181,16 +182,22 @@ public static class TimestampColumnDetector
                 continue;
             }
 
-            firstFailure ??= new FormatException(TimestampParser.Describe(
-                failure,
-                mapping.Format,
-                RecordNumber(recordNumbers, row)));
+            failed++;
+            if (onlyFailure is null)
+                onlyFailure = failure;
+            else if (onlyFailure != failure)
+                mixedFailures = true;
         }
 
         if (parsed == 0)
         {
-            throw firstFailure ?? new FormatException(
-                "CSV contains no telemetry samples.");
+            throw new FormatException(
+                failed > 0
+                    ? CsvImportMessages.RejectedTimestamps(
+                        failed,
+                        mixedFailures ? null : onlyFailure,
+                        mapping.Format) + " No rows were imported."
+                    : CsvImportMessages.NoRowsImported());
         }
     }
 
