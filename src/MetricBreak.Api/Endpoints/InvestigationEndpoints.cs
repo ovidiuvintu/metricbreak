@@ -398,6 +398,34 @@ internal static class InvestigationEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status400BadRequest);
 
+        app.MapGet(
+            "/api/investigations/{investigationId:guid}/bookmarks.xlsx",
+            (
+                Guid investigationId,
+                [FromQuery] Guid? projectId,
+                InvestigationBookmarkWorkbookService workbooks) =>
+            {
+                if (!workbooks.TryBuild(
+                        projectId,
+                        investigationId,
+                        out var file,
+                        out var error)
+                    || file is null)
+                {
+                    return ToBookmarkErrorResult(error);
+                }
+
+                return Results.File(
+                    file.Content,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    file.FileName);
+            })
+            .WithName("ExportInvestigationBookmarkWorkbook")
+            .WithTags(_investigationTag)
+            .Produces(StatusCodes.Status200OK, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status400BadRequest);
+
         app.MapPost(
             "/api/investigations/{investigationId:guid}/bookmarks",
             (
@@ -526,7 +554,7 @@ internal static class InvestigationEndpoints
         if (error is null)
             return Results.BadRequest(new { Error = "Request failed." });
 
-        if (error.Code is "InvestigationNotFound" or "BookmarkNotFound")
+        if (error.Code is "InvestigationNotFound" or "BookmarkNotFound" or "RecordingNotFound")
         {
             return Results.NotFound(ToErrorBody(error));
         }

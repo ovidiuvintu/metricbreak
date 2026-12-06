@@ -1,4 +1,4 @@
-import { apiRequest } from "../../shared/api/httpClient";
+import { ApiError, apiRequest } from "../../shared/api/httpClient";
 import type {
     CreateBookmarkRequest,
     ExportInvestigationRequest,
@@ -197,4 +197,66 @@ export const investigationApi = {
             { method: "DELETE" },
         );
     },
+
+    async downloadBookmarkWorkbook(
+        investigationId: string,
+        projectId?: string | null,
+    ): Promise<void> {
+        const query = projectId
+            ? `?projectId=${encodeURIComponent(projectId)}`
+            : "";
+        const response = await fetch(
+            `/api/investigations/${encodeURIComponent(investigationId)}/bookmarks.xlsx${query}`,
+        );
+
+        if (!response.ok) {
+            const body: unknown = await response.json().catch(() => null);
+            const error =
+                body !== null &&
+                typeof body === "object" &&
+                !Array.isArray(body)
+                    ? (body as Record<string, unknown>)
+                    : {};
+            const message =
+                typeof error.message === "string"
+                    ? error.message
+                    : typeof error.Error === "string"
+                        ? error.Error
+                        : typeof error.error === "string"
+                            ? error.error
+                            : `Request failed (${response.status}).`;
+            const code =
+                typeof error.code === "string"
+                    ? error.code
+                    : typeof error.ErrorCode === "string"
+                        ? error.ErrorCode
+                        : "RequestFailed";
+            throw new ApiError(response.status, code, message);
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = workbookFileName(response);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
 };
+
+function workbookFileName(response: Response): string {
+    const header = response.headers.get("Content-Disposition") ?? "";
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+    if (encoded?.[1]) {
+        try {
+            return decodeURIComponent(encoded[1]);
+        } catch {
+            return encoded[1];
+        }
+    }
+
+    const plain = /filename="([^"]+)"/i.exec(header);
+    return plain?.[1] ?? "bookmarks.xlsx";
+}
