@@ -1,3 +1,7 @@
+import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
+import { RecordingToolbar } from "./RecordingToolbar";
+import { useRecordingChartChannels } from "./useRecordingChartChannels";
+import { useRecordingChartViewport } from "./useRecordingChartViewport";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -5,7 +9,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -19,25 +22,18 @@ import {
   Select,
   Snackbar,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import AddIcon from "@mui/icons-material/Add";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 
-import { assignChartSeriesColors } from "../../theme/chartTheme";
 import { ChannelSelectionPanel } from "./ChannelSelectionPanel";
 import { ChannelList } from "./ChannelList";
 import { RecordingWorkspace } from "./RecordingWorkspace";
 import {
   RecordingChart,
-  type ChartViewportReader,
 } from "./RecordingChart";
 import { CsvOpenWizard, type CsvWizardFinish } from "./CsvOpenWizard";
 import { ReplayControls } from "./ReplayControls";
@@ -88,7 +84,7 @@ import { resolveSavedChannelIds } from "../investigations/resolveSavedChannelIds
 import { captureBookmarkChart } from "../investigations/bookmarkChartState";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { saveResumeSequence, getResumeSequence } from "../dashboard/replayResumeStorage";
-import type { AxisPin, InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
+import type { InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
 import {
   axisPinsFromLegacyRightAxis,
   type AxisPins,
@@ -122,7 +118,6 @@ interface PinnedBreakpointHit {
   label: string | null;
 }
 
-type InspectorTab = 0 | 1 | 2 | 3;
 type PlaybackState = "stopped" | "playing" | "paused";
 
 type SessionNavigationAction =
@@ -204,69 +199,11 @@ export function RecordingDashboard({
     [],
   );
 
-  const [selectedChannelIds, setSelectedChannelIds] = useState<
-    string[]
-  >([]);
-
-  const [axisPins, setAxisPins] = useState<AxisPins>({});
-  const [effectiveRightAxisIds, setEffectiveRightAxisIds] = useState<string[]>([]);
-  const [seriesColors, setSeriesColors] = useState<Record<string, string>>({});
-  const theme = useTheme();
-  const plottedSeriesColors = useMemo(() => {
-    const right = new Set(effectiveRightAxisIds);
-    const inputs = channels
-      .map((channel, channelIndex) => ({ channel, channelIndex }))
-      .filter(({ channel }) => selectedChannelIds.includes(channel.channelId))
-      .map(({ channel, channelIndex }) => ({
-        channelId: channel.channelId,
-        channelName: channel.name,
-        channelIndex,
-        yAxisIndex: (right.has(channel.channelId) ? 1 : 0) as 0 | 1,
-      }));
-    return Object.fromEntries(
-      assignChartSeriesColors(theme.palette.mode, inputs, right.size > 0),
-    );
-  }, [channels, selectedChannelIds, effectiveRightAxisIds, theme.palette.mode]);
-  const valueSeriesColors = { ...plottedSeriesColors, ...seriesColors };
-
-  const setAxisPin = (channelId: string, pin: AxisPin) => {
-    setAxisPins((previous) => ({
-      ...previous,
-      [channelId]: pin,
-    }));
-  };
-
-  const clearAxisPin = (channelId: string) => {
-    setAxisPins((previous) => {
-      const next = { ...previous };
-      delete next[channelId];
-      return next;
-    });
-  };
-
-  const handleAxisPinChange = (
-    channelId: string,
-    pin: "left" | "right" | "auto",
-  ) => {
-    if (pin === "auto") {
-      clearAxisPin(channelId);
-      return;
-    }
-    setAxisPin(channelId, pin);
-  };
-
-  const clearAllAxisPins = () => setAxisPins({});
-
-  const handleChannelSelectionChange = (ids: string[]) => {
-    setSelectedChannelIds(ids);
-    setAxisPins((previous) => {
-      const next = { ...previous };
-      for (const channelId of Object.keys(next)) {
-        if (!ids.includes(channelId)) delete next[channelId];
-      }
-      return next;
-    });
-  };
+  const {
+    selectedChannelIds, setSelectedChannelIds, axisPins, setAxisPins,
+    effectiveRightAxisIds, setEffectiveRightAxisIds, setSeriesColors, valueSeriesColors,
+    handleAxisPinChange, clearAllAxisPins, handleChannelSelectionChange,
+  } = useRecordingChartChannels(channels);
 
   const [breakpoints, setBreakpoints] = useState<Breakpoint[]>(
     [],
@@ -373,14 +310,12 @@ export function RecordingDashboard({
   const [bookmarkSnackOpen, setBookmarkSnackOpen] = useState(false);
   const [bookmarkSnackMessage, setBookmarkSnackMessage] = useState("");
   const [bookmarkSnackPrompt, setBookmarkSnackPrompt] = useState(false);
-  const [viewportFocusRequestId, setViewportFocusRequestId] = useState(0);
-  const [viewportFocusSequence, setViewportFocusSequence] = useState<number | null>(null);
-  const [restoreChartViewportRequestId, setRestoreChartViewportRequestId] =
-    useState(0);
-  const [restoreChartViewport, setRestoreChartViewport] =
-    useState<InvestigationUiState["chartViewport"]>(null);
-  const chartViewportReaderRef = useRef<ChartViewportReader | null>(null);
-  const retainedChartViewportRef = useRef<InvestigationUiState["chartViewport"]>(null);
+  const {
+    viewportFocusRequestId, viewportFocusSequence, restoreChartViewportRequestId,
+    restoreChartViewport, focusViewport, restoreViewport, readViewport,
+    retainViewport, registerChartViewportReader,
+  } = useRecordingChartViewport();
+
   const investigationUiBaselineRef = useRef<{
     investigationId: string;
     snapshot: string;
@@ -952,8 +887,7 @@ export function RecordingDashboard({
     setBookmarkSnackMessage(`Stopped at sample ${stop.sequence.toLocaleString()}`);
     setBookmarkSnackPrompt(true);
     setBookmarkSnackOpen(true);
-    setViewportFocusSequence(stop.sequence);
-    setViewportFocusRequestId((value) => value + 1);
+    focusViewport(stop.sequence);
   };
 
   const handleReset = () => {
@@ -1480,9 +1414,7 @@ export function RecordingDashboard({
       selectedChannelIds,
       axisPins,
       rightAxisChannelIds: effectiveRightAxisIds,
-      viewport: chartViewportReaderRef.current?.read()
-        ?? retainedChartViewportRef.current
-        ?? null,
+      viewport: readViewport() ?? null,
     });
     const bookmark = createDraftBookmark({ ...payload, chart });
     setDraftBookmarks((current) => [...current, bookmark]);
@@ -1634,117 +1566,30 @@ export function RecordingDashboard({
   // --------------------------------------------------
 
   const toolbar = (
-    <Box
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        width: "100%",
-        minWidth: 0,
-        gap: 1,
+    <RecordingToolbar
+      recordingName={session?.recordingName ?? null}
+      sampleCount={session?.sampleCount ?? null}
+      investigationLabel={session && (context.investigationName || draftMode || pendingBookmarkWork || notesDirty)
+        ? !context.investigationId
+          ? `Investigation: ${DRAFT_INVESTIGATION_LABEL} (unsaved)`
+          : `Investigation: ${context.investigationName ?? DRAFT_INVESTIGATION_LABEL}${(pendingBookmarkWork || notesDirty || breakpointsDirty) ? " (unsaved)" : ""}`
+        : null}
+      investigationSaved={Boolean(context.investigationId)}
+      returnToTriage={returnToTriage}
+      busy={loading || breakpointBusy || playbackRunningRef.current || playbackBusy}
+      saveBusy={saveInvestigationBusy}
+      hasChannels={channels.length > 0}
+      onOpenInvestigation={() => onSelectSection("investigations")}
+      onReturnToTriage={() => onSelectSection("triage")}
+      onSaveInvestigation={() => void openSaveInvestigationDialog()}
+      onRefresh={handleRefresh}
+      onAddBreakpoint={() => {
+        setBreakpointDraft(null);
+        setBreakpointDialogOpen(true);
+        setInspectorTab(1);
       }}
-    >
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-          {session
-            ? session.recordingName
-            : "Recording Workspace"}
-        </Typography>
-
-        {session && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            noWrap
-          >
-            {session.sampleCount.toLocaleString()} samples
-          </Typography>
-        )}
-
-        {session && (context.investigationName || draftMode || pendingBookmarkWork || notesDirty) && (
-          <Chip
-            size="small"
-            label={
-              !context.investigationId
-                ? `Investigation: ${DRAFT_INVESTIGATION_LABEL} (unsaved)`
-                : `Investigation: ${context.investigationName ?? DRAFT_INVESTIGATION_LABEL}${(pendingBookmarkWork || notesDirty || breakpointsDirty) ? " (unsaved)" : ""}`
-            }
-            variant="outlined"
-            color="primary"
-            onClick={() => onSelectSection("investigations")}
-            sx={{ mt: 0.5, maxWidth: "100%" }}
-          />
-        )}
-      </Box>
-
-      <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-        {returnToTriage && (
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => onSelectSection("triage")}
-          >
-            Back to triage
-          </Button>
-        )}
-        {session && (
-          <>
-          <Button
-            size="small"
-            variant="contained"
-            onClick={() => {
-              void openSaveInvestigationDialog();
-            }}
-            disabled={
-              loading || breakpointBusy || playbackRunningRef.current || playbackBusy || saveInvestigationBusy
-            }
-          >
-            {context.investigationId ? "Save investigation" : "Save as investigation"}
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={handleRefresh}
-            disabled={
-              loading || breakpointBusy || playbackRunningRef.current || playbackBusy
-            }
-          >
-            Refresh
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<AddIcon />}
-            onClick={() => {
-              setBreakpointDraft(null);
-              setBreakpointDialogOpen(true);
-              setInspectorTab(1);
-            }}
-            disabled={
-              loading || breakpointBusy || playbackRunningRef.current || playbackBusy
-              || channels.length === 0
-            }
-          >
-            Add breakpoint
-          </Button>
-          </>
-        )}
-
-        <Button
-          size="small"
-          variant="contained"
-          startIcon={<UploadFileIcon />}
-          onClick={() => requestCsvWizardRef.current(null, true)}
-          disabled={
-            loading || breakpointBusy || playbackRunningRef.current || playbackBusy
-          }
-        >
-          Import CSV
-        </Button>
-      </Stack>
-    </Box>
+      onImport={() => requestCsvWizardRef.current(null, true)}
+    />
   );
 
   const rememberInvestigationUiBaseline = useCallback(
@@ -1753,9 +1598,9 @@ export function RecordingDashboard({
         investigationId,
         snapshot: snapshotInvestigationUiState(uiState),
       };
-      retainedChartViewportRef.current = uiState.chartViewport ?? null;
+      retainViewport(uiState.chartViewport);
     },
-    [],
+    [retainViewport],
   );
 
   const channelNamesFor = useCallback((ids: string[]) => ids.flatMap((id) => {
@@ -1798,8 +1643,7 @@ export function RecordingDashboard({
     setAxisPins(pins);
     const viewport = uiState.chartViewport ?? null;
     if (viewport) {
-      setRestoreChartViewport(viewport);
-      setRestoreChartViewportRequestId((value) => value + 1);
+      restoreViewport(viewport);
     }
     const namesFor = (ids: string[]) => ids.flatMap((id) => {
       const channel = source.find((item) => item.channelId === id);
@@ -1821,7 +1665,7 @@ export function RecordingDashboard({
     selectedChannelNames: channelNamesFor(selectedChannelIds),
     rightAxisChannelNames: channelNamesFor(effectiveRightAxisIds),
     axisPins,
-    chartViewport: chartViewportReaderRef.current?.read() ?? retainedChartViewportRef.current,
+    chartViewport: readViewport(),
   }), [selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
 
   const persistInvestigation = async (input: {
@@ -2170,17 +2014,6 @@ export function RecordingDashboard({
     await handlePlay(reset);
   };
 
-  const registerChartViewportReader = useCallback(
-    (reader: ChartViewportReader | null) => {
-      if (!reader) {
-        const latest = chartViewportReaderRef.current?.read() ?? null;
-        if (latest) retainedChartViewportRef.current = latest;
-      }
-      chartViewportReaderRef.current = reader;
-    },
-    [],
-  );
-
   // --------------------------------------------------
   // Chart
   // --------------------------------------------------
@@ -2260,8 +2093,7 @@ export function RecordingDashboard({
             onBreakpointTimelineHit={(sequence, breakpointId) => {
               setFocusedBreakpointId(breakpointId);
               setInspectorTab(1);
-              setViewportFocusSequence(sequence);
-              setViewportFocusRequestId((value) => value + 1);
+              focusViewport(sequence);
             }}
           />
         </Box>
@@ -2312,51 +2144,10 @@ export function RecordingDashboard({
   // --------------------------------------------------
 
   const channelPanel = (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-      }}
-    >
-      <Tabs
-        value={inspectorTab}
-        onChange={(_, value: InspectorTab) =>
-          setInspectorTab(value)
-        }
-        variant="fullWidth"
-        sx={{
-          flexShrink: 0,
-          minHeight: 34,
-          "& .MuiTab-root": {
-            minHeight: 34,
-            minWidth: 0,
-            px: 0.5,
-            fontSize: "0.72rem",
-            textTransform: "none",
-          },
-        }}
-      >
-        <Tab label="Channels" />
-        <Tab label="Breakpoints" />
-        <Tab label="Values" />
-        <Tab label="Timeline" />
-      </Tabs>
-
-      <Box
-        role="tabpanel"
-        hidden={inspectorTab !== 0}
-        sx={{
-          flex: "1 1 0%",
-          minHeight: 0,
-          overflowY: "auto",
-          overflowX: "hidden",
-          scrollbarGutter: "stable",
-          overscrollBehavior: "contain",
-          display: inspectorTab === 0 ? "block" : "none",
-        }}
-      >
+    <RecordingInspector
+      activeTab={inspectorTab}
+      onTabChange={setInspectorTab}
+      channels={
         <ChannelSelectionPanel
           channels={channels}
           selectedChannelIds={selectedChannelIds}
@@ -2366,22 +2157,8 @@ export function RecordingDashboard({
           onAxisPinChange={handleAxisPinChange}
           onClearAllAxisPins={clearAllAxisPins}
         />
-      </Box>
-
-      <Box
-        role="tabpanel"
-        hidden={inspectorTab !== 1}
-        sx={{
-          flex: "1 1 0%",
-          minHeight: 0,
-          overflowY: "auto",
-          overflowX: "hidden",
-          scrollbarGutter: "stable",
-          overscrollBehavior: "contain",
-          display: inspectorTab === 1 ? "block" : "none",
-        }}
-      >
-        {session && (
+      }
+      breakpoints={session && (
           <BreakpointPanel
             breakpoints={breakpoints}
             compositeBreakpoints={compositeBreakpoints}
@@ -2415,23 +2192,8 @@ export function RecordingDashboard({
             onSetEnabled={handleSetBreakpointEnabled}
             onDelete={handleDeleteBreakpoint}
           />
-        )}
-      </Box>
-
-      <Box
-        role="tabpanel"
-        hidden={inspectorTab !== 2}
-        sx={{
-          flex: "1 1 0%",
-          minHeight: 0,
-          overflowY: "auto",
-          overflowX: "hidden",
-          scrollbarGutter: "stable",
-          overscrollBehavior: "contain",
-          display: inspectorTab === 2 ? "block" : "none",
-        }}
-      >
-        {session?.currentSample ? (
+      )}
+      values={session?.currentSample ? (
           <ChannelList
             sample={session.currentSample}
             previousSample={previousWatchSample}
@@ -2450,29 +2212,16 @@ export function RecordingDashboard({
           >
             No current sample available.
           </Typography>
-        )}
-      </Box>
-
-      <Box
-        role="tabpanel"
-        hidden={inspectorTab !== 3}
-        sx={{
-          flex: "1 1 0%",
-          minHeight: 0,
-          overflow: "hidden",
-          display: inspectorTab === 3 ? "flex" : "none",
-          flexDirection: "column",
-          p: 1,
-        }}
-      >
+      )}
+      timeline={
         <RecordingTimelinePanel
           timeline={recordingTimeline}
           loading={timelineLoading}
           currentSequence={session?.currentSample?.sequence ?? null}
           onSeek={(sequence) => void handleSeek(sequence)}
         />
-      </Box>
-    </Box>
+      }
+    />
   );
 
   // --------------------------------------------------
