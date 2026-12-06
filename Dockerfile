@@ -36,6 +36,8 @@ RUN dotnet publish src/MetricBreak.Api/MetricBreak.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS api
 WORKDIR /app
 COPY --from=api-build /app/publish ./
+# Same two files the Windows package places beside the published app.
+COPY LICENSE docs/THIRD_PARTY_NOTICES.md ./
 
 USER root
 RUN mkdir -p /var/lib/metricbreak \
@@ -54,6 +56,8 @@ ENTRYPOINT ["dotnet", "MetricBreak.Api.dll"]
 FROM nginx:1.27-alpine AS client
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=web /src/MetricBreak.Web/dist /usr/share/nginx/html
+# Outside the web root, so nginx does not serve them.
+COPY LICENSE docs/THIRD_PARTY_NOTICES.md /usr/share/metricbreak/
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1

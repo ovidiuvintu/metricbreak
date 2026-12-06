@@ -8,4 +8,5 @@
 artifacts/
 tests/
 benchmarks/
-docs/
+docs/*
+!docs/THIRD_PARTY_NOTICES.md

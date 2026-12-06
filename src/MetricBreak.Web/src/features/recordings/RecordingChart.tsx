@@ -457,7 +457,7 @@ function colorHueDegrees(color: string): number | null {
   const min = Math.min(red, green, blue);
   const delta = max - min;
   if (delta === 0) return 0;
-  let hue = 0;
+  let hue: number;
   if (max === red) hue = ((green - blue) / delta) % 6;
   else if (max === green) hue = (blue - red) / delta + 2;
   else hue = (red - green) / delta + 4;
@@ -2470,8 +2470,8 @@ export function RecordingChart({
 
     const window = pageWindowRef.current;
     const count = sampleCountRef.current;
-    let axisLeft = Number.NaN;
-    let axisRight = Number.NaN;
+    let axisLeft: number;
+    let axisRight: number;
     try {
       axisLeft = chart.convertToPixel({ xAxisIndex: 0 }, window.pageStart) as number;
       axisRight = chart.convertToPixel(

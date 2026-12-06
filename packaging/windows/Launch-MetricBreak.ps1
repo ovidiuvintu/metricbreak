@@ -162,6 +162,9 @@ function Build-Package {
         throw "dotnet publish failed."
     }
 
+    Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination $PublishDir -Force
+    Copy-Item -Path (Join-Path $RepoRoot "docs\THIRD_PARTY_NOTICES.md") -Destination $PublishDir -Force
+
     $wwwroot = Join-Path $PublishDir "wwwroot"
     New-Item -ItemType Directory -Force -Path $wwwroot | Out-Null
     Copy-Item -Path (Join-Path $distDir "*") -Destination $wwwroot -Recurse -Force

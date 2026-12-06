@@ -285,9 +285,10 @@ export function BreakpointDialog({
                 </Select>
               </FormControl>
               <FormControl fullWidth size="small" disabled={!validTimeline}>
-                <InputLabel>Name</InputLabel>
+                <InputLabel shrink>Name</InputLabel>
                 <Select
                   label="Name"
+                  displayEmpty
                   value={markerName}
                   onChange={(event) => setMarkerName(event.target.value)}
                 >
