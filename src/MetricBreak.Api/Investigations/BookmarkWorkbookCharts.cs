@@ -60,9 +60,10 @@ internal static class BookmarkWorkbookCharts
         chartPart.ChartSpace = BuildChartSpace(chart);
         chartPart.ChartSpace.Save();
 
+        var topRow = Math.Max(0, chart.FirstDataRow - 1);
         var anchor = new Xdr.TwoCellAnchor { EditAs = Xdr.EditAsValues.OneCell };
-        anchor.Append(Marker<Xdr.FromMarker>(chart.AnchorColumn, 0));
-        anchor.Append(Marker<Xdr.ToMarker>(chart.AnchorColumn + 10, 16));
+        anchor.Append(Marker<Xdr.FromMarker>(chart.AnchorColumn, topRow));
+        anchor.Append(Marker<Xdr.ToMarker>(chart.AnchorColumn + 10, topRow + 18));
         anchor.Append(GraphicFrame(drawingsPart.GetIdOfPart(chartPart)));
         anchor.Append(new Xdr.ClientData());
 
@@ -119,7 +120,7 @@ internal static class BookmarkWorkbookCharts
 
     private static C.ChartSpace BuildChartSpace(BookmarkChartRequest chart)
     {
-        var plot = new C.PlotArea(new C.Layout());
+        var plot = new C.PlotArea(PlotLayout());
         var left = chart.Series.Where(series => !series.RightAxis).ToArray();
         var right = chart.Series.Where(series => series.RightAxis).ToArray();
         if (left.Length == 0)
@@ -129,44 +130,45 @@ internal static class BookmarkWorkbookCharts
         }
 
         var nextIndex = 0u;
-        plot.Append(LineChart(chart, left, categoryAxisId: 1U, valueAxisId: 2U, ref nextIndex));
+        plot.Append(ScatterChart(chart, left, xAxisId: 1U, yAxisId: 2U, ref nextIndex));
         if (right.Length > 0)
-            plot.Append(LineChart(chart, right, categoryAxisId: 3U, valueAxisId: 4U, ref nextIndex));
+            plot.Append(ScatterChart(chart, right, xAxisId: 1U, yAxisId: 4U, ref nextIndex));
 
-        plot.Append(CategoryAxis(1U, 2U, delete: false, right: false));
+        var pointCount = Math.Max(1, chart.LastDataRow - chart.FirstDataRow + 1);
+        plot.Append(HorizontalAxis(1U, 2U, pointCount));
         plot.Append(ValueAxis(2U, 1U, right: false));
         if (right.Length > 0)
-        {
-            plot.Append(CategoryAxis(3U, 4U, delete: true, right: true));
-            plot.Append(ValueAxis(4U, 3U, right: true));
-        }
+            plot.Append(ValueAxis(4U, 1U, right: true));
 
         var chartElement = new C.Chart();
         chartElement.Append(Title(chart.Title));
         chartElement.Append(plot);
-        chartElement.Append(new C.Legend(new C.LegendPosition { Val = C.LegendPositionValues.Bottom }));
+        var legend = new C.Legend(
+            new C.LegendPosition { Val = C.LegendPositionValues.Top },
+            new C.Overlay { Val = false });
+        chartElement.Append(legend);
         chartElement.Append(new C.PlotVisibleOnly { Val = true });
         chartElement.Append(new C.DisplayBlanksAs { Val = C.DisplayBlanksAsValues.Gap });
 
         return new C.ChartSpace(new C.RoundedCorners { Val = false }, chartElement);
     }
 
-    private static C.LineChart LineChart(
+    private static C.ScatterChart ScatterChart(
         BookmarkChartRequest chart,
         IReadOnlyList<BookmarkChartSeries> series,
-        uint categoryAxisId,
-        uint valueAxisId,
+        uint xAxisId,
+        uint yAxisId,
         ref uint nextIndex)
     {
-        var line = new C.LineChart(
-            new C.Grouping { Val = C.GroupingValues.Standard },
+        var plot = new C.ScatterChart(
+            new C.ScatterStyle { Val = C.ScatterStyleValues.Line },
             new C.VaryColors { Val = false });
 
         foreach (var item in series)
         {
             var index = nextIndex++;
             var point = chart.BookmarkRow - chart.FirstDataRow;
-            var ser = new C.LineChartSeries(
+            var ser = new C.ScatterChartSeries(
                 new C.Index { Val = index },
                 new C.Order { Val = index },
                 new C.SeriesText(new C.NumericValue(item.Name)),
@@ -180,40 +182,78 @@ internal static class BookmarkWorkbookCharts
                         new C.Size { Val = 7 })));
             }
 
-            ser.Append(new C.CategoryAxisData(NumericReference(
+            var xValues = new C.XValues();
+            xValues.Append(NumericReference(
                 chart.SheetName,
                 chart.CategoryColumn,
                 chart.FirstDataRow,
-                chart.LastDataRow)));
-            ser.Append(new C.Values(NumericReference(
+                chart.LastDataRow));
+            var yValues = new C.YValues();
+            yValues.Append(NumericReference(
                 chart.SheetName,
                 item.Column,
                 chart.FirstDataRow,
-                chart.LastDataRow)));
-            line.Append(ser);
+                chart.LastDataRow));
+            ser.Append(xValues);
+            ser.Append(yValues);
+            plot.Append(ser);
         }
 
-        line.Append(new C.AxisId { Val = categoryAxisId });
-        line.Append(new C.AxisId { Val = valueAxisId });
-        return line;
+        plot.Append(new C.AxisId { Val = xAxisId });
+        plot.Append(new C.AxisId { Val = yAxisId });
+        return plot;
     }
 
-    private static C.CategoryAxis CategoryAxis(uint id, uint crosses, bool delete, bool right)
+    /// <summary>
+    /// Keeps the title at the top of the chart frame, which starts on the first
+    /// data row, and leaves the bottom open for the sample labels.
+    /// </summary>
+    private static C.Layout PlotLayout()
     {
-        var axis = new C.CategoryAxis(
+        var manual = new C.ManualLayout(
+            new C.LayoutTarget { Val = C.LayoutTargetValues.Inner },
+            new C.LeftMode { Val = C.LayoutModeValues.Edge },
+            new C.TopMode { Val = C.LayoutModeValues.Edge },
+            new C.WidthMode { Val = C.LayoutModeValues.Edge },
+            new C.HeightMode { Val = C.LayoutModeValues.Edge },
+            new C.Left { Val = 0.08 },
+            new C.Top { Val = 0.04 },
+            new C.Width { Val = 0.88 },
+            new C.Height { Val = 0.78 });
+        return new C.Layout(manual);
+    }
+
+    private static C.ValueAxis HorizontalAxis(uint id, uint crosses, int pointCount)
+    {
+        var lastSample = Math.Max(1, pointCount - 1);
+        var step = NiceStep(lastSample);
+        var axisMax = Math.Ceiling(lastSample / step) * step;
+        return new C.ValueAxis(
             new C.AxisId { Val = id },
-            new C.Scaling(new C.Orientation { Val = C.OrientationValues.MinMax }),
-            new C.Delete { Val = delete },
+            new C.Scaling(
+                new C.Orientation { Val = C.OrientationValues.MinMax },
+                new C.MaxAxisValue { Val = axisMax },
+                new C.MinAxisValue { Val = 0 }),
+            new C.Delete { Val = false },
             new C.AxisPosition { Val = C.AxisPositionValues.Bottom },
+            new C.NumberingFormat { FormatCode = "#,##0", SourceLinked = false },
             new C.MajorTickMark { Val = C.TickMarkValues.Outside },
             new C.MinorTickMark { Val = C.TickMarkValues.None },
             new C.TickLabelPosition { Val = C.TickLabelPositionValues.NextTo },
             new C.CrossingAxis { Val = crosses },
-            new C.Crosses { Val = right ? C.CrossesValues.Maximum : C.CrossesValues.AutoZero },
-            new C.AutoLabeled { Val = true },
-            new C.LabelAlignment { Val = C.LabelAlignmentValues.Center },
-            new C.LabelOffset { Val = 100 });
-        return axis;
+            new C.Crosses { Val = C.CrossesValues.Minimum },
+            new C.CrossBetween { Val = C.CrossBetweenValues.Between },
+            new C.MajorUnit { Val = step });
+    }
+
+    /// <summary>A 1-2-5 step so the sample axis lands on round numbers.</summary>
+    private static double NiceStep(int lastSample)
+    {
+        var rough = Math.Max(1d, lastSample / 6d);
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(rough)));
+        var residual = rough / magnitude;
+        var nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 5 ? 5 : 10;
+        return nice * magnitude;
     }
 
     private static C.ValueAxis ValueAxis(uint id, uint crosses, bool right)

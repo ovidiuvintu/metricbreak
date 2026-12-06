@@ -684,6 +684,14 @@ public sealed class InvestigationBookmarkEndpointTests
             .Select(error => error.Description)
             .ToArray();
         Assert.Empty(drawingErrors);
+        var axis = chartPart.ChartSpace!
+            .Descendants<Chart.ValueAxis>()
+            .First(item => item.AxisPosition?.Val?.Value == Chart.AxisPositionValues.Bottom);
+        Assert.Equal(Chart.TickMarkValues.Outside, axis.MajorTickMark?.Val?.Value);
+        Assert.Equal(Chart.TickLabelPositionValues.NextTo, axis.TickLabelPosition?.Val?.Value);
+        Assert.Equal(
+            Chart.CrossesValues.Minimum,
+            axis.Descendants<Chart.Crosses>().First().Val?.Value);
         return chartPart.ChartSpace!
             .Descendants<Chart.Formula>()
             .Select(formula => formula.Text)
