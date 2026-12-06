@@ -1308,6 +1308,7 @@ export function RecordingChart({
   const pageWindowRef = useRef({ pageStart, pageEnd });
   const sampleCountRef = useRef(sampleCount);
   const pendingChartViewportRef = useRef<PendingChartViewport | null>(null);
+  const latestViewportRef = useRef<ChartViewportSnapshot | null>(null);
   const chartViewRef = useRef<{ pageStart: number; pageEnd: number; samples: SampleRangeItem[] }>({
     pageStart: 0,
     pageEnd: 0,
@@ -2128,8 +2129,21 @@ export function RecordingChart({
       }
     };
 
+    const rememberViewport = () => {
+      if (chart.isDisposed()) return;
+      const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
+      const viewport = readSequenceViewport(chart, ps, pe);
+      if (!viewport) return;
+      latestViewportRef.current = {
+        pageStart: ps,
+        dataZoomStartPercent: viewport.startPercent,
+        dataZoomEndPercent: viewport.endPercent,
+      };
+    };
+
     const update = () => {
       if (disposed || chart.isDisposed()) return;
+      rememberViewport();
       const pending = pendingChartViewportRef.current;
       const samplesReady = samples.length > 0
         && samples[0].sequence >= pageStart
@@ -2388,15 +2402,20 @@ export function RecordingChart({
     registerChartViewportReader({
       read: () => {
         const chart = chartRef.current?.getEchartsInstance();
-        if (!chart || chart.isDisposed()) return null;
-        const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
-        const viewport = readSequenceViewport(chart, ps, pe);
-        if (!viewport) return null;
-        return {
-          pageStart: ps,
-          dataZoomStartPercent: viewport.startPercent,
-          dataZoomEndPercent: viewport.endPercent,
-        };
+        if (chart && !chart.isDisposed()) {
+          const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
+          const viewport = readSequenceViewport(chart, ps, pe);
+          if (viewport) {
+            latestViewportRef.current = {
+              pageStart: ps,
+              dataZoomStartPercent: viewport.startPercent,
+              dataZoomEndPercent: viewport.endPercent,
+            };
+          }
+        }
+        // The chart unmounts on Triage. Keep the last layout so leaving the
+        // page is not treated as an unsaved viewport change.
+        return latestViewportRef.current;
       },
     });
 
