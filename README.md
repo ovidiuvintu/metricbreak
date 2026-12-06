@@ -59,7 +59,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Recording and ingestion
 
 - Typed CSV ingestion for numeric, Boolean, categorical, and missing values.
-- **Try the sample** opens a bundled recording and guides the first investigation: set a breakpoint, reach a hit, bookmark it, and save. No project and no local CSV are required.
+- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation: reach the hit, bookmark it, and save. No project and no local CSV are required.
 - After a recording is open, the dashboard keeps **Open CSV**, **Try the sample**, and the imported-recordings list beside the status cards, so another recording can be started from there.
 - Timestamp selection and format handling for ambiguous CSV files.
 - Preservation of source sample order, including duplicate timestamps.

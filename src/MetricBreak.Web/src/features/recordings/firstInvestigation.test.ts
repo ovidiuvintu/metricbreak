@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { firstInvestigationProgress, firstInvestigationStep } from "./firstInvestigation";
+import {
+  firstInvestigationBreakpointRequest,
+  firstInvestigationProgress,
+  firstInvestigationStep,
+} from "./firstInvestigation";
 
 const ready = {
   breakpointCount: 1,
@@ -23,6 +27,20 @@ describe("firstInvestigationStep", () => {
     expect(firstInvestigationStep({ ...ready, unsavedEvidence: true }))
       .toBe("save");
     expect(firstInvestigationStep(ready)).toBe("done");
+  });
+
+  it("builds the sample breakpoint on Pressure", () => {
+    expect(firstInvestigationBreakpointRequest([
+      { channelId: "rate", name: "Rate" },
+      { channelId: "pressure", name: "pressure" },
+    ])).toEqual({
+      channelId: "pressure",
+      operator: "GreaterThan",
+      threshold: 150,
+    });
+    expect(firstInvestigationBreakpointRequest([
+      { channelId: "rate", name: "Rate" },
+    ])).toBeNull();
   });
 
   it("numbers the four actions and leaves the finished step unnumbered", () => {
