@@ -123,6 +123,13 @@ node_modules/
 dist/
 dist-ssr/
 
+# tsc emit must not sit beside the TypeScript sources. Vite bundles those sources.
+src/MetricBreak.Web/src/**/*.js
+src/MetricBreak.Web/src/**/*.js.map
+
+# Local archive of the web app. The sources in this repo are the copy to clone.
+src/MetricBreak.Web.zip
+
 # Vite cache
 .vite/
 
