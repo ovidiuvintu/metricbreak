@@ -1,3 +1,4 @@
+using MetricBreak.Api;
 using MetricBreak.Api.Endpoints;
 using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Recordings;
@@ -5,9 +6,23 @@ using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
 using MetricBreak.Api.Workspaces;
 using MetricBreak.Ingestion.Csv;
+using Microsoft.AspNetCore.Http.Features;
 using Scalar.AspNetCore;
 
+// Kestrel's 30 MB default closes the connection once several job logs exceed it.
+// The browser then reports that the API is down. Stay above the file budget so an
+// over-limit selection can return UploadLimits.Message instead of dropping the connection.
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = UploadLimits.MaxRequestBytes;
+});
+
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = UploadLimits.MaxRequestBytes;
+});
 
 builder.Services.AddSingleton<ReplaySessionManager>();
 builder.Services.AddSingleton<WorkspaceReset>();
