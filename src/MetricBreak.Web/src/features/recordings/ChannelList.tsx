@@ -160,7 +160,7 @@ export function ChannelList({
         </Typography>
       )}
 
-      {/* Shared table columns keep every name and every value on the same vertical line. */}
+      {/* One grid for every row, so values share a right edge and units share a left edge. */}
       <Box
         sx={{
           width: "100%",
@@ -168,17 +168,14 @@ export function ChannelList({
           overflowY: "auto",
           flex: 1,
           minHeight: 0,
+          display: "grid",
+          gridTemplateColumns: showUnits
+            ? "minmax(0, 1fr) max-content max-content max-content"
+            : "minmax(0, 1fr) max-content max-content",
+          alignItems: "start",
+          alignContent: "start",
         }}
       >
-        <Box
-          component="table"
-          sx={{
-            width: "100%",
-            borderCollapse: "collapse",
-            tableLayout: "auto",
-          }}
-        >
-          <Box component="tbody">
         {visibleChannels.map((channel) => {
           const displayValue = formatChannelValue(sample, channel.channelId);
           const changed = hasChannelChanged(sample, previousSample, channel.channelId);
@@ -192,20 +189,20 @@ export function ChannelList({
 
           return (
             <Box
-              component="tr"
               key={channel.channelId}
               sx={{
+                display: "grid",
+                gridColumn: "1 / -1",
+                gridTemplateColumns: "subgrid",
+                alignItems: "start",
                 "&:hover": { bgcolor: "action.hover" },
               }}
             >
               <Box
-                component="td"
                 sx={{
-                  width: "100%",
-                  maxWidth: 0,
+                  minWidth: 0,
                   px: 1,
                   py: 0.5,
-                  verticalAlign: "top",
                 }}
               >
                 <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.75, minWidth: 0 }}>
@@ -235,12 +232,9 @@ export function ChannelList({
               </Box>
 
               <Box
-                component="td"
                 sx={{
-                  width: "1%",
                   whiteSpace: "nowrap",
                   textAlign: "right",
-                  verticalAlign: "top",
                   py: 0.5,
                   pl: 1,
                 }}
@@ -282,13 +276,11 @@ export function ChannelList({
 
               {showUnits && (
                 <Box
-                  component="td"
                   sx={{
-                    width: "1%",
                     whiteSpace: "nowrap",
-                    verticalAlign: "top",
                     py: 0.5,
                     pl: 0.75,
+                    pr: 0.5,
                   }}
                 >
                   {unit && (
@@ -307,11 +299,8 @@ export function ChannelList({
               )}
 
               <Box
-                component="td"
                 sx={{
-                  width: "1%",
                   whiteSpace: "nowrap",
-                  verticalAlign: "top",
                   py: 0.25,
                   pr: 0.5,
                   pl: 0.5,
@@ -349,14 +338,12 @@ export function ChannelList({
             </Box>
           );
         })}
-          </Box>
-        </Box>
 
         {visibleChannels.length === 0 && (
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ display: "block", px: 1, py: 0.75 }}
+            sx={{ display: "block", gridColumn: "1 / -1", px: 1, py: 0.75 }}
           >
             No channels selected. Select channels
             in the Channels tab or enable
