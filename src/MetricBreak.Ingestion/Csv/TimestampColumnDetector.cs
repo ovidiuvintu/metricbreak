@@ -442,6 +442,8 @@ public static class TimestampColumnDetector
         return row[columnIndex];
     }
 
+    internal static bool NamesATimestamp(string name) => NameScore(name) > 0;
+
     private static int NameScore(string name)
     {
         var key = Normalize(name);

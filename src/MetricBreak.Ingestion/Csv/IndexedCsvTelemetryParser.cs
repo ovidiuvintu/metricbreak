@@ -126,7 +126,11 @@ public sealed class IndexedCsvTelemetryParser
         }
 
         var channels = names.Select((name, i) =>
-            new ChannelDefinition(Guid.NewGuid(), name, null, types[i])).ToArray();
+            new ChannelDefinition(
+                Guid.NewGuid(),
+                name,
+                UnitFor(table, channelIndexes[i]),
+                types[i])).ToArray();
         var channelIndex = new ChannelIndex(channels.Select(channel => channel.Id));
         var samples = new List<TelemetrySample>(stamped.Count);
 
@@ -169,6 +173,15 @@ public sealed class IndexedCsvTelemetryParser
             timeline,
             applied,
             issues);
+    }
+
+    private static string? UnitFor(CsvTable table, int headerIndex)
+    {
+        if (headerIndex < 0 || headerIndex >= table.Units.Count)
+            return null;
+
+        var unit = table.Units[headerIndex];
+        return string.IsNullOrWhiteSpace(unit) ? null : unit;
     }
 
     private static void AddIssue(
