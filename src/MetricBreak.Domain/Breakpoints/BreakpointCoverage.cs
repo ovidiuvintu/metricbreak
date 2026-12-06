@@ -41,7 +41,7 @@ public static class BreakpointCoverageAnalyzer
         }
 
         var trackers = breakpoints
-            .Where(breakpoint => breakpoint is not null)
+            .Where(breakpoint => breakpoint is not null && !StatefulBreakpointEvaluator.IsStateful(breakpoint))
             .Select(CreateTracker)
             .Where(tracker => tracker is not null)
             .Cast<Tracker>()

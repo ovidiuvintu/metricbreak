@@ -1,4 +1,6 @@
 
+using MetricBreak.Domain.Breakpoints;
+
 namespace MetricBreak.Api.Breakpoints;
 
 public sealed record BreakpointResponse(
@@ -7,5 +9,6 @@ public sealed record BreakpointResponse(
     string Operator,
     double Threshold,
     bool IsEnabled,
-    string? Value = null);
+    string? Value = null,
+    StatefulBreakpointOptions? Stateful = null);
 

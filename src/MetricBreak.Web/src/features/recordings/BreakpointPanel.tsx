@@ -2,6 +2,7 @@ import {
   Alert, Box, Button, CircularProgress, Divider, IconButton,
   Stack, Switch, Tooltip, Typography,
 } from "@mui/material";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import NavigateBeforeIcon from "@mui/icons-material/NavigateBefore";
@@ -25,6 +26,7 @@ interface BreakpointPanelProps {
   error: string | null;
   onAdd: () => void;
   onAddComposite: () => void;
+  onEdit?: (breakpoint: Breakpoint) => void;
   onSetEnabled: (breakpointId: string, isEnabled: boolean) => void;
   onDelete: (breakpointId: string) => void;
   onRunTo?: (breakpointId: string, direction: "forward" | "backward") => void;
@@ -128,7 +130,7 @@ function CoverageCaption({ coverage }: { coverage: BreakpointCoverage | undefine
 
 export function BreakpointPanel({
   breakpoints, compositeBreakpoints, channels, loading, busy, error,
-  onAdd, onAddComposite, onSetEnabled, onDelete, onRunTo, focusedBreakpointId,
+  onAdd, onAddComposite, onEdit, onSetEnabled, onDelete, onRunTo, focusedBreakpointId,
   coverage = [],
   emptyMessage = "No breakpoints configured. Use Add breakpoint in the toolbar, or Add here.",
 }: BreakpointPanelProps) {
@@ -246,10 +248,18 @@ export function BreakpointPanel({
                     ? "Stops on this marker"
                     : b.operator === "MissingLongerThan"
                     ? `missing > ${b.threshold}s`
-                    : `${symbols[b.operator]} ${b.operator === "Changed" ? "" : b.value ?? b.threshold.toLocaleString()}`}
+                    : b.stateful?.kind === "Flatline"
+                    ? `Flatline · tolerance ${b.stateful.flatlineTolerance ?? 0}`
+                    : `${symbols[b.operator]} ${b.operator === "Changed" ? "" : b.value ?? b.threshold.toLocaleString()}${b.stateful?.kind === "RateOfChange" ? " /s" : ""}`}
+                  {b.stateful?.minHoldSeconds ? ` · hold ${b.stateful.minHoldSeconds}s` : ""}
                 </Typography>
                 <CoverageCaption coverage={coverageById.get(b.breakpointId)} />
               </Box>
+              {onEdit && b.operator !== "MissingLongerThan" && !timelineLabel(b.operator, b.value) && (
+                <IconButton size="small" disabled={busy} aria-label={`Edit ${format(b)}`} onClick={() => onEdit(b)}>
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+              )}
               {actions(b.breakpointId, b.isEnabled, format(b))}
             </Box>
           ))}

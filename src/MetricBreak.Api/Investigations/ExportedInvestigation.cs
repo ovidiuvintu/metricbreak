@@ -71,4 +71,14 @@ public sealed record BreakpointExportSnapshot(
     string ChannelName,
     string Operator,
     double Threshold,
-    bool IsEnabled);
+    bool IsEnabled,
+    MetricBreak.Domain.Breakpoints.StatefulBreakpointOptions? Stateful = null,
+    string? Value = null,
+    IReadOnlyList<BreakpointConditionExportSnapshot>? Conditions = null);
+
+public sealed record BreakpointConditionExportSnapshot(
+    string ChannelName,
+    string Operator,
+    double Threshold,
+    string? Value = null,
+    MetricBreak.Domain.Breakpoints.StatefulBreakpointOptions? Stateful = null);

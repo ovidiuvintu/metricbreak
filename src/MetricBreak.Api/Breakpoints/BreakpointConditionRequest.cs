@@ -1,4 +1,6 @@
 
+using MetricBreak.Domain.Breakpoints;
+
 namespace MetricBreak.Api.Breakpoints;
 
 /// <summary>
@@ -8,4 +10,5 @@ public sealed record BreakpointConditionRequest(
     Guid ChannelId,
     string Operator,
     double Threshold,
-    string? Value = null);
+    string? Value = null,
+    StatefulBreakpointOptions? Stateful = null);

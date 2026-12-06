@@ -26,12 +26,28 @@ export function isRecordingGap(channelId: string | null | undefined): boolean {
 
 export type LogicalOperator = "And" | "Or";
 
+export type StatefulConditionKind = "None" | "RateOfChange" | "Flatline";
+
+export interface StatefulBreakpointOptions {
+  kind?: StatefulConditionKind;
+  minHoldSamples?: number | null;
+  minHoldSeconds?: number | null;
+  lookbackSamples?: number;
+  useAbsoluteRate?: boolean;
+  flatlineTolerance?: number;
+  ignoreZeroValues?: boolean;
+  minWindowSamples?: number;
+}
+
 export interface CreateBreakpointRequest {
   channelId: string;
   operator: ComparisonOperator;
   threshold: number;
   value?: string;
+  stateful?: StatefulBreakpointOptions | null;
 }
+
+export type UpdateBreakpointRequest = CreateBreakpointRequest;
 
 export interface CreateMissingDataBreakpointRequest {
   minimumSeconds: number;
@@ -50,6 +66,7 @@ export interface Breakpoint {
   threshold: number;
   isEnabled: boolean;
   value?: string;
+  stateful?: StatefulBreakpointOptions | null;
 }
 
 export type BreakpointCondition = CreateBreakpointRequest;
@@ -72,6 +89,7 @@ export interface BreakpointsResponse {
 export interface BreakpointHitOccurrence {
   breakpointId: string;
   sampleSequence: number;
+  windowStartSampleIndex?: number | null;
 }
 
 export interface BreakpointHitsResponse {
@@ -110,6 +128,14 @@ export const breakpointApi = {
     }
     return apiRequest<Breakpoint>(sessionPath(sessionId), {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+  },
+
+  update(sessionId: string, breakpointId: string, request: UpdateBreakpointRequest): Promise<Breakpoint> {
+    return apiRequest<Breakpoint>(`${sessionPath(sessionId)}/${encodeURIComponent(breakpointId)}`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
     });

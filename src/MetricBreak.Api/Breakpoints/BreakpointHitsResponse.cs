@@ -2,7 +2,8 @@ namespace MetricBreak.Api.Breakpoints;
 
 public sealed record BreakpointHitOccurrenceResponse(
     Guid BreakpointId,
-    long SampleSequence);
+    long SampleSequence,
+    int? WindowStartSampleIndex = null);
 
 public sealed record BreakpointHitsResponse(
     IReadOnlyList<BreakpointHitOccurrenceResponse> Hits,

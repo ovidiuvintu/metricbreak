@@ -15,6 +15,62 @@ public sealed class BreakpointEndpointsTests
         "2026-11-08T10:00:02Z,9500,45\n";
 
     [Fact]
+    public async Task UpdateStatefulBreakpoint_RecompilesHitsForTheNewChannel()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var (sessionId, pressure, rate) = CreateSession(factory);
+        var path = $"/api/sessions/{sessionId}/breakpoints";
+
+        using var created = await client.PostAsJsonAsync(path, new
+        {
+            channelId = pressure, @operator = "GreaterThan", threshold = 500,
+            stateful = new { kind = "RateOfChange" }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdJson = await ReadJsonAsync(created);
+        Assert.Equal(1, createdJson.RootElement.GetProperty("stateful").GetProperty("lookbackSamples").GetInt32());
+        var id = createdJson.RootElement.GetProperty("breakpointId").GetGuid();
+        var hitsPath = $"/api/sessions/{sessionId}/breakpoint-hits?from=0&to=3";
+
+        using var before = await client.GetAsync(hitsPath);
+        using var beforeJson = await ReadJsonAsync(before);
+        var hit = Assert.Single(beforeJson.RootElement.GetProperty("hits").EnumerateArray());
+        Assert.Equal(2, hit.GetProperty("sampleSequence").GetInt32());
+        Assert.Equal(1, hit.GetProperty("windowStartSampleIndex").GetInt32());
+
+        using var updated = await client.PutAsJsonAsync($"{path}/{id}", new
+        {
+            channelId = rate, @operator = "GreaterThan", threshold = 500,
+            stateful = new { kind = "RateOfChange" }
+        });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        using var after = await client.GetAsync(hitsPath);
+        using var afterJson = await ReadJsonAsync(after);
+        Assert.Empty(afterJson.RootElement.GetProperty("hits").EnumerateArray());
+    }
+
+    [Fact]
+    public void LegacyInvestigationBreakpoint_DeserializesWithoutStatefulOptions()
+    {
+        const string json = """
+            {"breakpointId":"c6d95745-5431-4f79-b14a-2c264f489a34","channelName":"Pressure",
+             "operator":"GreaterThan","threshold":500,"isEnabled":true}
+            """;
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var breakpoint = JsonSerializer.Deserialize<MetricBreak.Api.Investigations.BreakpointExportSnapshot>(json, options);
+
+        Assert.NotNull(breakpoint);
+        Assert.Null(breakpoint.Stateful);
+        Assert.Equal(500, breakpoint.Threshold);
+
+        var withStateful = breakpoint with { Stateful = new(MinHoldSeconds: 3) };
+        Assert.Equal(withStateful, JsonSerializer.Deserialize<MetricBreak.Api.Investigations.BreakpointExportSnapshot>(
+            JsonSerializer.Serialize(withStateful, options), options));
+    }
+
+    [Fact]
     public async Task CreateBreakpoint_ValidRequest_Returns201()
     {
         using var factory = new MetricBreakApiFactory();

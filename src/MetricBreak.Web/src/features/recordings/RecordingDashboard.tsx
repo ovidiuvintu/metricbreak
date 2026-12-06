@@ -1387,12 +1387,14 @@ export function RecordingDashboard({
 
   const handleCreateBreakpoint = async (
     request: CreateBreakpointRequest,
-    options?: { jumpToNext?: boolean },
+    options?: { jumpToNext?: boolean; breakpointId?: string },
   ) => {
     let createdBreakpointId: string | null = null;
     const succeeded = await executeBreakpointMutation(
       async (sessionId) => {
-        const created = await breakpointApi.create(sessionId, request);
+        const created = options?.breakpointId
+          ? await breakpointApi.update(sessionId, options.breakpointId, request)
+          : await breakpointApi.create(sessionId, request);
         createdBreakpointId = created.breakpointId;
       },
     );
@@ -2391,6 +2393,19 @@ export function RecordingDashboard({
               setBreakpointDraft(null);
               setBreakpointDialogOpen(true);
             }}
+            onEdit={(breakpoint) => {
+              if (breakpoint.operator === "MissingLongerThan" || breakpoint.operator === "TimelineEvent" ||
+                breakpoint.operator === "TimelineStage") return;
+              setBreakpointDraft({
+                breakpointId: breakpoint.breakpointId,
+                channelId: breakpoint.channelId,
+                operator: breakpoint.operator,
+                threshold: breakpoint.threshold,
+                value: breakpoint.value,
+                stateful: breakpoint.stateful,
+              });
+              setBreakpointDialogOpen(true);
+            }}
             onRunTo={(breakpointId, direction) => {
               void handleRunToBreakpoint(breakpointId, direction);
             }}
@@ -2988,7 +3003,7 @@ export function RecordingDashboard({
             setBreakpointDraft(null);
           }
         }}
-        onCreate={(request) => handleCreateBreakpoint(request)}
+        onCreate={(request) => handleCreateBreakpoint(request, { breakpointId: breakpointDraft?.breakpointId })}
         onCreateMissingData={handleCreateMissingDataBreakpoint}
         onCreateTimeline={handleCreateTimelineBreakpoint}
       />

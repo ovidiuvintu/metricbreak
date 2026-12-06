@@ -112,6 +112,7 @@ interface BreakpointHitTimelineProps {
     left: number;
     width: number;
     axisTop: number;
+    plotTop: number;
     min: number;
     max: number;
   } | null;
@@ -257,6 +258,23 @@ export function BreakpointHitTimeline({
         pointerEvents: "none",
       }}
     >
+      {visibleHits.map((hit) => {
+        if (hit.windowStartSampleIndex == null || hit.windowStartSampleIndex >= hit.sampleSequence) return null;
+        const start = percentFor(Math.max(domainMin, hit.windowStartSampleIndex));
+        const end = percentFor(hit.sampleSequence);
+        if (start == null || end == null) return null;
+
+        return <Box key={`window-${hit.breakpointId}-${hit.sampleSequence}`} aria-hidden sx={{
+          position: "absolute",
+          top: plotFrame ? plotFrame.plotTop - plotFrame.axisTop + TICK_TRACK_HEIGHT : 0,
+          bottom: 0,
+          left: `${start}%`,
+          width: `${end - start}%`,
+          bgcolor: colorForBreakpoint(colorIndexById.get(hit.breakpointId) ?? 0),
+          opacity: 0.14,
+          pointerEvents: "none",
+        }} />;
+      })}
       {cursorPercent != null && (
         <Box
           aria-hidden

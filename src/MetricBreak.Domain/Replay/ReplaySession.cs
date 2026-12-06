@@ -12,6 +12,57 @@ namespace MetricBreak.Domain.Replay;
 public sealed class ReplaySession
 {
     private readonly ITelemetryReader _reader;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IBreakpoint, StatefulBreakpointEvaluator.CompiledHits> _compiled = new();
+
+    private StatefulBreakpointEvaluator.CompiledHits Compile(IBreakpoint breakpoint) =>
+        _compiled.GetValue(breakpoint, rule => StatefulBreakpointEvaluator.Compile(rule, SampleCount, _readSample));
+
+    private BreakpointHit? EvaluateHit(
+        IBreakpoint breakpoint, SamplePosition position, TelemetrySample sample,
+        TelemetrySample? previous, Func<long, TelemetrySample> read)
+    {
+        if (!StatefulBreakpointEvaluator.IsStateful(breakpoint))
+            return BreakpointEvaluator.EvaluateHit(breakpoint, position, sample, previous, read);
+
+        if (!Compile(breakpoint).Details.TryGetValue(checked((int)position.SequenceNumber), out var details))
+            return null;
+
+        return breakpoint switch
+        {
+            ConditionalBreakpoint conditional => BreakpointEvaluator.EvaluateHit(conditional, position, sample, previous, details),
+            CompositeBreakpoint composite => BreakpointEvaluator.EvaluateHit(composite, position, sample, previous, details),
+            _ => throw new InvalidOperationException("Unsupported stateful breakpoint.")
+        };
+    }
+
+    private long? FindStatefulCandidate(IReadOnlyList<IBreakpoint> breakpoints, bool forward)
+    {
+        long? candidate = null;
+        foreach (var rule in breakpoints)
+        {
+            if (!StatefulBreakpointEvaluator.IsStateful(rule))
+                continue;
+
+            var current = checked((int)_cursor.CurrentSequenceNumber);
+            var indices = Compile(rule).HitSampleIndices;
+            var index = Array.BinarySearch(indices, current);
+            index = index >= 0 ? index + (forward ? 1 : -1) : ~index - (forward ? 0 : 1);
+            if (index >= 0 && index < indices.Length &&
+                (candidate is null || (forward ? indices[index] < candidate : indices[index] > candidate)))
+                candidate = indices[index];
+        }
+
+        return candidate;
+    }
+
+    private bool StepToCandidate(bool scanSamples, long? candidate, bool forward)
+    {
+        if (scanSamples)
+            return forward ? _cursor.StepForward() : _cursor.StepBackward();
+
+        _cursor.Seek(candidate ?? (forward ? SampleCount - 1 : 0));
+        return candidate.HasValue;
+    }
     private readonly ReplayCursor _cursor;
     private readonly Func<long, TelemetrySample> _readSample;
 
@@ -182,6 +233,8 @@ public sealed class ReplaySession
         ConditionalBreakpoint breakpoint)
     {
         ArgumentNullException.ThrowIfNull(breakpoint);
+        if (StatefulBreakpointEvaluator.IsStateful(breakpoint))
+            return ExecuteToBreakpoints([breakpoint], forward: true)?.Hits[0];
 
         try
         {
@@ -345,9 +398,10 @@ public sealed class ReplaySession
                 ReplayExecutionStatus.Running,
                 ReplayPauseReason.None);
 
-            while (forward
-                ? _cursor.StepForward()
-                : _cursor.StepBackward())
+            var candidate = FindStatefulCandidate(activeBreakpoints, forward);
+            var scanSamples = activeBreakpoints.Count == 0 ||
+                activeBreakpoints.Any(rule => !StatefulBreakpointEvaluator.IsStateful(rule));
+            while (StepToCandidate(scanSamples, candidate, forward))
             {
                 var sample = _reader.Read(
                     _cursor.CurrentSequenceNumber);
@@ -356,7 +410,11 @@ public sealed class ReplaySession
 
                 foreach (var breakpoint in activeBreakpoints)
                 {
-                    var hit = BreakpointEvaluator.EvaluateHit(
+                    if (_cursor.CurrentSequenceNumber != candidate &&
+                        StatefulBreakpointEvaluator.IsStateful(breakpoint))
+                        continue;
+
+                    var hit = EvaluateHit(
                         breakpoint,
                         _cursor.Position,
                         sample,
@@ -424,7 +482,7 @@ public sealed class ReplaySession
                 var hits = new List<BreakpointHit>();
                 foreach (var breakpoint in active)
                 {
-                    var hit = BreakpointEvaluator.EvaluateHit(breakpoint, _cursor.Position, sample,
+                    var hit = EvaluateHit(breakpoint, _cursor.Position, sample,
                         _cursor.CurrentSequenceNumber > 0 ? _reader.Read(_cursor.CurrentSequenceNumber - 1) : null,
                         _readSample);
                     if (hit is not null)
@@ -527,6 +585,26 @@ public sealed class ReplaySession
         var from = Math.Max(0, fromSequenceInclusive);
         var to = Math.Min(SampleCount, Math.Max(from, toSequenceExclusive));
 
+        if (from >= to)
+            return [];
+
+        if (active.All(StatefulBreakpointEvaluator.IsStateful))
+        {
+            return active.SelectMany(rule =>
+                {
+                    var compiled = Compile(rule);
+                    var start = Array.BinarySearch(compiled.HitSampleIndices, checked((int)from));
+                    return compiled.HitSampleIndices.Skip(start < 0 ? ~start : start)
+                        .TakeWhile(sequence => sequence < to)
+                        .Take(maxHits)
+                        .Select(sequence => new BreakpointHitOccurrence(rule.Id, sequence,
+                            compiled.Details[sequence].WindowStartSampleIndex));
+                })
+                .OrderBy(hit => hit.SampleSequence)
+                .Take(maxHits)
+                .ToArray();
+        }
+
         var results = new List<BreakpointHitOccurrence>(Math.Min(maxHits, 64));
         for (var sequence = from; sequence < to && results.Count < maxHits; sequence++)
         {
@@ -539,17 +617,18 @@ public sealed class ReplaySession
                 if (results.Count >= maxHits)
                     break;
 
-                if (BreakpointEvaluator.EvaluateHit(
+                var hit = EvaluateHit(
                         breakpoint,
                         position,
                         sample,
                         previous,
-                        _readSample) is null)
+                        _readSample);
+                if (hit is null)
                 {
                     continue;
                 }
 
-                results.Add(new BreakpointHitOccurrence(breakpoint.Id, sequence));
+                results.Add(new BreakpointHitOccurrence(breakpoint.Id, sequence, hit.WindowStartSampleIndex));
             }
         }
 

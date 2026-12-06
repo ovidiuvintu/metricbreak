@@ -1,3 +1,4 @@
+import type { StatefulBreakpointOptions } from "../recordings/breakpointApi";
 import { apiRequest } from "../../shared/api/httpClient";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 
@@ -46,6 +47,7 @@ export interface TriageRuleRequest {
   minimumSeconds?: number;
   sampleCount?: number;
   durationSeconds?: number;
+  stateful?: StatefulBreakpointOptions;
 }
 
 export interface TriageRuleResult {

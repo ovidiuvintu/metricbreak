@@ -18,16 +18,7 @@ public static class TypedConditionEvaluator
         if (value is null) return false;
         return (value, expected) switch
         {
-            (ChannelValue.Numeric n, _) when double.IsFinite(n.Value) => op switch
-            {
-                ComparisonOperator.GreaterThan => n.Value > threshold,
-                ComparisonOperator.GreaterThanOrEqual => n.Value >= threshold,
-                ComparisonOperator.LessThan => n.Value < threshold,
-                ComparisonOperator.LessThanOrEqual => n.Value <= threshold,
-                ComparisonOperator.Equal => n.Value == threshold,
-                ComparisonOperator.NotEqual => n.Value != threshold,
-                _ => false
-            },
+            (ChannelValue.Numeric n, _) when double.IsFinite(n.Value) => CompareNumeric(op, n.Value, threshold),
             (ChannelValue.Boolean actual, ChannelValue.Boolean target) => op switch
             {
                 ComparisonOperator.Equal => actual.Value == target.Value,
@@ -43,4 +34,16 @@ public static class TypedConditionEvaluator
             _ => false
         };
     }
+
+    internal static bool CompareNumeric(ComparisonOperator op, double value, double threshold)
+        => op switch
+        {
+            ComparisonOperator.GreaterThan => value > threshold,
+            ComparisonOperator.GreaterThanOrEqual => value >= threshold,
+            ComparisonOperator.LessThan => value < threshold,
+            ComparisonOperator.LessThanOrEqual => value <= threshold,
+            ComparisonOperator.Equal => value == threshold,
+            ComparisonOperator.NotEqual => value != threshold,
+            _ => false
+        };
 }

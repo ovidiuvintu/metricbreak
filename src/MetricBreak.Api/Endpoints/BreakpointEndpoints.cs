@@ -40,7 +40,7 @@ internal static class BreakpointEndpoints
                         request.Threshold,
                         request.Value,
                         out var breakpoint,
-                        out var unknownChannel);
+                        out var unknownChannel, request.Stateful);
 
                     if (!found)
                         return Results.NotFound();
@@ -85,6 +85,31 @@ internal static class BreakpointEndpoints
             .WithTags(_breakpointTag)
             .Produces<BreakpointResponse>(
                 StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        app.MapPut(
+            "/api/sessions/{sessionId:guid}/breakpoints/{breakpointId:guid}",
+            (Guid sessionId, Guid breakpointId, UpdateBreakpointRequest request, ReplaySessionManager manager) =>
+            {
+                if (!Enum.TryParse<ComparisonOperator>(request.Operator, true, out var comparisonOperator) ||
+                    !Enum.IsDefined(comparisonOperator))
+                    return Results.BadRequest(new { Error = "Comparison operator is invalid." });
+
+                try
+                {
+                    var response = manager.UpdateBreakpoint(sessionId, breakpointId, request.ChannelId,
+                        comparisonOperator, request.Threshold, request.Value, request.Stateful);
+                    return response is null ? Results.NotFound() : Results.Ok(response);
+                }
+                catch (ArgumentException exception)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+            })
+            .WithName("UpdateSessionBreakpoint")
+            .WithTags(_breakpointTag)
+            .Produces<BreakpointResponse>()
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
 
@@ -250,7 +275,7 @@ internal static class BreakpointEndpoints
                     {
                         parsedConditions.Add(new BreakpointCondition(
                             condition.ChannelId, comparisonOperator, condition.Threshold,
-                            manager.ParseConditionValue(sessionId, condition.ChannelId, comparisonOperator, condition.Value)));
+                            manager.ParseConditionValue(sessionId, condition.ChannelId, comparisonOperator, condition.Value), condition.Stateful));
                     }
                     catch (ArgumentException exception)
                     {
@@ -290,7 +315,7 @@ internal static class BreakpointEndpoints
                                 condition.ChannelId,
                                 condition.Operator.ToString(),
                                 condition.Threshold,
-                                BreakpointValueParser.ToWire(condition.ExpectedValue)))
+                                BreakpointValueParser.ToWire(condition.ExpectedValue), condition.Stateful))
                             .ToArray(),
                         IsEnabled: true);
 
@@ -348,7 +373,7 @@ internal static class BreakpointEndpoints
                                     condition.ChannelId,
                                     condition.Operator.ToString(),
                                     condition.Threshold,
-                                    BreakpointValueParser.ToWire(condition.ExpectedValue)))
+                                    BreakpointValueParser.ToWire(condition.ExpectedValue), condition.Stateful))
                                 .ToArray(),
                             IsEnabled: registered.IsEnabled))
                         .ToArray());

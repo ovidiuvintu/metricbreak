@@ -120,6 +120,7 @@ export function snapshotBreakpoints(
       threshold: breakpoint.threshold,
       isEnabled: breakpoint.isEnabled,
       value: breakpoint.value ?? null,
+      stateful: breakpoint.stateful ?? null,
     }))
     .sort((left, right) => left.breakpointId.localeCompare(right.breakpointId));
 
@@ -133,6 +134,7 @@ export function snapshotBreakpoints(
         operator: condition.operator,
         threshold: condition.threshold,
         value: condition.value ?? null,
+        stateful: condition.stateful ?? null,
       })),
     }))
     .sort((left, right) => left.breakpointId.localeCompare(right.breakpointId));

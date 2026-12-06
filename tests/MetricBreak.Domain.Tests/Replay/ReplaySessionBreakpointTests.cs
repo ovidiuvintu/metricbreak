@@ -54,6 +54,21 @@ public sealed class ReplaySessionBreakpointTests
     }
 
     [Fact]
+    public void StatefulHits_AreStableInBothDirections()
+    {
+        var session = CreateSession(0, 10, 10, 10, 0, 10, 10, 10, 0);
+        var rule = new ConditionalBreakpoint(Guid.NewGuid(), _pressureChannelId,
+            ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSeconds: 1));
+        var breakpoints = new BreakpointCollection();
+        breakpoints.Add(rule);
+
+        Assert.Equal(2, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Equal(6, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Equal(2, session.RunBackwardToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Equal(6, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+    }
+
+    [Fact]
     public void FindBreakpointHitsInRange_ListsHitsWithoutMovingCursor()
     {
         var session = CreateSession(

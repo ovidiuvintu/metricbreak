@@ -14,12 +14,14 @@ public sealed record BreakpointCondition
     public double Threshold { get; }
 
     public ChannelValue? ExpectedValue { get; }
+    public StatefulBreakpointOptions? Stateful { get; }
 
     public BreakpointCondition(
         Guid channelId,
         ComparisonOperator comparisonOperator,
         double threshold,
-        ChannelValue? expectedValue = null)
+        ChannelValue? expectedValue = null,
+        StatefulBreakpointOptions? stateful = null)
     {
         if (channelId == Guid.Empty)
         {
@@ -45,5 +47,7 @@ public sealed record BreakpointCondition
         Operator = comparisonOperator;
         Threshold = threshold;
         ExpectedValue = expectedValue;
+        stateful?.Validate(comparisonOperator);
+        Stateful = stateful;
     }
 }

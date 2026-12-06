@@ -110,17 +110,20 @@ public static class BreakpointEvaluator
         ConditionalBreakpoint breakpoint,
         SamplePosition position,
         TelemetrySample sample,
-        TelemetrySample? previous = null)
+        TelemetrySample? previous = null,
+        StatefulBreakpointEvaluator.HitDetails? compiled = null)
     {
         ArgumentNullException.ThrowIfNull(breakpoint);
         ArgumentNullException.ThrowIfNull(sample);
 
         ValidatePosition(position, sample);
 
-        if (!Evaluate(breakpoint, sample, previous))
+        if (compiled is null && !Evaluate(breakpoint, sample, previous))
             return null;
 
-        var typedValue = sample.GetTypedValue(breakpoint.ChannelId);
+        var typedValue = compiled?.ObservedRates[0] is double rate
+            ? new ChannelValue.Numeric(rate)
+            : sample.GetTypedValue(breakpoint.ChannelId);
         double observedValue = typedValue is ChannelValue.Numeric n ? n.Value : 0d;
 
         return new BreakpointHit(
@@ -133,7 +136,8 @@ public static class BreakpointEvaluator
             breakpoint.Threshold)
         {
             TypedObservedValue = typedValue,
-            ExpectedValue = breakpoint.ExpectedValue
+            ExpectedValue = breakpoint.ExpectedValue,
+            WindowStartSampleIndex = compiled?.WindowStartSampleIndex
         };
     }
 
@@ -141,7 +145,8 @@ public static class BreakpointEvaluator
         CompositeBreakpoint breakpoint,
         SamplePosition position,
         TelemetrySample sample,
-        TelemetrySample? previous = null)
+        TelemetrySample? previous = null,
+        StatefulBreakpointEvaluator.HitDetails? compiled = null)
     {
         ArgumentNullException.ThrowIfNull(breakpoint);
         ArgumentNullException.ThrowIfNull(sample);
@@ -149,10 +154,12 @@ public static class BreakpointEvaluator
         ValidatePosition(position, sample);
 
         var conditionHits = breakpoint.Conditions
-            .Select(condition =>
+            .Select((condition, index) =>
             {
-                double? observedValue =
-                    sample.GetValue(condition.ChannelId);
+                var typedValue = compiled?.ObservedRates[index] is double rate
+                    ? new ChannelValue.Numeric(rate)
+                    : sample.GetTypedValue(condition.ChannelId);
+                double? observedValue = typedValue is ChannelValue.Numeric numeric ? numeric.Value : null;
 
                 if (observedValue is double value &&
                     !double.IsFinite(value))
@@ -160,7 +167,7 @@ public static class BreakpointEvaluator
                     observedValue = null;
                 }
 
-                bool matched = EvaluateCondition(
+                bool matched = compiled?.ClauseMatches[index] ?? EvaluateCondition(
                     condition.ChannelId,
                     condition.Operator,
                     condition.Threshold,
@@ -173,7 +180,7 @@ public static class BreakpointEvaluator
                     condition.Threshold,
                     matched)
                 {
-                    TypedObservedValue = sample.GetTypedValue(condition.ChannelId),
+                    TypedObservedValue = typedValue,
                     ExpectedValue = condition.ExpectedValue
                 };
             })
@@ -201,7 +208,7 @@ public static class BreakpointEvaluator
             position,
             sample.Timestamp,
             breakpoint.LogicalOperator,
-            conditionHits);
+            conditionHits) { WindowStartSampleIndex = compiled?.WindowStartSampleIndex };
     }
 
     public static BreakpointHit? EvaluateHit(

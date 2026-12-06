@@ -97,24 +97,35 @@ internal static class CsvTriageRuleReader
     private static CsvTriageRule ReadCondition(CsvTriageRuleRequest request, string label)
     {
         var name = RequiredName(request, label);
-        if (!Enum.TryParse<ComparisonOperator>(request.Operator, ignoreCase: true, out var op) ||
+        var flatline = request.Stateful?.Kind == StatefulConditionKind.Flatline;
+        var comparison = request.Operator ?? (flatline ? nameof(ComparisonOperator.Equal) : null);
+        if (!Enum.TryParse<ComparisonOperator>(comparison, ignoreCase: true, out var op) ||
             !Enum.IsDefined(op))
         {
             throw new TriageRuleException($"{label} has an unknown comparison operator.");
         }
 
         var threshold = request.Threshold ?? 0;
-        if (op != ComparisonOperator.Changed && request.Threshold is null)
+        if (!flatline && op != ComparisonOperator.Changed && request.Threshold is null)
             throw new TriageRuleException($"{label} needs a threshold.");
 
         if (!double.IsFinite(threshold))
             throw new TriageRuleException($"{label} threshold must be a finite number.");
 
+        try
+        {
+            request.Stateful?.Validate(op);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new TriageRuleException($"{label} {exception.Message}");
+        }
+
         return new CsvTriageRule.Condition(
             name,
             op,
             threshold,
-            string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim());
+            string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim(), request.Stateful);
     }
 
     private static CsvTriageRule ReadMissingData(CsvTriageRuleRequest request, string label)
@@ -217,4 +228,5 @@ public sealed record CsvTriageRuleRequest(
     string? Value = null,
     double? MinimumSeconds = null,
     long? SampleCount = null,
-    double? DurationSeconds = null);
+    double? DurationSeconds = null,
+    StatefulBreakpointOptions? Stateful = null);
