@@ -11,6 +11,7 @@ import {
     TextField,
 } from "@mui/material";
 import { projectApi } from "./projectApi";
+import { useProjectLocation } from "./useProjectLocation";
 import type { ProjectSummary } from "./projectTypes";
 
 interface Props {
@@ -24,8 +25,7 @@ export function CreateProjectDialog({
     onClose,
     onCreated,
 }: Props) {
-    const [name, setName] = useState("");
-    const [rootPath, setRootPath] = useState("");
+    const { name, setName, rootPath, setRootPath, reset } = useProjectLocation();
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
@@ -50,8 +50,7 @@ export function CreateProjectDialog({
                 rootPath: rootPath.trim(),
             });
 
-            setName("");
-            setRootPath("");
+            reset();
             await onCreated(project);
             onClose();
         } catch (err) {

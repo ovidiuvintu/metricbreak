@@ -9,6 +9,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { PaletteMode } from "@mui/material";
+import { ProjectFolderSettings } from "./ProjectFolderSettings";
 import { WorkspaceResetPanel } from "./WorkspaceResetPanel";
 
 interface AppSettingsPanelProps {
@@ -68,6 +69,7 @@ export function AppSettingsPanel({
           />
         </CardContent>
       </Card>
+      <ProjectFolderSettings />
       <WorkspaceResetPanel />
     </Stack>
   );
