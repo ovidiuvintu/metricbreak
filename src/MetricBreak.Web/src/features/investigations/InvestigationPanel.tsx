@@ -562,6 +562,16 @@ export function InvestigationPanel({
         : !investigationId || bookmarksAreUnsaved
             ? "Excel saves this investigation, then downloads one sheet per bookmark."
             : "One sheet per bookmark, with a chart of the samples in its window.";
+    const investigationDirty = Boolean(
+        isInvestigationDirty?.() || isUiStateDirty?.(),
+    );
+    const canExportJob = selectedChannelIds.length > 0 &&
+        Boolean(sessionId || investigationId);
+    const jobHint = selectedChannelIds.length === 0
+        ? "Select a channel. Job downloads one sheet for each channel, covering every sample."
+        : !investigationId || investigationDirty
+            ? "Job saves this investigation, then downloads one sheet per channel for the whole recording."
+            : "One sheet per channel, with every sample in the recording.";
 
     const exportWorkbook = async () => {
         if (!canExportWorkbook) return;
@@ -585,13 +595,35 @@ export function InvestigationPanel({
         }
     };
 
+    const exportJob = async () => {
+        if (!canExportJob) return;
+        setBusy(true);
+        setError(null);
+        try {
+            let id = investigationId;
+            if (!id || investigationDirty || bookmarksAreUnsaved) {
+                const savedId = await saveInvestigation();
+                if (!savedId) return;
+                id = savedId;
+            }
+            await investigationApi.downloadChannelWorkbook(
+                id,
+                projectId || null,
+            );
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to export the job workbook.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
             <Typography variant="subtitle2">Investigation</Typography>
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
-                Bookmark samples from the chart or a breakpoint hit. Excel downloads a chart of each bookmark,
-                and saves the investigation first when the bookmarks are still a draft. Project is optional.
+                Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
+                Job charts every sample of each channel on the chart. Project is optional.
             </Alert>
 
             {setupHint && (
@@ -732,6 +764,17 @@ export function InvestigationPanel({
                                 onClick={() => void exportWorkbook()}
                             >
                                 Excel
+                            </Button>
+                        </span>
+                    </Tooltip>
+                    <Tooltip title={jobHint}>
+                        <span>
+                            <Button
+                                size="small"
+                                disabled={!canExportJob || busy || navigationBusy}
+                                onClick={() => void exportJob()}
+                            >
+                                Job
                             </Button>
                         </span>
                     </Tooltip>
