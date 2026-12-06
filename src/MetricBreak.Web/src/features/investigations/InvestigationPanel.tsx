@@ -40,6 +40,7 @@ import type { PendingBookmarkChanges } from "./investigationDraft";
 import { mergeVisibleBookmarks, suggestedInvestigationName } from "./investigationDraft";
 import type { InvestigationHit, InvestigationUiState } from "./investigationTypes";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
+import { BookmarkSpanChart, type BookmarkChartChannel } from "./BookmarkSpanChart";
 
 interface InvestigationPanelProps {
     sessionId: string | null;
@@ -50,6 +51,9 @@ interface InvestigationPanelProps {
     navigationBusy: boolean;
     setupHint?: string | null;
     selectedChannelIds: string[];
+    sampleCount?: number;
+    sessionRecordingId?: string | null;
+    chartChannels?: BookmarkChartChannel[];
     onSeek: (sequence: number) => void;
     onBookmarksChanged?: () => void;
     onRestoreUiState?: (uiState: InvestigationUiState) => void;
@@ -101,6 +105,9 @@ export function InvestigationPanel({
     navigationBusy,
     setupHint,
     selectedChannelIds,
+    sampleCount = 0,
+    sessionRecordingId = null,
+    chartChannels = [],
     onSeek,
     onBookmarksChanged,
     onRestoreUiState,
@@ -131,6 +138,12 @@ export function InvestigationPanel({
     const [investigations, setInvestigations] = useState<InvestigationSummary[]>([]);
     const [investigationId, setInvestigationId] = useState("");
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
+    const [savedChart, setSavedChart] = useState<{
+        recordingId: string;
+        sampleCount: number;
+        channelNames: string[];
+        rightAxisNames: string[];
+    } | null>(null);
     const [loading, setLoading] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -321,6 +334,36 @@ export function InvestigationPanel({
     useEffect(() => {
         void loadBookmarks();
     }, [loadBookmarks]);
+
+    useEffect(() => {
+        if (!investigationId || isolateDraft) {
+            setSavedChart(null);
+            return;
+        }
+
+        let cancelled = false;
+        void investigationApi.getInvestigation(investigationId, projectId || null)
+            .then((document) => {
+                if (cancelled) return;
+                const recordingId = document.recording?.recordingId ?? "";
+                if (!recordingId || recordingId === "00000000-0000-0000-0000-000000000000") {
+                    setSavedChart(null);
+                    return;
+                }
+                setSavedChart({
+                    recordingId,
+                    sampleCount: document.recording?.sampleCount ?? 0,
+                    channelNames: document.uiState?.selectedChannelNames?.filter(Boolean) ?? [],
+                    rightAxisNames: document.uiState?.rightAxisChannelNames?.filter(Boolean) ?? [],
+                });
+            })
+            .catch(() => {
+                if (!cancelled) setSavedChart(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [investigationId, projectId, isolateDraft]);
 
     useEffect(() => {
         if (!recordingName || !investigationId) return;
@@ -737,6 +780,14 @@ export function InvestigationPanel({
                                             {bookmark.annotation}
                                         </Typography>
                                     )}
+                                    <BookmarkChartForBookmark
+                                        sampleSequence={bookmark.sampleSequence}
+                                        sessionId={sessionId}
+                                        sessionRecordingId={sessionRecordingId}
+                                        sessionSampleCount={sampleCount}
+                                        chartChannels={chartChannels}
+                                        savedChart={isolateDraft ? null : savedChart}
+                                    />
                                 </ListItemButton>
                                 <Stack direction="row" sx={{ pt: 0.5, flexShrink: 0 }}>
                                     <Tooltip title="Edit bookmark">
@@ -855,4 +906,57 @@ export function InvestigationPanel({
             />
         </Stack>
     );
+}
+
+function BookmarkChartForBookmark({
+    sampleSequence,
+    sessionId,
+    sessionRecordingId,
+    sessionSampleCount,
+    chartChannels,
+    savedChart,
+}: {
+    sampleSequence: number;
+    sessionId?: string | null;
+    sessionRecordingId?: string | null;
+    sessionSampleCount: number;
+    chartChannels: BookmarkChartChannel[];
+    savedChart: {
+        recordingId: string;
+        sampleCount: number;
+        channelNames: string[];
+        rightAxisNames: string[];
+    } | null;
+}) {
+    const sameRecording = Boolean(
+        sessionId &&
+        sessionRecordingId &&
+        savedChart &&
+        sessionRecordingId === savedChart.recordingId,
+    );
+
+    if ((sameRecording || !savedChart) && sessionId && sessionSampleCount > 0 && chartChannels.length > 0) {
+        return (
+            <BookmarkSpanChart
+                sessionId={sessionId}
+                sampleSequence={sampleSequence}
+                sampleCount={sessionSampleCount}
+                channels={chartChannels}
+            />
+        );
+    }
+
+    if (savedChart && savedChart.sampleCount > 0) {
+        return (
+            <BookmarkSpanChart
+                recordingId={savedChart.recordingId}
+                sampleSequence={sampleSequence}
+                sampleCount={savedChart.sampleCount}
+                channelNames={savedChart.channelNames}
+                rightAxisNames={savedChart.rightAxisNames}
+            />
+        );
+    }
+
+    return null;
 }

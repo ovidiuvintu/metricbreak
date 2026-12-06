@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<ReplaySessionManager>();
 builder.Services.AddSingleton<RecordingCatalogStore>();
+builder.Services.AddSingleton<RecordingSampleWindowService>();
 builder.Services.AddSingleton<CsvRecordingImporter>();
 builder.Services.AddSingleton<CsvCatalogScanner>();
 builder.Services.AddSingleton<TriageScanManifestStore>();

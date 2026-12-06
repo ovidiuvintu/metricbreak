@@ -1,6 +1,7 @@
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Ingestion.Csv;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MetricBreak.Api.Endpoints;
 
@@ -75,6 +76,33 @@ internal static class RecordingEndpoints
             .WithName("OpenCatalogRecording")
             .WithTags(_recordingTag)
             .Produces<CreateSessionResponse>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status404NotFound);
+
+        app.MapGet(
+            "/api/recordings/{recordingId:guid}/samples",
+            (
+                Guid recordingId,
+                [FromQuery(Name = "start")] long start,
+                [FromQuery(Name = "count")] int count,
+                RecordingSampleWindowService samples) =>
+            {
+                if (!samples.TryRead(
+                        recordingId,
+                        start,
+                        count,
+                        out var response,
+                        out var error,
+                        out var statusCode))
+                {
+                    return Results.Json(new { Error = error }, statusCode: statusCode);
+                }
+
+                return Results.Ok(response);
+            })
+            .WithName("GetRecordingSamples")
+            .WithTags(_recordingTag)
+            .Produces<RecordingSampleWindowResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
 
         return app;
