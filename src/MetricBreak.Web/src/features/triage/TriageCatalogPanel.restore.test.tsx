@@ -213,6 +213,7 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(screen.queryByRole("button", { name: "Open best next" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Status" })).not.toBeInTheDocument();
     expect(screen.queryByText(/scanned ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove fresh.csv" })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(triageApiMocks.checkStale).toHaveBeenCalledWith(manifestId);
@@ -262,7 +263,7 @@ describe("TriageCatalogPanel restore flow", () => {
     await waitFor(() => {
       expect(screen.queryByText(/checking staleness/)).not.toBeInTheDocument();
     });
-    const chart = screen.getByRole("button", { name: /pump\.csv/ });
+    const chart = screen.getByRole("button", { name: "pump.csv, issues found" });
     await user.click(chart);
 
     await waitFor(() => {
@@ -274,6 +275,51 @@ describe("TriageCatalogPanel restore flow", () => {
       );
       expect(onOpened).toHaveBeenCalledWith(opened, null);
     });
+  });
+
+  it("removes a restored chart and keeps it out of the next restore", async () => {
+    const user = userEvent.setup();
+    const manifestId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    saveSessionWithLastScan(manifestId);
+    const scan = {
+      ...createScan(manifestId),
+      files: [
+        {
+          ...createScan(manifestId).files[0],
+          fileName: "keep.csv",
+          filePath: "C:/Telemetry/keep.csv",
+        },
+        {
+          ...createScan(manifestId).files[0],
+          fileName: "drop.csv",
+          filePath: "C:/Telemetry/drop.csv",
+        },
+      ],
+    };
+    triageApiMocks.getManifestScan.mockResolvedValue(scan);
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [],
+    });
+
+    const view = render(<TriageCatalogPanel onOpened={() => {}} />);
+    expect(await screen.findByText("drop.csv")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove drop.csv" }));
+
+    expect(screen.queryByText("drop.csv")).not.toBeInTheDocument();
+    expect(screen.getByText("keep.csv")).toBeInTheDocument();
+    await waitFor(() => {
+      const parsed = JSON.parse(localStorage.getItem("metricbreak-triage-session") ?? "{}");
+      expect(parsed.removedFilePaths).toEqual(["C:/Telemetry/drop.csv"]);
+    });
+
+    view.unmount();
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+
+    expect(await screen.findByText("keep.csv")).toBeInTheDocument();
+    expect(screen.queryByText("drop.csv")).not.toBeInTheDocument();
   });
 
   it("adds a later CSV selection to the charts already shown", async () => {

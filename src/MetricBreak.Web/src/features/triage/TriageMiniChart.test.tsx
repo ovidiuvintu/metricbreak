@@ -81,9 +81,25 @@ describe("TriageMiniChart tooltip", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByRole("button", { name: "pump.csv" })).toHaveStyle({
+    expect(screen.getByRole("button", { name: "pump.csv" }).parentElement).toHaveStyle({
       borderColor: theme.palette.success.main,
     });
+  });
+
+  it("removes the chart without opening it", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onRemove = vi.fn();
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <TriageMiniChart file={createFile()} onOpen={onOpen} onRemove={onRemove} />
+      </ThemeProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Remove pump.csv" }));
+
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("stays green when the file has data problems but no rule was violated", () => {
@@ -112,7 +128,7 @@ describe("TriageMiniChart tooltip", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByRole("button", { name: "pump.csv" })).toHaveStyle({
+    expect(screen.getByRole("button", { name: "pump.csv" }).parentElement).toHaveStyle({
       borderColor: theme.palette.success.main,
     });
   });

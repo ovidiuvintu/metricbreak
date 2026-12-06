@@ -1,4 +1,5 @@
-import { Box, Tooltip, Typography } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import { Box, IconButton, Tooltip, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
@@ -15,10 +16,12 @@ export function TriageMiniChart({
   file,
   busy = false,
   onOpen,
+  onRemove,
 }: {
   file: TriageFile;
   busy?: boolean;
   onOpen: () => void;
+  onRemove?: () => void;
 }) {
   const theme = useTheme();
   const issues = fileHasIssues(file);
@@ -40,6 +43,26 @@ export function TriageMiniChart({
   };
 
   return (
+    <Box
+      sx={{
+        position: "relative",
+        bgcolor: "background.paper",
+        border: 2,
+        borderColor: issues ? "error.main" : "success.main",
+        borderRadius: 1,
+      }}
+    >
+    {onRemove && (
+      <IconButton
+        size="small"
+        aria-label={`Remove ${file.fileName}`}
+        disabled={busy}
+        onClick={onRemove}
+        sx={{ position: "absolute", top: 2, right: 2, zIndex: 1 }}
+      >
+        <CloseIcon fontSize="small" />
+      </IconButton>
+    )}
     <Tooltip
       title={<RuleTooltip file={file} />}
       placement="top"
@@ -60,11 +83,11 @@ export function TriageMiniChart({
         width: "100%",
         m: 0,
         p: 1,
+        pr: onRemove ? 4.5 : 1,
         textAlign: "left",
         color: "text.primary",
-        bgcolor: "background.paper",
-        border: 2,
-        borderColor: issues ? "error.main" : "success.main",
+        bgcolor: "transparent",
+        border: 0,
         borderRadius: 1,
         cursor: busy ? "wait" : "pointer",
         font: "inherit",
@@ -87,6 +110,7 @@ export function TriageMiniChart({
       )}
     </Box>
     </Tooltip>
+    </Box>
   );
 }
 

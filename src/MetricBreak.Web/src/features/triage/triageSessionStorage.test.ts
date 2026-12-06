@@ -36,6 +36,7 @@ const sessionState: TriageSessionState = {
     parserVersion: "1.0.0",
     folderPath: "C:/Telemetry/BatchA",
   },
+  removedFilePaths: [],
 };
 
 afterEach(() => {
