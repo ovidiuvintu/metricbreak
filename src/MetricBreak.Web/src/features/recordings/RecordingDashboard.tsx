@@ -71,6 +71,8 @@ import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
 import { projectApi } from "../projects/projectApi";
 import { FirstInvestigationGuide } from "./FirstInvestigationGuide";
+import { HitChangePanel } from "./HitChangePanel";
+import { breakpointChannelIdsFor, hitChannelIds } from "./hitChange";
 import {
   FIRST_INVESTIGATION_FILE,
   FIRST_INVESTIGATION_URL,
@@ -114,6 +116,7 @@ import type { SampleRangeItem } from "./sampleTypes";
 interface PinnedBreakpointHit {
   sequence: number;
   breakpointId: string | null;
+  channelId: string | null;
   label: string | null;
 }
 
@@ -933,6 +936,7 @@ export function RecordingDashboard({
     setBreakpointHit({
       sequence: stop.sequence,
       breakpointId: hit?.breakpointId ?? null,
+      channelId: hit?.channelId ?? null,
       label,
     });
     setInspectorTab(2);
@@ -2450,6 +2454,7 @@ export function RecordingDashboard({
         ? {
             sequence: savedHit.sequenceNumber,
             breakpointId: savedHit.breakpointId ?? null,
+            channelId: null,
             label: savedHit.label ?? null,
           }
         : null);
@@ -2764,15 +2769,35 @@ export function RecordingDashboard({
           />
         )}
 
-        {breakpointHit && section === "recordings" && (
-          <Alert
-            severity="info"
-            sx={{ flexShrink: 0, mb: 0.5 }}
+        {breakpointHit && section === "recordings" && session && (
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1}
+            sx={{ flexShrink: 0, mb: 0.5, alignItems: "flex-start" }}
           >
-            Breakpoint hit at sample {breakpointHit.sequence.toLocaleString()}
-            {breakpointHit.label ? ` (${breakpointHit.label})` : ""}.
-            Step backward to inspect the lead-up. This event stays pinned when the cursor moves.
-          </Alert>
+            <Alert severity="info" sx={{ flex: 1 }}>
+              Breakpoint hit at sample {breakpointHit.sequence.toLocaleString()}
+              {breakpointHit.label ? ` (${breakpointHit.label})` : ""}.
+              Step backward to inspect the lead-up. This event stays pinned when the cursor moves.
+            </Alert>
+            <HitChangePanel
+              key={`${breakpointHit.breakpointId ?? "hit"}:${breakpointHit.sequence}`}
+              sessionId={session.sessionId}
+              hitSequence={breakpointHit.sequence}
+              breakpointChannelIds={hitChannelIds(
+                breakpointHit.channelId,
+                breakpointChannelIdsFor(breakpointHit.breakpointId, breakpoints, compositeBreakpoints),
+              )}
+              watchedChannelIds={selectedChannelIds}
+              onJumpToSample={(sequence) => void handleSeek(sequence)}
+              onBookmark={(payload) => handleQuickBookmark({
+                sequence: payload.sequence,
+                timestampNanoseconds: payload.timestampNanoseconds,
+                title: payload.title,
+                annotation: payload.annotation,
+              })}
+            />
+          </Stack>
         )}
 
         {(loadError || importSuccess) && (
