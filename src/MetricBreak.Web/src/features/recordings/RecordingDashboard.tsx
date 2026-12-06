@@ -63,6 +63,7 @@ import {
 import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashboard";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
+import { useProjectLocation } from "../projects/useProjectLocation";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
 import { projectApi } from "../projects/projectApi";
@@ -279,8 +280,13 @@ export function RecordingDashboard({
   const [saveInvestigationDescription, setSaveInvestigationDescription] = useState("");
   const [saveInvestigationProjectId, setSaveInvestigationProjectId] = useState("");
   const [saveInvestigationProjects, setSaveInvestigationProjects] = useState<ProjectSummary[]>([]);
-  const [saveNewProjectName, setSaveNewProjectName] = useState("");
-  const [saveNewProjectRoot, setSaveNewProjectRoot] = useState("");
+  const {
+    name: saveNewProjectName,
+    setName: setSaveNewProjectName,
+    rootPath: saveNewProjectRoot,
+    setRootPath: setSaveNewProjectRoot,
+    reset: resetNewProjectLocation,
+  } = useProjectLocation();
   const [firstInvestigationGuide, setFirstInvestigationGuide] = useState(false);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
@@ -1791,8 +1797,7 @@ export function RecordingDashboard({
     const suggestedName = suggestedInvestigationName(session.recordingName);
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
-    setSaveNewProjectName("");
-    setSaveNewProjectRoot("");
+    resetNewProjectLocation();
     setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : "");
     setSaveInvestigationName(
       updating ? (context.investigationName?.trim() || suggestedName) : suggestedName,
@@ -1806,7 +1811,7 @@ export function RecordingDashboard({
     }
 
     setSaveInvestigationOpen(true);
-  }, [context.investigationId, context.investigationName, investigationNotes, savedProjectId, session]);
+  }, [context.investigationId, context.investigationName, investigationNotes, resetNewProjectLocation, savedProjectId, session]);
 
   const handleSaveInvestigation = async () => {
     if (!session) return;
