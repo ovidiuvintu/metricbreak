@@ -346,14 +346,15 @@ function formatSampleValue(sample: SampleRangeItem, channelId: string): string {
   return numeric == null ? "N/A" : numeric.toLocaleString();
 }
 
-function visibleNoDataSpan(start: number, end: number, pageStart: number, pageEnd: number): [number, number] {
+function noDataAxisSpan(start: number, end: number, pageStart: number, pageEnd: number): [number, number] {
+  const left = Math.max(pageStart, start - 0.5);
+  const right = Math.min(pageEnd, end + 0.5);
+  return [left, Math.max(left + 0.25, right)];
+}
+
+function noDataLabelFits(start: number, end: number, pageStart: number, pageEnd: number): boolean {
   const visible = Math.max(1, pageEnd - pageStart);
-  const natural = Math.max(1, end - start + 1);
-  const minWidth = visible * 0.02;
-  const pad = natural < minWidth ? (minWidth - natural) / 2 : 0;
-  const left = Math.max(pageStart, start - 0.5 - pad);
-  const right = Math.min(pageEnd, end + 0.5 + pad);
-  return [left, Math.max(left + 1, right)];
+  return (end - start + 1) / visible >= 0.06;
 }
 
 function findNoDataWindows(samples: SampleRangeItem[], channelIds: string[]) {
@@ -1844,7 +1845,7 @@ export function RecordingChart({
       animation: false,
       z: 3,
       itemStyle: {
-        color: darkChart ? "rgba(186,210,230,0.38)" : "rgba(51,65,85,0.24)",
+        color: darkChart ? "rgba(186,210,230,0.62)" : "rgba(51,65,85,0.40)",
         borderColor: darkChart ? "rgba(226,232,240,0.92)" : "rgba(30,41,59,0.80)",
         borderWidth: 2,
       },
@@ -1860,8 +1861,11 @@ export function RecordingChart({
         formatter: "No Data",
       },
       data: noDataWindows.map(({ start, end }) => {
-        const [left, right] = visibleNoDataSpan(start, end, pageStart, pageEnd);
-        return [{ xAxis: left }, { xAxis: right }];
+        const [left, right] = noDataAxisSpan(start, end, pageStart, pageEnd);
+        const label = noDataLabelFits(start, end, pageStart, pageEnd)
+          ? undefined
+          : { show: false };
+        return [{ xAxis: left, label }, { xAxis: right }];
       }),
     };
 
