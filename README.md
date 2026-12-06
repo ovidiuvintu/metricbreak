@@ -119,7 +119,7 @@ In **Recordings**, choose **Add breakpoint**, select a numeric channel, and set 
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
 - The Investigations page lists saved investigations beside the bookmarks for the one you select.
 - **Excel**, beside the bookmark list, downloads a workbook of the bookmarks. A draft is saved with the investigation as part of that download. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and the range visible on the chart. A zoom that leaves the bookmark sample outside that range keeps a short span, 40 samples before the bookmark and 10 after. Older bookmarks, which have no saved view, use the investigation's channels and that same short span. The original CSV stays the full recording.
-- **HTML report**, beside Excel, saves any unsaved investigation changes and downloads a standalone file with the breakpoint hit or replay position, charts, and notes. Open the file in a browser, including offline.
+- **HTML report**, beside Excel, saves any unsaved investigation changes and downloads a standalone file with the breakpoint hit and its saved rule, or the replay position, along with charts and notes. The saved rule includes its comparison, threshold or expected value, and any hold, rate-of-change, or flatline settings. Composite rules show the AND or OR operator and list each condition. Open the file in a browser, including offline.
 - **Job**, beside Excel, downloads one sheet per channel on the chart. Each sheet is that channel for every sample in the recording, with a line chart. A draft is saved first so the sheets match the channels on screen.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
@@ -255,7 +255,8 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 ### Make investigations shareable
 
 - [x] Export a standalone HTML investigation report with charts and notes.
-- [ ] Include breakpoint definitions, hit timestamps, surrounding samples, notes, and source integrity metadata.
+- [x] Include the saved breakpoint definition, hit timestamp, and notes in the HTML report.
+- [ ] Add a surrounding-sample table and source integrity metadata to the HTML report.
 - [ ] Add categorical and Boolean state-transition timelines.
 - [ ] Improve portability of projects between machines.
 

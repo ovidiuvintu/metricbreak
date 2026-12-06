@@ -6,7 +6,10 @@ using System.Text.Json;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
+using MetricBreak.Api.Investigations;
+using MetricBreak.Domain.Breakpoints;
 using MetricBreak.Domain.Recordings;
+using Microsoft.Extensions.DependencyInjection;
 using Chart = DocumentFormat.OpenXml.Drawing.Charts;
 
 namespace MetricBreak.Api.Tests.Sessions;
@@ -754,6 +757,7 @@ public sealed class InvestigationBookmarkEndpointTests
             Assert.Contains("<h1>Pump trip investigation</h1>", html);
             Assert.Contains("<h2>Breakpoint hit</h2>", html);
             Assert.Contains("Pressure &gt; 9000", html);
+            Assert.Contains("Saved breakpoint definition unavailable.", html);
             Assert.Contains("Sample 2", html);
             Assert.Contains("2026-11-08 10:00:01.000 UTC", html);
             Assert.Contains("<svg", html);
@@ -769,6 +773,62 @@ public sealed class InvestigationBookmarkEndpointTests
         finally
         {
             DeleteRoot(rootPath);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("And")]
+    [InlineData("Or")]
+    public async Task ExportHtml_DisplaysThePinnedHitsSavedBreakpointDefinition(string? logic)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var sessionId = await CreateSessionAsync(client);
+        Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
+        Assert.NotNull(investigation);
+
+        var hold = new StatefulBreakpointOptions(MinHoldSamples: 4, MinHoldSeconds: 2.5);
+        var pinned = logic is null
+            ? new BreakpointExportSnapshot(Guid.NewGuid(), "Pressure", "GreaterThan", 9000, true, Stateful: hold)
+            : new BreakpointExportSnapshot(Guid.NewGuid(), "", logic, 0, true, Conditions:
+            [
+                new("Pressure", "GreaterThan", 9000, Stateful: hold),
+                new("Rate", "LessThan", -125, Stateful: new(StatefulConditionKind.RateOfChange, LookbackSamples: 5)),
+                new("Rate", "GreaterThan", 10, Stateful: new(StatefulConditionKind.RateOfChange, UseAbsoluteRate: true)),
+                new("Pressure", "Equal", 0, Stateful: new(StatefulConditionKind.Flatline,
+                    FlatlineTolerance: 0.25, IgnoreZeroValues: false, MinWindowSamples: 12)),
+                new("Mode", "NotEqual", 0, Value: "<idle>"),
+            ]);
+        var unrelated = new BreakpointExportSnapshot(Guid.NewGuid(), "Unrelated", "LessThan", 290, true);
+        var store = factory.Services.GetRequiredService<SessionInvestigationStore>();
+        store.Save(investigation with
+        {
+            Breakpoints = [unrelated, pinned],
+            Session = investigation.Session with { BreakpointHit = new(2, pinned.BreakpointId, null) },
+        });
+
+        using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("<h3>Saved breakpoint definition</h3>", html);
+        Assert.Contains("Pressure &gt; 9000", html);
+        Assert.Contains("Minimum hold: 2.5 seconds", html);
+        Assert.Contains("Minimum hold samples: 4", html);
+        Assert.DoesNotContain("Unrelated", html);
+
+        if (logic is not null)
+        {
+            Assert.Contains($"Composite {logic.ToUpperInvariant()}", html);
+            Assert.Contains("Rate signed rate of change &lt; -125 per second", html);
+            Assert.Contains("Lookback samples: 5", html);
+            Assert.Contains("Rate absolute rate of change &gt; 10 per second", html);
+            Assert.Contains("Pressure flatline", html);
+            Assert.Contains("Tolerance: 0.25", html);
+            Assert.Contains("Minimum window samples: 12", html);
+            Assert.Contains("Ignore zero values: No", html);
+            Assert.Contains("Mode != &lt;idle&gt;", html);
+            Assert.DoesNotContain("<idle>", html);
         }
     }
 
