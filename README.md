@@ -102,7 +102,8 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Local project manifests under `.metricbreak`.
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
 - The Investigations page lists saved investigations beside the bookmarks for the one you select.
-- **Excel**, beside the bookmark list, downloads a workbook of the saved bookmarks. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and window saved with the bookmark. A view of the whole recording, or a page that has not been zoomed, keeps those channels and uses a short span, 40 samples before the bookmark and 10 after. Older bookmarks, which have no saved view, use the investigation's channels and that same short span. The original CSV stays the full recording.
+- **Excel**, beside the bookmark list, downloads a workbook of the bookmarks. A draft is saved with the investigation as part of that download. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and the range visible on the chart. A zoom that leaves the bookmark sample outside that range keeps a short span, 40 samples before the bookmark and 10 after. Older bookmarks, which have no saved view, use the investigation's channels and that same short span. The original CSV stays the full recording.
+- **Job**, beside Excel, downloads one sheet per channel on the chart. Each sheet is that channel for every sample in the recording, with a line chart. A draft is saved first so the sheets match the channels on screen.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
 

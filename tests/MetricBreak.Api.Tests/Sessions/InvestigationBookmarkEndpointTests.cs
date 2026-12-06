@@ -602,6 +602,69 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    [Fact]
+    public async Task ExportChannels_WritesEverySampleOfEachSelectedChannel()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+
+        var rootPath = CreateRootPath();
+
+        try
+        {
+            const int sampleCount = 5001;
+            var csv = new StringBuilder();
+            csv.Append("Timestamp,Pressure,Rate\n");
+            var start = DateTimeOffset.Parse("2026-11-08T10:00:00Z");
+            for (var i = 0; i < sampleCount; i++)
+            {
+                csv.Append(start.AddSeconds(i).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"));
+                csv.Append(',');
+                csv.Append(i.ToString());
+                csv.Append(',');
+                csv.Append((i * 10).ToString());
+                csv.Append('\n');
+            }
+
+            var (projectId, investigationId) =
+                await ExportInvestigationAsync(client, rootPath, csv.ToString(), ["Pressure"]);
+
+            using var response = await client.GetAsync(
+                $"/api/investigations/{investigationId}/channels.xlsx?projectId={projectId}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.EndsWith(
+                "channels.xlsx",
+                response.Content.Headers.ContentDisposition?.FileNameStar
+                    ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            using var stream = new MemoryStream(bytes);
+            using var workbook = new XLWorkbook(stream);
+            var sheet = Assert.Single(workbook.Worksheets);
+            Assert.Equal("Pressure", sheet.Name);
+            Assert.Equal("Channel", sheet.Cell(1, 1).GetString());
+            Assert.Equal("Pressure", sheet.Cell(1, 2).GetString());
+            Assert.Equal(sampleCount, sheet.Cell(3, 2).GetDouble());
+            Assert.Equal("Sample", sheet.Cell(5, 1).GetString());
+            Assert.Equal("Pressure", sheet.Cell(5, 4).GetString());
+            Assert.Equal(0, sheet.Cell(6, 1).GetDouble());
+            Assert.Equal(0, sheet.Cell(6, 4).GetDouble());
+            Assert.Equal(sampleCount - 1, sheet.Cell(6 + sampleCount - 1, 1).GetDouble());
+            Assert.Equal(sampleCount - 1, sheet.Cell(6 + sampleCount - 1, 4).GetDouble());
+            Assert.Equal(XLDataType.Text, sheet.Cell(6, 2).DataType);
+
+            using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+            var formulas = ChartFormulas(package, "Pressure");
+            Assert.Contains(
+                formulas,
+                formula => formula.Contains("$D$6:$D$5006", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
     private static IReadOnlyList<string> ChartFormulas(
         SpreadsheetDocument package,
         string sheetName)
@@ -646,10 +709,17 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    private static Task<(Guid ProjectId, Guid InvestigationId)> ExportInvestigationAsync(
+        HttpClient client,
+        string rootPath,
+        string csvContent) =>
+        ExportInvestigationAsync(client, rootPath, csvContent, selectedChannelNames: null);
+
     private static async Task<(Guid ProjectId, Guid InvestigationId)> ExportInvestigationAsync(
         HttpClient client,
         string rootPath,
-        string csvContent)
+        string csvContent,
+        IReadOnlyList<string>? selectedChannelNames)
     {
         Guid projectId;
 
@@ -667,9 +737,22 @@ public sealed class InvestigationBookmarkEndpointTests
 
         var sessionId = await CreateSessionAsync(client, csvContent);
 
-        using var exportResponse = await client.PostAsync(
-            $"/api/sessions/{sessionId}/export?projectId={projectId}",
-            content: null);
+        using var exportResponse = selectedChannelNames is null
+            ? await client.PostAsync(
+                $"/api/sessions/{sessionId}/export?projectId={projectId}",
+                content: null)
+            : await client.PostAsJsonAsync(
+                $"/api/sessions/{sessionId}/export?projectId={projectId}",
+                new
+                {
+                    name = "Job channels",
+                    uiState = new
+                    {
+                        selectedChannelIds = Array.Empty<string>(),
+                        rightAxisChannelIds = Array.Empty<string>(),
+                        selectedChannelNames,
+                    },
+                });
 
         using var exportJson = await ReadJsonAsync(exportResponse);
 

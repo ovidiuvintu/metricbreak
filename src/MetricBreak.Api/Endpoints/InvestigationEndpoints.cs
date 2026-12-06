@@ -426,6 +426,34 @@ internal static class InvestigationEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status400BadRequest);
 
+        app.MapGet(
+            "/api/investigations/{investigationId:guid}/channels.xlsx",
+            (
+                Guid investigationId,
+                [FromQuery] Guid? projectId,
+                InvestigationBookmarkWorkbookService workbooks) =>
+            {
+                if (!workbooks.TryBuildChannels(
+                        projectId,
+                        investigationId,
+                        out var file,
+                        out var error)
+                    || file is null)
+                {
+                    return ToBookmarkErrorResult(error);
+                }
+
+                return Results.File(
+                    file.Content,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    file.FileName);
+            })
+            .WithName("ExportInvestigationChannelWorkbook")
+            .WithTags(_investigationTag)
+            .Produces(StatusCodes.Status200OK, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status400BadRequest);
+
         app.MapPost(
             "/api/investigations/{investigationId:guid}/bookmarks",
             (

@@ -17,8 +17,10 @@ public sealed class InvestigationBookmarkWorkbookService
     private const int _spanBefore = 40;
     private const int _spanAfter = 10;
     private const int _maxWindow = 5000;
+    private const int _pageSize = 5000;
     private const int _maxChannels = 64;
     private const int _headerRow = 6;
+    private const int _channelHeaderRow = 5;
 
     private static readonly char[] _invalidSheetChars = [':', '\\', '/', '?', '*', '[', ']'];
 
@@ -103,6 +105,71 @@ public sealed class InvestigationBookmarkWorkbookService
         workbook.SaveAs(stream);
         BookmarkWorkbookCharts.Add(stream, charts);
         file = new BookmarkWorkbookFile(stream.ToArray(), WorkbookFileName(investigation));
+        return true;
+    }
+
+    /// <summary>
+    /// One sheet per channel on the investigation, covering every sample in the recording.
+    /// </summary>
+    public bool TryBuildChannels(
+        Guid? projectId,
+        Guid investigationId,
+        out BookmarkWorkbookFile? file,
+        out ProjectStoreError? error)
+    {
+        file = null;
+        error = null;
+
+        if (!TryLoad(projectId, investigationId, out var investigation, out error) ||
+            investigation is null)
+        {
+            return false;
+        }
+
+        if (!TryResolveRecording(investigation, out var recordingId, out var sampleCount, out error))
+        {
+            return false;
+        }
+
+        if (!TryReadChannels(recordingId, out var available, out error))
+        {
+            return false;
+        }
+
+        var channels = ResolveJobChannels(investigation, available);
+        if (channels.Count == 0)
+        {
+            error = new ProjectStoreError(
+                "NoChannels",
+                "Select a channel before exporting the job workbook.");
+            return false;
+        }
+
+        using var workbook = new XLWorkbook();
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var charts = new List<BookmarkChartRequest>();
+
+        foreach (var channel in channels)
+        {
+            var sheetName = UniqueSheetName(channel.Name, 0, usedNames);
+            var sheet = workbook.Worksheets.Add(sheetName);
+            if (!TryWriteChannelSheet(
+                    sheet,
+                    sheetName,
+                    recordingId,
+                    sampleCount,
+                    channel,
+                    charts,
+                    out error))
+            {
+                return false;
+            }
+        }
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        BookmarkWorkbookCharts.Add(stream, charts);
+        file = new BookmarkWorkbookFile(stream.ToArray(), ChannelWorkbookFileName(investigation));
         return true;
     }
 
@@ -515,6 +582,153 @@ public sealed class InvestigationBookmarkWorkbookService
             ? seconds.ToString(CultureInfo.InvariantCulture)
             : string.Concat(seconds.ToString(CultureInfo.InvariantCulture), ".", fraction);
         return string.Concat(negative ? "-" : "", body, " s");
+    }
+
+    private bool TryReadChannels(
+        Guid recordingId,
+        out IReadOnlyList<RecordingSampleChannelResponse> channels,
+        out ProjectStoreError? error)
+    {
+        channels = [];
+        if (!_samples.TryRead(recordingId, 0, 1, out var window, out var readError, out _) ||
+            window is null)
+        {
+            error = new ProjectStoreError(
+                "SampleReadFailed",
+                readError ?? "Unable to read the recording.");
+            return false;
+        }
+
+        channels = window.Channels;
+        error = null;
+        return true;
+    }
+
+    private static IReadOnlyList<RecordingSampleChannelResponse> ResolveJobChannels(
+        ExportedInvestigation investigation,
+        IReadOnlyList<RecordingSampleChannelResponse> available)
+    {
+        var selected = investigation.UiState?.SelectedChannelNames;
+        IReadOnlyList<string> names = selected is { Count: > 0 }
+            ? selected
+            : available.Select(channel => channel.Name).ToArray();
+
+        var channels = new List<RecordingSampleChannelResponse>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in names)
+        {
+            if (channels.Count >= _maxChannels)
+                break;
+
+            var name = raw?.Trim();
+            if (string.IsNullOrEmpty(name) || !seen.Add(name))
+                continue;
+
+            var matched = Match(name, available);
+            if (matched is not null)
+                channels.Add(matched);
+        }
+
+        return channels;
+    }
+
+    private bool TryWriteChannelSheet(
+        IXLWorksheet sheet,
+        string sheetName,
+        Guid recordingId,
+        long sampleCount,
+        RecordingSampleChannelResponse channel,
+        List<BookmarkChartRequest> charts,
+        out ProjectStoreError? error)
+    {
+        error = null;
+        sheet.Cell(1, 1).Value = "Channel";
+        sheet.Cell(2, 1).Value = "Unit";
+        sheet.Cell(3, 1).Value = "Samples";
+        sheet.Cell(1, 2).Value = channel.Name;
+        sheet.Cell(2, 2).Value = channel.Unit?.Trim() ?? "";
+        sheet.Cell(3, 2).Value = sampleCount;
+        sheet.Range(1, 1, 3, 1).Style.Font.Bold = true;
+        sheet.Column(1).Width = 14;
+        sheet.Column(2).Width = 28;
+
+        sheet.Cell(_channelHeaderRow, 1).Value = "Sample";
+        sheet.Cell(_channelHeaderRow, 2).Value = "Timestamp";
+        sheet.Cell(_channelHeaderRow, 3).Value = "Time";
+        sheet.Cell(_channelHeaderRow, 4).Value = ColumnHeader(channel);
+        sheet.Range(_channelHeaderRow, 1, _channelHeaderRow, 4).Style.Font.Bold = true;
+
+        var row = _channelHeaderRow + 1;
+        var numeric = false;
+        for (long start = 0; start < sampleCount;)
+        {
+            var count = (int)Math.Min(_pageSize, sampleCount - start);
+            if (!_samples.TryRead(recordingId, start, count, out var window, out var readError, out _) ||
+                window is null)
+            {
+                error = new ProjectStoreError(
+                    "SampleReadFailed",
+                    readError ?? "Unable to read the recording.");
+                return false;
+            }
+
+            if (window.Samples.Count == 0)
+                break;
+
+            foreach (var sample in window.Samples)
+            {
+                sheet.Cell(row, 1).Value = sample.Sequence;
+                var timestamp = sheet.Cell(row, 2);
+                timestamp.Style.NumberFormat.Format = "@";
+                timestamp.Value = sample.TimestampNanoseconds;
+                sheet.Cell(row, 3).Value = FormatSampleTime(sample.TimestampNanoseconds);
+                WriteSampleValue(sheet.Cell(row, 4), sample, channel.ChannelId);
+                if (!numeric &&
+                    sample.Channels.TryGetValue(channel.ChannelId, out var number) &&
+                    number is double value &&
+                    double.IsFinite(value))
+                {
+                    numeric = true;
+                }
+
+                row++;
+            }
+
+            start += window.Samples.Count;
+        }
+
+        var lastRow = row - 1;
+        sheet.Column(2).Width = 22;
+        sheet.Column(3).Width = 26;
+        sheet.Column(4).Width = 18;
+        sheet.SheetView.FreezeRows(_channelHeaderRow);
+        if (lastRow >= _channelHeaderRow + 1)
+            sheet.Range(_channelHeaderRow, 1, lastRow, 4).SetAutoFilter();
+
+        if (numeric && lastRow >= _channelHeaderRow + 1)
+        {
+            charts.Add(new BookmarkChartRequest(
+                sheetName,
+                ColumnHeader(channel),
+                _channelHeaderRow + 1,
+                lastRow,
+                BookmarkRow: -1,
+                CategoryColumn: 1,
+                AnchorColumn: 4,
+                [new BookmarkChartSeries(ColumnHeader(channel), 4, false)]));
+        }
+
+        return true;
+    }
+
+    private static string ChannelWorkbookFileName(ExportedInvestigation investigation)
+    {
+        var bookmarksName = WorkbookFileName(investigation);
+        const string suffix = " bookmarks.xlsx";
+        if (bookmarksName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            return bookmarksName[..^suffix.Length] + " channels.xlsx";
+
+        return "investigation channels.xlsx";
     }
 
     private static string UniqueSheetName(
