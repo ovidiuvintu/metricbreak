@@ -1,0 +1,177 @@
+using MetricBreak.Api.Sessions;
+using MetricBreak.Ingestion.Csv;
+
+namespace MetricBreak.Api.Recordings;
+
+public sealed record RecordingSampleChannelResponse(
+    Guid ChannelId,
+    string Name,
+    string? Unit);
+
+public sealed record RecordingSampleWindowResponse(
+    Guid RecordingId,
+    long Start,
+    int Count,
+    long TotalSamples,
+    IReadOnlyList<RecordingSampleChannelResponse> Channels,
+    IReadOnlyList<SampleRangeItemResponse> Samples);
+
+public sealed class RecordingSampleWindowService
+{
+    private const int _maxCount = 5000;
+    private const int _cacheLimit = 3;
+
+    private readonly RecordingCatalogStore _catalog;
+    private readonly CsvRecordingImporter _importer;
+    private readonly object _gate = new();
+    private readonly Dictionary<Guid, CachedRecording> _cache = new();
+
+    public RecordingSampleWindowService(
+        RecordingCatalogStore catalog,
+        CsvRecordingImporter importer)
+    {
+        _catalog = catalog;
+        _importer = importer;
+    }
+
+    public bool TryRead(
+        Guid recordingId,
+        long start,
+        int count,
+        out RecordingSampleWindowResponse? response,
+        out string? error,
+        out int statusCode)
+    {
+        response = null;
+        error = null;
+        statusCode = StatusCodes.Status200OK;
+
+        if (start < 0)
+        {
+            error = "Start must be non-negative.";
+            statusCode = StatusCodes.Status400BadRequest;
+            return false;
+        }
+
+        if (count < 1 || count > _maxCount)
+        {
+            error = $"Count must be between 1 and {_maxCount}.";
+            statusCode = StatusCodes.Status400BadRequest;
+            return false;
+        }
+
+        lock (_gate)
+        {
+            if (!TryGetImported(recordingId, out var imported, out error, out statusCode) ||
+                imported is null)
+            {
+                return false;
+            }
+
+            var reader = imported.Reader;
+            var totalSamples = reader.SampleCount;
+            var available = start >= totalSamples
+                ? 0L
+                : Math.Min((long)count, totalSamples - start);
+            var samples = new List<SampleRangeItemResponse>(checked((int)available));
+
+            for (long offset = 0; offset < available; offset++)
+            {
+                var sample = reader.Read(start + offset);
+                samples.Add(new SampleRangeItemResponse(
+                    Sequence: sample.SequenceNumber,
+                    TimestampNanoseconds: sample.Timestamp.UnixNanoseconds.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture),
+                    Channels: sample.Values.ToDictionary(
+                        pair => pair.Key,
+                        pair => pair.Value))
+                {
+                    TypedChannels = TypedChannelResponseMapper.Map(sample),
+                });
+            }
+
+            response = new RecordingSampleWindowResponse(
+                recordingId,
+                start,
+                samples.Count,
+                totalSamples,
+                imported.Channels
+                    .Select(channel => new RecordingSampleChannelResponse(
+                        channel.Id,
+                        channel.Name,
+                        channel.Unit))
+                    .ToArray(),
+                samples);
+            return true;
+        }
+    }
+
+    private bool TryGetImported(
+        Guid recordingId,
+        out ImportedCsvRecording? imported,
+        out string? error,
+        out int statusCode)
+    {
+        imported = null;
+        error = null;
+        statusCode = StatusCodes.Status200OK;
+
+        if (!_catalog.TryGet(recordingId, out var entry) || entry is null)
+        {
+            error = "Recording was not found.";
+            statusCode = StatusCodes.Status404NotFound;
+            return false;
+        }
+
+        if (_cache.TryGetValue(recordingId, out var cached) &&
+            string.Equals(cached.ContentHash, entry.SourceContentHash, StringComparison.OrdinalIgnoreCase))
+        {
+            imported = cached.Imported;
+            return true;
+        }
+
+        var archivePath = _catalog.GetArchiveFilePath(entry);
+        if (!File.Exists(archivePath))
+        {
+            error = "Recording archive file is missing.";
+            statusCode = StatusCodes.Status409Conflict;
+            return false;
+        }
+
+        try
+        {
+            imported = _importer.Import(
+                archivePath,
+                entry.ReadTimestampMapping(),
+                recordingId: entry.RecordingId);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or FormatException or InvalidDataException)
+        {
+            error = exception.Message;
+            statusCode = StatusCodes.Status400BadRequest;
+            return false;
+        }
+
+        if (!string.Equals(
+                imported.Recording.Source.ContentHash,
+                entry.SourceContentHash,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Archived recording content does not match catalog metadata.";
+            statusCode = StatusCodes.Status409Conflict;
+            return false;
+        }
+
+        _cache[recordingId] = new CachedRecording(entry.SourceContentHash, imported);
+        while (_cache.Count > _cacheLimit)
+        {
+            var oldest = _cache.Keys.First(id => id != recordingId);
+            _cache.Remove(oldest);
+        }
+
+        return true;
+    }
+
+    private sealed record CachedRecording(string ContentHash, ImportedCsvRecording Imported);
+}

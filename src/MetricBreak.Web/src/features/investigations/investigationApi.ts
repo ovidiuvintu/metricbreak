@@ -98,6 +98,11 @@ export const investigationApi = {
             name?: string | null;
             description?: string | null;
         };
+        recording?: {
+            recordingId: string;
+            recordingName: string;
+            sampleCount: number;
+        };
         uiState?: {
             selectedChannelIds: string[];
             rightAxisChannelIds: string[];

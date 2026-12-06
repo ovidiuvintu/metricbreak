@@ -289,6 +289,40 @@ public sealed class WorkspaceInvestigationEndpointTests
         }
     }
 
+    [Fact]
+    public async Task RecordingSampleWindow_ReadsArchivedSpanWithoutASession()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+
+        Guid recordingId;
+        using (var created = await client.PostAsync(
+                   "/api/sessions",
+                   CreateCsvUploadContent(_csvContent, "recording.csv")))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var json = await ReadJsonAsync(created);
+            recordingId = json.RootElement.GetProperty("recordingId").GetGuid();
+        }
+
+        using var response = await client.GetAsync(
+            $"/api/recordings/{recordingId}/samples?start=1&count=1");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var window = await ReadJsonAsync(response);
+        var root = window.RootElement;
+        Assert.Equal(recordingId, root.GetProperty("recordingId").GetGuid());
+        Assert.Equal(1, root.GetProperty("count").GetInt32());
+        Assert.Equal(3, root.GetProperty("totalSamples").GetInt64());
+
+        var pressure = root.GetProperty("channels")
+            .EnumerateArray()
+            .Single(channel => channel.GetProperty("name").GetString() == "Pressure");
+        var pressureId = pressure.GetProperty("channelId").GetString()!;
+        var sample = root.GetProperty("samples")[0];
+        Assert.Equal(1, sample.GetProperty("sequence").GetInt64());
+        Assert.Equal(8700d, sample.GetProperty("channels").GetProperty(pressureId).GetDouble());
+    }
+
     private static async Task<Guid> CreateSessionAsync(
         HttpClient client,
         string csvContent = _csvContent,
