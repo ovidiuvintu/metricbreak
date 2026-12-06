@@ -378,6 +378,7 @@ export function RecordingDashboard({
   const [restoreChartViewport, setRestoreChartViewport] =
     useState<InvestigationUiState["chartViewport"]>(null);
   const chartViewportReaderRef = useRef<ChartViewportReader | null>(null);
+  const retainedChartViewportRef = useRef<InvestigationUiState["chartViewport"]>(null);
   const investigationUiBaselineRef = useRef<{
     investigationId: string;
     snapshot: string;
@@ -1737,6 +1738,7 @@ export function RecordingDashboard({
         investigationId,
         snapshot: snapshotInvestigationUiState(uiState),
       };
+      retainedChartViewportRef.current = uiState.chartViewport ?? null;
     },
     [],
   );
@@ -1804,7 +1806,7 @@ export function RecordingDashboard({
     selectedChannelNames: channelNamesFor(selectedChannelIds),
     rightAxisChannelNames: channelNamesFor(effectiveRightAxisIds),
     axisPins,
-    chartViewport: chartViewportReaderRef.current?.read() ?? null,
+    chartViewport: chartViewportReaderRef.current?.read() ?? retainedChartViewportRef.current,
   }), [selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
 
   const persistInvestigation = async (input: {
@@ -2123,6 +2125,10 @@ export function RecordingDashboard({
 
   const registerChartViewportReader = useCallback(
     (reader: ChartViewportReader | null) => {
+      if (!reader) {
+        const latest = chartViewportReaderRef.current?.read() ?? null;
+        if (latest) retainedChartViewportRef.current = latest;
+      }
       chartViewportReaderRef.current = reader;
     },
     [],
@@ -2522,6 +2528,7 @@ export function RecordingDashboard({
       }
 
       setBookmarkRevision((value) => value + 1);
+      deepLinkStartedRef.current = `${investigationId}:${projectId}`;
       onInvestigationOpened?.(investigationId, projectId);
       onSelectSection("recordings");
     } catch (error) {

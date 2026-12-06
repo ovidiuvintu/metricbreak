@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { TriageCatalogPanel } from "./TriageCatalogPanel";
+import { clearTriageSessionUploads, TriageCatalogPanel } from "./TriageCatalogPanel";
 import type { TriageScan } from "./triageApi";
 
 const recordingApiMocks = vi.hoisted(() => ({
@@ -112,6 +112,7 @@ function saveSessionWithLastScan(
 
 describe("TriageCatalogPanel restore flow", () => {
   beforeEach(() => {
+    clearTriageSessionUploads();
     localStorage.clear();
     recordingApiMocks.importCsv.mockReset();
     triageApiMocks.openFile.mockReset();
@@ -362,6 +363,57 @@ describe("TriageCatalogPanel restore flow", () => {
     const secondBody = triageApiMocks.scanFiles.mock.calls[1][0];
     const names = (secondBody.getAll("files") as File[]).map((file) => file.name);
     expect(names).toEqual(["a.csv", "b.csv"]);
+  });
+
+  it("opens the next chosen CSV after returning to triage", async () => {
+    const user = userEvent.setup();
+    const manifestId = "abababab-abab-abab-abab-abababababab";
+    const onOpened = vi.fn();
+    const uploadScan = (names: string[]): TriageScan => ({
+      ...createScan(manifestId),
+      folderPath: null,
+      files: names.map((name) => ({
+        ...createScan(manifestId).files[0],
+        fileName: name,
+        filePath: name,
+      })),
+    });
+    triageApiMocks.scanFiles.mockResolvedValue(uploadScan(["a.csv", "b.csv"]));
+    triageApiMocks.getManifestScan.mockResolvedValue(uploadScan(["a.csv", "b.csv"]));
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [],
+    });
+    const opened = {
+      sessionId: "99999999-9999-9999-9999-999999999999",
+      recordingId: "88888888-8888-8888-8888-888888888888",
+      recordingName: "b.csv",
+      sampleCount: 2,
+      status: "Ready",
+      warnings: null,
+    };
+    recordingApiMocks.importCsv.mockResolvedValue(opened);
+
+    const first = render(<TriageCatalogPanel onOpened={onOpened} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, [
+      new File(["a"], "a.csv", { type: "text/csv" }),
+      new File(["b"], "b.csv", { type: "text/csv" }),
+    ]);
+    expect(await screen.findByText("b.csv")).toBeInTheDocument();
+
+    first.unmount();
+    render(<TriageCatalogPanel onOpened={onOpened} />);
+    expect(await screen.findByText("Restored from last scan snapshot.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "b.csv, not evaluated" }));
+
+    await waitFor(() => {
+      expect(recordingApiMocks.importCsv).toHaveBeenCalledTimes(1);
+      expect(onOpened).toHaveBeenCalledWith(opened, null);
+    });
+    expect(recordingApiMocks.importCsv.mock.calls[0][0]).toMatchObject({ name: "b.csv" });
   });
 
   it("asks for an uploaded CSV again and opens it at the first match", async () => {
