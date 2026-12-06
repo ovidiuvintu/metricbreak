@@ -13,7 +13,8 @@ public sealed class CsvRecordingImporter
         string filePath,
         TimestampMapping? mapping,
         Guid? recordingId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CsvMissingValues? missingValues = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -41,7 +42,7 @@ public sealed class CsvRecordingImporter
         IndexedCsvTelemetryResult parsed;
         try
         {
-            parsed = new IndexedCsvTelemetryParser()
+            parsed = new IndexedCsvTelemetryParser(missingValues)
                 .Parse(reader, mapping, cancellationToken);
         }
         catch (Exception exception)

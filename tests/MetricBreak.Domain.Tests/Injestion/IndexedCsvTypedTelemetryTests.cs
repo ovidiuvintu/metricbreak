@@ -90,6 +90,57 @@ public sealed class IndexedCsvTypedTelemetryTests
     }
 
     [Fact]
+    public void NumericSentinels_AreMissingAndKeepTheChannelNumeric()
+    {
+        const string csv = """
+            Timestamp,Pressure,Mode
+            2026-11-15T10:00:00Z,12,OFF
+            2026-11-15T10:00:01Z,-999.25,-9999
+            2026-11-15T10:00:02Z,-9999,ON
+            2026-11-15T10:00:03Z,,null
+            2026-11-15T10:00:04Z,n/a,ON
+            2026-11-15T10:00:05Z,nan,ON
+            2026-11-15T10:00:06Z,15,ON
+            """;
+
+        var result = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+
+        Assert.Equal(ChannelValueType.Numeric, result.Channels[0].ValueType);
+        Assert.Equal(ChannelValueType.Categorical, result.Channels[1].ValueType);
+        Assert.Equal(12d, result.Samples[0].GetValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[1].GetTypedValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[2].GetTypedValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[3].GetTypedValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[4].GetTypedValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[5].GetTypedValue(result.Channels[0].Id));
+        Assert.Equal(15d, result.Samples[6].GetValue(result.Channels[0].Id));
+        Assert.Equal("-9999", Assert.IsType<ChannelValue.Categorical>(
+            result.Samples[1].GetTypedValue(result.Channels[1].Id)).Value);
+        Assert.Contains(
+            result.ImportIssues,
+            issue => issue.Contains("-999.25", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CustomNumericSentinels_ReplaceTheDefaultSentinels()
+    {
+        const string csv = """
+            Timestamp,Pressure
+            2026-11-15T10:00:00Z,12
+            2026-11-15T10:00:01Z,-1
+            2026-11-15T10:00:02Z,-9999
+            """;
+
+        var parser = new IndexedCsvTelemetryParser(
+            new CsvMissingValues(numericSentinels: [-1d]));
+        var result = parser.Parse(new StringReader(csv));
+
+        Assert.Equal(ChannelValueType.Numeric, result.Channels[0].ValueType);
+        Assert.Null(result.Samples[1].GetTypedValue(result.Channels[0].Id));
+        Assert.Equal(-9999d, result.Samples[2].GetValue(result.Channels[0].Id));
+    }
+
+    [Fact]
     public void MissingDataTokens_KeepANumericChannelNumeric()
     {
         const string csv = """

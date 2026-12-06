@@ -5,6 +5,13 @@ namespace MetricBreak.Ingestion.Csv;
 
 public sealed class IndexedCsvTelemetryParser
 {
+    private readonly CsvMissingValues _missing;
+
+    public IndexedCsvTelemetryParser(CsvMissingValues? missingValues = null)
+    {
+        _missing = missingValues ?? CsvMissingValues.Default;
+    }
+
     public IndexedCsvTelemetryResult Parse(TextReader reader) =>
         Parse(reader, mapping: null);
 
@@ -97,7 +104,7 @@ public sealed class IndexedCsvTelemetryParser
         {
             var measured = stamped
                 .Select(row => row.Values[column])
-                .Where(value => !IsExplicitMissingToken(value) && value.Length != 0)
+                .Where(value => !_missing.IsTextMissing(value))
                 .ToArray();
 
             if (measured.Length == 0)
@@ -113,9 +120,10 @@ public sealed class IndexedCsvTelemetryParser
             else
                 types[column] = ChannelValueType.Categorical;
 
+            var numericChannel = types[column] == ChannelValueType.Numeric;
             var example = stamped
                 .Select(row => row.Values[column])
-                .FirstOrDefault(IsExplicitMissingToken);
+                .FirstOrDefault(value => _missing.IsReportedMissing(value, numericChannel));
             if (example is not null)
             {
                 AddIssue(
@@ -140,8 +148,14 @@ public sealed class IndexedCsvTelemetryParser
             for (var column = 0; column < channels.Length; column++)
             {
                 var raw = row.Values[column];
-                if (raw.Length == 0 || IsExplicitMissingToken(raw))
+                if (_missing.IsTextMissing(raw))
                     continue;
+
+                if (types[column] == ChannelValueType.Numeric &&
+                    _missing.IsNumericSentinel(raw))
+                {
+                    continue;
+                }
 
                 values[column] = types[column] switch
                 {
@@ -202,36 +216,4 @@ public sealed class IndexedCsvTelemetryParser
     private static bool IsBoolean(string value) =>
         bool.TryParse(value, out _);
 
-    private static bool IsExplicitMissingToken(string value)
-    {
-        if (value.Length == 0)
-            return false;
-
-        if (_missingTokens.Contains(value.Trim()))
-            return true;
-
-        return double.TryParse(
-                value,
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out var number)
-            && !double.IsFinite(number);
-    }
-
-    private static readonly HashSet<string> _missingTokens =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            "n/a",
-            "na",
-            "null",
-            "nan",
-            "infinity",
-            "-infinity",
-            "+infinity",
-            "-",
-            "--",
-            "#n/a",
-            "#value!",
-            "#div/0!"
-        };
 }
