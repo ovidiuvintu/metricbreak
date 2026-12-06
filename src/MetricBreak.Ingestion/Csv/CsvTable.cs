@@ -2,8 +2,6 @@ namespace MetricBreak.Ingestion.Csv;
 
 internal sealed class CsvTable
 {
-    private const int _issueLimit = 32;
-
     private CsvTable(
         IReadOnlyList<string> headers,
         IReadOnlyList<string[]> rows,
@@ -33,25 +31,21 @@ internal sealed class CsvTable
 
         var header = CsvRecordReader.ReadRecord(reader, recordNumber: 1);
         if (header is null)
-            throw new FormatException("CSV is empty.");
+            throw new FormatException(CsvImportMessages.EmptyFile);
 
         if (header.Count < 2)
-        {
-            throw new FormatException(
-                "CSV must contain a timestamp column and at least one telemetry channel.");
-        }
+            throw new FormatException(CsvImportMessages.NeedsHeaderAndChannel);
 
         if (header.Any(string.IsNullOrWhiteSpace) ||
             header.Distinct(StringComparer.Ordinal).Count() != header.Count)
         {
-            throw new FormatException(
-                "Channel names must be nonempty and unique.");
+            throw new FormatException(CsvImportMessages.BlankHeaderNames);
         }
 
         var rows = new List<string[]>();
         var recordNumbers = new List<int>();
         var issues = new List<string>();
-        var omittedIssues = 0;
+        var mismatched = 0;
         var recordNumber = 1;
         List<string>? fields;
         while ((fields = CsvRecordReader.ReadRecord(reader, recordNumber + 1)) is not null)
@@ -63,10 +57,7 @@ internal sealed class CsvTable
             recordNumber++;
             if (fields.Count != header.Count)
             {
-                AddIssue(
-                    issues,
-                    ref omittedIssues,
-                    $"CSV record {recordNumber} has {fields.Count} columns; the header has {header.Count}. That record was skipped.");
+                mismatched++;
                 continue;
             }
 
@@ -74,31 +65,18 @@ internal sealed class CsvTable
             recordNumbers.Add(recordNumber);
         }
 
-        if (omittedIssues > 0)
-        {
-            issues.Add($"{omittedIssues} more CSV records were skipped.");
-        }
+        if (mismatched > 0)
+            issues.Add(CsvImportMessages.HeaderMismatch(mismatched));
 
         if (rows.Count == 0)
         {
             throw new FormatException(
                 issues.Count > 0
                     ? issues[0]
-                    : "CSV contains no telemetry samples.");
+                    : CsvImportMessages.NoRowsImported());
         }
 
         return new CsvTable(header, rows, recordNumbers, issues);
-    }
-
-    private static void AddIssue(
-        List<string> issues,
-        ref int omittedIssues,
-        string message)
-    {
-        if (issues.Count < _issueLimit)
-            issues.Add(message);
-        else
-            omittedIssues++;
     }
 
     private static bool IsBlankRow(IReadOnlyList<string> fields) =>

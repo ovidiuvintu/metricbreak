@@ -126,7 +126,7 @@ public sealed class IndexedCsvTypedTelemetryTests
         Assert.Equal(14d, result.Samples[1].GetValue(result.Channels[0].Id));
         Assert.Contains(
             result.ImportIssues,
-            issue => issue.Contains("record 3", StringComparison.Ordinal));
+            issue => issue.Contains("1 row skipped because it did not match the header.", StringComparison.Ordinal));
     }
 
     [Fact]

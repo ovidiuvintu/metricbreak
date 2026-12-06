@@ -104,10 +104,10 @@ public sealed class TimestampMappingEndpointTests
         Assert.Equal(JsonValueKind.Array, warnings.ValueKind);
         Assert.Contains(
             warnings.EnumerateArray(),
-            warning => warning.GetString()!.Contains("record 3", StringComparison.Ordinal));
+            warning => warning.GetString()!.Contains("1 row skipped because it did not match the header.", StringComparison.Ordinal));
         Assert.Contains(
             warnings.EnumerateArray(),
-            warning => warning.GetString()!.Contains("record 4", StringComparison.Ordinal));
+            warning => warning.GetString()!.Contains("1 row skipped due to an unparseable timestamp.", StringComparison.Ordinal));
     }
 
     [Fact]

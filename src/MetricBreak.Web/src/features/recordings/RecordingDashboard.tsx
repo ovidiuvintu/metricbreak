@@ -328,6 +328,8 @@ export function RecordingDashboard({
     file: File | null;
     confirmTimestamp: boolean;
   } | null>(null);
+  const pendingSampleRef = useRef(false);
+  const launchSampleRef = useRef<() => Promise<void>>(async () => {});
   const requestCsvWizardRef = useRef<
     (file: File | null, confirmTimestamp: boolean) => void
   >(() => {});
@@ -1978,6 +1980,10 @@ export function RecordingDashboard({
         if (pendingWizard) {
           openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
         }
+        if (pendingSampleRef.current) {
+          pendingSampleRef.current = false;
+          void launchSampleRef.current();
+        }
       }
     } catch (error) {
       setSaveInvestigationError(
@@ -2028,10 +2034,11 @@ export function RecordingDashboard({
     return loaded !== null;
   };
 
-  const openSampleRecording = async () => {
+  const launchSampleRecording = async () => {
     if (sampleRecordingBusy) return;
     setSampleRecordingBusy(true);
     setLoadError(null);
+    setFirstInvestigationGuide(false);
     try {
       const response = await fetch(FIRST_INVESTIGATION_URL);
       if (!response.ok) {
@@ -2039,12 +2046,29 @@ export function RecordingDashboard({
       }
       const blob = await response.blob();
       const file = new File([blob], FIRST_INVESTIGATION_FILE, { type: "text/csv" });
-      requestCsvWizardRef.current(file, false);
+      const created = await recordingApi.importCsv(file);
+      const loaded = await loadRecording(created.sessionId, { selectChannels: "default" });
+      if (!loaded) {
+        throw new Error("The sample recording could not be opened.");
+      }
+      setFirstInvestigationGuide(true);
+      onSelectSection("recordings");
     } catch (error) {
       setLoadError(errorMessage(error, "The sample recording could not be loaded."));
     } finally {
       setSampleRecordingBusy(false);
     }
+  };
+  launchSampleRef.current = launchSampleRecording;
+
+  const openSampleRecording = () => {
+    if (sampleRecordingBusy || wizardOpen || loading) return;
+    if (hasUnsavedInvestigationWork()) {
+      pendingSampleRef.current = true;
+      setSessionNavDiscardOpen(true);
+      return;
+    }
+    void launchSampleRecording();
   };
 
   const registerSessionInActiveProject = async () => {
@@ -2937,6 +2961,7 @@ export function RecordingDashboard({
           continueAfterSaveRef.current = false;
           pendingSessionNavRef.current = null;
           pendingWizardRef.current = null;
+          pendingSampleRef.current = false;
         }}
       >
         <DialogTitle>
@@ -3023,6 +3048,7 @@ export function RecordingDashboard({
               continueAfterSaveRef.current = false;
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
+              pendingSampleRef.current = false;
             }}
           >
             Cancel
@@ -3045,6 +3071,7 @@ export function RecordingDashboard({
           setSessionNavDiscardOpen(false);
           pendingSessionNavRef.current = null;
           pendingWizardRef.current = null;
+          pendingSampleRef.current = false;
         }}
       >
         <DialogTitle>Save investigation before leaving this recording?</DialogTitle>
@@ -3060,6 +3087,7 @@ export function RecordingDashboard({
               setSessionNavDiscardOpen(false);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
+              pendingSampleRef.current = false;
             }}
           >
             Cancel
@@ -3092,6 +3120,10 @@ export function RecordingDashboard({
               }
               if (pendingWizard) {
                 openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
+              }
+              if (pendingSampleRef.current) {
+                pendingSampleRef.current = false;
+                void launchSampleRef.current();
               }
             }}
           >

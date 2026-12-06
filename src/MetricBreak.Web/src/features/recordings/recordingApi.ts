@@ -67,7 +67,9 @@ async function readError(response: Response, fallback: string): Promise<string> 
     ? error.error
     : typeof error.message === "string"
       ? error.message
-      : fallback;
+      : typeof error.detail === "string"
+        ? error.detail
+        : fallback;
 }
 
 export const recordingApi = {

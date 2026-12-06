@@ -528,8 +528,7 @@ public sealed class TimestampMappingTests
         Assert.Equal(40, parsed.Samples.Count);
         Assert.Contains(
             parsed.ImportIssues,
-            issue => issue.Contains("record 42", StringComparison.Ordinal)
-                && issue.Contains("skipped", StringComparison.OrdinalIgnoreCase));
+            issue => issue.Contains("1 row skipped due to an unparseable timestamp.", StringComparison.Ordinal));
     }
 
     [Fact]

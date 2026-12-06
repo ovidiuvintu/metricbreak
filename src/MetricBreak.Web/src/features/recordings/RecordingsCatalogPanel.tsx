@@ -67,7 +67,7 @@ export function RecordingsCatalogPanel({
     <Stack spacing={2} sx={{ maxWidth: 640, p: 2 }}>
       <Typography variant="h6">Recordings</Typography>
       <Typography variant="body2" color="text.secondary">
-        Imported recordings are stored locally. Open one to debug or import a new CSV.
+        Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.
       </Typography>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>

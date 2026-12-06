@@ -43,8 +43,7 @@ public sealed class MalformedCsvEndpointTests
         using var preview = JsonDocument.Parse(body);
         Assert.Equal(2, preview.RootElement.GetProperty("preview").GetArrayLength());
         var note = preview.RootElement.GetProperty("note").GetString();
-        Assert.Contains("record 3", note, StringComparison.Ordinal);
-        Assert.Contains("skipped", note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("1 row skipped due to an unparseable timestamp.", note, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -86,7 +85,7 @@ public sealed class MalformedCsvEndpointTests
         Assert.Equal(2, created.RootElement.GetProperty("sampleCount").GetInt32());
         Assert.Contains(
             created.RootElement.GetProperty("warnings").EnumerateArray(),
-            warning => warning.GetString()!.Contains("record 3", StringComparison.Ordinal));
+            warning => warning.GetString() == "1 row skipped due to an unparseable timestamp.");
     }
 
     [Fact]
@@ -105,8 +104,52 @@ public sealed class MalformedCsvEndpointTests
         using var created = JsonDocument.Parse(body);
         Assert.Equal(1, created.RootElement.GetProperty("sampleCount").GetInt32());
         var warnings = created.RootElement.GetProperty("warnings").EnumerateArray().ToArray();
-        Assert.Equal(13, warnings.Length);
-        Assert.Contains("more CSV problems", warnings[^1].GetString(), StringComparison.Ordinal);
+        Assert.Equal(["13 rows skipped because they did not match the header."],
+            warnings.Select(warning => warning.GetString()));
+    }
+
+    [Fact]
+    public async Task UnparseableTimestamps_UseOnePlainWarning()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        const string csv = """
+            Timestamp,Pressure
+            2026-11-08T10:00:00Z,10
+            not-a-time,11
+            still-not,12
+            2026-11-08T10:00:03Z,13
+            nope,14
+            """;
+
+        using var response = await client.PostAsync("/api/sessions", Csv(csv));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var created = JsonDocument.Parse(body);
+        Assert.Equal(2, created.RootElement.GetProperty("sampleCount").GetInt32());
+        var warning = Assert.Single(created.RootElement.GetProperty("warnings").EnumerateArray());
+        Assert.Equal("3 rows skipped due to unparseable timestamps.", warning.GetString());
+    }
+
+    [Fact]
+    public async Task MissingHeader_NamesTheProblem()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        const string csv = """
+            2026-11-08T10:00:00Z,10
+            2026-11-08T10:00:01Z,11
+            """;
+
+        using var response = await client.PostAsync("/api/sessions", Csv(csv));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(
+            "This CSV has no header row. The first row should name the timestamp and each channel.",
+            body,
+            StringComparison.Ordinal);
     }
 
     private static MultipartFormDataContent Csv(string csv)

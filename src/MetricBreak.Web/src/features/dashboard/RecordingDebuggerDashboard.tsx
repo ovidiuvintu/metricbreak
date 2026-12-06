@@ -219,7 +219,7 @@ export function RecordingDebuggerDashboard({
                     Recording Dashboard
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                    Try the sample recording, or drop your own CSV here. Setup walks through channels, breakpoints, then debug or run.
+                    Try the sample to open a guided recording. No project and no CSV file are required. Or drop your own CSV here.
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
                     {onTrySample && (
