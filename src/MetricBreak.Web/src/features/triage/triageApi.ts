@@ -127,6 +127,21 @@ export const triageApi = {
     });
   },
 
+  openUpload(
+    manifestId: string,
+    filePath: string,
+    initialSequence: number | null,
+  ): Promise<CreateSessionResponse> {
+    return apiRequest<CreateSessionResponse>("/api/triage/uploads/open", {
+      method: "POST",
+      body: JSON.stringify({
+        manifestId,
+        filePath,
+        initialSequence,
+      }),
+    });
+  },
+
   openFile(
     filePath: string,
     initialSequence: number | null,

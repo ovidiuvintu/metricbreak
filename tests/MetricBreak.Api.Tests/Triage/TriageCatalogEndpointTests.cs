@@ -272,6 +272,54 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
+    public async Task ScanFiles_OpensTheChosenCsvFromTheSavedCopy()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var content = new MultipartFormDataContent();
+        content.Add(Csv("""
+            Timestamp,Pressure
+            2026-11-08T10:00:00Z,10
+            2026-11-08T10:00:01Z,20
+            """), "files", "pump.csv");
+
+        using var scanResponse = await client.PostAsync("/api/triage/scans/files", content);
+        Assert.Equal(HttpStatusCode.OK, scanResponse.StatusCode);
+        using var scan = JsonDocument.Parse(await scanResponse.Content.ReadAsStringAsync());
+        var manifestId = scan.RootElement.GetProperty("manifestId").GetGuid();
+
+        using var openResponse = await client.PostAsync(
+            "/api/triage/uploads/open",
+            Json(new
+            {
+                manifestId,
+                filePath = "pump.csv",
+                initialSequence = 1L,
+            }));
+        Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
+        using var opened = JsonDocument.Parse(await openResponse.Content.ReadAsStringAsync());
+        Assert.Equal(2, opened.RootElement.GetProperty("sampleCount").GetInt32());
+        Assert.Equal("pump", opened.RootElement.GetProperty("recordingName").GetString());
+
+        using var staleResponse = await client.PostAsync(
+            "/api/triage/stale-check",
+            Json(new { manifestId }));
+        Assert.Equal(HttpStatusCode.OK, staleResponse.StatusCode);
+        using var stale = JsonDocument.Parse(await staleResponse.Content.ReadAsStringAsync());
+        var staleFile = Assert.Single(stale.RootElement.GetProperty("files").EnumerateArray());
+        Assert.False(staleFile.GetProperty("isStale").GetBoolean());
+
+        using var missing = await client.PostAsync(
+            "/api/triage/uploads/open",
+            Json(new
+            {
+                manifestId,
+                filePath = "other.csv",
+            }));
+        Assert.Equal(HttpStatusCode.Conflict, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task ScanFolder_AppliesAThresholdRule()
     {
         var folder = CreateFolder();

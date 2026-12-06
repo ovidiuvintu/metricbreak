@@ -238,6 +238,26 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     }
   }
 
+  async function openArchivedUpload(file: TriageFile, manifestId: string) {
+    setOpeningKey(file.filePath);
+    setError(null);
+    try {
+      const opened = await triageApi.openUpload(
+        manifestId,
+        file.filePath,
+        file.firstRuleSampleSequence,
+      );
+      onOpened(opened, file.firstRuleSampleSequence);
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "UploadNotFound") return false;
+      setError(err instanceof Error ? err.message : "Unable to open recording.");
+      return true;
+    } finally {
+      setOpeningKey(null);
+    }
+  }
+
   function requestLocalFile(file: TriageFile) {
     pendingOpenRef.current = file;
     setError(null);
@@ -277,6 +297,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     setError(null);
     const uploaded = uploadedFiles[file.filePath];
     if (!uploaded && !scan?.folderPath) {
+      if (scan?.manifestId && await openArchivedUpload(file, scan.manifestId)) return;
       requestLocalFile(file);
       return;
     }

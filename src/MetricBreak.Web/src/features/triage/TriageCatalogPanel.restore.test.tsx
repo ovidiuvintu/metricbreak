@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { ApiError } from "../../shared/api/httpClient";
 import { clearTriageSessionUploads, TriageCatalogPanel } from "./TriageCatalogPanel";
 import type { TriageScan } from "./triageApi";
 
@@ -17,6 +18,7 @@ vi.mock("../recordings/recordingApi", () => ({
 
 const triageApiMocks = vi.hoisted(() => ({
   openFile: vi.fn(),
+  openUpload: vi.fn(),
   scanFiles: vi.fn<(files: FormData) => Promise<TriageScan>>(),
   getManifestScan: vi.fn<(manifestId: string) => Promise<TriageScan>>(),
   checkStale: vi.fn<(manifestId: string) => Promise<{ manifestId: string; scannedAtUtc: string; files: { filePath: string; isStale: boolean; reason: string | null }[] }>>(),
@@ -30,6 +32,7 @@ vi.mock("./triageApi", async () => {
       scanFolder: vi.fn(),
       scanFiles: triageApiMocks.scanFiles,
       openFile: triageApiMocks.openFile,
+      openUpload: triageApiMocks.openUpload,
       getManifestScan: triageApiMocks.getManifestScan,
       checkStale: triageApiMocks.checkStale,
     },
@@ -116,6 +119,10 @@ describe("TriageCatalogPanel restore flow", () => {
     localStorage.clear();
     recordingApiMocks.importCsv.mockReset();
     triageApiMocks.openFile.mockReset();
+    triageApiMocks.openUpload.mockReset();
+    triageApiMocks.openUpload.mockRejectedValue(
+      new ApiError(409, "UploadNotFound", "Choose the CSV again to open this chart."),
+    );
     triageApiMocks.scanFiles.mockReset();
     triageApiMocks.getManifestScan.mockReset();
     triageApiMocks.checkStale.mockReset();
@@ -416,7 +423,51 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(recordingApiMocks.importCsv.mock.calls[0][0]).toMatchObject({ name: "b.csv" });
   });
 
-  it("asks for an uploaded CSV again and opens it at the first match", async () => {
+  it("opens a restored upload from the saved copy", async () => {
+    const user = userEvent.setup();
+    const manifestId = "12121212-1212-1212-1212-121212121212";
+    const onOpened = vi.fn();
+    saveSessionWithLastScan(manifestId);
+    triageApiMocks.getManifestScan.mockResolvedValue({
+      ...createScan(manifestId),
+      folderPath: null,
+      files: [
+        {
+          ...createScan(manifestId).files[0],
+          filePath: "pump.csv",
+          firstRuleSampleSequence: 7,
+          matchedRuleCount: 1,
+        },
+      ],
+    });
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [],
+    });
+    const opened = {
+      sessionId: "99999999-9999-9999-9999-999999999999",
+      recordingId: "88888888-8888-8888-8888-888888888888",
+      recordingName: "pump.csv",
+      sampleCount: 8,
+      status: "Ready",
+      warnings: null,
+    };
+    triageApiMocks.openUpload.mockResolvedValue(opened);
+
+    render(<TriageCatalogPanel onOpened={onOpened} />);
+    expect(await screen.findByText("pump.csv")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "pump.csv, matched" }));
+
+    await waitFor(() => {
+      expect(triageApiMocks.openUpload).toHaveBeenCalledWith(manifestId, "pump.csv", 7);
+      expect(onOpened).toHaveBeenCalledWith(opened, 7);
+    });
+    expect(recordingApiMocks.importCsv).not.toHaveBeenCalled();
+  });
+
+  it("asks for an uploaded CSV again when the saved copy is missing", async () => {
     const user = userEvent.setup();
     const manifestId = "12121212-1212-1212-1212-121212121212";
     const onOpened = vi.fn();

@@ -146,7 +146,7 @@ internal sealed class TriageScanManifestStore
         for (var index = 0; index < manifest.Files.Count; index++)
         {
             var file = manifest.Files[index];
-            files.Add(CheckFile(file));
+            files.Add(CheckFile(manifest.ManifestId, file));
         }
 
         report = new TriageScanStaleReport(
@@ -176,7 +176,79 @@ internal sealed class TriageScanManifestStore
         }
     }
 
-    private static TriageScanStaleFile CheckFile(TriageScanManifestFile file)
+    public void StoreUploads(
+        Guid manifestId,
+        IReadOnlyList<(string DisplayPath, string SourcePath)> files)
+    {
+        if (manifestId == Guid.Empty || files.Count == 0)
+            return;
+
+        var directory = UploadDirectory(manifestId);
+        Directory.CreateDirectory(directory);
+        var index = new List<TriageUploadIndexEntry>(files.Count);
+        for (var offset = 0; offset < files.Count; offset++)
+        {
+            var (displayPath, sourcePath) = files[offset];
+            var archiveFileName = $"{offset:D4}-{SanitizeUploadName(displayPath)}";
+            File.Copy(sourcePath, Path.Combine(directory, archiveFileName), overwrite: true);
+            index.Add(new TriageUploadIndexEntry(displayPath, archiveFileName));
+        }
+
+        AtomicJsonFile.Write(
+            Path.Combine(directory, "index.json"),
+            JsonSerializer.Serialize(new TriageUploadIndex(index), _json));
+    }
+
+    public bool TryGetUpload(Guid manifestId, string displayPath, out string? archivePath)
+    {
+        archivePath = null;
+        if (manifestId == Guid.Empty || string.IsNullOrWhiteSpace(displayPath))
+            return false;
+
+        var indexPath = Path.Combine(UploadDirectory(manifestId), "index.json");
+        if (!File.Exists(indexPath))
+            return false;
+
+        TriageUploadIndex? index;
+        try
+        {
+            index = JsonSerializer.Deserialize<TriageUploadIndex>(File.ReadAllText(indexPath), _json);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+
+        var match = index?.Files.FirstOrDefault(item =>
+            string.Equals(item.FilePath, displayPath, StringComparison.OrdinalIgnoreCase));
+        if (match is null || string.IsNullOrWhiteSpace(match.ArchiveFileName))
+            return false;
+
+        var archiveFileName = Path.GetFileName(match.ArchiveFileName);
+        var candidate = Path.Combine(UploadDirectory(manifestId), archiveFileName);
+        if (!File.Exists(candidate))
+            return false;
+
+        archivePath = candidate;
+        return true;
+    }
+
+    private string UploadDirectory(Guid manifestId) =>
+        Path.Combine(_rootDirectory, "uploads", manifestId.ToString("N"));
+
+    private static string SanitizeUploadName(string displayPath)
+    {
+        var name = Path.GetFileName(displayPath.Replace('/', Path.DirectorySeparatorChar));
+        if (string.IsNullOrWhiteSpace(name))
+            return "recording.csv";
+
+        foreach (var invalid in Path.GetInvalidFileNameChars())
+            name = name.Replace(invalid, '_');
+
+        return name;
+    }
+
+    private TriageScanStaleFile CheckFile(Guid manifestId, TriageScanManifestFile file)
     {
         var fullPath = SafeGetFullPath(file.FilePath);
         if (fullPath is null)
@@ -189,6 +261,16 @@ internal sealed class TriageScanManifestStore
 
         if (!File.Exists(fullPath))
         {
+            if (TryGetUpload(manifestId, file.FilePath, out var archivePath) &&
+                archivePath is not null &&
+                new FileInfo(archivePath).Length == file.SizeInBytes)
+            {
+                return new TriageScanStaleFile(
+                    file.FilePath,
+                    IsStale: false,
+                    Reason: null);
+            }
+
             return new TriageScanStaleFile(
                 file.FilePath,
                 IsStale: true,
@@ -299,3 +381,7 @@ internal sealed record TriageScanStaleFile(
     string FilePath,
     bool IsStale,
     string? Reason);
+
+internal sealed record TriageUploadIndex(IReadOnlyList<TriageUploadIndexEntry> Files);
+
+internal sealed record TriageUploadIndexEntry(string FilePath, string ArchiveFileName);

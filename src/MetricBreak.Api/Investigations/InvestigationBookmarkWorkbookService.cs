@@ -10,7 +10,7 @@ namespace MetricBreak.Api.Investigations;
 
 /// <summary>
 /// Builds a workbook of bookmark charts: one sheet per bookmark, with the
-/// saved title and note plus the sample values inside that bookmark's window.
+/// saved title and note, the sample values inside that window, and a line chart.
 /// </summary>
 public sealed class InvestigationBookmarkWorkbookService
 {
@@ -70,6 +70,7 @@ public sealed class InvestigationBookmarkWorkbookService
 
         using var workbook = new XLWorkbook();
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var charts = new List<BookmarkChartRequest>();
 
         foreach (var bookmark in bookmarks)
         {
@@ -93,11 +94,14 @@ public sealed class InvestigationBookmarkWorkbookService
             }
 
             var columns = ResolveColumns(bookmark, investigation, window.Channels);
-            WriteTable(sheet, bookmark, window.Samples, columns);
+            var chart = WriteTable(sheet, bookmark, sheetName, window.Samples, columns);
+            if (chart is not null)
+                charts.Add(chart);
         }
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
+        BookmarkWorkbookCharts.Add(stream, charts);
         file = new BookmarkWorkbookFile(stream.ToArray(), WorkbookFileName(investigation));
         return true;
     }
@@ -251,7 +255,7 @@ public sealed class InvestigationBookmarkWorkbookService
 
             var matched = Match(name, available);
             var header = matched is null ? name : ColumnHeader(matched);
-            columns.Add(new SheetColumn(header, matched?.ChannelId));
+            columns.Add(new SheetColumn(header, matched?.Name ?? name, matched?.ChannelId));
         }
 
         return columns;
@@ -302,9 +306,10 @@ public sealed class InvestigationBookmarkWorkbookService
         sheet.Cell(2, 2).Style.Alignment.WrapText = true;
     }
 
-    private static void WriteTable(
+    private static BookmarkChartRequest? WriteTable(
         IXLWorksheet sheet,
         InvestigationBookmarkSnapshot bookmark,
+        string sheetName,
         IReadOnlyList<SampleRangeItemResponse> samples,
         IReadOnlyList<SheetColumn> columns)
     {
@@ -347,6 +352,92 @@ public sealed class InvestigationBookmarkWorkbookService
         {
             sheet.Range(_headerRow, 1, row - 1, lastColumn).SetAutoFilter();
         }
+
+        var series = new List<BookmarkChartSeries>();
+        for (var index = 0; index < columns.Count; index++)
+        {
+            var column = columns[index];
+            if (column.ChannelId is not Guid channelId || !HasNumericValue(samples, channelId))
+                continue;
+
+            series.Add(new BookmarkChartSeries(
+                column.Header,
+                4 + index,
+                IsRightAxis(bookmark, column.Name)));
+        }
+
+        if (series.Count == 0 || samples.Count == 0)
+            return null;
+
+        var bookmarkRow = -1;
+        for (var index = 0; index < samples.Count; index++)
+        {
+            if (samples[index].Sequence == bookmark.SampleSequence)
+            {
+                bookmarkRow = _headerRow + 1 + index;
+                break;
+            }
+        }
+
+        var title = string.IsNullOrWhiteSpace(bookmark.Title)
+            ? $"Sample {bookmark.SampleSequence.ToString(CultureInfo.InvariantCulture)}"
+            : bookmark.Title.Trim();
+
+        return new BookmarkChartRequest(
+            sheetName,
+            title,
+            _headerRow + 1,
+            _headerRow + samples.Count,
+            bookmarkRow,
+            CategoryColumn: 1,
+            AnchorColumn: lastColumn,
+            series);
+    }
+
+    private static bool HasNumericValue(
+        IReadOnlyList<SampleRangeItemResponse> samples,
+        Guid channelId)
+    {
+        foreach (var sample in samples)
+        {
+            if (sample.Channels.TryGetValue(channelId, out var number) &&
+                number is double value &&
+                double.IsFinite(value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsRightAxis(InvestigationBookmarkSnapshot bookmark, string channelName)
+    {
+        var pins = bookmark.Chart?.AxisPins;
+        if (pins is not null)
+        {
+            BookmarkAxisPinSnapshot? last = null;
+            foreach (var pin in pins)
+            {
+                if (string.Equals(pin.ChannelName, channelName, StringComparison.OrdinalIgnoreCase))
+                    last = pin;
+            }
+
+            if (last is not null)
+                return string.Equals(last.Side, "right", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var rights = bookmark.Chart?.RightAxisNames;
+        if (rights is null)
+            return false;
+
+        foreach (var name in rights)
+        {
+            if (string.Equals(name, channelName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private static void WriteSampleValue(
@@ -500,7 +591,7 @@ public sealed class InvestigationBookmarkWorkbookService
         return $"{cleaned} bookmarks.xlsx";
     }
 
-    private sealed record SheetColumn(string Header, Guid? ChannelId);
+    private sealed record SheetColumn(string Header, string Name, Guid? ChannelId);
 }
 
 public sealed record BookmarkWorkbookFile(byte[] Content, string FileName);
