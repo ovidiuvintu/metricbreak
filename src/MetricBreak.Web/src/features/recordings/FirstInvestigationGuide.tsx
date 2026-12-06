@@ -14,10 +14,6 @@ const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = 
     title: "Find the hit",
     detail: "Choose Continue replay. Pressure stays at 100, then steps to 200, so the run stops on that sample.",
   },
-  inspect: {
-    title: "Inspect what changed",
-    detail: "Choose What changed on the hit notice. Pressure goes from 100 to 200. Rate stays at 10.",
-  },
   bookmark: {
     title: "Bookmark the evidence",
     detail: "Choose Bookmark hit on the stop notice. That marks the sample where the run stopped.",
@@ -28,7 +24,7 @@ const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = 
   },
   done: {
     title: "Investigation saved",
-    detail: "Reopen it from Investigations. The bookmark returns to the sample before the pressure step.",
+    detail: "Reopen it from Investigations. The bookmark returns to the sample where the run stopped.",
   },
 };
 

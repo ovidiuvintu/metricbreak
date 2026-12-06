@@ -338,7 +338,6 @@ export function RecordingDashboard({
   const [saveNewProjectName, setSaveNewProjectName] = useState("");
   const [saveNewProjectRoot, setSaveNewProjectRoot] = useState("");
   const [firstInvestigationGuide, setFirstInvestigationGuide] = useState(false);
-  const [guideInspectedChange, setGuideInspectedChange] = useState(false);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
@@ -1905,13 +1904,6 @@ export function RecordingDashboard({
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
   }, [hasUnsavedInvestigationWork]);
 
-  useEffect(() => {
-    if (!firstInvestigationGuide) return;
-    if (breakpointHit) {
-      setGuideInspectedChange(true);
-    }
-  }, [firstInvestigationGuide, breakpointHit]);
-
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
@@ -2000,7 +1992,6 @@ export function RecordingDashboard({
     setWizardOpen(true);
     if (file?.name !== FIRST_INVESTIGATION_FILE) {
       setFirstInvestigationGuide(false);
-      setGuideInspectedChange(false);
     }
   }, []);
 
@@ -2029,7 +2020,6 @@ export function RecordingDashboard({
     if (loaded) setWizardSessionId(result.sessionId);
     if (loaded && wizardFile?.name === FIRST_INVESTIGATION_FILE) {
       setFirstInvestigationGuide(true);
-      setGuideInspectedChange(false);
     }
     return loaded !== null;
   };
@@ -2763,7 +2753,6 @@ export function RecordingDashboard({
             step={firstInvestigationStep({
               breakpointCount: breakpoints.length + compositeBreakpoints.length,
               hasHit: breakpointHit !== null,
-              inspectedChange: guideInspectedChange,
               bookmarkCount: chartInvestigationBookmarks.length,
               saved: Boolean(context.investigationId),
               unsavedEvidence: pendingBookmarkWork,
