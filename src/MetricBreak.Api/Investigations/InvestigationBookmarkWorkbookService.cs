@@ -413,7 +413,6 @@ public sealed class InvestigationBookmarkWorkbookService
 
         sheet.Column(2).Width = 22;
         sheet.Column(3).Width = 26;
-        sheet.SheetView.FreezeRows(_headerRow);
 
         if (samples.Count > 0)
         {
@@ -701,7 +700,6 @@ public sealed class InvestigationBookmarkWorkbookService
         sheet.Column(2).Width = 22;
         sheet.Column(3).Width = 26;
         sheet.Column(4).Width = 18;
-        sheet.SheetView.FreezeRows(_channelHeaderRow);
         if (lastRow >= _channelHeaderRow + 1)
             sheet.Range(_channelHeaderRow, 1, lastRow, 4).SetAutoFilter();
 
