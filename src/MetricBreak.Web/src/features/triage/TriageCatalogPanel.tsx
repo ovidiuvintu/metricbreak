@@ -52,6 +52,8 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [restoredFromLastScan, setRestoredFromLastScan] = useState(false);
   const [removedFilePaths, setRemovedFilePaths] = useState<string[]>(restoredSession?.removedFilePaths ?? []);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const reopenInputRef = useRef<HTMLInputElement>(null);
+  const pendingOpenRef = useRef<TriageFile | null>(null);
 
   useEffect(() => {
     const manifestId = restoredSession?.lastScan?.manifestId;
@@ -227,14 +229,51 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     }
   }
 
-  async function openFile(
-    file: { filePath: string; firstRuleSampleSequence: number | null; sizeInBytes: number; lastWriteTimeUtc: string | null; },
-    options?: { allowStale?: boolean },
-  ) {
-    setOpeningKey(file.filePath);
+  function requestLocalFile(file: TriageFile) {
+    pendingOpenRef.current = file;
+    setError(null);
+    if (reopenInputRef.current) reopenInputRef.current.value = "";
+    reopenInputRef.current?.click();
+  }
+
+  async function openChosenFile(list: FileList | null) {
+    const pending = pendingOpenRef.current;
+    pendingOpenRef.current = null;
+    const chosen = list?.[0];
+    if (reopenInputRef.current) reopenInputRef.current.value = "";
+    if (!pending || !chosen) return;
+
+    if (!sameChosenFile(chosen.name, pending)) {
+      setError(`Choose ${pending.fileName} to open this chart.`);
+      return;
+    }
+
+    setOpeningKey(pending.filePath);
     setError(null);
     try {
-      const uploaded = uploadedFiles[file.filePath];
+      const opened = await recordingApi.importCsv(chosen);
+      setUploadedFiles((current) => ({ ...current, [pending.filePath]: chosen }));
+      onOpened(opened, pending.firstRuleSampleSequence);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to open recording.");
+    } finally {
+      setOpeningKey(null);
+    }
+  }
+
+  async function openFile(
+    file: TriageFile,
+    options?: { allowStale?: boolean },
+  ) {
+    setError(null);
+    const uploaded = uploadedFiles[file.filePath];
+    if (!uploaded && !scan?.folderPath) {
+      requestLocalFile(file);
+      return;
+    }
+
+    setOpeningKey(file.filePath);
+    try {
       if (uploaded) {
         const opened = await recordingApi.importCsv(uploaded);
         onOpened(opened, file.firstRuleSampleSequence);
@@ -259,10 +298,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           openChangedFile ? null : file.lastWriteTimeUtc,
         );
         onOpened(opened, initialSequence);
-        return;
       }
-
-      setError("This scanned file is no longer available locally. Scan again before opening.");
     } catch (err) {
       if (err instanceof ApiError && (err.code === "FileNotFound" || err.code === "FileChanged")) {
         setError(`${err.message}`);
@@ -349,6 +385,14 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         hidden
         onChange={(event) => void scanSelected(event.target.files)}
       />
+      <input
+        ref={reopenInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        hidden
+        aria-label="Choose the CSV for this chart"
+        onChange={(event) => void openChosenFile(event.target.files)}
+      />
 
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="info">{notice}</Alert>}
@@ -431,6 +475,13 @@ function channelNamesFromScan(scan: TriageScan | null): string[] {
 function normalizeDisplayPath(path: string): string {
   const normalized = path.replaceAll("\\", "/").trim().replace(/^\/+/, "");
   return normalized.length === 0 ? "recording.csv" : normalized;
+}
+
+function sameChosenFile(chosenName: string, file: TriageFile): boolean {
+  const chosen = normalizeDisplayPath(chosenName).toLowerCase();
+  const displayName = normalizeDisplayPath(file.fileName).split("/").pop()?.toLowerCase() ?? "";
+  const pathName = normalizeDisplayPath(file.filePath).split("/").pop()?.toLowerCase() ?? "";
+  return chosen === displayName || chosen === pathName;
 }
 
 function shortToken(value: string | null): string {
