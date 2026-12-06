@@ -71,6 +71,12 @@ public sealed class CsvCatalogScannerTests
             Assert.Equal(1_000_000_000L, steady.TimestampQuality.CadenceNanoseconds);
             Assert.Equal(0, steady.TimestampQuality.GapCount);
             Assert.Equal(0, steady.MissingData!.MissingValueCount);
+            var steadyPreview = Assert.Single(steady.Preview!);
+            Assert.Equal("Pressure", steadyPreview.Name);
+            Assert.Equal([10d, 11d, 12d], steadyPreview.Values);
+            var gapPreview = Assert.Single(gap.Preview!);
+            Assert.Equal("Pressure", gapPreview.Name);
+            Assert.Equal([10d, null, 12d, 14d], gapPreview.Values);
         }
         finally
         {

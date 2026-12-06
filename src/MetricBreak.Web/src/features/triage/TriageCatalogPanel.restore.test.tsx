@@ -7,6 +7,7 @@ import type { TriageScan } from "./triageApi";
 
 const triageApiMocks = vi.hoisted(() => ({
   openFile: vi.fn(),
+  scanFiles: vi.fn<(files: FormData) => Promise<TriageScan>>(),
   getManifestScan: vi.fn<(manifestId: string) => Promise<TriageScan>>(),
   checkStale: vi.fn<(manifestId: string) => Promise<{ manifestId: string; scannedAtUtc: string; files: { filePath: string; isStale: boolean; reason: string | null }[] }>>(),
 }));
@@ -17,7 +18,7 @@ vi.mock("./triageApi", async () => {
     ...actual,
     triageApi: {
       scanFolder: vi.fn(),
-      scanFiles: vi.fn(),
+      scanFiles: triageApiMocks.scanFiles,
       openFile: triageApiMocks.openFile,
       getManifestScan: triageApiMocks.getManifestScan,
       checkStale: triageApiMocks.checkStale,
@@ -103,6 +104,7 @@ describe("TriageCatalogPanel restore flow", () => {
   beforeEach(() => {
     localStorage.clear();
     triageApiMocks.openFile.mockReset();
+    triageApiMocks.scanFiles.mockReset();
     triageApiMocks.getManifestScan.mockReset();
     triageApiMocks.checkStale.mockReset();
   });
@@ -153,8 +155,7 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(triageApiMocks.checkStale).not.toHaveBeenCalled();
   });
 
-  it("opens best next from currently filtered files", async () => {
-    const user = userEvent.setup();
+  it("shows every restored file", async () => {
     const manifestId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     saveSessionWithLastScan(manifestId, {
       filters: {
@@ -208,25 +209,13 @@ describe("TriageCatalogPanel restore flow", () => {
     render(<TriageCatalogPanel onOpened={() => {}} />);
 
     expect(await screen.findByText("fresh.csv")).toBeInTheDocument();
-    expect(screen.queryByText("stale.csv")).not.toBeInTheDocument();
+    expect(screen.getByText("stale.csv")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open best next" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Status" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/scanned ·/)).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(triageApiMocks.checkStale).toHaveBeenCalledWith(manifestId);
-    });
-
-    const openBestNextButton = screen
-      .getAllByRole("button", { name: "Open best next" })
-      .find((button) => !button.hasAttribute("disabled"));
-    expect(openBestNextButton).toBeDefined();
-    await user.click(openBestNextButton!);
-
-    await waitFor(() => {
-      expect(triageApiMocks.openFile).toHaveBeenCalledWith(
-        "C:/Telemetry/fresh.csv",
-        1,
-        120,
-        "2026-11-08T10:00:00Z",
-      );
     });
   });
 
@@ -269,11 +258,12 @@ describe("TriageCatalogPanel restore flow", () => {
 
     render(<TriageCatalogPanel onOpened={onOpened} />);
 
-    expect(await screen.findByRole("button", { name: "Open anyway" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open at first match" })).toBeDisabled();
-
-    await user.click(screen.getByRole("button", { name: "Open anyway" }));
-    await user.click(screen.getByRole("button", { name: "Confirm open anyway" }));
+    expect(await screen.findByText("pump.csv")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText(/checking staleness/)).not.toBeInTheDocument();
+    });
+    const chart = screen.getByRole("button", { name: /pump\.csv/ });
+    await user.click(chart);
 
     await waitFor(() => {
       expect(triageApiMocks.openFile).toHaveBeenCalledWith(
@@ -284,5 +274,36 @@ describe("TriageCatalogPanel restore flow", () => {
       );
       expect(onOpened).toHaveBeenCalledWith(opened, null);
     });
+  });
+
+  it("adds a later CSV selection to the charts already shown", async () => {
+    const user = userEvent.setup();
+    const uploadScan = (names: string[]): TriageScan => ({
+      ...createScan("upload"),
+      folderPath: null,
+      manifestId: null,
+      files: names.map((name) => ({
+        ...createScan("upload").files[0],
+        fileName: name,
+        filePath: name,
+      })),
+    });
+    triageApiMocks.scanFiles
+      .mockResolvedValueOnce(uploadScan(["a.csv"]))
+      .mockResolvedValueOnce(uploadScan(["a.csv", "b.csv"]));
+
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+
+    const input = document.querySelector('input[type="file"][accept]') as HTMLInputElement;
+    await user.upload(input, new File(["a"], "a.csv", { type: "text/csv" }));
+    expect(await screen.findByText("a.csv")).toBeInTheDocument();
+
+    await user.upload(input, new File(["b"], "b.csv", { type: "text/csv" }));
+    expect(await screen.findByText("b.csv")).toBeInTheDocument();
+    expect(screen.getByText("a.csv")).toBeInTheDocument();
+
+    const secondBody = triageApiMocks.scanFiles.mock.calls[1][0];
+    const names = (secondBody.getAll("files") as File[]).map((file) => file.name);
+    expect(names).toEqual(["a.csv", "b.csv"]);
   });
 });

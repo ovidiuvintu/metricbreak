@@ -77,7 +77,6 @@ import {
   firstInvestigationStep,
 } from "./firstInvestigation";
 import type { ProjectSummary } from "../projects/projectTypes";
-import { AnalysisPanel } from "../analysis/AnalysisPanel";
 import type { PaletteMode } from "@mui/material";
 import { formatOpenInvestigationError } from "../investigations/formatOpenInvestigationError";
 import { ApiError } from "../../shared/api/httpClient";
@@ -128,6 +127,7 @@ type SessionNavigationAction =
       result: CreateSessionResponse;
       destination?: "dashboard" | "recordings";
       initialSequence?: number | null;
+      fromTriage?: boolean;
     };
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -780,6 +780,7 @@ export function RecordingDashboard({
   };
 
   const [sessionNavDiscardOpen, setSessionNavDiscardOpen] = useState(false);
+  const [returnToTriage, setReturnToTriage] = useState(false);
   const pendingSessionNavRef = useRef<SessionNavigationAction | null>(null);
 
   const executeImportSuccess = async (
@@ -804,6 +805,7 @@ export function RecordingDashboard({
   };
 
   const runSessionNavigation = async (action: SessionNavigationAction) => {
+    setReturnToTriage(action.kind === "import" && action.fromTriage === true);
     if (action.kind === "open") {
       await executeOpenInvestigation(action.investigationId, action.projectId);
       return;
@@ -837,6 +839,7 @@ export function RecordingDashboard({
       result,
       destination: "recordings",
       initialSequence,
+      fromTriage: true,
     });
   };
 
@@ -1655,6 +1658,15 @@ export function RecordingDashboard({
       </Box>
 
       <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+        {returnToTriage && (
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => onSelectSection("triage")}
+          >
+            Back to triage
+          </Button>
+        )}
         {session && (
           <>
           <Button
@@ -1895,10 +1907,10 @@ export function RecordingDashboard({
 
   useEffect(() => {
     if (!firstInvestigationGuide) return;
-    if (section === "analysis" && breakpointHit) {
+    if (breakpointHit) {
       setGuideInspectedChange(true);
     }
-  }, [firstInvestigationGuide, section, breakpointHit]);
+  }, [firstInvestigationGuide, breakpointHit]);
 
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
@@ -2569,39 +2581,6 @@ export function RecordingDashboard({
     </Box>
   );
 
-  const analysisView = (
-    <Box
-      sx={{
-        flex: 1,
-        minHeight: 0,
-        overflow: "hidden",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
-      <AnalysisPanel
-        session={session}
-        channels={channels}
-        selectedChannelIds={selectedChannelIds}
-        breakpointKey={[
-          ...breakpoints.map((item) => `${item.breakpointId}:${item.isEnabled}`),
-          ...compositeBreakpoints.map((item) => `${item.breakpointId}:${item.isEnabled}`),
-        ].join("|")}
-        breakpointHit={breakpointHit}
-        onInspectSample={(sequence) => {
-          void handleSeek(sequence).then(() => onSelectSection("recordings"));
-        }}
-        onBookmarkChange={(request) => {
-          void handleQuickBookmark({
-            sequence: request.sequence,
-            title: request.title,
-            annotation: request.annotation,
-          });
-        }}
-      />
-    </Box>
-  );
-
   const settingsView = (
     <Box
       sx={{
@@ -2779,7 +2758,7 @@ export function RecordingDashboard({
           overflow: "hidden",
         }}
       >
-        {firstInvestigationGuide && session && (section === "recordings" || section === "analysis") && (
+        {firstInvestigationGuide && session && section === "recordings" && (
           <FirstInvestigationGuide
             step={firstInvestigationStep({
               breakpointCount: breakpoints.length + compositeBreakpoints.length,
@@ -2796,19 +2775,10 @@ export function RecordingDashboard({
           />
         )}
 
-        {breakpointHit && (section === "recordings" || section === "analysis") && (
+        {breakpointHit && section === "recordings" && (
           <Alert
             severity="info"
             sx={{ flexShrink: 0, mb: 0.5 }}
-            action={section === "analysis" ? undefined : (
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => onSelectSection("analysis")}
-              >
-                What changed
-              </Button>
-            )}
           >
             Breakpoint hit at sample {breakpointHit.sequence.toLocaleString()}
             {breakpointHit.label ? ` (${breakpointHit.label})` : ""}.
@@ -2878,8 +2848,7 @@ export function RecordingDashboard({
                 />
               </Box>
             )
-          ) : section === "projects" ? projectsView
-          : section === "analysis" ? analysisView
+          )           : section === "projects" ? projectsView
           : section === "settings" ? settingsView
           : sectionPlaceholder}
       </Box>
