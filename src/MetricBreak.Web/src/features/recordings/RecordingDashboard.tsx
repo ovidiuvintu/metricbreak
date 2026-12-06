@@ -2722,6 +2722,7 @@ export function RecordingDashboard({
       onQuickOpenFile={(file) => requestCsvWizardRef.current(file, false)}
       quickOpenBusy={wizardOpen || sampleRecordingBusy}
       onTrySample={() => void openSampleRecording()}
+      onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {
         onSelectSection("recordings");
