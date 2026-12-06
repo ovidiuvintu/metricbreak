@@ -68,6 +68,12 @@ public sealed class BreakpointCollection
         AddCore(breakpoint);
     }
 
+    public void Add(FrozenRowBreakpoint breakpoint)
+    {
+        ArgumentNullException.ThrowIfNull(breakpoint);
+        AddCore(breakpoint);
+    }
+
     /// <summary>
     /// Replaces a conditional breakpoint in place while preserving registration order and enabled state.
     /// </summary>

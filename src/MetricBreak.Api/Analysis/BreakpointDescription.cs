@@ -13,6 +13,7 @@ internal static class BreakpointDescription
         return breakpoint switch
         {
             ConditionalBreakpoint conditional => DescribeConditional(conditional, channels),
+            FrozenRowBreakpoint frozen => $"Row unchanged > {frozen.MinimumSeconds.ToString(CultureInfo.InvariantCulture)}s",
             MissingDataBreakpoint missing => DescribeMissing(missing, channels),
             TimelineBreakpoint timeline => timeline.Kind == TimelineMarkerKind.Stage
                 ? $"Stage · {timeline.Name ?? "Any"}"

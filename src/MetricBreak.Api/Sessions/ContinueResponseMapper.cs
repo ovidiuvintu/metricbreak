@@ -36,6 +36,10 @@ public static class ContinueResponseMapper
             };
         }
 
+        if (hit.IsFrozenRow)
+            return new BreakpointHitResponse(hit.BreakpointId, Guid.Empty, hit.ObservedValue,
+                FrozenRowBreakpoint.OperatorName, hit.Threshold);
+
         if (hit.IsMissingData)
         {
             return new BreakpointHitResponse(

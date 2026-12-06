@@ -103,6 +103,7 @@ const symbols: Record<BreakpointOperator, string> = {
   GreaterThan: ">", GreaterThanOrEqual: ">=", LessThan: "<",
   LessThanOrEqual: "<=", Equal: "==", NotEqual: "!=", Changed: "changed", RisingEdge: "rises above", FallingEdge: "falls below",
   MissingLongerThan: "missing >",
+  FrozenRow: "row unchanged >",
   TimelineEvent: "event",
   TimelineStage: "stage",
 };
@@ -139,7 +140,8 @@ export function BreakpointPanel({
     isRecordingGap(channelId) ? "Recording" : (names.get(channelId) ?? channelId);
   const format = (c: { channelId: string; operator: BreakpointOperator; threshold: number; value?: string }) =>
     timelineLabel(c.operator, c.value) ??
-    (c.operator === "MissingLongerThan"
+    (c.operator === "FrozenRow" ? `Row unchanged > ${c.threshold}s`
+      : c.operator === "MissingLongerThan"
       ? `${scopeName(c.channelId)} missing > ${c.threshold}s`
       : `${names.get(c.channelId) ?? c.channelId} ${symbols[c.operator]} ${c.operator === "Changed" ? "" : c.value ?? c.threshold.toLocaleString()}`);
   const total = breakpoints.length + compositeBreakpoints.length;
@@ -240,12 +242,14 @@ export function BreakpointPanel({
                 <Tooltip title={format(b)}>
                   <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
                     {timelineLabel(b.operator, b.value) ??
-                      (b.operator === "MissingLongerThan" ? scopeName(b.channelId) : (names.get(b.channelId) ?? b.channelId))}
+                      (b.operator === "FrozenRow" ? "Frozen Row" : b.operator === "MissingLongerThan" ? scopeName(b.channelId) : (names.get(b.channelId) ?? b.channelId))}
                   </Typography>
                 </Tooltip>
                 <Typography variant="caption" color="text.secondary">
                   {timelineLabel(b.operator, b.value)
                     ? "Stops on this marker"
+                    : b.operator === "FrozenRow"
+                    ? `All channels unchanged > ${b.threshold}s`
                     : b.operator === "MissingLongerThan"
                     ? `missing > ${b.threshold}s`
                     : b.stateful?.kind === "Flatline"
@@ -255,7 +259,7 @@ export function BreakpointPanel({
                 </Typography>
                 <CoverageCaption coverage={coverageById.get(b.breakpointId)} />
               </Box>
-              {onEdit && b.operator !== "MissingLongerThan" && !timelineLabel(b.operator, b.value) && (
+              {onEdit && b.operator !== "FrozenRow" && b.operator !== "MissingLongerThan" && !timelineLabel(b.operator, b.value) && (
                 <IconButton size="small" disabled={busy} aria-label={`Edit ${format(b)}`} onClick={() => onEdit(b)}>
                   <EditOutlinedIcon fontSize="small" />
                 </IconButton>

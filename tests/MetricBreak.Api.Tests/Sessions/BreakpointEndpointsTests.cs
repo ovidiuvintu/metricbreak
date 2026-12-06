@@ -15,6 +15,61 @@ public sealed class BreakpointEndpointsTests
         "2026-11-08T10:00:02Z,9500,45\n";
 
     [Fact]
+    public async Task FrozenRow_StopsAtTheConfirmationSampleInBothDirections()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        const string csv = """
+            Timestamp,Pressure,Mode
+            2026-11-08T10:00:00Z,100,Idle
+            2026-11-08T10:00:01Z,100,Pumping
+            2026-11-08T10:00:02Z,100,Pumping
+            2026-11-08T10:00:03Z,100,Pumping
+            2026-11-08T10:00:04Z,100,Pumping
+            2026-11-08T10:00:05Z,100,Pumping
+            2026-11-08T10:00:06Z,200,Pumping
+            2026-11-08T10:00:07Z,200,Pumping
+            2026-11-08T10:00:08Z,200,Pumping
+            2026-11-08T10:00:09Z,200,Pumping
+            """;
+        using var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv));
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
+        upload.Add(file, "file", "frozen.csv");
+        using var opened = await client.PostAsync("/api/sessions", upload);
+        Assert.True(opened.IsSuccessStatusCode);
+        using var openedJson = await ReadJsonAsync(opened);
+        var sessionId = openedJson.RootElement.GetProperty("sessionId").GetGuid();
+        var sessionPath = $"/api/sessions/{sessionId}";
+        using var created = await client.PostAsJsonAsync(
+            $"{sessionPath}/breakpoints/frozen-row", new { minimumSeconds = 2 });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var indexed = await client.GetAsync($"{sessionPath}/breakpoint-hits?from=0&to=10");
+        using var indexedJson = await ReadJsonAsync(indexed);
+        var hits = indexedJson.RootElement.GetProperty("hits").EnumerateArray().ToArray();
+        Assert.Equal(new[] { 4, 9 }, hits.Select(hit => hit.GetProperty("sampleSequence").GetInt32()));
+        Assert.Equal(new[] { 1, 6 }, hits.Select(hit => hit.GetProperty("windowStartSampleIndex").GetInt32()));
+
+        foreach (var (direction, expected) in new[] { ("continue", 4), ("continue", 9), ("continue-backward", 4) })
+        {
+            using var response = await client.PostAsync($"{sessionPath}/{direction}", null);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = await ReadJsonAsync(response);
+            var stop = json.RootElement.GetProperty("stop");
+            Assert.Equal(expected, stop.GetProperty("sequence").GetInt32());
+            var hit = Assert.Single(stop.GetProperty("hits").EnumerateArray());
+            Assert.Equal("FrozenRow", hit.GetProperty("operator").GetString());
+            Assert.Equal(3, hit.GetProperty("observedValue").GetDouble());
+        }
+
+        Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
+        var exported = Assert.Single(investigation!.Breakpoints);
+        Assert.Equal("FrozenRow", exported.Operator);
+        Assert.Equal(2, exported.Threshold);
+    }
+
+    [Fact]
     public async Task UpdateStatefulBreakpoint_RecompilesHitsForTheNewChannel()
     {
         using var factory = new MetricBreakApiFactory();

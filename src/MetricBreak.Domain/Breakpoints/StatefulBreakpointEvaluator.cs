@@ -6,6 +6,7 @@ public static class StatefulBreakpointEvaluator
 {
     public static bool IsStateful(IBreakpoint breakpoint) => breakpoint switch
     {
+        FrozenRowBreakpoint => true,
         ConditionalBreakpoint condition => condition.Stateful?.RequiresHistory == true,
         CompositeBreakpoint composite => composite.Conditions.Any(condition => condition.Stateful?.RequiresHistory == true),
         _ => false
@@ -18,6 +19,9 @@ public static class StatefulBreakpointEvaluator
         IBreakpoint breakpoint, long count, Func<long, TelemetrySample> read,
         CancellationToken cancellationToken = default)
     {
+        if (breakpoint is FrozenRowBreakpoint frozen)
+            return CompileFrozenRow(frozen, checked((int)count), read, cancellationToken);
+
         var clauses = breakpoint switch
         {
             ConditionalBreakpoint condition => [new BreakpointCondition(
@@ -57,9 +61,30 @@ public static class StatefulBreakpointEvaluator
         return new CompiledHits(indices.ToArray(), details);
     }
 
+    private static CompiledHits CompileFrozenRow(
+        FrozenRowBreakpoint breakpoint, int count, Func<long, TelemetrySample> read,
+        CancellationToken cancellationToken)
+    {
+        var detector = new FrozenRowDetector(breakpoint.Channels, breakpoint.MinimumSeconds);
+        var indices = new List<int>();
+        var details = new Dictionary<int, HitDetails>();
+        for (var index = 0; index < count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (detector.Observe(read(index)) is not { } hit)
+                continue;
+
+            indices.Add(index);
+            details.Add(index, new HitDetails([], checked((int)hit.StartSequence), [],
+                hit.ElapsedNanoseconds / 1_000_000_000d));
+        }
+
+        return new CompiledHits(indices.ToArray(), details);
+    }
+
     public sealed record CompiledHits(int[] HitSampleIndices, IReadOnlyDictionary<int, HitDetails> Details);
 
-    public sealed record HitDetails(bool[] ClauseMatches, int? WindowStartSampleIndex, double?[] ObservedRates);
+    public sealed record HitDetails(bool[] ClauseMatches, int? WindowStartSampleIndex, double?[] ObservedRates, double? ElapsedSeconds = null);
 
     private sealed class ClauseTracker(BreakpointCondition clause)
     {

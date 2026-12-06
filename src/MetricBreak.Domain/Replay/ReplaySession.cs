@@ -29,6 +29,7 @@ public sealed class ReplaySession
 
         return breakpoint switch
         {
+            FrozenRowBreakpoint frozen => BreakpointHit.ForFrozenRow(frozen, position, sample.Timestamp, details),
             ConditionalBreakpoint conditional => BreakpointEvaluator.EvaluateHit(conditional, position, sample, previous, details),
             CompositeBreakpoint composite => BreakpointEvaluator.EvaluateHit(composite, position, sample, previous, details),
             _ => throw new InvalidOperationException("Unsupported stateful breakpoint.")

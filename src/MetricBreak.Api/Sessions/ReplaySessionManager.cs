@@ -124,6 +124,8 @@ public sealed class ReplaySessionManager
                         Conditions: composite.Conditions.Select(condition => new BreakpointConditionExportSnapshot(
                             channelNames[condition.ChannelId], condition.Operator.ToString(), condition.Threshold,
                             BreakpointValueParser.ToWire(condition.ExpectedValue), condition.Stateful)).ToArray()),
+                    FrozenRowBreakpoint frozen => new BreakpointExportSnapshot(
+                        frozen.Id, "", FrozenRowBreakpoint.OperatorName, frozen.MinimumSeconds, registered.IsEnabled),
                     MissingDataBreakpoint missing => new BreakpointExportSnapshot(
                         BreakpointId: missing.Id,
                         ChannelName: missing.ChannelId is Guid channelId &&
@@ -297,6 +299,24 @@ public sealed class ReplaySessionManager
                     entry.Breakpoints.Add(composite);
                     if (!exportedBreakpoint.IsEnabled)
                         entry.Breakpoints.Disable(composite.Id);
+                }
+                catch (ArgumentException exception)
+                {
+                    error = exception.Message;
+                    return false;
+                }
+                continue;
+            }
+
+            if (string.Equals(exportedBreakpoint.Operator, FrozenRowBreakpoint.OperatorName, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var frozen = new FrozenRowBreakpoint(exportedBreakpoint.BreakpointId,
+                        exportedBreakpoint.Threshold, imported.Channels);
+                    entry.Breakpoints.Add(frozen);
+                    if (!exportedBreakpoint.IsEnabled)
+                        entry.Breakpoints.Disable(frozen.Id);
                 }
                 catch (ArgumentException exception)
                 {
@@ -622,6 +642,22 @@ public sealed class ReplaySessionManager
         }
     }
 
+    public FrozenRowBreakpoint? AddFrozenRowBreakpoint(Guid sessionId, double minimumSeconds)
+    {
+        if (!_sessions.TryGetValue(sessionId, out var entry))
+            return null;
+
+        lock (entry.SyncRoot)
+        {
+            if (entry.IsClosed)
+                return null;
+
+            var breakpoint = new FrozenRowBreakpoint(Guid.NewGuid(), minimumSeconds, entry.Imported.Channels);
+            entry.Breakpoints.Add(breakpoint);
+            return breakpoint;
+        }
+    }
+
     public bool TryAddMissingDataBreakpoint(
         Guid sessionId,
         double minimumSeconds,
@@ -752,6 +788,8 @@ public sealed class ReplaySessionManager
                         BreakpointResponseMapper.Map(conditional, registered.IsEnabled),
                     MissingDataBreakpoint missing =>
                         BreakpointResponseMapper.Map(missing, registered.IsEnabled),
+                    FrozenRowBreakpoint frozen =>
+                        BreakpointResponseMapper.Map(frozen, registered.IsEnabled),
                     TimelineBreakpoint timeline =>
                         BreakpointResponseMapper.Map(timeline, registered.IsEnabled),
                     _ => null,
