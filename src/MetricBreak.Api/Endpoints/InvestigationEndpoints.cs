@@ -399,6 +399,24 @@ internal static class InvestigationEndpoints
             .Produces(StatusCodes.Status400BadRequest);
 
         app.MapGet(
+            "/api/investigations/{investigationId:guid}/report.html",
+            (
+                Guid investigationId,
+                [FromQuery] Guid? projectId,
+                InvestigationHtmlReportService reports) =>
+            {
+                if (!reports.TryBuild(projectId, investigationId, out var file, out var error) || file is null)
+                    return ToBookmarkErrorResult(error);
+
+                return Results.File(file.Content, "text/html; charset=utf-8", file.FileName);
+            })
+            .WithName("ExportInvestigationHtmlReport")
+            .WithTags(_investigationTag)
+            .Produces(StatusCodes.Status200OK, contentType: "text/html")
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status400BadRequest);
+
+        app.MapGet(
             "/api/investigations/{investigationId:guid}/bookmarks.xlsx",
             (
                 Guid investigationId,

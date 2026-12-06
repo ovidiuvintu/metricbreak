@@ -4,7 +4,7 @@ using ClosedXML.Excel;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Workspaces;
-using MetricBreak.Domain.Recordings;
+using static MetricBreak.Api.Investigations.InvestigationExportData;
 
 namespace MetricBreak.Api.Investigations;
 
@@ -14,30 +14,18 @@ namespace MetricBreak.Api.Investigations;
 /// </summary>
 public sealed class InvestigationBookmarkWorkbookService
 {
-    private const int _spanBefore = 40;
-    private const int _spanAfter = 10;
-    private const int _maxWindow = 5000;
     private const int _pageSize = 5000;
-    private const int _maxChannels = 64;
     private const int _headerRow = 6;
     private const int _channelHeaderRow = 5;
 
     private static readonly char[] _invalidSheetChars = [':', '\\', '/', '?', '*', '[', ']'];
 
-    private readonly SessionInvestigationStore _sessionStore;
-    private readonly ProjectWorkspaceStore _projectStore;
-    private readonly RecordingCatalogStore _catalog;
+    private readonly InvestigationExportData _data;
     private readonly RecordingSampleWindowService _samples;
 
-    public InvestigationBookmarkWorkbookService(
-        SessionInvestigationStore sessionStore,
-        ProjectWorkspaceStore projectStore,
-        RecordingCatalogStore catalog,
-        RecordingSampleWindowService samples)
+    public InvestigationBookmarkWorkbookService(InvestigationExportData data, RecordingSampleWindowService samples)
     {
-        _sessionStore = sessionStore;
-        _projectStore = projectStore;
-        _catalog = catalog;
+        _data = data;
         _samples = samples;
     }
 
@@ -50,7 +38,7 @@ public sealed class InvestigationBookmarkWorkbookService
         file = null;
         error = null;
 
-        if (!TryLoad(projectId, investigationId, out var investigation, out error) ||
+        if (!_data.TryLoad(projectId, investigationId, out var investigation, out error) ||
             investigation is null)
         {
             return false;
@@ -65,7 +53,7 @@ public sealed class InvestigationBookmarkWorkbookService
             return false;
         }
 
-        if (!TryResolveRecording(investigation, out var recordingId, out var sampleCount, out error))
+        if (!_data.TryResolveRecording(investigation, out var recordingId, out var sampleCount, out error))
         {
             return false;
         }
@@ -80,7 +68,7 @@ public sealed class InvestigationBookmarkWorkbookService
             var sheet = workbook.Worksheets.Add(sheetName);
             WriteIdentity(sheet, bookmark);
 
-            if (!TryResolveWindow(bookmark, sampleCount, out var start, out var count))
+            if (!TryResolveWindow(bookmark.SampleSequence, bookmark.Chart, sampleCount, out var start, out var count))
             {
                 sheet.Cell(_headerRow, 1).Value = "This bookmark has no samples in the recording.";
                 continue;
@@ -95,7 +83,7 @@ public sealed class InvestigationBookmarkWorkbookService
                 return false;
             }
 
-            var columns = ResolveColumns(bookmark, investigation, window.Channels);
+            var columns = ResolveColumns(bookmark.Chart, investigation, window.Channels);
             var chart = WriteTable(sheet, bookmark, sheetName, window.Samples, columns);
             if (chart is not null)
                 charts.Add(chart);
@@ -121,13 +109,13 @@ public sealed class InvestigationBookmarkWorkbookService
         file = null;
         error = null;
 
-        if (!TryLoad(projectId, investigationId, out var investigation, out error) ||
+        if (!_data.TryLoad(projectId, investigationId, out var investigation, out error) ||
             investigation is null)
         {
             return false;
         }
 
-        if (!TryResolveRecording(investigation, out var recordingId, out var sampleCount, out error))
+        if (!_data.TryResolveRecording(investigation, out var recordingId, out var sampleCount, out error))
         {
             return false;
         }
@@ -172,189 +160,6 @@ public sealed class InvestigationBookmarkWorkbookService
         BookmarkWorkbookCharts.Add(stream, charts);
         file = new BookmarkWorkbookFile(stream.ToArray(), ChannelWorkbookFileName(investigation));
         return true;
-    }
-
-    private bool TryLoad(
-        Guid? projectId,
-        Guid investigationId,
-        out ExportedInvestigation? investigation,
-        out ProjectStoreError? error)
-    {
-        investigation = null;
-        error = null;
-
-        if (projectId is Guid selectedProjectId)
-        {
-            if (!_projectStore.TryLoadInvestigation(
-                    selectedProjectId,
-                    investigationId,
-                    out investigation,
-                    out error))
-            {
-                return false;
-            }
-
-            investigation = InvestigationBookmarkMutations.Normalize(investigation!);
-            return true;
-        }
-
-        if (!_sessionStore.TryLoad(investigationId, out investigation) || investigation is null)
-        {
-            error = new ProjectStoreError(
-                "InvestigationNotFound",
-                "Investigation was not found.");
-            return false;
-        }
-
-        investigation = InvestigationBookmarkMutations.Normalize(investigation);
-        return true;
-    }
-
-    private bool TryResolveRecording(
-        ExportedInvestigation investigation,
-        out Guid recordingId,
-        out long sampleCount,
-        out ProjectStoreError? error)
-    {
-        error = null;
-        var recording = investigation.Recording;
-        recordingId = recording.RecordingId;
-        sampleCount = recording.SampleCount;
-
-        if (recordingId != Guid.Empty &&
-            _catalog.TryGet(recordingId, out var byId) &&
-            byId is not null)
-        {
-            if (byId.SampleCount > 0)
-                sampleCount = byId.SampleCount;
-        }
-        else if (_catalog.TryFindBySource(
-                     recording.SourceContentHash,
-                     recording.SourceSizeInBytes,
-                     out var bySource) &&
-                 bySource is not null)
-        {
-            recordingId = bySource.RecordingId;
-            if (bySource.SampleCount > 0)
-                sampleCount = bySource.SampleCount;
-        }
-        else
-        {
-            error = new ProjectStoreError(
-                "RecordingNotFound",
-                "Recording was not found.");
-            return false;
-        }
-
-        if (sampleCount < 1)
-        {
-            error = new ProjectStoreError(
-                "RecordingEmpty",
-                "This recording has no samples.");
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool TryResolveWindow(
-        InvestigationBookmarkSnapshot bookmark,
-        long sampleCount,
-        out long start,
-        out int count)
-    {
-        start = 0;
-        count = 0;
-        if (sampleCount < 1)
-            return false;
-
-        var chart = bookmark.Chart;
-        if (chart is { WindowCount: > 0, ChannelNames.Count: > 0 } &&
-            chart.WindowStart >= 0 &&
-            chart.WindowStart < sampleCount)
-        {
-            var available = (int)Math.Min(
-                chart.WindowCount,
-                Math.Min(_maxWindow, sampleCount - chart.WindowStart));
-            if (available > 0)
-            {
-                start = chart.WindowStart;
-                count = available;
-                return true;
-            }
-        }
-
-        var fallbackStart = Math.Max(0, bookmark.SampleSequence - _spanBefore);
-        if (fallbackStart >= sampleCount)
-            fallbackStart = sampleCount - 1;
-
-        var end = Math.Min(sampleCount, bookmark.SampleSequence + _spanAfter + 1);
-        if (end <= fallbackStart)
-            end = Math.Min(sampleCount, fallbackStart + 1);
-
-        start = fallbackStart;
-        count = (int)(end - fallbackStart);
-        return count > 0;
-    }
-
-    private static IReadOnlyList<SheetColumn> ResolveColumns(
-        InvestigationBookmarkSnapshot bookmark,
-        ExportedInvestigation investigation,
-        IReadOnlyList<RecordingSampleChannelResponse> available)
-    {
-        IReadOnlyList<string> names;
-        if (bookmark.Chart?.ChannelNames is { Count: > 0 } saved)
-            names = saved;
-        else if (investigation.UiState?.SelectedChannelNames is { Count: > 0 } selected)
-            names = selected;
-        else
-            names = available.Take(3).Select(channel => channel.Name).ToArray();
-
-        var columns = new List<SheetColumn>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in names)
-        {
-            if (columns.Count >= _maxChannels)
-                break;
-
-            var name = raw?.Trim();
-            if (string.IsNullOrEmpty(name) || !seen.Add(name))
-                continue;
-
-            var matched = Match(name, available);
-            var header = matched is null ? name : ColumnHeader(matched);
-            columns.Add(new SheetColumn(header, matched?.Name ?? name, matched?.ChannelId));
-        }
-
-        return columns;
-    }
-
-    private static RecordingSampleChannelResponse? Match(
-        string name,
-        IReadOnlyList<RecordingSampleChannelResponse> channels)
-    {
-        RecordingSampleChannelResponse? ignoreCase = null;
-        foreach (var channel in channels)
-        {
-            if (string.Equals(channel.Name, name, StringComparison.Ordinal))
-                return channel;
-
-            if (ignoreCase is null &&
-                string.Equals(channel.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                ignoreCase = channel;
-            }
-        }
-
-        return ignoreCase;
-    }
-
-    private static string ColumnHeader(RecordingSampleChannelResponse channel)
-    {
-        if (string.IsNullOrWhiteSpace(channel.Unit))
-            return channel.Name;
-
-        return $"{channel.Name} ({channel.Unit.Trim()})";
     }
 
     private static void WriteIdentity(IXLWorksheet sheet, InvestigationBookmarkSnapshot bookmark)
@@ -540,48 +345,6 @@ public sealed class InvestigationBookmarkWorkbookService
                     cell.Value = textValue;
                 return;
         }
-    }
-
-    private static string FormatSampleTime(string timestampNanoseconds)
-    {
-        if (!long.TryParse(
-                timestampNanoseconds,
-                NumberStyles.Integer,
-                CultureInfo.InvariantCulture,
-                out var nanoseconds))
-        {
-            return timestampNanoseconds;
-        }
-
-        return FormatTime(nanoseconds);
-    }
-
-    private static string FormatTime(long nanoseconds)
-    {
-        try
-        {
-            var instant = new TelemetryTimestamp(nanoseconds).ToDateTimeOffset();
-            if (instant.Year is >= 1980 and <= 2200)
-            {
-                return instant.ToString(
-                    "yyyy-MM-dd HH:mm:ss.fff' UTC'",
-                    CultureInfo.InvariantCulture);
-            }
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-        }
-
-        var negative = nanoseconds < 0;
-        var magnitude = negative ? -nanoseconds : nanoseconds;
-        var seconds = magnitude / 1_000_000_000L;
-        var fraction = (magnitude % 1_000_000_000L)
-            .ToString("D9", CultureInfo.InvariantCulture)
-            .TrimEnd('0');
-        var body = fraction.Length == 0
-            ? seconds.ToString(CultureInfo.InvariantCulture)
-            : string.Concat(seconds.ToString(CultureInfo.InvariantCulture), ".", fraction);
-        return string.Concat(negative ? "-" : "", body, " s");
     }
 
     private bool TryReadChannels(
@@ -778,29 +541,9 @@ public sealed class InvestigationBookmarkWorkbookService
         return candidate;
     }
 
-    private static string WorkbookFileName(ExportedInvestigation investigation)
-    {
-        var name = investigation.Metadata?.Name;
-        if (string.IsNullOrWhiteSpace(name))
-            name = investigation.Recording.RecordingName;
-        if (string.IsNullOrWhiteSpace(name))
-            name = "investigation";
+    private static string WorkbookFileName(ExportedInvestigation investigation) =>
+        $"{ExportFileStem(investigation)} bookmarks.xlsx";
 
-        var invalid = Path.GetInvalidFileNameChars();
-        var builder = new StringBuilder(name.Length);
-        foreach (var ch in name.Trim())
-            builder.Append(Array.IndexOf(invalid, ch) >= 0 ? '-' : ch);
-
-        var cleaned = builder.ToString().Trim().TrimEnd('.');
-        if (cleaned.Length == 0)
-            cleaned = "investigation";
-        if (cleaned.Length > 80)
-            cleaned = cleaned[..80].TrimEnd();
-
-        return $"{cleaned} bookmarks.xlsx";
-    }
-
-    private sealed record SheetColumn(string Header, string Name, Guid? ChannelId);
 }
 
 public sealed record BookmarkWorkbookFile(byte[] Content, string FileName);

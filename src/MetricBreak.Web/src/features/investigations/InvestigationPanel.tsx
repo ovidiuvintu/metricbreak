@@ -595,6 +595,26 @@ export function InvestigationPanel({
         }
     };
 
+    const canExportHtml = Boolean(sessionId || investigationId);
+    const exportHtml = async () => {
+        if (!canExportHtml) return;
+        setBusy(true);
+        setError(null);
+        try {
+            let id = investigationId;
+            if (!id || investigationDirty || bookmarksAreUnsaved) {
+                const savedId = await saveInvestigation();
+                if (!savedId) return;
+                id = savedId;
+            }
+            await investigationApi.downloadHtmlReport(id, projectId || null);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to export the HTML report.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const exportJob = async () => {
         if (!canExportJob) return;
         const channelNames = resolveExportUiState?.().selectedChannelNames;
@@ -766,6 +786,18 @@ export function InvestigationPanel({
                                 onClick={() => void exportWorkbook()}
                             >
                                 Excel
+                            </Button>
+                        </span>
+                    </Tooltip>
+                    <Tooltip title="Download a standalone report with the replay evidence, charts, and notes.">
+                        <span>
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                disabled={!canExportHtml || busy || navigationBusy}
+                                onClick={() => void exportHtml()}
+                            >
+                                HTML report
                             </Button>
                         </span>
                     </Tooltip>

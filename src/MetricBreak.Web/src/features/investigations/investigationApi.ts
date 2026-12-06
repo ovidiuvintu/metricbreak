@@ -198,6 +198,17 @@ export const investigationApi = {
         );
     },
 
+    async downloadHtmlReport(
+        investigationId: string,
+        projectId?: string | null,
+    ): Promise<void> {
+        const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+        await downloadInvestigationFile(
+            `/api/investigations/${encodeURIComponent(investigationId)}/report.html${query}`,
+            "investigation.html",
+        );
+    },
+
     async downloadBookmarkWorkbook(
         investigationId: string,
         projectId?: string | null,
@@ -205,7 +216,7 @@ export const investigationApi = {
         const query = projectId
             ? `?projectId=${encodeURIComponent(projectId)}`
             : "";
-        await downloadWorkbook(
+        await downloadInvestigationFile(
             `/api/investigations/${encodeURIComponent(investigationId)}/bookmarks.xlsx${query}`,
             "bookmarks.xlsx",
         );
@@ -220,14 +231,14 @@ export const investigationApi = {
         if (projectId) params.set("projectId", projectId);
         channelNames?.forEach((name) => params.append("channel", name));
         const query = params.size ? `?${params}` : "";
-        await downloadWorkbook(
+        await downloadInvestigationFile(
             `/api/investigations/${encodeURIComponent(investigationId)}/channels.xlsx${query}`,
             "channels.xlsx",
         );
     },
 };
 
-async function downloadWorkbook(path: string, fallbackName: string): Promise<void> {
+async function downloadInvestigationFile(path: string, fallbackName: string): Promise<void> {
     const response = await fetch(path);
 
     if (!response.ok) {
@@ -259,14 +270,14 @@ async function downloadWorkbook(path: string, fallbackName: string): Promise<voi
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = workbookFileName(response, fallbackName);
+    link.download = downloadFileName(response, fallbackName);
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function workbookFileName(response: Response, fallbackName: string): string {
+function downloadFileName(response: Response, fallbackName: string): string {
     const header = response.headers.get("Content-Disposition") ?? "";
     const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
     if (encoded?.[1]) {
