@@ -372,6 +372,36 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(names).toEqual(["a.csv", "b.csv"]);
   });
 
+  it("warns and leaves out files once the upload reaches 512 MB", async () => {
+    const user = userEvent.setup();
+    triageApiMocks.scanFiles.mockResolvedValue({
+      ...createScan("upload"),
+      folderPath: null,
+      manifestId: null,
+      files: [{
+        ...createScan("upload").files[0],
+        fileName: "a.csv",
+        filePath: "a.csv",
+      }],
+    });
+
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    const fits = new File(["a"], "a.csv", { type: "text/csv" });
+    const over = new File(["b"], "b.csv", { type: "text/csv" });
+    Object.defineProperty(fits, "size", { value: 400 * 1024 * 1024 });
+    Object.defineProperty(over, "size", { value: 200 * 1024 * 1024 });
+    await user.upload(input, [fits, over]);
+
+    expect(await screen.findByText("a.csv")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Triage can upload 512 MB at a time. Left out b.csv (200 MB).",
+    );
+    const uploaded = (triageApiMocks.scanFiles.mock.calls[0][0].getAll("files") as File[])
+      .map((file) => file.name);
+    expect(uploaded).toEqual(["a.csv"]);
+  });
+
   it("opens the next chosen CSV after returning to triage", async () => {
     const user = userEvent.setup();
     const manifestId = "abababab-abab-abab-abab-abababababab";

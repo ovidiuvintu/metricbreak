@@ -28,6 +28,7 @@ import {
   type TriageFilters,
   type TriageSort,
 } from "./triageReview";
+import { fitUpload, uploadLimitWarning } from "./triageUploadLimit";
 
 const MAX_TRIAGE_CHARTS = 8;
 
@@ -40,6 +41,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [folderPath] = useState(restoredSession?.folderPath ?? "");
   const [scan, setScan] = useState<TriageScan | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
@@ -111,6 +113,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     const csv = selected.filter((file) => file.name.toLowerCase().endsWith(".csv"));
     const skipped = selected.length - csv.length;
     if (csv.length === 0) {
+      setWarning(null);
       setError("Choose at least one CSV file.");
       return;
     }
@@ -132,6 +135,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     }
     if (existingFiles.length + addedCount > MAX_TRIAGE_CHARTS) {
       const room = MAX_TRIAGE_CHARTS - existingFiles.length;
+      setWarning(null);
       setError(room <= 0
         ? `Triage already has ${MAX_TRIAGE_CHARTS} CSV files.`
         : `Triage holds ${MAX_TRIAGE_CHARTS} CSV files. ${room} more can be added.`);
@@ -140,6 +144,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
     const parsed = rulesFromDrafts(rules);
     if ("error" in parsed) {
+      setWarning(null);
       setError(parsed.error);
       return;
     }
@@ -148,8 +153,16 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     const filesToScan = keepingFolder
       ? [...incoming.values()]
       : Object.values({ ...uploadedFiles, ...Object.fromEntries(incoming) });
+    const { included, omitted } = fitUpload(filesToScan);
+    const limitWarning = omitted.length > 0 ? uploadLimitWarning(omitted) : null;
+    if (included.length === 0) {
+      setWarning(limitWarning);
+      setError(null);
+      return;
+    }
+
     const body = new FormData();
-    for (const file of filesToScan) {
+    for (const file of included) {
       const relative = file.webkitRelativePath || file.name;
       body.append("files", file, relative);
     }
@@ -159,6 +172,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
     setBusy(true);
     setError(null);
+    setWarning(limitWarning);
     setNotice(skipped > 0
       ? `Skipped ${skipped} file${skipped === 1 ? "" : "s"} that ${skipped === 1 ? "is" : "are"} not CSV.`
       : null);
@@ -169,17 +183,27 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           ...scan,
           files: mergeFiles(scan.files, added.files),
         });
-        setUploadedFiles((current) => ({ ...current, ...Object.fromEntries(incoming) }));
+        setUploadedFiles((current) => ({
+          ...current,
+          ...Object.fromEntries(included.map((file) => [
+            normalizeDisplayPath(file.webkitRelativePath || file.name),
+            file,
+          ])),
+        }));
         return;
       }
 
       rememberScan(added);
       const byDisplayPath: Record<string, File> = {};
-      for (const file of filesToScan) {
+      for (const file of included) {
         byDisplayPath[normalizeDisplayPath(file.webkitRelativePath || file.name)] = file;
       }
       setUploadedFiles(byDisplayPath);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "UploadTooLarge") {
+        setWarning(err.message);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Unable to scan those files.");
     } finally {
       setBusy(false);
@@ -425,6 +449,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       />
 
       {error && <Alert severity="error">{error}</Alert>}
+      {warning && <Alert severity="warning">{warning}</Alert>}
       {notice && <Alert severity="info">{notice}</Alert>}
       {restoredFromLastScan && (
         <Alert severity="info">

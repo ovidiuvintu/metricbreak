@@ -108,6 +108,22 @@ internal static class TriageEndpoints
                     });
                 }
 
+                long totalBytes = 0;
+                foreach (var file in files)
+                {
+                    totalBytes += file.Length;
+                    if (totalBytes > UploadLimits.MaxFileBytes)
+                    {
+                        return Results.Json(
+                            new
+                            {
+                                Code = "UploadTooLarge",
+                                Error = UploadLimits.Message,
+                            },
+                            statusCode: StatusCodes.Status413PayloadTooLarge);
+                    }
+                }
+
                 var temporaryDirectory = Path.Combine(
                     Path.GetTempPath(),
                     "metricbreak",
@@ -171,7 +187,8 @@ internal static class TriageEndpoints
             .WithTags(_triageTag)
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<CsvCatalogScan>(StatusCodes.Status200OK)
-            .Produces(StatusCodes.Status400BadRequest);
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status413PayloadTooLarge);
 
         app.MapPost(
             "/api/triage/open",
