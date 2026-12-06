@@ -475,7 +475,7 @@ export function CsvOpenWizard({
           <Stack spacing={1.5}>
             {guide && breakpointCount > 0 && (
               <Typography variant="body2" color="text.secondary">
-                Choose Run. It jumps to the first sample where Pressure is above 150. Then inspect what changed, bookmark it, and save the investigation.
+                Choose Run. It jumps to the first sample where Pressure is above 150. Then bookmark the stop and save the investigation.
               </Typography>
             )}
             {guide && breakpointCount === 0 && (
