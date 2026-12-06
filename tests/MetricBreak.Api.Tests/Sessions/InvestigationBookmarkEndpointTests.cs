@@ -665,6 +665,47 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    [Fact]
+    public async Task ExportChannels_DownloadsOneWorkbookWithOneSheetPerSelectedChannel()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+
+        try
+        {
+            var channels = Enumerable.Range(1, 65).Select(number => $"Channel {number}").ToArray();
+            var csv = $"Timestamp,{string.Join(",", channels)},Unselected\n"
+                + $"2026-11-08T10:00:00Z,{string.Join(",", Enumerable.Range(1, 66))}\n"
+                + $"2026-11-08T10:00:01Z,{string.Join(",", Enumerable.Range(101, 66))}\n";
+            var (projectId, investigationId) =
+                await ExportInvestigationAsync(client, rootPath, csv, channels.Reverse().ToArray());
+
+            using var response = await client.GetAsync(
+                $"/api/investigations/{investigationId}/channels.xlsx?projectId={projectId}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                response.Content.Headers.ContentType?.MediaType);
+
+            using var stream = new MemoryStream(await response.Content.ReadAsByteArrayAsync());
+            using var workbook = new XLWorkbook(stream);
+            Assert.Equal(channels.Reverse(), workbook.Worksheets.Select(sheet => sheet.Name));
+            for (var index = 0; index < channels.Length; index++)
+            {
+                var sheet = workbook.Worksheet(channels[index]);
+                Assert.Equal(channels[index], sheet.Cell(5, 4).GetString());
+                Assert.Equal(4, sheet.LastColumnUsed()!.ColumnNumber());
+                Assert.Equal(7, sheet.LastRowUsed()!.RowNumber());
+                Assert.Equal(index + 1, sheet.Cell(6, 4).GetDouble());
+                Assert.Equal(index + 101, sheet.Cell(7, 4).GetDouble());
+            }
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
     private static IReadOnlyList<string> ChartFormulas(
         SpreadsheetDocument package,
         string sheetName)

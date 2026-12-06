@@ -568,10 +568,10 @@ export function InvestigationPanel({
     const canExportJob = selectedChannelIds.length > 0 &&
         Boolean(sessionId || investigationId);
     const jobHint = selectedChannelIds.length === 0
-        ? "Select a channel. Job downloads one sheet for each channel, covering every sample."
+        ? "Select a channel to download the Job workbook."
         : !investigationId || investigationDirty
-            ? "Job saves this investigation, then downloads one sheet per channel for the whole recording."
-            : "One sheet per channel, with every sample in the recording.";
+            ? "Job saves this investigation, then downloads one workbook with a sheet for each selected channel."
+            : "One workbook with a sheet for each selected channel, covering every sample.";
 
     const exportWorkbook = async () => {
         if (!canExportWorkbook) return;
@@ -623,7 +623,7 @@ export function InvestigationPanel({
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
-                Job charts every sample of each channel on the chart. Project is optional.
+                Job downloads one workbook with a sheet for each channel on the chart. Project is optional.
             </Alert>
 
             {setupHint && (
