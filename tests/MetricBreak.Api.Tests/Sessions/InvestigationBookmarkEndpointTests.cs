@@ -708,6 +708,90 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    [Fact]
+    public async Task ExportHtml_EmbedsHitChartAndEscapesInvestigationNotes()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var (projectId, _) = await ExportInvestigationAsync(client, rootPath, _csvContent);
+            var sessionId = await CreateSessionAsync(client);
+            using var export = await client.PostAsJsonAsync(
+                $"/api/sessions/{sessionId}/export?projectId={projectId}",
+                new
+                {
+                    name = "Pump trip investigation",
+                    description = "Pressure fell.\n<script>alert(1)</script>",
+                    breakpointHit = new { sequenceNumber = 2, label = "Pressure > 9000" },
+                    bookmarks = new[]
+                    {
+                        new
+                        {
+                            bookmarkId = Guid.NewGuid(),
+                            sampleSequence = 2,
+                            timestampNanoseconds = TelemetryTimestamp.FromDateTimeOffset(
+                                DateTimeOffset.Parse("2026-11-08T10:00:01Z")).UnixNanoseconds,
+                            title = "Pump trip",
+                            annotation = "<img src=x onerror=alert(1)>",
+                            chart = new { windowStart = 1, windowCount = 2, channelNames = new[] { "Pressure" } },
+                        },
+                    },
+                });
+            Assert.True(export.IsSuccessStatusCode);
+            using var exported = await ReadJsonAsync(export);
+            var reportId = exported.RootElement.GetProperty("investigationId").GetGuid();
+
+            using var response = await client.GetAsync(
+                $"/api/investigations/{reportId}/report.html?projectId={projectId}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+            Assert.Equal("Pump trip investigation.html", response.Content.Headers.ContentDisposition?.FileNameStar);
+
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("<h1>Pump trip investigation</h1>", html);
+            Assert.Contains("<h2>Breakpoint hit</h2>", html);
+            Assert.Contains("Pressure &gt; 9000", html);
+            Assert.Contains("Sample 2", html);
+            Assert.Contains("2026-11-08 10:00:01.000 UTC", html);
+            Assert.Contains("<svg", html);
+            Assert.Contains("stroke-dasharray=\"5 4\"", html);
+            Assert.Contains("Pressure · left axis", html);
+            Assert.DoesNotContain("Rate ·", html);
+            Assert.Contains("<h3>Pump trip</h3>", html);
+            Assert.Contains("Pressure fell.\n&lt;script&gt;alert(1)&lt;/script&gt;", html);
+            Assert.Contains("&lt;img src=x onerror=alert(1)&gt;", html);
+            Assert.DoesNotContain("<script", html);
+            Assert.DoesNotContain("<img", html);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
+    [Fact]
+    public async Task ExportHtml_UsesReplayPositionWhenThereIsNoSavedHitOrBookmark()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var sessionId = await CreateSessionAsync(client);
+        using var export = await client.PostAsync($"/api/sessions/{sessionId}/export", null);
+        Assert.True(export.IsSuccessStatusCode);
+        using var exported = await ReadJsonAsync(export);
+        var reportId = exported.RootElement.GetProperty("investigationId").GetGuid();
+
+        using var response = await client.GetAsync($"/api/investigations/{reportId}/report.html");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("<h2>Replay position</h2>", html);
+        Assert.Contains("Sample 0", html);
+        Assert.Contains("<svg", html);
+        Assert.DoesNotContain("<h2>Breakpoint hit</h2>", html);
+    }
+
     private static IReadOnlyList<string> ChartFormulas(
         SpreadsheetDocument package,
         string sheetName)
