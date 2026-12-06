@@ -106,4 +106,38 @@ describe("BookmarkSpanChart", () => {
     expect(getSamples).not.toHaveBeenCalled();
     expect(await screen.findByTestId("span-chart")).toHaveTextContent("Pressure,Rate");
   });
+
+  it("loads the window saved on the bookmark", async () => {
+    getRecordingSamples.mockResolvedValue({
+      recordingId: "recording",
+      start: 20,
+      count: 5,
+      totalSamples: 1000,
+      channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }],
+      samples: [
+        { sequence: 20, timestampNanoseconds: "20", channels: { pressure: 100 } },
+        { sequence: 22, timestampNanoseconds: "22", channels: { pressure: 8601 } },
+        { sequence: 24, timestampNanoseconds: "24", channels: { pressure: 8500 } },
+      ],
+    });
+
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <BookmarkSpanChart
+          recordingId="recording"
+          sampleSequence={22}
+          sampleCount={1000}
+          windowStart={20}
+          windowCount={5}
+          channelNames={["Pressure"]}
+          rightAxisNames={["Pressure"]}
+        />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getRecordingSamples).toHaveBeenCalledWith("recording", 20, 5);
+    });
+    expect(getSamples).not.toHaveBeenCalled();
+  });
 });

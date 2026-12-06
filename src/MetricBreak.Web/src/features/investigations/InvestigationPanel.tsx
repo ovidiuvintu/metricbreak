@@ -29,7 +29,13 @@ import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import { projectApi } from "../projects/projectApi";
 import type { ProjectSummary } from "../projects/projectTypes";
 import { investigationApi } from "./investigationApi";
-import type { InvestigationBookmark, InvestigationSummary } from "./investigationTypes";
+import type {
+    BookmarkChartState,
+    InvestigationBookmark,
+    InvestigationHit,
+    InvestigationSummary,
+    InvestigationUiState,
+} from "./investigationTypes";
 import { BookmarkEditorDialog } from "./BookmarkEditorDialog";
 import { formatBookmarkTime } from "./formatBookmarkTime";
 import {
@@ -38,9 +44,9 @@ import {
 } from "./investigationSelectionStorage";
 import type { PendingBookmarkChanges } from "./investigationDraft";
 import { mergeVisibleBookmarks, suggestedInvestigationName } from "./investigationDraft";
-import type { InvestigationHit, InvestigationUiState } from "./investigationTypes";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { BookmarkSpanChart, type BookmarkChartChannel } from "./BookmarkSpanChart";
+import { bookmarkChartRightNames } from "./bookmarkChartState";
 
 interface InvestigationPanelProps {
     sessionId: string | null;
@@ -787,6 +793,7 @@ export function InvestigationPanel({
                                         sessionSampleCount={sampleCount}
                                         chartChannels={chartChannels}
                                         savedChart={isolateDraft ? null : savedChart}
+                                        chart={bookmark.chart}
                                     />
                                 </ListItemButton>
                                 <Stack direction="row" sx={{ pt: 0.5, flexShrink: 0 }}>
@@ -915,6 +922,7 @@ function BookmarkChartForBookmark({
     sessionSampleCount,
     chartChannels,
     savedChart,
+    chart,
 }: {
     sampleSequence: number;
     sessionId?: string | null;
@@ -927,7 +935,27 @@ function BookmarkChartForBookmark({
         channelNames: string[];
         rightAxisNames: string[];
     } | null;
+    chart?: BookmarkChartState | null;
 }) {
+    const frozen = chart && chart.channelNames.length > 0 && chart.windowCount > 0
+        ? chart
+        : null;
+    const recordingId = savedChart?.recordingId || sessionRecordingId || null;
+    const totalSamples = savedChart?.sampleCount || sessionSampleCount;
+    if (frozen && recordingId && totalSamples > 0) {
+        return (
+            <BookmarkSpanChart
+                recordingId={recordingId}
+                sampleSequence={sampleSequence}
+                sampleCount={totalSamples}
+                windowStart={frozen.windowStart}
+                windowCount={frozen.windowCount}
+                channelNames={frozen.channelNames}
+                rightAxisNames={bookmarkChartRightNames(frozen)}
+            />
+        );
+    }
+
     const sameRecording = Boolean(
         sessionId &&
         sessionRecordingId &&

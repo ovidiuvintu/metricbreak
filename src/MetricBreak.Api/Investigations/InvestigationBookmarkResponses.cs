@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MetricBreak.Api.Investigations;
 
 public sealed record InvestigationBookmarksResponse(
@@ -11,13 +13,16 @@ public sealed record InvestigationBookmarkItemResponse(
     string? Title,
     string? Annotation,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset ModifiedAtUtc);
+    DateTimeOffset ModifiedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    BookmarkChartSnapshot? Chart = null);
 
 public sealed record CreateInvestigationBookmarkRequest(
     long SampleSequence,
     long TimestampNanoseconds,
     string? Title,
-    string? Annotation);
+    string? Annotation,
+    BookmarkChartSnapshot? Chart = null);
 
 public sealed record UpdateInvestigationBookmarkRequest(
     string? Title,

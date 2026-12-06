@@ -38,11 +38,77 @@ internal static class InvestigationBookmarkMutations
         return true;
     }
 
+    public const int MaxChartWindowCount = 5000;
+    public const int MaxChartChannels = 64;
+
+    public static bool TryNormalizeChart(
+        BookmarkChartSnapshot? chart,
+        long sampleCount,
+        out BookmarkChartSnapshot? normalized,
+        out string? error)
+    {
+        normalized = null;
+        error = null;
+        if (chart is null)
+            return true;
+
+        if (chart.WindowStart < 0 ||
+            chart.WindowCount < 1 ||
+            chart.WindowCount > MaxChartWindowCount)
+        {
+            error = "Bookmark chart window is invalid.";
+            return false;
+        }
+
+        if (sampleCount < 1 || chart.WindowStart >= sampleCount)
+        {
+            error = "Bookmark chart window is outside the recording.";
+            return false;
+        }
+
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in chart.ChannelNames ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var trimmed = name.Trim();
+            if (trimmed.Length > 200)
+                trimmed = trimmed[..200];
+            if (!seen.Add(trimmed))
+                continue;
+
+            names.Add(trimmed);
+            if (names.Count == MaxChartChannels)
+                break;
+        }
+
+        if (names.Count == 0)
+        {
+            error = "Bookmark chart needs a channel.";
+            return false;
+        }
+
+        var count = (int)Math.Min(
+            chart.WindowCount,
+            Math.Min(MaxChartWindowCount, sampleCount - chart.WindowStart));
+
+        normalized = new BookmarkChartSnapshot(
+            chart.WindowStart,
+            count,
+            names,
+            NormalizeRightAxisNames(chart.RightAxisNames, names),
+            NormalizeAxisPins(chart.AxisPins, names));
+        return true;
+    }
+
     public static InvestigationBookmarkSnapshot Create(
         long sampleSequence,
         long timestampNanoseconds,
         string? title,
-        string? annotation)
+        string? annotation,
+        BookmarkChartSnapshot? chart = null)
     {
         var now = DateTimeOffset.UtcNow;
 
@@ -53,7 +119,8 @@ internal static class InvestigationBookmarkMutations
             Title: NormalizeOptionalText(title),
             Annotation: NormalizeOptionalText(annotation),
             CreatedAtUtc: now,
-            ModifiedAtUtc: now);
+            ModifiedAtUtc: now,
+            Chart: chart);
     }
 
     public static ExportedInvestigation Add(
@@ -164,6 +231,16 @@ internal static class InvestigationBookmarkMutations
 
             if (!TryValidateSequence(investigation, upsert.SampleSequence, out error))
                 return false;
+
+            if (upsert.Chart is not null &&
+                !TryNormalizeChart(
+                    upsert.Chart,
+                    investigation.Recording.SampleCount,
+                    out _,
+                    out error))
+            {
+                return false;
+            }
         }
 
         var prior = new Dictionary<Guid, InvestigationBookmarkSnapshot>();
@@ -187,6 +264,18 @@ internal static class InvestigationBookmarkMutations
             foreach (var upsert in upsertList)
             {
                 prior.TryGetValue(upsert.BookmarkId, out var existing);
+                var chart = existing?.Chart;
+                if (upsert.Chart is not null &&
+                    TryNormalizeChart(
+                        upsert.Chart,
+                        investigation.Recording.SampleCount,
+                        out var normalized,
+                        out _) &&
+                    normalized is not null)
+                {
+                    chart = normalized;
+                }
+
                 bookmarks[upsert.BookmarkId] = new InvestigationBookmarkSnapshot(
                     upsert.BookmarkId,
                     upsert.SampleSequence,
@@ -194,7 +283,8 @@ internal static class InvestigationBookmarkMutations
                     NormalizeOptionalText(upsert.Title),
                     NormalizeOptionalText(upsert.Annotation),
                     existing?.CreatedAtUtc ?? now,
-                    now);
+                    now,
+                    chart);
             }
 
             foreach (var bookmarkId in deleteSet)
@@ -236,6 +326,62 @@ internal static class InvestigationBookmarkMutations
         };
 
         return true;
+    }
+
+    private static IReadOnlyList<string> NormalizeRightAxisNames(
+        IReadOnlyList<string>? names,
+        IReadOnlyList<string> channels)
+    {
+        if (names is null || names.Count == 0)
+            return [];
+
+        var right = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            var match = MatchChannelName(channels, name);
+            if (match is null || !seen.Add(match))
+                continue;
+            right.Add(match);
+        }
+
+        return right;
+    }
+
+    private static IReadOnlyList<BookmarkAxisPinSnapshot> NormalizeAxisPins(
+        IReadOnlyList<BookmarkAxisPinSnapshot>? pins,
+        IReadOnlyList<string> channels)
+    {
+        if (pins is null || pins.Count == 0)
+            return [];
+
+        var normalized = new List<BookmarkAxisPinSnapshot>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pin in pins)
+        {
+            var match = MatchChannelName(channels, pin.ChannelName);
+            var side = pin.Side?.Trim().ToLowerInvariant();
+            if (match is null || (side != "left" && side != "right") || !seen.Add(match))
+                continue;
+            normalized.Add(new BookmarkAxisPinSnapshot(match, side));
+        }
+
+        return normalized;
+    }
+
+    private static string? MatchChannelName(IReadOnlyList<string> channels, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return null;
+
+        var trimmed = name.Trim();
+        foreach (var channel in channels)
+        {
+            if (channel.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+                return channel;
+        }
+
+        return null;
     }
 
     private static string? NormalizeOptionalText(string? value)

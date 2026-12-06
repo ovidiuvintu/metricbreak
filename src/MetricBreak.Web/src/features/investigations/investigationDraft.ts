@@ -1,5 +1,5 @@
 import type { Breakpoint, CompositeBreakpoint } from "../recordings/breakpointApi";
-import type { ExportBookmarkChange, InvestigationBookmark } from "./investigationTypes";
+import type { BookmarkChartState, ExportBookmarkChange, InvestigationBookmark } from "./investigationTypes";
 
 export interface DraftBookmark {
   localId: string;
@@ -9,6 +9,7 @@ export interface DraftBookmark {
   annotation: string | null;
   createdAtUtc: string;
   modifiedAtUtc: string;
+  chart?: BookmarkChartState | null;
 }
 
 export interface BookmarkEdit {
@@ -48,6 +49,7 @@ export function createDraftBookmark(input: {
   timestampNanoseconds: number | string;
   title?: string | null;
   annotation?: string | null;
+  chart?: BookmarkChartState | null;
 }): DraftBookmark {
   const now = new Date().toISOString();
   const title = input.title?.trim() || `Sample ${input.sampleSequence.toLocaleString()}`;
@@ -60,6 +62,7 @@ export function createDraftBookmark(input: {
     annotation,
     createdAtUtc: now,
     modifiedAtUtc: now,
+    chart: input.chart ?? null,
   };
 }
 
@@ -99,6 +102,7 @@ export function mergeVisibleBookmarks(
     annotation: bookmark.annotation,
     createdAtUtc: bookmark.createdAtUtc,
     modifiedAtUtc: bookmark.modifiedAtUtc,
+    chart: bookmark.chart ?? null,
   }));
 
   return [...visible, ...added];
@@ -156,6 +160,7 @@ export function buildBookmarkTransaction(
     timestampNanoseconds: bookmark.timestampNanoseconds,
     title: bookmark.title,
     annotation: bookmark.annotation,
+    ...(bookmark.chart ? { chart: bookmark.chart } : {}),
   }));
 
   return { bookmarks, deletedBookmarkIds: [] };

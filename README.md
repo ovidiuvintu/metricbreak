@@ -29,7 +29,7 @@ Traditional charts are useful for seeing trends, but they make these questions s
 5. Stop at a matching event.
 6. Traverse forward or backward through the recorded samples.
 7. Inspect values before and after the event.
-8. Bookmark the finding immediately (draft-first), then save the investigation when ready. The bookmark keeps a zoomed chart of the samples around it.
+8. Bookmark the finding immediately (draft-first), then save the investigation when ready. The bookmark keeps a zoomed chart of that view: its channels, axis pins, and visible window.
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
 
@@ -102,7 +102,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Local project manifests under `.metricbreak`.
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
 - The Investigations page lists saved investigations beside the bookmarks for the one you select.
-- Each bookmark charts the channels saved with the investigation, from up to 40 samples before the bookmark through 10 samples after it. The span is read from the archived recording, so the chart is there while you browse Investigations. When that same recording is open, the chart uses the channels selected in the session.
+- Each bookmark charts the channels, axis pins, and window saved with it. The span is read from the archived recording, so the chart is there while you browse Investigations. A view of the whole recording, or a page that has not been zoomed, keeps those channels and uses a short span, 40 samples before the bookmark and 10 after. Older bookmarks, which have no saved view, use the investigation's channels and that same short span.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
 

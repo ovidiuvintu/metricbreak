@@ -84,6 +84,7 @@ import { formatOpenInvestigationError } from "../investigations/formatOpenInvest
 import { ApiError } from "../../shared/api/httpClient";
 import { clearLastInvestigation, loadLastInvestigation } from "../investigations/investigationResumeStorage";
 import { resolveSavedChannelIds } from "../investigations/resolveSavedChannelIds";
+import { captureBookmarkChart } from "../investigations/bookmarkChartState";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { saveResumeSequence, getResumeSequence } from "../dashboard/replayResumeStorage";
 import type { AxisPin, InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
@@ -1469,7 +1470,18 @@ export function RecordingDashboard({
     title?: string | null;
     annotation?: string | null;
   }) => {
-    const bookmark = createDraftBookmark(payload);
+    const chart = captureBookmarkChart({
+      sampleSequence: Number(payload.sampleSequence),
+      sampleCount: session?.sampleCount ?? 0,
+      channels,
+      selectedChannelIds,
+      axisPins,
+      rightAxisChannelIds: effectiveRightAxisIds,
+      viewport: chartViewportReaderRef.current?.read()
+        ?? retainedChartViewportRef.current
+        ?? null,
+    });
+    const bookmark = createDraftBookmark({ ...payload, chart });
     setDraftBookmarks((current) => [...current, bookmark]);
     if (!context.investigationId && !persistedInvestigationIdRef.current) {
       setDraftMode(true);

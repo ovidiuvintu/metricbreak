@@ -55,6 +55,28 @@ describe("investigation draft", () => {
       annotation: "pressure spike",
       timestampNanoseconds: 4400,
     });
+
+    const charted = createDraftBookmark({
+      sampleSequence: 9,
+      timestampNanoseconds: 3,
+      chart: {
+        windowStart: 4,
+        windowCount: 12,
+        channelNames: ["Pressure"],
+        rightAxisNames: ["Pressure"],
+        axisPins: [{ channelName: "Pressure", side: "right" }],
+      },
+    });
+    const transaction = buildBookmarkTransaction([], {
+      adds: [charted],
+      edits: {},
+      deletes: [],
+    });
+    expect(transaction?.bookmarks[0].chart).toMatchObject({
+      windowStart: 4,
+      windowCount: 12,
+      channelNames: ["Pressure"],
+    });
     expect(hasPendingBookmarkChanges({ adds: [draft], edits: {}, deletes: [] })).toBe(true);
   });
 
