@@ -214,10 +214,12 @@ export const investigationApi = {
     async downloadChannelWorkbook(
         investigationId: string,
         projectId?: string | null,
+        channelNames?: readonly string[],
     ): Promise<void> {
-        const query = projectId
-            ? `?projectId=${encodeURIComponent(projectId)}`
-            : "";
+        const params = new URLSearchParams();
+        if (projectId) params.set("projectId", projectId);
+        channelNames?.forEach((name) => params.append("channel", name));
+        const query = params.size ? `?${params}` : "";
         await downloadWorkbook(
             `/api/investigations/${encodeURIComponent(investigationId)}/channels.xlsx${query}`,
             "channels.xlsx",

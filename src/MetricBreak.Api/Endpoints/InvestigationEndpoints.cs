@@ -431,11 +431,13 @@ internal static class InvestigationEndpoints
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
+                [FromQuery] string[]? channel,
                 InvestigationBookmarkWorkbookService workbooks) =>
             {
                 if (!workbooks.TryBuildChannels(
                         projectId,
                         investigationId,
+                        channel is { Length: > 0 } ? channel : null,
                         out var file,
                         out var error)
                     || file is null)
