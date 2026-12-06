@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Before a public CSV MVP release, the full workflow needs browser end-to-end coverage, measured recording-size and memory targets, and offline launch validation on a clean Windows machine.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Each saved bookmark shows a zoomed chart of the surrounding samples. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Before a public CSV MVP release, the full workflow needs browser end-to-end coverage, measured recording-size and memory targets, and offline launch validation on a clean Windows machine.
 
 ## The problem
 
@@ -22,14 +22,14 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 ## The core workflow
 
-1. Start from Dashboard and open a CSV (or enter from Triage for multi-file intake).
+1. Start from Dashboard: open a CSV, try the bundled sample, or enter from Triage for multi-file intake.
 2. Select the channels to inspect.
 3. Define a conditional, missing-data, or composite breakpoint.
 4. Run or debug the recording.
 5. Stop at a matching event.
 6. Traverse forward or backward through the recorded samples.
 7. Inspect values before and after the event.
-8. Bookmark the finding immediately (draft-first), then save the investigation when ready.
+8. Bookmark the finding immediately (draft-first), then save the investigation when ready. The bookmark keeps a zoomed chart of the samples around it.
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
 
@@ -59,6 +59,8 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Recording and ingestion
 
 - Typed CSV ingestion for numeric, Boolean, categorical, and missing values.
+- **Try the sample** opens a bundled recording and guides the first investigation: set a breakpoint, reach a hit, bookmark it, and save. No project and no local CSV are required.
+- After a recording is open, the dashboard keeps **Open CSV**, **Try the sample**, and the imported-recordings list beside the status cards, so another recording can be started from there.
 - Timestamp selection and format handling for ambiguous CSV files.
 - Preservation of source sample order, including duplicate timestamps.
 - Explicit missing-value semantics; missing readings are not fabricated as zeroes.
@@ -80,11 +82,13 @@ The initial product is deliberately offline-first and does not require cloud ser
 
 ### Inspection and visualization
 
-- Numeric channel plotting with channel selection and series colors.
-- Paginated sample windows and chart zooming.
+- Numeric channel plotting with channel selection, series colors, and a left or right Y axis.
+- Paginated sample windows and chart zooming. During playback, a sliding window follows the replay cursor. Page buttons stay available when that window is turned off.
+- Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.
 - Replay cursor and scrubber.
 - Values, channels, breakpoint, and timeline inspection tabs.
 - Before/after value inspection around the current sample.
+- On a breakpoint hit, **What changed before this hit?** compares the previous sample on the watched channels and can bookmark that change.
 - Imported events and stages on the recording timeline.
 - Context-menu actions for inspecting, bookmarking, copying, and adding breakpoints.
 - Boolean and categorical values remain inspectable even when they are not plotted as numeric series.
@@ -97,6 +101,8 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Explicit Save as Project workflow for work that should be resumed as a project container.
 - Local project manifests under `.metricbreak`.
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
+- The Investigations page lists saved investigations beside the bookmarks for the one you select.
+- Each bookmark charts the channels saved with the investigation, from up to 40 samples before the bookmark through 10 samples after it. The span is read from the archived recording, so the chart is there while you browse Investigations. When that same recording is open, the chart uses the channels selected in the session.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
 
@@ -140,7 +146,7 @@ Rules:
 
 After a scan, channel rules offer the scanned names in a dropdown. A saved name that is not in the latest scan stays selectable.
 
-The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The browser-uploaded files themselves are not retained; after leaving Triage or reloading, choose those files again before opening them.
+The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The CSVs you chose stay available when you return to triage. After a reload, clicking a chart asks for that CSV again and opens it at the first match.
 
 Scan manifests are stored with other local MetricBreak data. A manifest left in the temporary directory is moved there the next time the API starts.
 
@@ -152,7 +158,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | --- | --- |
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
-| Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
+| Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Each bookmark shows a zoomed chart of the surrounding samples |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay available when you return to triage. After a reload, clicking a chart asks for that CSV again and opens it at the first match |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
@@ -200,7 +206,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Numeric, Boolean, categorical, composite, and missing-data breakpoints.
 - [x] Recording dashboard with chart and sample inspection.
 - [x] Quick CSV workflow without requiring a project.
-- [x] Investigation persistence foundation, bookmarks, notes, and layout restoration.
+- [x] Investigation persistence foundation, bookmarks with a zoomed span chart, notes, and layout restoration.
 - [x] Choose up to eight CSV files and chart each one.
 - [x] Apply deterministic triage rules across the catalog.
 - [x] Mark each chart red when a rule matched, green when every rule ran and none matched, and gray when a file or rule was not evaluated.
@@ -349,7 +355,7 @@ npm run dev
 
 ### Tests
 
-The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, and first-investigation helpers. A full browser end-to-end test remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark span charts, and first-investigation helpers. A full browser end-to-end test remains a release task.
 
 ```powershell
 dotnet test MetricBreak.slnx
