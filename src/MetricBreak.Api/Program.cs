@@ -10,6 +10,7 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<ReplaySessionManager>();
+builder.Services.AddSingleton<WorkspaceReset>();
 builder.Services.AddSingleton<RecordingCatalogStore>();
 builder.Services.AddSingleton<RecordingSampleWindowService>();
 builder.Services.AddSingleton<CsvRecordingImporter>();
@@ -41,6 +42,29 @@ app.MapScalarApiReference();
 _ = app.Services
     .GetRequiredService<ProjectWorkspaceStore>()
     .TryRestoreLastOpenedProject(out _);
+
+app.UseMiddleware<WorkspaceResetMiddleware>();
+
+app.MapPost(WorkspaceReset.Route, (ResetWorkspaceRequest request, WorkspaceReset workspace) =>
+{
+    if (request.Confirmation != WorkspaceReset.Confirmation)
+        return Results.BadRequest(new { ErrorCode = "ConfirmationRequired", Error = "Type DELETE to confirm." });
+
+    var failures = workspace.DeleteLocalData();
+    return failures.Count == 0
+        ? Results.NoContent()
+        : Results.Json(new
+        {
+            ErrorCode = "WorkspaceResetIncomplete",
+            Error = "Some workspace data could not be deleted. " + string.Join(" ", failures),
+        }, statusCode: StatusCodes.Status500InternalServerError);
+})
+.WithName("ResetWorkspace")
+.WithTags("Workspace")
+.Produces(StatusCodes.Status204NoContent)
+.Produces(StatusCodes.Status400BadRequest)
+.Produces(StatusCodes.Status409Conflict)
+.Produces(StatusCodes.Status500InternalServerError);
 
 app.MapProjectEndpoints();
 app.MapRecordingEndpoints();

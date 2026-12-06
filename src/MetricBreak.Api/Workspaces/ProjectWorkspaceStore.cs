@@ -86,6 +86,44 @@ public sealed class ProjectWorkspaceStore
         return projects;
     }
 
+    internal IReadOnlyList<string> DeleteOpenProjects()
+    {
+        var failed = new List<string>();
+        foreach (var (projectId, root) in _projectRoots.ToArray())
+        {
+            try
+            {
+                ManagedWorkspaceFiles.EnsureLocalDirectories(GetProjectDirectory(root));
+                if (!TryLoadManifest(root, out var manifest, out _) || manifest?.ProjectId != projectId)
+                {
+                    failed.Add($"Project at {root}: its manifest could not be verified.");
+                    continue;
+                }
+
+                foreach (var path in ManagedWorkspaceFiles.List(GetInvestigationsDirectory(root), "*.json", name =>
+                    ManagedWorkspaceFiles.IsId(name) ||
+                    name.Length == 65 && name[32] == '-' &&
+                    ManagedWorkspaceFiles.IsId(name[..32]) && ManagedWorkspaceFiles.IsId(name[33..])))
+                    ManagedWorkspaceFiles.Delete(path);
+
+                foreach (var path in ManagedWorkspaceFiles.List(GetRecordingsDirectory(root), "*.csv", ManagedWorkspaceFiles.IsId))
+                    ManagedWorkspaceFiles.Delete(path);
+
+                ManagedWorkspaceFiles.Delete(GetManifestPath(root));
+                _projectRoots.TryRemove(projectId, out _);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failed.Add($"Project at {root}: {exception.Message}");
+            }
+        }
+
+        if (_projectRoots.IsEmpty)
+            ManagedWorkspaceFiles.Delete(_workspaceStatePath);
+
+        return failed;
+    }
+
     public bool TryCloseProject(
         Guid projectId,
         out ProjectStoreError? error)
