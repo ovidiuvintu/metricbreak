@@ -1,4 +1,5 @@
 using MetricBreak.Domain.Analysis;
+using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Ingestion.Csv;
 
@@ -9,6 +10,10 @@ namespace MetricBreak.Ingestion.Csv;
 public sealed class CsvCatalogScanner
 {
     public const int DefaultMaxFiles = 200;
+
+    public const int PreviewPointCount = 64;
+
+    public const int PreviewChannelCount = 4;
 
     public const string ScannedStatus = "Scanned";
 
@@ -295,7 +300,47 @@ public sealed class CsvCatalogScanner
             ruleResults,
             matchedRuleCount,
             firstRuleSample,
-            firstRuleTimestamp);
+            firstRuleTimestamp,
+            BuildPreview(imported));
+    }
+
+    private static IReadOnlyList<CsvCatalogPreviewSeries> BuildPreview(ImportedCsvRecording imported)
+    {
+        var sampleCount = imported.Reader.SampleCount;
+        if (sampleCount <= 0)
+            return [];
+
+        var channels = new List<ChannelDefinition>(PreviewChannelCount);
+        foreach (var channel in imported.Channels)
+        {
+            if (channel.ValueType != ChannelValueType.Numeric)
+                continue;
+
+            channels.Add(channel);
+            if (channels.Count == PreviewChannelCount)
+                break;
+        }
+
+        if (channels.Count == 0)
+            return [];
+
+        var pointCount = (int)Math.Min(PreviewPointCount, sampleCount);
+        var series = new CsvCatalogPreviewSeries[channels.Count];
+        for (var channelIndex = 0; channelIndex < channels.Count; channelIndex++)
+        {
+            var values = new double?[pointCount];
+            for (var point = 0; point < pointCount; point++)
+            {
+                var sequence = pointCount == 1
+                    ? 0
+                    : (long)Math.Round(point * (sampleCount - 1) / (double)(pointCount - 1));
+                values[point] = imported.Reader.Read(sequence).GetValue(channels[channelIndex].Id);
+            }
+
+            series[channelIndex] = new CsvCatalogPreviewSeries(channels[channelIndex].Name, values);
+        }
+
+        return series;
     }
 
     private static string FormatTimestamp(long nanoseconds, bool elapsed) =>
@@ -369,7 +414,12 @@ public sealed record CsvCatalogFile(
     IReadOnlyList<CsvTriageRuleResult>? RuleResults = null,
     int? MatchedRuleCount = null,
     long? FirstRuleSampleSequence = null,
-    string? FirstRuleTimestamp = null);
+    string? FirstRuleTimestamp = null,
+    IReadOnlyList<CsvCatalogPreviewSeries>? Preview = null);
+
+public sealed record CsvCatalogPreviewSeries(
+    string Name,
+    IReadOnlyList<double?> Values);
 
 public sealed record CsvCatalogChannel(
     string Name,

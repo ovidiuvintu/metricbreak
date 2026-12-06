@@ -58,6 +58,11 @@ export interface TriageRuleResult {
   detail: string | null;
 }
 
+export interface TriagePreviewSeries {
+  name: string;
+  values: Array<number | null>;
+}
+
 export interface TriageFile {
   fileName: string;
   filePath: string;
@@ -81,6 +86,7 @@ export interface TriageFile {
   firstRuleTimestamp: string | null;
   isStale?: boolean;
   staleReason?: string | null;
+  preview?: TriagePreviewSeries[] | null;
 }
 
 export interface TriageScan {

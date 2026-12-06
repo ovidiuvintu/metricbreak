@@ -20,7 +20,7 @@ const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = 
   },
   bookmark: {
     title: "Bookmark the evidence",
-    detail: "In What changed, choose Bookmark what changed. That marks the sample before the step.",
+    detail: "Choose Bookmark hit on the stop notice. That marks the sample where the run stopped.",
   },
   save: {
     title: "Save the investigation",
