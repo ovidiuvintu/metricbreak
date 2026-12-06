@@ -44,7 +44,6 @@ import {
 import type { PendingBookmarkChanges } from "./investigationDraft";
 import {
     hasPendingBookmarkChanges,
-    isDraftBookmarkId,
     mergeVisibleBookmarks,
     suggestedInvestigationName,
 } from "./investigationDraft";
@@ -96,7 +95,7 @@ interface InvestigationPanelProps {
         description: string | null;
         projectId: string | null;
         investigationId: string | null;
-    }) => Promise<void>;
+    }) => Promise<string | void>;
     onDiscardUnsaved?: () => void;
     linkedProjectId?: string | null;
 }
@@ -342,30 +341,34 @@ export function InvestigationPanel({
 
     const descriptionValue = notes !== undefined ? notes : investigationDescription;
 
-    const handleExport = async (): Promise<boolean> => {
-        if (!sessionId) return false;
+    const saveInvestigation = async (): Promise<string | null> => {
+        if (!sessionId) return null;
 
         const name = investigationName.trim();
         if (!name) {
             setError("Enter an investigation name.");
-            return false;
+            return null;
         }
 
-        setBusy(true);
         setError(null);
 
         try {
             const description = descriptionValue.trim() || null;
             if (onPersistInvestigation) {
-                await onPersistInvestigation({
+                const savedId = await onPersistInvestigation({
                     name,
                     description,
                     projectId: projectId || null,
                     investigationId: isolateDraft ? null : (investigationId || null),
                 });
+                const id = typeof savedId === "string" && savedId
+                    ? savedId
+                    : investigationId;
+                if (!id) return null;
+                setInvestigationId(id);
                 setInvestigationName(name);
                 setInvestigationDescription(description ?? "");
-                return true;
+                return id;
             }
 
             const uiState = resolveExportUiState?.() ?? {
@@ -392,10 +395,17 @@ export function InvestigationPanel({
             await loadBookmarks();
             onBookmarksChanged?.();
             onUiStateBaselineSaved?.(response.investigationId, uiState);
-            return true;
+            return response.investigationId;
         } catch (err) {
             setError(err instanceof Error ? err.message : "Unable to export investigation.");
-            return false;
+            return null;
+        }
+    };
+
+    const handleExport = async (): Promise<boolean> => {
+        setBusy(true);
+        try {
+            return (await saveInvestigation()) !== null;
         } finally {
             setBusy(false);
         }
@@ -546,27 +556,26 @@ export function InvestigationPanel({
     const bookmarksAreUnsaved = Boolean(
         pendingBookmarks && hasPendingBookmarkChanges(pendingBookmarks),
     );
-    const hasSavedBookmark = visibleBookmarks.some(
-        (bookmark) => !isDraftBookmarkId(bookmark.bookmarkId),
-    );
-    const canExportWorkbook = Boolean(investigationId) &&
-        hasSavedBookmark &&
-        !bookmarksAreUnsaved;
-    const exportHint = !investigationId
-        ? "Save the investigation before exporting."
-        : bookmarksAreUnsaved
-            ? "Save the investigation to include these bookmark changes."
-            : !hasSavedBookmark
-                ? "Save a bookmark before exporting."
-                : "One sheet per bookmark, with a chart of the samples in its window.";
+    const canExportWorkbook = Boolean(sessionId) && visibleBookmarks.length > 0;
+    const exportHint = visibleBookmarks.length === 0
+        ? "Bookmark a sample before exporting."
+        : !investigationId || bookmarksAreUnsaved
+            ? "Excel saves this investigation, then downloads one sheet per bookmark."
+            : "One sheet per bookmark, with a chart of the samples in its window.";
 
     const exportWorkbook = async () => {
-        if (!investigationId || !canExportWorkbook) return;
+        if (!canExportWorkbook) return;
         setBusy(true);
         setError(null);
         try {
+            let id = investigationId;
+            if (!id || bookmarksAreUnsaved) {
+                const savedId = await saveInvestigation();
+                if (!savedId) return;
+                id = savedId;
+            }
             await investigationApi.downloadBookmarkWorkbook(
-                investigationId,
+                id,
                 projectId || null,
             );
         } catch (err) {
@@ -581,8 +590,8 @@ export function InvestigationPanel({
             <Typography variant="subtitle2">Investigation</Typography>
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
-                Bookmark samples from the chart or a breakpoint hit. They stay in an unsaved draft
-                until you save the investigation. Excel downloads a chart of each saved bookmark. Project is optional.
+                Bookmark samples from the chart or a breakpoint hit. Excel downloads a chart of each bookmark,
+                and saves the investigation first when the bookmarks are still a draft. Project is optional.
             </Alert>
 
             {setupHint && (

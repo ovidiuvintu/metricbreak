@@ -1,6 +1,6 @@
 import type { BookmarkChartState } from "./investigationTypes";
 
-/** Matches the recording chart page. A visible span wider than this is not a zoom. */
+/** Matches the recording chart page. A bookmark window is at most one page. */
 export const CHART_PAGE_SIZE = 5000;
 
 export const BOOKMARK_SPAN_BEFORE = 40;
@@ -50,8 +50,9 @@ export function visibleSampleWindow(
 }
 
 /**
- * The window stored on a bookmark. A view of the whole recording keeps the
- * channels but uses a short span around the sample.
+ * The window stored on a bookmark. It is the chart range that contains the
+ * sample. A chart with no range, or a zoom that leaves the sample out, keeps
+ * a short span around the sample.
  */
 export function resolveBookmarkWindow(
   sequence: number,
@@ -64,10 +65,8 @@ export function resolveBookmarkWindow(
   const visible = visibleSampleWindow(sampleCount, viewport);
   if (!visible) return short;
 
-  const pageSpan = Math.min(CHART_PAGE_SIZE, sampleCount - Math.max(0, viewport.pageStart));
-  const zoomedOut = visible.count >= pageSpan * 0.9 || visible.count >= sampleCount * 0.9;
   const containsSample = sequence >= visible.start && sequence < visible.start + visible.count;
-  if (zoomedOut || !containsSample) return short;
+  if (!containsSample) return short;
   return visible;
 }
 
