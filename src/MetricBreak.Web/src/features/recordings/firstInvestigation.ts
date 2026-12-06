@@ -1,6 +1,34 @@
 export const FIRST_INVESTIGATION_FILE = "first-investigation.csv";
 export const FIRST_INVESTIGATION_URL = "/samples/first-investigation.csv";
 
+export const FIRST_INVESTIGATION_BREAKPOINT = {
+  channelName: "Pressure",
+  operator: "GreaterThan" as const,
+  threshold: 150,
+};
+
+export function firstInvestigationBreakpointRequest(
+  channels: readonly { channelId: string; name: string }[],
+): {
+  channelId: string;
+  operator: typeof FIRST_INVESTIGATION_BREAKPOINT.operator;
+  threshold: number;
+} | null {
+  const channel = channels.find(
+    (item) => item.name.localeCompare(
+      FIRST_INVESTIGATION_BREAKPOINT.channelName,
+      undefined,
+      { sensitivity: "accent" },
+    ) === 0,
+  );
+  if (!channel) return null;
+  return {
+    channelId: channel.channelId,
+    operator: FIRST_INVESTIGATION_BREAKPOINT.operator,
+    threshold: FIRST_INVESTIGATION_BREAKPOINT.threshold,
+  };
+}
+
 export type FirstInvestigationStep =
   | "breakpoint"
   | "hit"

@@ -12,7 +12,7 @@ const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = 
   },
   hit: {
     title: "Find the hit",
-    detail: "Choose Continue replay. Pressure stays at 100, then steps to 200, so the run stops on that sample.",
+    detail: "Pressure > 150 is already set. Choose Continue replay. Pressure stays at 100, then steps to 200, so the run stops on that sample.",
   },
   bookmark: {
     title: "Bookmark the evidence",

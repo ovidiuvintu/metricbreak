@@ -76,6 +76,7 @@ import { breakpointChannelIdsFor, hitChannelIds } from "./hitChange";
 import {
   FIRST_INVESTIGATION_FILE,
   FIRST_INVESTIGATION_URL,
+  firstInvestigationBreakpointRequest,
   firstInvestigationStep,
 } from "./firstInvestigation";
 import type { ProjectSummary } from "../projects/projectTypes";
@@ -2039,10 +2040,37 @@ export function RecordingDashboard({
     requestCsvWizardRef.current = requestCsvWizard;
   }, [requestCsvWizard]);
 
+  const installSampleBreakpoint = async (
+    sessionId: string,
+    loadedChannels: ChannelMetadata[],
+  ) => {
+    const request = firstInvestigationBreakpointRequest(loadedChannels);
+    if (!request) return;
+
+    const created = await breakpointApi.create(sessionId, request);
+    if (activeSessionIdRef.current !== sessionId) return;
+
+    const listed = await breakpointApi.list(sessionId);
+    if (activeSessionIdRef.current !== sessionId) return;
+
+    const composites = listed.compositeBreakpoints ?? [];
+    setBreakpoints(listed.breakpoints);
+    setCompositeBreakpoints(composites);
+    breakpointBaselineRef.current = snapshotBreakpoints(listed.breakpoints, composites);
+    setFocusedBreakpointId(created.breakpointId);
+    setInspectorTab(1);
+    setBreakpointHitsRefreshKey((value) => value + 1);
+  };
+
   const handleWizardImported = async (result: CreateSessionResponse) => {
     const loaded = await loadRecording(result.sessionId, { selectChannels: "none" });
     if (loaded) setWizardSessionId(result.sessionId);
     if (loaded && wizardFile?.name === FIRST_INVESTIGATION_FILE) {
+      try {
+        await installSampleBreakpoint(result.sessionId, loaded);
+      } catch {
+        // The guide asks for the breakpoint when it could not be added.
+      }
       setFirstInvestigationGuide(true);
     }
     return loaded !== null;
@@ -2064,6 +2092,11 @@ export function RecordingDashboard({
       const loaded = await loadRecording(created.sessionId, { selectChannels: "default" });
       if (!loaded) {
         throw new Error("The sample recording could not be opened.");
+      }
+      try {
+        await installSampleBreakpoint(created.sessionId, loaded);
+      } catch {
+        // The guide asks for the breakpoint when it could not be added.
       }
       setFirstInvestigationGuide(true);
       onSelectSection("recordings");
