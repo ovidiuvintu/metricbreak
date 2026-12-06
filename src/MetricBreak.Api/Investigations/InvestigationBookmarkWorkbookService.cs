@@ -114,6 +114,7 @@ public sealed class InvestigationBookmarkWorkbookService
     public bool TryBuildChannels(
         Guid? projectId,
         Guid investigationId,
+        IReadOnlyList<string>? channelNames,
         out BookmarkWorkbookFile? file,
         out ProjectStoreError? error)
     {
@@ -136,7 +137,7 @@ public sealed class InvestigationBookmarkWorkbookService
             return false;
         }
 
-        var channels = ResolveJobChannels(investigation, available);
+        var channels = ResolveJobChannels(channelNames ?? investigation.UiState?.SelectedChannelNames, available);
         if (channels.Count == 0)
         {
             error = new ProjectStoreError(
@@ -604,24 +605,23 @@ public sealed class InvestigationBookmarkWorkbookService
     }
 
     private static IReadOnlyList<RecordingSampleChannelResponse> ResolveJobChannels(
-        ExportedInvestigation investigation,
+        IReadOnlyList<string>? selected,
         IReadOnlyList<RecordingSampleChannelResponse> available)
     {
-        var selected = investigation.UiState?.SelectedChannelNames;
         IReadOnlyList<string> names = selected is { Count: > 0 }
             ? selected
             : available.Select(channel => channel.Name).ToArray();
 
         var channels = new List<RecordingSampleChannelResponse>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<Guid>();
         foreach (var raw in names)
         {
             var name = raw?.Trim();
-            if (string.IsNullOrEmpty(name) || !seen.Add(name))
+            if (string.IsNullOrEmpty(name))
                 continue;
 
             var matched = Match(name, available);
-            if (matched is not null)
+            if (matched is not null && seen.Add(matched.ChannelId))
                 channels.Add(matched);
         }
 

@@ -679,10 +679,12 @@ public sealed class InvestigationBookmarkEndpointTests
                 + $"2026-11-08T10:00:00Z,{string.Join(",", Enumerable.Range(1, 66))}\n"
                 + $"2026-11-08T10:00:01Z,{string.Join(",", Enumerable.Range(101, 66))}\n";
             var (projectId, investigationId) =
-                await ExportInvestigationAsync(client, rootPath, csv, channels.Reverse().ToArray());
+                await ExportInvestigationAsync(client, rootPath, csv, [channels[0]]);
 
+            var selection = string.Join("&", channels.Reverse().Append(channels[^1])
+                .Select(name => $"channel={Uri.EscapeDataString(name)}"));
             using var response = await client.GetAsync(
-                $"/api/investigations/{investigationId}/channels.xlsx?projectId={projectId}");
+                $"/api/investigations/{investigationId}/channels.xlsx?projectId={projectId}&{selection}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 response.Content.Headers.ContentType?.MediaType);

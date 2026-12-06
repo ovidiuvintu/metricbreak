@@ -597,6 +597,7 @@ export function InvestigationPanel({
 
     const exportJob = async () => {
         if (!canExportJob) return;
+        const channelNames = resolveExportUiState?.().selectedChannelNames;
         setBusy(true);
         setError(null);
         try {
@@ -609,6 +610,7 @@ export function InvestigationPanel({
             await investigationApi.downloadChannelWorkbook(
                 id,
                 projectId || null,
+                channelNames,
             );
         } catch (err) {
             setError(err instanceof Error ? err.message : "Unable to export the job workbook.");
