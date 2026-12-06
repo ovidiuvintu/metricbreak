@@ -5,6 +5,16 @@ import userEvent from "@testing-library/user-event";
 import { TriageCatalogPanel } from "./TriageCatalogPanel";
 import type { TriageScan } from "./triageApi";
 
+const recordingApiMocks = vi.hoisted(() => ({
+  importCsv: vi.fn(),
+}));
+
+vi.mock("../recordings/recordingApi", () => ({
+  recordingApi: {
+    importCsv: recordingApiMocks.importCsv,
+  },
+}));
+
 const triageApiMocks = vi.hoisted(() => ({
   openFile: vi.fn(),
   scanFiles: vi.fn<(files: FormData) => Promise<TriageScan>>(),
@@ -103,6 +113,7 @@ function saveSessionWithLastScan(
 describe("TriageCatalogPanel restore flow", () => {
   beforeEach(() => {
     localStorage.clear();
+    recordingApiMocks.importCsv.mockReset();
     triageApiMocks.openFile.mockReset();
     triageApiMocks.scanFiles.mockReset();
     triageApiMocks.getManifestScan.mockReset();
@@ -351,5 +362,60 @@ describe("TriageCatalogPanel restore flow", () => {
     const secondBody = triageApiMocks.scanFiles.mock.calls[1][0];
     const names = (secondBody.getAll("files") as File[]).map((file) => file.name);
     expect(names).toEqual(["a.csv", "b.csv"]);
+  });
+
+  it("asks for an uploaded CSV again and opens it at the first match", async () => {
+    const user = userEvent.setup();
+    const manifestId = "12121212-1212-1212-1212-121212121212";
+    const onOpened = vi.fn();
+    saveSessionWithLastScan(manifestId);
+    triageApiMocks.getManifestScan.mockResolvedValue({
+      ...createScan(manifestId),
+      folderPath: null,
+      files: [
+        {
+          ...createScan(manifestId).files[0],
+          filePath: "pump.csv",
+          firstRuleSampleSequence: 7,
+          matchedRuleCount: 1,
+        },
+      ],
+    });
+    triageApiMocks.checkStale.mockResolvedValue({
+      manifestId,
+      scannedAtUtc: "2026-11-08T10:00:00Z",
+      files: [],
+    });
+    const opened = {
+      sessionId: "99999999-9999-9999-9999-999999999999",
+      recordingId: "88888888-8888-8888-8888-888888888888",
+      recordingName: "pump.csv",
+      sampleCount: 8,
+      status: "Ready",
+      warnings: null,
+    };
+    recordingApiMocks.importCsv.mockResolvedValue(opened);
+
+    render(<TriageCatalogPanel onOpened={onOpened} />);
+    expect(await screen.findByText("pump.csv")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "pump.csv, matched" }));
+    expect(screen.queryByText(/no longer available locally/)).not.toBeInTheDocument();
+    expect(triageApiMocks.openFile).not.toHaveBeenCalled();
+
+    const reopen = [...document.querySelectorAll('input[type="file"]')].find(
+      (input) => !input.hasAttribute("multiple"),
+    ) as HTMLInputElement;
+    await user.upload(reopen, new File(["other"], "other.csv", { type: "text/csv" }));
+    expect(await screen.findByText("Choose pump.csv to open this chart.")).toBeInTheDocument();
+    expect(recordingApiMocks.importCsv).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "pump.csv, matched" }));
+    await user.upload(reopen, new File(["pump"], "pump.csv", { type: "text/csv" }));
+
+    await waitFor(() => {
+      expect(recordingApiMocks.importCsv).toHaveBeenCalledTimes(1);
+      expect(onOpened).toHaveBeenCalledWith(opened, 7);
+    });
   });
 });
