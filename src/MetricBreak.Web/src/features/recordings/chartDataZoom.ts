@@ -36,6 +36,7 @@ export type ChartPlotFrame = {
   width: number;
   /** Y pixel of the x-axis line inside the chart. */
   axisTop: number;
+  plotTop: number;
   min: number;
   max: number;
 };
@@ -71,6 +72,7 @@ export function readChartPlotFrame(
     left: rect.x,
     width: rect.width,
     axisTop: rect.y + rect.height,
+    plotTop: rect.y,
     min: viewport.visibleMin,
     max: viewport.visibleMax,
   };

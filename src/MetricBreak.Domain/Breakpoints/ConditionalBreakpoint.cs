@@ -14,6 +14,7 @@ public sealed class ConditionalBreakpoint : IBreakpoint
     public double Threshold { get; }
 
     public ChannelValue? ExpectedValue { get; }
+    public StatefulBreakpointOptions? Stateful { get; }
 
     public bool IsEnabled { get; private set; } = true;
 
@@ -22,7 +23,8 @@ public sealed class ConditionalBreakpoint : IBreakpoint
         Guid channelId,
         ComparisonOperator comparisonOperator,
         double threshold,
-        ChannelValue? expectedValue = null)
+        ChannelValue? expectedValue = null,
+        StatefulBreakpointOptions? stateful = null)
     {
         if (id == Guid.Empty)
             throw new ArgumentException(
@@ -48,6 +50,8 @@ public sealed class ConditionalBreakpoint : IBreakpoint
         Operator = comparisonOperator;
         Threshold = threshold;
         ExpectedValue = expectedValue;
+        stateful?.Validate(comparisonOperator);
+        Stateful = stateful;
     }
 
     public void SetEnabled(bool isEnabled)

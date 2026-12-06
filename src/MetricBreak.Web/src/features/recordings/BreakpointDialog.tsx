@@ -26,6 +26,8 @@ import {
 import type {
   ComparisonOperator,
   CreateBreakpointRequest,
+  StatefulConditionKind,
+  StatefulBreakpointOptions,
   CreateMissingDataBreakpointRequest,
   CreateTimelineBreakpointRequest,
 } from "./breakpointApi";
@@ -36,6 +38,9 @@ export interface BreakpointDialogDraft {
   operator?: ComparisonOperator;
   threshold?: number;
   caption?: string;
+  breakpointId?: string;
+  stateful?: StatefulBreakpointOptions | null;
+  value?: string;
   timeline?: {
     kind: "Event" | "Stage";
     name?: string;
@@ -146,6 +151,11 @@ export function BreakpointDialog({
   const [channelId, setChannelId] = useState("");
   const [operator, setOperator] =
     useState<ComparisonOperator>("GreaterThan");
+  const [mode, setMode] = useState<StatefulConditionKind>("None");
+  const [hold, setHold] = useState("");
+  const [tolerance, setTolerance] = useState("0");
+  const [lookback, setLookback] = useState("1");
+  const [windowSamples, setWindowSamples] = useState("10");
   const [threshold, setThreshold] = useState("");
   const [typedValue, setTypedValue] = useState("");
   const [missingSeconds, setMissingSeconds] = useState("5");
@@ -163,7 +173,12 @@ export function BreakpointDialog({
         ? String(draft.threshold)
         : "",
     );
-    setTypedValue("");
+    setMode(draft?.stateful?.kind ?? "None");
+    setHold(draft?.stateful?.minHoldSeconds?.toString() ?? "");
+    setTolerance(draft?.stateful?.flatlineTolerance?.toString() ?? "0");
+    setLookback(draft?.stateful?.lookbackSamples?.toString() ?? "1");
+    setWindowSamples(draft?.stateful?.minWindowSamples?.toString() ?? "10");
+    setTypedValue(draft?.value ?? "");
     setMissingSeconds("5");
     setMissingChannelId("recording");
     const events = timeline?.events ?? [];
@@ -183,13 +198,16 @@ export function BreakpointDialog({
     return colors;
   }, [channels, seriesColors, theme.palette.mode]);
   const selectedType = channels.find(c => c.channelId === channelId)?.valueType ?? "Numeric";
+  const conditionMode = selectedType === "Numeric" ? mode : "None";
+  const edgeOperators = ["Changed", "RisingEdge", "FallingEdge"];
   const allowedOperators = operators.filter(o => selectedType === "Numeric" ||
     (selectedType === "Boolean" && ["Equal", "NotEqual", "Changed", "RisingEdge", "FallingEdge"].includes(o.value)) ||
-    (selectedType === "Categorical" && ["Equal", "NotEqual", "Changed"].includes(o.value)));
-  const needsThreshold = selectedType === "Numeric" && operator !== "Changed";
+    (selectedType === "Categorical" && ["Equal", "NotEqual", "Changed"].includes(o.value)))
+    .filter(o => conditionMode === "None" && !hold.trim() || !edgeOperators.includes(o.value));
+  const needsThreshold = selectedType === "Numeric" && conditionMode !== "Flatline" && operator !== "Changed";
   const numericThreshold = needsThreshold ? Number(threshold) : 0;
 
-  const needsTypedValue = selectedType !== "Numeric" && ["Equal", "NotEqual"].includes(operator);
+  const needsTypedValue = conditionMode !== "Flatline" && selectedType !== "Numeric" && ["Equal", "NotEqual"].includes(operator);
   const missingDuration = Number(missingSeconds);
   const validMissing =
     missingSeconds.trim() !== "" &&
@@ -201,6 +219,12 @@ export function BreakpointDialog({
     channels.some((channel) => channel.channelId === channelId) &&
     (!needsThreshold || threshold.trim() !== "") &&
     Number.isFinite(numericThreshold) &&
+    Number.isFinite(Number(hold)) && Number(hold) >= 0 &&
+    (conditionMode !== "Flatline" || Number.isFinite(Number(tolerance)) && Number(tolerance) >= 0 &&
+      Number.isInteger(Number(windowSamples)) && Number(windowSamples) >= 1 && Number(windowSamples) <= 2147483647) &&
+    (conditionMode !== "RateOfChange" ||
+      Number.isInteger(Number(lookback)) && Number(lookback) >= 1 && Number(lookback) <= 2147483647) &&
+    (conditionMode === "Flatline" || allowedOperators.some(o => o.value === operator)) &&
     (!needsTypedValue || (selectedType === "Boolean" ? ["true", "false"].includes(typedValue) : typedValue.length > 0));
   const markerEntries = markerKind === "Stage"
     ? (timeline?.stages ?? [])
@@ -238,8 +262,19 @@ export function BreakpointDialog({
 
     await onCreate({
       channelId,
-      operator,
+      operator: conditionMode === "Flatline" ? "Equal" : operator,
       threshold: numericThreshold,
+      ...(conditionMode !== "None" || hold.trim() || draft?.stateful?.minHoldSamples != null ? {
+        stateful: {
+          ...(conditionMode === (draft?.stateful?.kind ?? "None") ? draft?.stateful : {}),
+          kind: conditionMode,
+          minHoldSeconds: hold.trim() ? Number(hold) : null,
+          ...(conditionMode === "Flatline" ? {
+            flatlineTolerance: Number(tolerance), minWindowSamples: Number(windowSamples),
+          } : {}),
+          ...(conditionMode === "RateOfChange" ? { lookbackSamples: Number(lookback) } : {}),
+        },
+      } : {}),
       ...(needsTypedValue ? { value: typedValue } : {}),
     });
   };
@@ -247,7 +282,7 @@ export function BreakpointDialog({
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose}
       fullWidth maxWidth="sm">
-      <DialogTitle>Add Breakpoint</DialogTitle>
+      <DialogTitle>{draft?.breakpointId ? "Edit Breakpoint" : "Add Breakpoint"}</DialogTitle>
 
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -256,7 +291,7 @@ export function BreakpointDialog({
               {draft.caption}
             </Typography>
           )}
-          <FormControl fullWidth size="small">
+          {!draft?.breakpointId && <FormControl fullWidth size="small">
             <InputLabel>Type</InputLabel>
             <Select
               label="Type"
@@ -267,7 +302,7 @@ export function BreakpointDialog({
               <MenuItem value="missing">Missing data</MenuItem>
               <MenuItem value="timeline">Event or stage</MenuItem>
             </Select>
-          </FormControl>
+          </FormControl>}
           {kind === "timeline" ? (
             <>
               <FormControl fullWidth size="small">
@@ -378,7 +413,39 @@ export function BreakpointDialog({
             </Select>
           </FormControl>
 
-          <FormControl fullWidth size="small">
+          {selectedType === "Numeric" && (
+            <FormControl fullWidth size="small">
+              <InputLabel id="condition-mode-label">Condition Mode</InputLabel>
+              <Select labelId="condition-mode-label" label="Condition Mode" value={conditionMode}
+                onChange={(event) => {
+                  setMode(event.target.value as StatefulConditionKind);
+                  if (edgeOperators.includes(operator)) setOperator("GreaterThan");
+                }}>
+                <MenuItem value="None">Threshold</MenuItem>
+                <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
+                <MenuItem value="Flatline">Flatline (Stuck Sensor)</MenuItem>
+              </Select>
+            </FormControl>
+          )}
+          <TextField label="Min Hold (sec)" type="number" size="small" value={hold}
+            onChange={(event) => {
+              setHold(event.target.value);
+              if (event.target.value && edgeOperators.includes(operator))
+                setOperator(selectedType === "Numeric" ? "GreaterThan" : "Equal");
+            }} />
+          {conditionMode === "Flatline" && (
+            <Stack direction="row" spacing={2}>
+              <TextField label="Tolerance" type="number" size="small" value={tolerance} fullWidth
+                onChange={(event) => setTolerance(event.target.value)} />
+              <TextField label="Min Window Samples" type="number" size="small" value={windowSamples} fullWidth
+                onChange={(event) => setWindowSamples(event.target.value)} />
+            </Stack>
+          )}
+          {conditionMode === "RateOfChange" && (
+            <TextField label="Lookback Samples" type="number" size="small" value={lookback}
+              onChange={(event) => setLookback(event.target.value)} />
+          )}
+          {conditionMode !== "Flatline" && <FormControl fullWidth size="small">
             <InputLabel>Operator</InputLabel>
             <Select
               label="Operator"
@@ -393,7 +460,7 @@ export function BreakpointDialog({
                 </MenuItem>
               ))}
             </Select>
-          </FormControl>
+          </FormControl>}
 
           {needsTypedValue && (selectedType === "Boolean" ?
             <FormControl fullWidth size="small"><InputLabel>Value</InputLabel>
@@ -403,7 +470,7 @@ export function BreakpointDialog({
             <TextField label="Value" size="small" value={typedValue}
               onChange={event => setTypedValue(event.target.value)} fullWidth />)}
           {needsThreshold && <TextField
-            label="Threshold"
+            label={conditionMode === "RateOfChange" ? "Threshold (Δ/s)" : "Threshold"}
             type="number"
             size="small"
             value={threshold}
@@ -424,7 +491,7 @@ export function BreakpointDialog({
           onClick={handleCreate}
           disabled={(kind === "missing" ? !validMissing : kind === "timeline" ? !validTimeline : !valid) || busy}
         >
-          Create Breakpoint
+          {draft?.breakpointId ? "Save Breakpoint" : "Create Breakpoint"}
         </Button>
       </DialogActions>
     </Dialog>

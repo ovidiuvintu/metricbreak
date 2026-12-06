@@ -9,6 +9,7 @@ namespace MetricBreak.Domain.Breakpoints;
 /// </summary>
 public sealed record BreakpointHit
 {
+    public int? WindowStartSampleIndex { get; init; }
     public Guid BreakpointId { get; }
 
     public SamplePosition Position { get; }

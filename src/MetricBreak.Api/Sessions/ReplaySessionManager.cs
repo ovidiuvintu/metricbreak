@@ -116,7 +116,14 @@ public sealed class ReplaySessionManager
                             : breakpoint.ChannelId.ToString(),
                         Operator: breakpoint.Operator.ToString(),
                         Threshold: breakpoint.Threshold,
-                        IsEnabled: registered.IsEnabled),
+                        IsEnabled: registered.IsEnabled,
+                        Stateful: breakpoint.Stateful,
+                        Value: BreakpointValueParser.ToWire(breakpoint.ExpectedValue)),
+                    CompositeBreakpoint composite => new BreakpointExportSnapshot(
+                        composite.Id, "", composite.LogicalOperator.ToString(), 0, registered.IsEnabled,
+                        Conditions: composite.Conditions.Select(condition => new BreakpointConditionExportSnapshot(
+                            channelNames[condition.ChannelId], condition.Operator.ToString(), condition.Threshold,
+                            BreakpointValueParser.ToWire(condition.ExpectedValue), condition.Stateful)).ToArray()),
                     MissingDataBreakpoint missing => new BreakpointExportSnapshot(
                         BreakpointId: missing.Id,
                         ChannelName: missing.ChannelId is Guid channelId &&
@@ -265,6 +272,40 @@ public sealed class ReplaySessionManager
                 continue;
             }
 
+            if (exportedBreakpoint.Conditions is { } clauses)
+            {
+                try
+                {
+                    if (!Enum.TryParse<LogicalOperator>(exportedBreakpoint.Operator, true, out var logicalOperator))
+                        throw new ArgumentException("Invalid composite breakpoint operator.");
+
+                    var conditions = new List<BreakpointCondition>(clauses.Count);
+                    foreach (var clause in clauses)
+                    {
+                        if (!channelByName.TryGetValue(clause.ChannelName, out var clauseChannel))
+                            throw new ArgumentException($"Channel '{clause.ChannelName}' was not found in the uploaded recording.");
+                        if (!Enum.TryParse<ComparisonOperator>(clause.Operator, true, out var clauseOperator))
+                            throw new ArgumentException($"Invalid comparison operator '{clause.Operator}'.");
+
+                        BreakpointOperatorValidation.Validate(clauseChannel.ValueType, clauseOperator);
+                        clause.Stateful?.Validate(clauseOperator, clauseChannel.ValueType);
+                        conditions.Add(new BreakpointCondition(clauseChannel.Id, clauseOperator, clause.Threshold,
+                            ParseExpected(clauseChannel.ValueType, clauseOperator, clause.Value), clause.Stateful));
+                    }
+
+                    var composite = new CompositeBreakpoint(exportedBreakpoint.BreakpointId, logicalOperator, conditions);
+                    entry.Breakpoints.Add(composite);
+                    if (!exportedBreakpoint.IsEnabled)
+                        entry.Breakpoints.Disable(composite.Id);
+                }
+                catch (ArgumentException exception)
+                {
+                    error = exception.Message;
+                    return false;
+                }
+                continue;
+            }
+
             if (string.Equals(
                     exportedBreakpoint.Operator,
                     MissingDataBreakpoint.OperatorName,
@@ -323,21 +364,22 @@ public sealed class ReplaySessionManager
                 return false;
             }
 
+            ConditionalBreakpoint breakpoint;
             try
             {
                 BreakpointOperatorValidation.Validate(channel.ValueType, comparisonOperator);
+                exportedBreakpoint.Stateful?.Validate(comparisonOperator, channel.ValueType);
+                var expected = exportedBreakpoint.Value is string value
+                    ? ParseExpected(channel.ValueType, comparisonOperator, value)
+                    : null;
+                breakpoint = new ConditionalBreakpoint(exportedBreakpoint.BreakpointId, channel.Id,
+                    comparisonOperator, exportedBreakpoint.Threshold, expected, exportedBreakpoint.Stateful);
             }
             catch (ArgumentException exception)
             {
                 error = exception.Message;
                 return false;
             }
-
-            var breakpoint = new ConditionalBreakpoint(
-                exportedBreakpoint.BreakpointId,
-                channel.Id,
-                comparisonOperator,
-                exportedBreakpoint.Threshold);
 
             entry.Breakpoints.Add(breakpoint);
 
@@ -534,7 +576,8 @@ public sealed class ReplaySessionManager
 
     public bool TryAddTypedBreakpoint(Guid sessionId, Guid channelId,
         ComparisonOperator op, double threshold, string? value,
-        out ConditionalBreakpoint? breakpoint, out bool unknownChannel)
+        out ConditionalBreakpoint? breakpoint, out bool unknownChannel,
+        StatefulBreakpointOptions? stateful = null)
     {
         breakpoint = null;
         unknownChannel = false;
@@ -545,10 +588,37 @@ public sealed class ReplaySessionManager
             var channel = entry.Imported.Channels.FirstOrDefault(c => c.Id == channelId);
             if (channel is null) { unknownChannel = true; return true; }
             BreakpointOperatorValidation.Validate(channel.ValueType, op);
+            stateful?.Validate(op, channel.ValueType);
             var expected = ParseExpected(channel.ValueType, op, value);
-            breakpoint = new ConditionalBreakpoint(Guid.NewGuid(), channelId, op, threshold, expected);
+            breakpoint = new ConditionalBreakpoint(Guid.NewGuid(), channelId, op, threshold, expected, stateful);
             entry.Breakpoints.Add(breakpoint);
             return true;
+        }
+    }
+
+    public BreakpointResponse? UpdateBreakpoint(
+        Guid sessionId, Guid breakpointId, Guid channelId, ComparisonOperator op,
+        double threshold, string? value, StatefulBreakpointOptions? stateful)
+    {
+        if (!_sessions.TryGetValue(sessionId, out var entry))
+            return null;
+
+        lock (entry.SyncRoot)
+        {
+            if (entry.IsClosed ||
+                !entry.Breakpoints.TryGetBreakpoint(breakpointId, out var current) ||
+                current is not ConditionalBreakpoint)
+                return null;
+
+            var channel = entry.Imported.Channels.FirstOrDefault(c => c.Id == channelId)
+                ?? throw new ArgumentException("Channel ID is not part of this recording.");
+            BreakpointOperatorValidation.Validate(channel.ValueType, op);
+            stateful?.Validate(op, channel.ValueType);
+            var replacement = new ConditionalBreakpoint(breakpointId, channelId, op, threshold,
+                ParseExpected(channel.ValueType, op, value), stateful);
+            return entry.Breakpoints.TryReplace(replacement, out var isEnabled)
+                ? BreakpointResponseMapper.Map(replacement, isEnabled)
+                : null;
         }
     }
 
@@ -771,6 +841,7 @@ public sealed class ReplaySessionManager
             {
                 var channel = entry.Imported.Channels.Single(c => c.Id == condition.ChannelId);
                 BreakpointOperatorValidation.Validate(channel.ValueType, condition.Operator);
+                condition.Stateful?.Validate(condition.Operator, channel.ValueType);
                 if (condition.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual &&
                     channel.ValueType != MetricBreak.Domain.Recordings.ChannelValueType.Numeric &&
                     (condition.ExpectedValue is null ||
@@ -1118,7 +1189,7 @@ public sealed class ReplaySessionManager
                 hits.Select(static hit =>
                     new BreakpointHitOccurrenceResponse(
                         hit.BreakpointId,
-                        hit.SampleSequence)).ToArray(),
+                        hit.SampleSequence, hit.WindowStartSampleIndex)).ToArray(),
                 hits.Count >= maxHits);
 
             return true;

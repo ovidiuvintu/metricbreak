@@ -12,7 +12,8 @@ public abstract record CsvTriageRule
         string ChannelName,
         ComparisonOperator Operator,
         double Threshold,
-        string? Value) : CsvTriageRule;
+        string? Value,
+        StatefulBreakpointOptions? Stateful = null) : CsvTriageRule;
 
     public sealed record MissingData(
         string? ChannelName,

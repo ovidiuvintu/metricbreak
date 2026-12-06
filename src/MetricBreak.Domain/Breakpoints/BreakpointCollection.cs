@@ -8,7 +8,7 @@ public sealed class BreakpointCollection
 {
     private sealed class Entry
     {
-        public IBreakpoint Breakpoint { get; }
+        public IBreakpoint Breakpoint { get; set; }
 
         public bool IsEnabled { get; set; }
 
@@ -66,6 +66,21 @@ public sealed class BreakpointCollection
         ArgumentNullException.ThrowIfNull(breakpoint);
 
         AddCore(breakpoint);
+    }
+
+    /// <summary>
+    /// Replaces a conditional breakpoint in place while preserving registration order and enabled state.
+    /// </summary>
+    public bool TryReplace(ConditionalBreakpoint breakpoint, out bool isEnabled)
+    {
+        isEnabled = false;
+        if (!_entries.TryGetValue(breakpoint.Id, out var entry) || entry.Breakpoint is not ConditionalBreakpoint)
+            return false;
+
+        entry.Breakpoint = breakpoint;
+        isEnabled = entry.IsEnabled;
+        breakpoint.SetEnabled(isEnabled);
+        return true;
     }
 
     /// <summary>

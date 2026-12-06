@@ -161,9 +161,10 @@ function RuleFields({
     || rule.kind === "AbsentChannel"
     || rule.kind === "MissingData"
     || rule.kind === "FrozenChannel";
-  const needsOperator = rule.kind === "Condition";
-  const needsThreshold = rule.kind === "Condition" && rule.operator !== "Changed";
-  const needsValue = rule.kind === "Condition"
+  const mode = rule.conditionMode ?? "None";
+  const needsOperator = rule.kind === "Condition" && mode !== "Flatline";
+  const needsThreshold = needsOperator && rule.operator !== "Changed";
+  const needsValue = rule.kind === "Condition" && mode === "None"
     && (rule.operator === "Equal" || rule.operator === "NotEqual");
   const needsMissing = rule.kind === "MissingData"
     || rule.kind === "FrozenChannel"
@@ -198,6 +199,32 @@ function RuleFields({
           sx={{ flex: "2 1 200px" }}
         />
       ) : null}
+      {rule.kind === "Condition" && (
+        <>
+          <TextField select size="small" label="Condition Mode" value={mode} disabled={disabled}
+            onChange={(event) => {
+              const conditionMode = event.target.value as NonNullable<TriageRuleDraft["conditionMode"]>;
+              onChange({
+                conditionMode,
+                ...(conditionMode === "RateOfChange" && ["Changed", "RisingEdge", "FallingEdge"].includes(rule.operator)
+                  ? { operator: "GreaterThan" as const } : {}),
+              });
+            }} sx={{ flex: "1 1 165px" }}>
+            <MenuItem value="None">Threshold</MenuItem>
+            <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
+            <MenuItem value="Flatline">Flatline (Stuck Sensor)</MenuItem>
+          </TextField>
+          <TextField size="small" type="number" label="Min Hold (sec)" value={rule.holdSeconds ?? ""}
+            disabled={disabled} onChange={(event) => onChange({ holdSeconds: event.target.value })}
+            sx={{ flex: "1 1 130px" }} />
+          {mode === "Flatline" && <TextField size="small" type="number" label="Tolerance"
+            value={rule.tolerance ?? "0"} disabled={disabled}
+            onChange={(event) => onChange({ tolerance: event.target.value })} sx={{ flex: "1 1 110px" }} />}
+          {mode === "RateOfChange" && <TextField size="small" type="number" label="Lookback Samples"
+            value={rule.lookbackSamples ?? "1"} disabled={disabled}
+            onChange={(event) => onChange({ lookbackSamples: event.target.value })} sx={{ flex: "1 1 130px" }} />}
+        </>
+      )}
       {needsOperator && (
         <TextField
           select
@@ -208,7 +235,8 @@ function RuleFields({
           onChange={(event) => onChange({ operator: event.target.value as ComparisonOperator })}
           sx={{ flex: "1 1 140px" }}
         >
-          {conditionOperators.map((option) => (
+          {conditionOperators.filter((option) => mode === "None" ||
+            !["Changed", "RisingEdge", "FallingEdge"].includes(option.value)).map((option) => (
             <MenuItem key={option.value} value={option.value}>
               {option.label}
             </MenuItem>
@@ -218,7 +246,7 @@ function RuleFields({
       {needsThreshold && (
         <TextField
           size="small"
-          label="Threshold"
+          label={mode === "RateOfChange" ? "Threshold (Δ/s)" : "Threshold"}
           value={rule.threshold}
           disabled={disabled}
           onChange={(event) => onChange({ threshold: event.target.value })}

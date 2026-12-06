@@ -2125,6 +2125,7 @@ export function RecordingChart({
             Math.abs(current.left - frame.left) < 0.5 &&
             Math.abs(current.width - frame.width) < 0.5 &&
             Math.abs(current.axisTop - frame.axisTop) < 0.5 &&
+            Math.abs(current.plotTop - frame.plotTop) < 0.5 &&
             Math.abs(current.min - frame.min) < 0.05 &&
             Math.abs(current.max - frame.max) < 0.05
           ) {

@@ -96,6 +96,7 @@ public static class CsvTriageRuleEvaluator
         try
         {
             BreakpointOperatorValidation.Validate(channel.ValueType, rule.Operator);
+            rule.Stateful?.Validate(rule.Operator, channel.ValueType);
         }
         catch (ArgumentException exception)
         {
@@ -112,13 +113,18 @@ public static class CsvTriageRuleEvaluator
             return Result(index, summary, NotApplicableStatus, 0, null, null, exception.Message);
         }
 
-        summary = ConditionSummary(channel.Name, rule.Operator, rule.Threshold, rule.Value);
+        summary = rule.Stateful?.Kind switch
+        {
+            StatefulConditionKind.Flatline => $"{channel.Name} flatline",
+            StatefulConditionKind.RateOfChange => $"{channel.Name} rate of change {Symbol(rule.Operator)} {Number(rule.Threshold)}/s",
+            _ => ConditionSummary(channel.Name, rule.Operator, rule.Threshold, rule.Value)
+        };
         var breakpoint = new ConditionalBreakpoint(
             Guid.NewGuid(),
             channel.Id,
             rule.Operator,
             rule.Threshold,
-            expected);
+            expected, rule.Stateful);
 
         return FromHits(imported, index, summary, CountHits(imported, breakpoint, cancellationToken));
     }
@@ -693,6 +699,14 @@ public static class CsvTriageRuleEvaluator
         CancellationToken cancellationToken)
     {
         var reader = imported.Reader;
+        if (StatefulBreakpointEvaluator.IsStateful(breakpoint))
+        {
+            var hits = StatefulBreakpointEvaluator.Compile(breakpoint, reader.SampleCount, reader.Read, cancellationToken).HitSampleIndices;
+            return hits.Length == 0
+                ? new HitCount(0, null, null)
+                : new HitCount(hits.Length, hits[0], reader.Read(hits[0]).Timestamp.UnixNanoseconds);
+        }
+
         long count = 0;
         long? firstSequence = null;
         long? firstNanoseconds = null;

@@ -1,4 +1,4 @@
-import type { ComparisonOperator } from "../recordings/breakpointApi";
+import type { ComparisonOperator, StatefulConditionKind } from "../recordings/breakpointApi";
 import type { TriageRuleKind, TriageRuleRequest } from "./triageApi";
 
 export interface TriageRuleDraft {
@@ -11,6 +11,10 @@ export interface TriageRuleDraft {
   minimumSeconds: string;
   sampleCount: string;
   durationSeconds: string;
+  conditionMode?: StatefulConditionKind;
+  holdSeconds?: string;
+  tolerance?: string;
+  lookbackSamples?: string;
 }
 
 export const ruleKindOptions: { value: TriageRuleKind; label: string }[] = [
@@ -71,7 +75,19 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
 
   if (draft.kind === "Condition") {
     if (!channelName) return { error: `${label} needs a channel name.` };
-    const needsThreshold = draft.operator !== "Changed";
+    const mode = draft.conditionMode ?? "None";
+    const hold = draft.holdSeconds?.trim() ? parseNumber(draft.holdSeconds) : 0;
+    const tolerance = draft.tolerance?.trim() ? parseNumber(draft.tolerance) : 0;
+    const lookback = draft.lookbackSamples?.trim() ? parseNumber(draft.lookbackSamples) : 1;
+    const stateful = mode !== "None" || !!draft.holdSeconds?.trim();
+    if (hold === null || hold < 0) return { error: `${label} needs a nonnegative hold duration.` };
+    if (mode === "Flatline" && (tolerance === null || tolerance < 0))
+      return { error: `${label} needs a nonnegative tolerance.` };
+    if (mode === "RateOfChange" && (lookback === null || !Number.isInteger(lookback) || lookback < 1))
+      return { error: `${label} needs a positive whole number of lookback samples.` };
+    if (stateful && mode !== "Flatline" && ["Changed", "RisingEdge", "FallingEdge"].includes(draft.operator))
+      return { error: `${label} needs a threshold operator for a stateful condition.` };
+    const needsThreshold = mode !== "Flatline" && draft.operator !== "Changed";
     const threshold = parseNumber(draft.threshold);
     if (needsThreshold && threshold === null) {
       return { error: `${label} needs a finite threshold.` };
@@ -80,9 +96,15 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
       rule: {
         kind: "Condition",
         channelName,
-        operator: draft.operator,
-        threshold: threshold ?? 0,
-        value: draft.value.trim() || undefined,
+        operator: mode === "Flatline" ? "Equal" : draft.operator,
+        threshold: mode === "Flatline" ? 0 : threshold ?? 0,
+        value: mode === "None" ? draft.value.trim() || undefined : undefined,
+        ...(stateful ? { stateful: {
+          kind: mode,
+          minHoldSeconds: hold,
+          ...(mode === "Flatline" ? { flatlineTolerance: tolerance ?? 0 } : {}),
+          ...(mode === "RateOfChange" ? { lookbackSamples: lookback ?? 1 } : {}),
+        } } : {}),
       },
     };
   }

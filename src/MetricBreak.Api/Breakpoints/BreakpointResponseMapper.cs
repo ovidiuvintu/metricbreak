@@ -17,7 +17,8 @@ public static class BreakpointResponseMapper
             Operator: breakpoint.Operator.ToString(),
             Threshold: breakpoint.Threshold,
             IsEnabled: isEnabled,
-            Value: BreakpointValueParser.ToWire(breakpoint.ExpectedValue));
+            Value: BreakpointValueParser.ToWire(breakpoint.ExpectedValue),
+            Stateful: breakpoint.Stateful);
     }
 
     public static BreakpointResponse Map(
