@@ -1,3 +1,7 @@
+import { formatSampleValue, formatTimestamp } from "./recordingChartFormatting";
+import { RecordingChartToolbar } from "./RecordingChartToolbar";
+import { CURSOR_LABEL_PAGE_HOLD, useChartCursorSync, type PendingChartViewport } from "./useChartCursorSync";
+import { buildFirstSeriesMarkLine, buildRecordingChartOption, formatChannelSeriesLabel } from "./recordingChartOptions";
 import {
   useCallback,
   useEffect,
@@ -16,7 +20,6 @@ import {
   Alert,
   Button,
   ButtonGroup,
-  Checkbox,
   ListItemText,
   Menu,
   MenuItem,
@@ -27,18 +30,13 @@ import {
 } from "@mui/material";
 
 import { useTheme } from "@mui/material/styles";
-import ZoomInOutlinedIcon from "@mui/icons-material/ZoomInOutlined";
-import ZoomOutOutlinedIcon from "@mui/icons-material/ZoomOutOutlined";
-import CenterFocusStrongOutlinedIcon from "@mui/icons-material/CenterFocusStrongOutlined";
 
 import { recordingApi } from "./recordingApi";
 import {
   applyViewportPercents,
-  readChartPlotFrame,
   readSequenceViewport,
   type ChartPlotFrame,
   resetViewport,
-  sequenceInZoomedViewport,
   sequencesToViewportPercents,
   zoomViewportAtAnchor,
   zoomViewportByFactor,
@@ -53,7 +51,6 @@ import type { BreakpointDialogDraft } from "./BreakpointDialog";
 import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
 import {
-  AXIS_RANGE_MIN_SCALE,
   collectPlottedSeriesRange,
   isNumericChartChannel,
   numericPlotValue,
@@ -64,22 +61,16 @@ import {
   type PlottedSeriesRange,
 } from "./chartAxisAssignment";
 import {
-  assignChartSeriesColors,
   createChartTheme,
-  getAxisTemperatureAccent,
-  getSeriesColor,
 } from "../../theme/chartTheme";
 import type {
   InvestigationBookmark,
   InvestigationUiState,
 } from "../investigations/investigationTypes";
 import {
-  buildTimelineEventScatterSeries,
   pickTimelineEventHit,
   resolveActiveStage,
   TIMELINE_EVENTS_SERIES_ID,
-  timelineEventMarkerY,
-  timelineEventsOnPage,
   type ChartTimelineEntry,
   type TimelineEventHit,
 } from "./chartTimelineMarks";
@@ -90,14 +81,6 @@ export type ChartViewportSnapshot = NonNullable<
 
 export type ChartViewportReader = {
   read: () => ChartViewportSnapshot | null;
-};
-
-type ChartMarkLine = {
-  silent?: boolean;
-  symbol?: string;
-  animation?: boolean;
-  label?: { show: boolean };
-  data: Array<Record<string, unknown>>;
 };
 
 function nearestLoadedSampleSequence(
@@ -117,111 +100,6 @@ function nearestLoadedSampleSequence(
     }
   }
   return closest.sequence;
-}
-
-function buildFirstSeriesMarkLine(params: {
-  cursorSequence: number | null;
-  pageStart: number;
-  pageEnd: number;
-  seriesLength: number;
-  cursorHovered: boolean;
-  previewSequence: number | null;
-  paletteMode: "light" | "dark";
-  bookmarks: InvestigationBookmark[];
-  visibleMin?: number;
-  visibleMax?: number;
-}): ChartMarkLine | undefined {
-  const bookmarkColor = params.paletteMode === "dark" ? "#C792EA" : "#6D28D9";
-  const data: Array<Record<string, unknown>> = [];
-  const zoomClips =
-    params.visibleMin !== undefined && params.visibleMax !== undefined;
-
-  const cursorOnPage =
-    params.cursorSequence !== null &&
-    params.cursorSequence >= params.pageStart &&
-    params.cursorSequence < params.pageEnd;
-
-  const cursorInView =
-    cursorOnPage &&
-    (!zoomClips ||
-      sequenceInZoomedViewport(
-        params.cursorSequence!,
-        params.visibleMin!,
-        params.visibleMax!,
-      ));
-
-  if (cursorInView && params.seriesLength > 0) {
-    data.push({
-      xAxis: params.cursorSequence,
-      lineStyle: {
-        color: "#F59E0B",
-        width: params.cursorHovered || params.previewSequence !== null ? 4 : 2.5,
-        type: "solid",
-        opacity: 1,
-      },
-    });
-  }
-
-  for (const bookmark of params.bookmarks) {
-    if (
-      bookmark.sampleSequence < params.pageStart ||
-      bookmark.sampleSequence >= params.pageEnd
-    ) {
-      continue;
-    }
-    if (
-      zoomClips &&
-      !sequenceInZoomedViewport(
-        bookmark.sampleSequence,
-        params.visibleMin!,
-        params.visibleMax!,
-      )
-    ) {
-      continue;
-    }
-
-    const label =
-      bookmark.title?.trim() ||
-      `Sample ${bookmark.sampleSequence.toLocaleString()}`;
-
-    data.push({
-      xAxis: bookmark.sampleSequence,
-      name: bookmark.bookmarkId,
-      bookmarkSequence: bookmark.sampleSequence,
-      silent: false,
-      lineStyle: {
-        color: bookmarkColor,
-        width: 1.5,
-        type: "dashed",
-        opacity: 0.85,
-      },
-      label: { show: false },
-      emphasis: {
-        label: {
-          show: true,
-          formatter: label,
-          color: bookmarkColor,
-          fontSize: 10,
-        },
-        lineStyle: {
-          width: 2.5,
-          opacity: 1,
-        },
-      },
-    });
-  }
-
-  if (data.length === 0) {
-    return undefined;
-  }
-
-  return {
-    silent: true,
-    symbol: "none",
-    animation: false,
-    label: { show: false },
-    data,
-  };
 }
 
 function markLineViewportFromChart(
@@ -297,90 +175,8 @@ type HoverDetails = {
   lastEvent?: ChartTimelineEntry | null;
 };
 
-function formatTimestamp(
-  nanoseconds: string,
-  origin: "Unix" | "Elapsed" = "Unix",
-): string {
-  if (origin === "Elapsed") {
-    return formatElapsed(nanoseconds);
-  }
-
-  try {
-    // Divide before converting to Number to avoid losing nanosecond precision.
-    const milliseconds = BigInt(nanoseconds) / 1_000_000n;
-    const date = new Date(Number(milliseconds));
-    return Number.isNaN(date.getTime()) ? nanoseconds : date.toISOString();
-  } catch {
-    return nanoseconds;
-  }
-}
-
-function formatElapsed(nanoseconds: string): string {
-  try {
-    const value = BigInt(nanoseconds);
-    const negative = value < 0n;
-    const magnitude = negative ? -value : value;
-    const seconds = magnitude / 1_000_000_000n;
-    const fraction = (magnitude % 1_000_000_000n)
-      .toString()
-      .padStart(9, "0")
-      .replace(/0+$/, "");
-    const body = fraction.length === 0
-      ? seconds.toString()
-      : `${seconds}.${fraction}`;
-    return `${negative ? "-" : ""}${body} s`;
-  } catch {
-    return nanoseconds;
-  }
-}
-
-function formatSampleValue(sample: SampleRangeItem, channelId: string): string {
-  const typed = sample.typedChannels?.[channelId];
-  if (typed) {
-    if (typed.valueType === "Missing" || typed.value === null) return "N/A";
-    if (typed.valueType === "Boolean") return typed.value ? "True" : "False";
-    if (typed.valueType === "Numeric") return typed.value.toLocaleString();
-    return typed.value;
-  }
-  const numeric = sample.channels[channelId];
-  return numeric == null ? "N/A" : numeric.toLocaleString();
-}
-
-function noDataAxisSpan(start: number, end: number, pageStart: number, pageEnd: number): [number, number] {
-  const left = Math.max(pageStart, start - 0.5);
-  const right = Math.min(pageEnd, end + 0.5);
-  return [left, Math.max(left + 0.25, right)];
-}
-
-function noDataLabelFits(start: number, end: number, pageStart: number, pageEnd: number): boolean {
-  const visible = Math.max(1, pageEnd - pageStart);
-  return (end - start + 1) / visible >= 0.06;
-}
-
-function findNoDataWindows(samples: SampleRangeItem[], channelIds: string[]) {
-  const windows: { start: number; end: number }[] = [];
-  if (!channelIds.length) return windows;
-  let start: number | null = null;
-  let previous: number | null = null;
-  for (const sample of samples) {
-    const missing = channelIds.every((id) => numericPlotValue(sample, id) === null);
-    if (start !== null && (!missing || (previous !== null && sample.sequence !== previous + 1))) {
-      windows.push({ start, end: previous! });
-      start = null;
-    }
-    if (missing && start === null) start = sample.sequence;
-    previous = sample.sequence;
-  }
-  if (start !== null && previous !== null) windows.push({ start, end: previous });
-  return windows;
-}
-
 const PAGE_SIZE = 5000;
 const CHART_TOOLTIP_WIDTH = 340;
-
-type PendingChartViewport =
-  | { kind: "reset" }
-  | { kind: "restore"; sequence: number; visibleWidth: number; anchor: number };
 
 function alignedPageStarts(windowStart: number, windowEnd: number): number[] {
   if (windowEnd <= windowStart) return [];
@@ -426,319 +222,6 @@ function slidingWindowStart(
   return clamped;
 }
 
-type PlottedSeriesMeta = {
-  yAxisIndex: number;
-  color: string;
-  channelName: string;
-  unit: string | null;
-};
-
-// Same dash length for every right-axis series. A shared pixel pattern keeps
-// the gaps identical even when several dashed traces share that axis.
-const RIGHT_AXIS_DASH = [8, 5];
-
-function seriesLineStyleForAxis(
-  yAxisIndex: number,
-  baseWidth: number,
-) {
-  const width = Math.max(1.35, baseWidth);
-  return {
-    type: (yAxisIndex === 1 ? RIGHT_AXIS_DASH : "solid") as "solid" | number[],
-    width,
-    opacity: 1,
-  };
-}
-
-const OVERLAP_MIN_POINTS = 12;
-const OVERLAP_SHARE = 0.45;
-const OVERLAP_CONTRAST_COLORS = {
-  dark: ["#4EA8FF", "#FF2D55", "#3DDC5A", "#FF9F0A", "#C792EA", "#22D3EE", "#E5C95C", "#F472B6", "#818CF8", "#FB7185"],
-  light: ["#1D4ED8", "#BE123C", "#047857", "#B45309", "#6D28D9", "#0E7490", "#A16207", "#BE185D", "#4F46E5", "#B91C1C"],
-} as const;
-
-function colorHueDegrees(color: string): number | null {
-  const raw = color.trim().replace("#", "");
-  const expanded = raw.length === 3 ? raw.split("").map((part) => part + part).join("") : raw;
-  if (!/^[0-9a-fA-F]{6}$/.test(expanded)) return null;
-  const value = Number.parseInt(expanded, 16);
-  const red = ((value >> 16) & 255) / 255;
-  const green = ((value >> 8) & 255) / 255;
-  const blue = (value & 255) / 255;
-  const max = Math.max(red, green, blue);
-  const min = Math.min(red, green, blue);
-  const delta = max - min;
-  if (delta === 0) return 0;
-  let hue: number;
-  if (max === red) hue = ((green - blue) / delta) % 6;
-  else if (max === green) hue = (blue - red) / delta + 2;
-  else hue = (red - green) / delta + 4;
-  return (hue * 60 + 360) % 360;
-}
-
-function colorsLackContrast(first: string, second: string): boolean {
-  if (first.trim().toLowerCase() === second.trim().toLowerCase()) return true;
-  const firstHue = colorHueDegrees(first);
-  const secondHue = colorHueDegrees(second);
-  if (firstHue === null || secondHue === null) return false;
-  const delta = Math.min(Math.abs(firstHue - secondHue), 360 - Math.abs(firstHue - secondHue));
-  return delta < 42;
-}
-
-function seriesMostlyOverlap(
-  left: [number, number | null][],
-  right: [number, number | null][],
-): boolean {
-  const length = Math.min(left.length, right.length);
-  if (length === 0) return false;
-  const stride = Math.max(1, Math.floor(length / 400));
-  const pairs: [number, number][] = [];
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (let index = 0; index < length; index += stride) {
-    const a = left[index]?.[1];
-    const b = right[index]?.[1];
-    if (typeof a !== "number" || typeof b !== "number") continue;
-    pairs.push([a, b]);
-    min = Math.min(min, a, b);
-    max = Math.max(max, a, b);
-  }
-  if (pairs.length < OVERLAP_MIN_POINTS) return false;
-  const tolerance = Math.max((max - min) * 0.02, Math.abs(max) * 1e-6, 1e-9);
-  let close = 0;
-  for (const [a, b] of pairs) {
-    if (Math.abs(a - b) <= tolerance) close += 1;
-  }
-  return close / pairs.length >= OVERLAP_SHARE;
-}
-
-function revealOverlappingSeries(
-  built: Array<{
-    config: {
-      id: string;
-      yAxisIndex: number;
-      data: [number, number | null][];
-      itemStyle: { color: string };
-      lineStyle: { color: string; opacity: number };
-      emphasis: {
-        lineStyle: { color: string; opacity: number };
-        itemStyle: { color: string };
-      };
-    };
-    meta: PlottedSeriesMeta;
-  }>,
-  mode: "light" | "dark",
-  colorsByChannelId: Map<string, string>,
-): void {
-  const parent = built.map((_, index) => index);
-  const find = (index: number): number => {
-    let cursor = index;
-    while (parent[cursor] !== cursor) {
-      parent[cursor] = parent[parent[cursor]];
-      cursor = parent[cursor];
-    }
-    return cursor;
-  };
-  const unite = (left: number, right: number) => {
-    const leftRoot = find(left);
-    const rightRoot = find(right);
-    if (leftRoot !== rightRoot) parent[rightRoot] = leftRoot;
-  };
-
-  for (let left = 0; left < built.length; left += 1) {
-    for (let right = left + 1; right < built.length; right += 1) {
-      if (built[left].config.yAxisIndex !== built[right].config.yAxisIndex) continue;
-      if (seriesMostlyOverlap(built[left].config.data, built[right].config.data)) {
-        unite(left, right);
-      }
-    }
-  }
-
-  const clusters = new Map<number, number[]>();
-  for (let index = 0; index < built.length; index += 1) {
-    const root = find(index);
-    const cluster = clusters.get(root) ?? [];
-    cluster.push(index);
-    clusters.set(root, cluster);
-  }
-
-  const palette = OVERLAP_CONTRAST_COLORS[mode];
-  for (const cluster of clusters.values()) {
-    if (cluster.length < 2) continue;
-    const taken = cluster.map((index) => built[index].config.lineStyle.color);
-    cluster.forEach((seriesIndex, slot) => {
-      const item = built[seriesIndex];
-      let color = item.config.lineStyle.color;
-      if (taken.some((existing, index) => index !== slot && colorsLackContrast(color, existing))) {
-        color = palette.find((candidate) =>
-          taken.every((existing, index) => index === slot || !colorsLackContrast(candidate, existing)),
-        ) ?? palette[slot % palette.length];
-        taken[slot] = color;
-      }
-      const opacity = 0.88 - (slot / (cluster.length - 1)) * 0.4;
-      item.config.lineStyle.color = color;
-      item.config.lineStyle.opacity = opacity;
-      item.config.itemStyle.color = color;
-      item.config.emphasis.lineStyle.color = color;
-      item.config.emphasis.lineStyle.opacity = Math.min(0.92, opacity + 0.08);
-      item.config.emphasis.itemStyle.color = color;
-      item.meta.color = color;
-      colorsByChannelId.set(item.config.id, color);
-    });
-  }
-}
-
-function formatSequenceTick(value: number): string {
-  if (!Number.isFinite(value)) return "";
-  return Math.round(value).toLocaleString();
-}
-
-function formatNumericTick(value: number): string {
-  const absolute = Math.abs(value);
-
-  if (absolute >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(1)}G`;
-  }
-
-  if (absolute >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1)}M`;
-  }
-
-  if (absolute >= 1_000) {
-    return `${(value / 1_000).toFixed(1)}K`;
-  }
-
-  return value.toLocaleString();
-}
-
-/** Round up to a readable axis ceiling (1.2K, 1.5K, 2K, 5K, 10K, 12K, …). */
-function niceCeilAxisMax(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return value;
-
-  const exponent = Math.floor(Math.log10(value));
-  const base = 10 ** exponent;
-  const niceMantissas = [1, 1.1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12];
-
-  for (const mantissa of niceMantissas) {
-    if (mantissa * base >= value - 1e-9) return mantissa * base;
-  }
-
-  return 10 * base;
-}
-
-type BuiltChartSeries = {
-  config: {
-    yAxisIndex: number;
-    data: [number, number | null][];
-  };
-};
-
-function computeSeriesAxisExtent(
-  builtSeries: BuiltChartSeries[],
-  axisIndex: number,
-): { dataMin: number; dataMax: number } | null {
-  let dataMin = Number.POSITIVE_INFINITY;
-  let dataMax = Number.NEGATIVE_INFINITY;
-
-  for (const { config } of builtSeries) {
-    if (config.yAxisIndex !== axisIndex) continue;
-    for (const [, y] of config.data) {
-      if (typeof y !== "number" || !Number.isFinite(y)) continue;
-      dataMin = Math.min(dataMin, y);
-      dataMax = Math.max(dataMax, y);
-    }
-  }
-
-  if (!Number.isFinite(dataMax)) return null;
-  if (!Number.isFinite(dataMin)) dataMin = 0;
-  return { dataMin, dataMax };
-}
-
-/**
- * Extra headroom on the right axis when dual Y-axes are active keeps high-magnitude
- * series from visually lining up with unrelated left-axis gridlines.
- */
-function computeRightAxisMax(
-  extent: { dataMin: number; dataMax: number },
-): number {
-  const span = Math.max(
-    extent.dataMax - extent.dataMin,
-    Math.abs(extent.dataMax) * 0.08,
-    AXIS_RANGE_MIN_SCALE,
-  );
-  const paddedMax = Math.max(
-    extent.dataMax + span * 0.28,
-    extent.dataMax * 1.35,
-  );
-  return niceCeilAxisMax(paddedMax);
-}
-
-function buildYAxisTitle(entries: PlottedSeriesMeta[]): string {
-  if (entries.length === 0) return "";
-
-  if (entries.length === 1) {
-    const entry = entries[0];
-    return entry.unit
-      ? `${entry.channelName} (${entry.unit})`
-      : entry.channelName;
-  }
-
-  const units = [
-    ...new Set(
-      entries
-        .map((entry) => entry.unit?.trim())
-        .filter((unit): unit is string => !!unit),
-    ),
-  ];
-
-  if (units.length === 1) return units[0];
-  if (units.length > 1) return units.join(" · ");
-  return "";
-}
-
-function buildYAxisStyling(
-  entries: PlottedSeriesMeta[],
-  neutralColor: string,
-  sharedAxisGroupAccent?: string,
-) {
-  const shared = entries.length > 1;
-  const accentColor = shared
-    ? (sharedAxisGroupAccent ?? neutralColor)
-    : entries[0]?.color ?? neutralColor;
-
-  return {
-    name: buildYAxisTitle(entries),
-    accentColor,
-    axisLineOpacity: shared ? 0.35 : 0.7,
-    labelOpacity: shared ? 1 : 1,
-  };
-}
-
-function formatChannelSeriesLabel(
-  channel: ChannelMetadata,
-  onRightAxis: boolean,
-  includeAxisSide: boolean,
-): string {
-  const base = channel.unit
-    ? `${channel.name} (${channel.unit})`
-    : channel.name;
-
-  if (!includeAxisSide) return base;
-
-  const side = onRightAxis ? "Right Y-axis" : "Left Y-axis";
-  return `${base} — ${side}`;
-}
-
-function getLineWidth(sampleCount: number): number {
-  if (sampleCount <= 100) return 2.5;
-  if (sampleCount <= 500) return 2;
-  if (sampleCount <= 2000) return 1.75;
-  return 1.5;
-}
-
-// Chrome on Windows hides the mouse pointer about two seconds after it
-// stops on a canvas, then shows it again on the next move. Hit-testing
-// stays on the viewport div under the canvas, and that div's cursor is
-// written only when the shape under the pointer actually changes.
 function keepPointerVisible(chart: EChartsType) {
   const zr = chart.getZr() as {
     painter?: { getViewportRoot?: () => HTMLElement };
@@ -819,7 +302,6 @@ export function RecordingChart({
 
   const BOX_ZOOM_DRAG_THRESHOLD_PX = 8;
 
-  const [axisMenuAnchor, setAxisMenuAnchor] = useState<HTMLElement | null>(null);
   const [samples, setSamples] = useState<SampleRangeItem[]>([]);
   const suggestedRight = useMemo(
     () => suggestRightAxisChannelIds(channels, selectedChannelIds, samples),
@@ -911,7 +393,6 @@ export function RecordingChart({
   // Tag the label position with the page whose ECharts coordinate system
   // produced it. A one-sample playback slide keeps the last position so the
   // badge does not unmount while the axis catches up. A real page jump does not.
-  const CURSOR_LABEL_PAGE_HOLD = 128;
   const [cursorLabelPosition, setCursorLabelPosition] = useState<{
     pageStart: number;
     x: number;
@@ -1619,7 +1100,6 @@ export function RecordingChart({
   const plotPageEnd = chartViewRef.current.pageEnd;
   const plotSamples = chartViewRef.current.samples;
 
-  const lineWidth = getLineWidth(plotSamples.length);
 
   const hasPlottedSeries = useMemo(() => {
     if (selectedChannelIds.length === 0 || plotSamples.length === 0) return false;
@@ -1666,420 +1146,19 @@ export function RecordingChart({
   }, [samples, channels, selectedChannelIds, rightAxisSet, axisPins]);
 
   const option = useMemo(() => {
-    const pageStart = plotPageStart;
-    const pageEnd = plotPageEnd;
-    const samples = plotSamples;
-    const selectedIds = new Set(selectedChannelIds);
-
-    const plotCandidates = channels
-      .map((channel, channelIndex) => ({
-        channel,
-        channelIndex,
-      }))
-      .filter(({ channel }) =>
-        selectedIds.has(channel.channelId) && isNumericChartChannel(samples, channel.channelId),
-      );
-
-    const seriesColorByChannelId = assignChartSeriesColors(
-      theme.palette.mode,
-      plotCandidates.map(({ channel, channelIndex }) => ({
-        channelId: channel.channelId,
-        channelName: channel.name,
-        channelIndex,
-        yAxisIndex: (rightAxisSet.has(channel.channelId) ? 1 : 0) as 0 | 1,
-      })),
-      hasRightAxis,
-    );
-    seriesColorByChannelIdRef.current = seriesColorByChannelId;
-
-    const builtSeries = plotCandidates.map(({ channel, channelIndex }) => {
-        const yAxisIndex = rightAxisSet.has(channel.channelId) ? 1 : 0;
-        const seriesColor =
-          seriesColorByChannelId.get(channel.channelId) ??
-          getSeriesColor(theme.palette.mode, channelIndex);
-        const axisLineStyle = seriesLineStyleForAxis(
-          yAxisIndex,
-          lineWidth,
-        );
-        const legendName = formatChannelSeriesLabel(channel, yAxisIndex === 1, false);
-
-        const config = {
-          id: channel.channelId,
-          yAxisIndex,
-          name: legendName,
-
-          type: "line" as const,
-          showSymbol: false,
-          connectNulls: false,
-          smooth: false,
-          silent: false,
-          cursor: "default" as const,
-
-          itemStyle: {
-            color: seriesColor,
-          },
-
-          lineStyle: {
-            color: seriesColor,
-            width: axisLineStyle.width,
-            type: axisLineStyle.type,
-            opacity: axisLineStyle.opacity,
-          },
-
-          emphasis: {
-            focus: "none" as const,
-            lineStyle: {
-              width: Math.max(2, axisLineStyle.width + 0.75),
-              color: seriesColor,
-              type: axisLineStyle.type,
-              opacity: 1,
-            },
-            itemStyle: {
-              color: seriesColor,
-            },
-          },
-
-          tooltip: {
-            show: false,
-          },
-
-          data: samples.map(
-            (sample) =>
-              [
-                sample.sequence,
-                numericPlotValue(sample, channel.channelId),
-              ] as [number, number | null],
-          ),
-        };
-
-        const meta: PlottedSeriesMeta = {
-          yAxisIndex,
-          color: seriesColor,
-          channelName: channel.name,
-          unit: channel.unit,
-        };
-
-        return { config, meta };
-      });
-
-    revealOverlappingSeries(builtSeries, theme.palette.mode, seriesColorByChannelId);
-
-    const series = builtSeries.map((item) => item.config);
-    const seriesMetaByYAxis = (axisIndex: number) =>
-      builtSeries
-        .filter((item) => item.meta.yAxisIndex === axisIndex)
-        .map((item) => item.meta);
-
-    const leftAxisStyle = buildYAxisStyling(
-      seriesMetaByYAxis(0),
-      chartTheme.axisTextColor,
-      hasRightAxis ? getAxisTemperatureAccent(theme.palette.mode, "cool") : undefined,
-    );
-    const rightAxisStyle = buildYAxisStyling(
-      seriesMetaByYAxis(1),
-      chartTheme.axisTextColor,
-      hasRightAxis ? getAxisTemperatureAccent(theme.palette.mode, "warm") : undefined,
-    );
-
-    const rightAxisExtent = hasRightAxis
-      ? computeSeriesAxisExtent(builtSeries, 1)
-      : null;
-    const rightAxisMax = rightAxisExtent
-      ? computeRightAxisMax(rightAxisExtent)
-      : undefined;
-
-    const makeYAxis = (
-      style: ReturnType<typeof buildYAxisStyling>,
-      position?: "right",
-      axisMax?: number,
-    ) => ({
-      type: "value" as const,
-      scale: true,
-      position,
-      show: position === "right" ? hasRightAxis : true,
-      ...(axisMax !== undefined ? { max: axisMax } : {}),
-      name: "",
-      axisLine: {
-        show: true,
-        lineStyle: {
-          color: style.accentColor,
-          opacity: style.axisLineOpacity,
-        },
-      },
-      axisTick: {
-        lineStyle: {
-          color: style.accentColor,
-          opacity: style.axisLineOpacity,
-        },
-      },
-      axisLabel: {
-        show: true,
-        color: chartTheme.axisTextColor,
-        opacity: style.labelOpacity,
-        formatter: formatNumericTick,
-        margin: 6,
-      },
-      splitLine: {
-        show: position !== "right",
-        lineStyle: {
-          color: chartTheme.gridLineColor,
-        },
-      },
+    const result = buildRecordingChartOption({
+      channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
+      chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
+      plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
+      investigationBookmarks, timelineEvents,
     });
-
-    const cursorSequence = showCursor ? previewSequence ?? currentSequence : null;
-    // Viewport clipping for mark lines is applied after mount via dataZoom sync;
-    // do not read the ECharts instance here (disposed during page changes).
-    const seriesMarkLine =
-      series.length === 0
-        ? undefined
-        : buildFirstSeriesMarkLine({
-            cursorSequence,
-            pageStart,
-            pageEnd,
-            seriesLength: series.length,
-            cursorHovered,
-            previewSequence,
-            paletteMode: theme.palette.mode,
-            bookmarks: investigationBookmarks,
-          });
-
-    const noDataWindows = findNoDataWindows(samples, series.map((item) => item.id));
-    const darkChart = theme.palette.mode === "dark";
-    const noDataArea = noDataWindows.length === 0 ? undefined : {
-      silent: true,
-      animation: false,
-      z: 3,
-      itemStyle: {
-        color: darkChart ? "rgba(186,210,230,0.62)" : "rgba(51,65,85,0.40)",
-        borderColor: darkChart ? "rgba(226,232,240,0.92)" : "rgba(30,41,59,0.80)",
-        borderWidth: 2,
-      },
-      label: {
-        show: true,
-        position: "insideTop" as const,
-        color: darkChart ? "rgba(248,250,252,0.95)" : chartTheme.axisTextColor,
-        fontSize: 11,
-        fontWeight: 600,
-        backgroundColor: darkChart ? "rgba(15,23,42,0.72)" : "rgba(255,255,255,0.82)",
-        padding: [2, 5],
-        borderRadius: 2,
-        formatter: "No Data",
-      },
-      data: noDataWindows.map(({ start, end }) => {
-        const [left, right] = noDataAxisSpan(start, end, pageStart, pageEnd);
-        const label = noDataLabelFits(start, end, pageStart, pageEnd)
-          ? undefined
-          : { show: false };
-        return [{ xAxis: left, label }, { xAxis: right }];
-      }),
-    };
-
-    const chartSeries = series.map((item, index) =>
-      index === 0
-        ? { ...item, ...(seriesMarkLine ? { markLine: seriesMarkLine } : {}),
-            ...(noDataArea ? { markArea: noDataArea } : {}) }
-        : item,
-    );
-
-    const primaryYAxisIndex: 0 | 1 =
-      builtSeries.some((item) => item.meta.yAxisIndex === 0) ? 0 : 1;
-    const primaryExtent = computeSeriesAxisExtent(
-      builtSeries,
-      primaryYAxisIndex,
-    );
-    const pageEvents = timelineEventsOnPage(
-      timelineEvents,
-      pageStart,
-      pageEnd,
-    );
-    const markerY = primaryExtent
-      ? timelineEventMarkerY(primaryExtent.dataMin, primaryExtent.dataMax)
-      : null;
-    eventMarkerRef.current =
-      markerY === null
-        ? null
-        : { y: markerY, yAxisIndex: primaryYAxisIndex };
-    const eventScatter = markerY === null
-      ? null
-      : buildTimelineEventScatterSeries({
-          events: pageEvents,
-          markerY,
-          yAxisIndex: primaryYAxisIndex,
-          darkMode: theme.palette.mode === "dark",
-        });
-    const allSeries = eventScatter
-      ? [...chartSeries, eventScatter]
-      : chartSeries;
-
-    return {
-      animation: false,
-
-      backgroundColor: chartTheme.backgroundColor,
-      color: chartTheme.color,
-      textStyle: chartTheme.textStyle,
-
-      // Event text is a latched panel. ECharts item tips flicker on these dots
-      // because series lines and the hover panel steal the pointer.
-      tooltip: {
-        show: false,
-      },
-
-      legend: {
-        show: true,
-        data: series.map((item) => ({
-          name: item.name,
-          itemStyle: {
-            color: item.lineStyle.color,
-            borderColor: item.lineStyle.color,
-          },
-          lineStyle: {
-            color: item.lineStyle.color,
-            type: item.lineStyle.type,
-            width: 2.5,
-          },
-        })),
-        ...(hasRightAxis
-          ? {
-              tooltip: {
-                show: true,
-                confine: true,
-                formatter: (param: { name?: string }) => {
-                  const label = param.name ?? "";
-                  const match = series.find((item) => item.name === label);
-                  if (!match) return label;
-                  const side =
-                    match.yAxisIndex === 1 ? "Right Y-axis" : "Left Y-axis";
-                  const swatch =
-                    `<span style="display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:${match.lineStyle.color};vertical-align:middle"></span>`;
-                  return `${swatch}${label}<br/>${side}`;
-                },
-              },
-            }
-          : {}),
-        type: "scroll" as const,
-        orient: "horizontal" as const,
-
-        top: 4,
-        left: "center",
-        right: 120,
-
-        itemWidth: 32,
-        itemHeight: 3,
-        itemGap: 10,
-
-        textStyle: {
-          color: chartTheme.axisTextColor,
-          fontSize: 11,
-        },
-
-        pageTextStyle: {
-          color: chartTheme.axisTextColor,
-        },
-
-        selectedMode: false,
-      },
-
-      grid: {
-        left: hasRightAxis ? 12 : 16,
-        right: hasRightAxis ? 16 : 12,
-        top: 42,
-        bottom: 40,
-        containLabel: true,
-      },
-
-      xAxis: {
-        type: "value" as const,
-        name: "Sequence",
-
-        min: pageStart,
-        max: Math.max(pageStart + 1, pageEnd - 1),
-
-        nameLocation: "middle" as const,
-        nameGap: 22,
-        minInterval: 1,
-
-        nameTextStyle: {
-          color: chartTheme.axisTextColor,
-        },
-
-        axisLine: {
-          lineStyle: {
-            color: chartTheme.axisTextColor,
-          },
-        },
-
-        axisTick: {
-          lineStyle: {
-            color: chartTheme.axisTextColor,
-          },
-        },
-
-        axisLabel: {
-          color: chartTheme.axisTextColor,
-          hideOverlap: true,
-          formatter: formatSequenceTick,
-        },
-
-        splitLine: {
-          show: true,
-          lineStyle: {
-            color: chartTheme.gridLineColor,
-          },
-        },
-
-        axisPointer: {
-          show: true,
-          snap: false,
-          label: {
-            formatter: (params: { value: number | string }) =>
-              formatSequenceTick(Number(params.value)),
-          },
-          lineStyle: {
-            color: chartTheme.cursorColor,
-            type: "dashed" as const,
-          },
-        },
-      },
-
-      yAxis: hasRightAxis
-        ? [
-            makeYAxis(leftAxisStyle),
-            makeYAxis(rightAxisStyle, "right", rightAxisMax),
-          ]
-        : makeYAxis(leftAxisStyle),
-
-      dataZoom: [
-        {
-          type: "inside" as const,
-          xAxisIndex: 0,
-          filterMode: "none" as const,
-          zoomOnMouseWheel: false,
-          // Wheel zoom is handled on the plot (anchored to pointer). Shift+drag pans.
-          moveOnMouseMove: "shift",
-          moveOnMouseWheel: false,
-        },
-      ],
-
-      series: allSeries,
-    };
+    seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
+    eventMarkerRef.current = result.eventMarker;
+    return result.option;
   }, [
-      channels,
-      plotSamples,
-      selectedChannelIds,
-      rightAxisSet,
-      hasRightAxis,
-      chartTheme,
-      currentSequence,
-      showCursor,
-      cursorHovered,
-      previewSequence,
-      lineWidth,
-      plotPageStart,
-      plotPageEnd,
-      theme.palette.mode,
-      investigationBookmarks,
-      timelineEvents,
+    channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
+    chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
+    plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents,
   ]);
 
   const publishedSeriesColorKeyRef = useRef("");
@@ -2092,283 +1171,12 @@ export function RecordingChart({
     onSeriesColorsChange?.(Object.fromEntries(entries));
   }, [option, onSeriesColorsChange]);
 
-  // Follow replay within a zoomed viewport without changing the zoom width.
-  // Only a replay-position change can move the viewport: manual zoom/pan stays
-  // untouched while paused. Chart pages retain their existing navigation rules.
-  const lastChartReplayRef = useRef<{ sessionId: string; pageStart: number; sequence: number | null } | null>(null);
-
-  // Keep the HTML handle aligned with the actual visible plot, not the canvas.
-  // ECharts applies the new axis in its layout update, before paint. This has
-  // to run in that same pass: once zoomed, one sample is many pixels, and a
-  // badge that moves on the next frame no longer sits on the cursor line.
-  useLayoutEffect(() => {
-    const chart = chartRef.current?.getEchartsInstance();
-    if (!chart || chart.isDisposed()) return;
-
-    let disposed = false;
-    let frame: number | null = null;
-    const previous = lastChartReplayRef.current;
-    const replayMoved = previous?.sessionId === sessionId &&
-      previous.pageStart === pageStart && previous.sequence !== currentSequence;
-    lastChartReplayRef.current = { sessionId, pageStart, sequence: currentSequence };
-    // Playback leaves a manual zoom where the user put it. The sliding window
-    // is what recenters the chart when the cursor reaches the edge.
-    let followPending = replayMoved && previewSequence === null && playbackState !== "playing";
-
-    const publishPlotFrame = () => {
-      try {
-        const frame = readChartPlotFrame(chart, pageStart, pageEnd);
-        if (!frame) return;
-        setPlotFrame((current) => {
-          if (
-            current &&
-            Math.abs(current.left - frame.left) < 0.5 &&
-            Math.abs(current.width - frame.width) < 0.5 &&
-            Math.abs(current.axisTop - frame.axisTop) < 0.5 &&
-            Math.abs(current.plotTop - frame.plotTop) < 0.5 &&
-            Math.abs(current.min - frame.min) < 0.05 &&
-            Math.abs(current.max - frame.max) < 0.05
-          ) {
-            return current;
-          }
-          return frame;
-        });
-      } catch {
-        // Chart can throw while it is disposing or replacing axes.
-      }
-    };
-
-    const rememberViewport = () => {
-      if (chart.isDisposed()) return;
-      const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
-      const viewport = readSequenceViewport(chart, ps, pe);
-      if (!viewport) return;
-      latestViewportRef.current = {
-        pageStart: ps,
-        dataZoomStartPercent: viewport.startPercent,
-        dataZoomEndPercent: viewport.endPercent,
-      };
-    };
-
-    const update = () => {
-      if (disposed || chart.isDisposed()) return;
-      rememberViewport();
-      const pending = pendingChartViewportRef.current;
-      const samplesReady = samples.length > 0
-        && samples[0].sequence >= pageStart
-        && samples[samples.length - 1].sequence < pageEnd;
-      if (pending && samplesReady) {
-        try {
-          const axis = (chart.getOption().xAxis as Array<{ min?: number; max?: number }> | undefined)?.[0];
-          const axisReady = Number(axis?.min) === pageStart
-            && Number(axis?.max) === Math.max(pageStart + 1, pageEnd - 1);
-          if (axisReady) {
-            pendingChartViewportRef.current = null;
-            const viewport = readSequenceViewport(chart, pageStart, pageEnd);
-            if (viewport) {
-              if (pending.kind === "reset") {
-                if (viewport.startPercent > 0.5 || viewport.endPercent < 99.5) {
-                  chart.dispatchAction({
-                    type: "dataZoom",
-                    dataZoomIndex: 0,
-                    start: 0,
-                    end: 100,
-                  });
-                  return;
-                }
-              } else {
-                const fullSpan = Math.max(0.001, viewport.fullMax - viewport.fullMin);
-                const width = Math.min(Math.max(pending.visibleWidth, 1), fullSpan);
-                const min = Math.max(
-                  viewport.fullMin,
-                  Math.min(viewport.fullMax - width, pending.sequence - width * pending.anchor),
-                );
-                chart.dispatchAction({
-                  type: "dataZoom",
-                  dataZoomIndex: 0,
-                  start: ((min - viewport.fullMin) / fullSpan) * 100,
-                  end: ((min + width - viewport.fullMin) / fullSpan) * 100,
-                });
-                return;
-              }
-            }
-          }
-        } catch {
-          // Axis is still settling after the window change.
-        }
-      }
-      if (dragRef.current) return;
-      publishPlotFrame();
-      const sequence = showCursor ? previewSequence ?? currentSequence : null;
-      if (!showCursor) {
-        setCursorLabelX(null);
-        try {
-          const seriesId = (option.series?.[0] as { id?: string } | undefined)?.id;
-          if (seriesId && (option.series as unknown[]).length > 0) {
-            const markLine = buildFirstSeriesMarkLine({
-              cursorSequence: null,
-              pageStart,
-              pageEnd,
-              seriesLength: (option.series as unknown[]).length,
-              cursorHovered,
-              previewSequence,
-              paletteMode: theme.palette.mode,
-              bookmarks: investigationBookmarks,
-            });
-            chart.setOption(
-              { series: [{ id: seriesId, markLine: markLine ?? { data: [] } }] },
-              { lazyUpdate: true },
-            );
-          }
-        } catch {
-          // Chart can throw while it is disposing.
-        }
-        return;
-      }
-      if (sequence === null || sequence < pageStart || sequence >= pageEnd ||
-          samples.length === 0) {
-        setCursorLabelX(null);
-        return;
-      }
-      // A playback slide can render before the sample slice catches up. Keep
-      // positioning the badge from the axis that is actually on screen.
-      const samplesBehind = samples[0].sequence < pageStart;
-      if (
-        samples[0].sequence >= pageEnd ||
-        (samplesBehind && pageStart - samples[0].sequence > CURSOR_LABEL_PAGE_HOLD)
-      ) {
-        setCursorLabelX(null);
-        return;
-      }
-      try {
-        // During page transitions, ECharts may still expose the previous axes.
-        // Keep the badge where it is until those axes match the new window.
-        const axis = (chart.getOption().xAxis as Array<{ min?: number; max?: number }> | undefined)?.[0];
-        if (Number(axis?.min) !== pageStart ||
-            Number(axis?.max) !== Math.max(pageStart + 1, pageEnd - 1)) {
-          return;
-        }
-
-        const viewport = readSequenceViewport(chart, pageStart, pageEnd);
-        if (!viewport) {
-          setCursorLabelX(null);
-          return;
-        }
-        const {
-          visibleMin,
-          visibleMax,
-          visibleWidth,
-          fullMin,
-          fullMax,
-        } = viewport;
-        const fullWidth = Math.max(0.001, fullMax - fullMin);
-
-        if (!dragRef.current) {
-          const seriesId = (option.series?.[0] as { id?: string } | undefined)?.id;
-          if (seriesId && (option.series as unknown[]).length > 0) {
-            const markLine = buildFirstSeriesMarkLine({
-              cursorSequence: sequence,
-              pageStart,
-              pageEnd,
-              seriesLength: (option.series as unknown[]).length,
-              cursorHovered,
-              previewSequence,
-              paletteMode: theme.palette.mode,
-              bookmarks: investigationBookmarks,
-              visibleMin,
-              visibleMax,
-            });
-            chart.setOption(
-              {
-                series: [{
-                  id: seriesId,
-                  markLine: markLine ?? { data: [] },
-                }],
-              },
-              { lazyUpdate: true },
-            );
-          }
-        }
-
-        if (followPending) {
-          followPending = false;
-          // A forward cursor leaving the right edge returns near 80% of the
-          // viewport; reverse playback follows from the left at 20%.
-          // Preserve the exact zoom width, including near page boundaries.
-          if (visibleWidth > 0 && visibleWidth < fullWidth - 0.001 &&
-              (sequence < visibleMin || sequence > visibleMax)) {
-            const forward = previous?.sequence == null || sequence >= previous.sequence;
-            const anchor = forward ? 0.8 : 0.2;
-            const shiftedMin = Math.max(fullMin, Math.min(fullMax - visibleWidth,
-              sequence - visibleWidth * anchor));
-            const newStart = (shiftedMin - fullMin) / fullWidth * 100;
-            const newEnd = (shiftedMin + visibleWidth - fullMin) / fullWidth * 100;
-            chart.dispatchAction({
-              type: "dataZoom", dataZoomIndex: 0,
-              start: newStart, end: newEnd,
-            });
-            // datazoom/finished will update the handle after layout.
-            return;
-          }
-        }
-
-        // Never render the cursor outside the zoomed plot. In particular,
-        // checking pixel <= chart.getWidth() is insufficient here.
-        if (sequence < visibleMin - 0.001 || sequence > visibleMax + 0.001) {
-          setCursorLabelX(null);
-          return;
-        }
-        const pixel = chart.convertToPixel({ xAxisIndex: 0 }, sequence) as number;
-        const leftPixel = chart.convertToPixel({ xAxisIndex: 0 }, visibleMin) as number;
-        const rightPixel = chart.convertToPixel({ xAxisIndex: 0 }, visibleMax) as number;
-        if (!Number.isFinite(pixel) || !Number.isFinite(leftPixel) ||
-            !Number.isFinite(rightPixel) ||
-            pixel < Math.min(leftPixel, rightPixel) - 1 ||
-            pixel > Math.max(leftPixel, rightPixel) + 1) {
-          setCursorLabelX(null);
-          return;
-        }
-        // The badge and the cursor line share this pixel. Clamping the badge
-        // toward the chart edge pulls it off the line once the view is zoomed.
-        if (cursorHandleRef.current) cursorHandleRef.current.style.left = `${pixel}px`;
-        setCursorLabelX(pixel);
-      } catch {
-        setCursorLabelX(null);
-      }
-    };
-    const scheduleUpdate = () => {
-      if (disposed || frame !== null) return;
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        update();
-      });
-    };
-    chart.on("finished", scheduleUpdate);
-    // Zoom and playback both move the cursor line in this layout pass.
-    // Positioning the badge on the next frame leaves it a sample behind
-    // once the view is zoomed in.
-    let updatingCursor = false;
-    const updateCursorNow = () => {
-      if (updatingCursor) return;
-      updatingCursor = true;
-      try {
-        update();
-      } finally {
-        updatingCursor = false;
-      }
-    };
-    chart.on("datazoom", updateCursorNow);
-    updateCursorNow();
-    const observer = new ResizeObserver(scheduleUpdate);
-    observer.observe(chart.getDom());
-    return () => {
-      disposed = true;
-      if (frame !== null) cancelAnimationFrame(frame);
-      chart.off("finished", scheduleUpdate);
-      chart.off("datazoom", updateCursorNow);
-      observer.disconnect();
-    };
-  }, [sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, samples, option]);
+  useChartCursorSync({
+    chartRef, sessionId, pageStart, pageEnd, samples, option, currentSequence,
+    previewSequence, playbackState, showCursor, cursorHovered, paletteMode: theme.palette.mode,
+    investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
+    dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
+  });
 
   useEffect(() => {
     if (viewportFocusRequestId <= 0 || viewportFocusSequence == null) return;
@@ -2946,154 +1754,31 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         </Alert>
       )}
 
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.5,
-          px: 0.5,
-          py: 0.25,
-          flexShrink: 0,
-          flexWrap: "nowrap",
-          overflowX: "auto",
+      <RecordingChartToolbar
+        sampleCount={sampleCount}
+        currentSequence={currentSequence}
+        currentTimestampNanoseconds={currentTimestampNanoseconds}
+        timestampOrigin={timestampOrigin}
+        onCursorContextMenu={(event) => {
+          if (currentSequence === null) return;
+          openSampleContextMenu(event, currentSequence, { x: cursorLabelX ?? 24, y: 48 });
         }}
-      >
-        {sampleCount > 0 && (
-          <Typography
-            variant="body2"
-            noWrap
-            onContextMenu={(event) => {
-              if (currentSequence === null) return;
-              openSampleContextMenu(event, currentSequence, {
-                x: cursorLabelX ?? 24,
-                y: 48,
-              });
-            }}
-            sx={{
-              fontWeight: 400,
-              color: "warning.main",
-              fontVariantNumeric: "tabular-nums",
-              flexShrink: 0,
-              mr: "auto",
-              cursor: "context-menu",
-            }}
-            title="Replay cursor. Right-click for actions at this sample."
-          >
-            Current sample: {currentSequence?.toLocaleString() ?? "—"}
-            {currentTimestampNanoseconds != null && (() => {
-              if (timestampOrigin === "Elapsed") {
-                return ` · ${formatElapsed(String(currentTimestampNanoseconds))}`;
-              }
-              try {
-                const ms = Number(BigInt(currentTimestampNanoseconds) / 1_000_000n);
-                const date = new Date(ms);
-                return Number.isNaN(date.getTime()) ? "" : ` · ${date.toISOString().slice(11, 23)} UTC`;
-              } catch { return ""; }
-            })()}
-          </Typography>
-        )}
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={(event) => setAxisMenuAnchor(event.currentTarget)}
-          disabled={selectedChannelIds.length === 0}
-          aria-label="Configure Y axes"
-          sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
-        >
-          Y Axes{hasRightAxis ? ": 2" : ": 1"}
-        </Button>
-        <Menu
-          anchorEl={axisMenuAnchor}
-          open={Boolean(axisMenuAnchor)}
-          onClose={() => setAxisMenuAnchor(null)}
-          slotProps={{ list: { 'aria-label': 'Channels plotted on right Y axis' } }}
-        >
-          <MenuItem disabled sx={{ opacity: 1, fontSize: "0.75rem" }}>
-            Tap a channel to pin it to the opposite axis. Use A in the channel list for auto.
-          </MenuItem>
-          {Object.keys(axisPins).length > 0 && onClearAxisPins && (
-            <MenuItem
-              onClick={() => {
-                onClearAxisPins();
-                setAxisMenuAnchor(null);
-              }}
-            >
-              Reset all axes to auto
-            </MenuItem>
-          )}
-          {channels.filter((channel) => selectedChannelIds.includes(channel.channelId) && isNumericChartChannel(samples, channel.channelId)).map((channel) => {
-            const onRight = rightAxisSet.has(channel.channelId);
-            const pinned = axisPins[channel.channelId];
-            return (
-            <MenuItem
-              key={channel.channelId}
-              onClick={() => onAxisPinChange(channel.channelId, onRight ? "left" : "right")}
-            >
-              <Checkbox size="small" checked={onRight} tabIndex={-1} disableRipple />
-              <ListItemText
-                primary={channel.name}
-                secondary={
-                  `${onRight ? "Right" : "Left"} axis${pinned ? " (pinned)" : " (auto)"}${channel.unit ? ` · ${channel.unit}` : ""}`
-                }
-              />
-            </MenuItem>
-            );
-          })}
-        </Menu>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={handleZoomOut}
-          disabled={loading || samples.length === 0}
-          title="Zoom out (−)"
-          aria-label="Zoom out"
-          sx={{ bgcolor: "background.paper", minWidth: 0, px: 1, flexShrink: 0 }}
-        >
-          <ZoomOutOutlinedIcon fontSize="small" />
-        </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={handleZoomIn}
-          disabled={loading || samples.length === 0}
-          title="Zoom in (+)"
-          aria-label="Zoom in"
-          sx={{ bgcolor: "background.paper", minWidth: 0, px: 1, flexShrink: 0 }}
-        >
-          <ZoomInOutlinedIcon fontSize="small" />
-        </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={handleZoomToReplay}
-          disabled={loading || samples.length === 0 || currentSequence == null}
-          title="Zoom viewport to replay cursor (F)"
-          aria-label="Zoom to replay cursor"
-          sx={{ bgcolor: "background.paper", minWidth: 0, px: 1, flexShrink: 0 }}
-        >
-          <CenterFocusStrongOutlinedIcon fontSize="small" />
-        </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={handleResetZoom}
-          disabled={loading || samples.length === 0}
-          title="Reset zoom (0)"
-          sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
-        >
-          Reset zoom
-        </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          color={tooltipsEnabled ? "primary" : "inherit"}
-          aria-pressed={tooltipsEnabled}
-          onClick={toggleTooltips}
-          sx={{ minWidth: 112, bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
-        >
-          Tooltips: {tooltipsEnabled ? "On" : "Off"}
-        </Button>
-      </Box>
+        selectedChannelIds={selectedChannelIds}
+        hasRightAxis={hasRightAxis}
+        axisPins={axisPins}
+        onClearAxisPins={onClearAxisPins}
+        onAxisPinChange={onAxisPinChange}
+        channels={channels}
+        samples={samples}
+        rightAxisSet={rightAxisSet}
+        loading={loading}
+        handleZoomOut={handleZoomOut}
+        handleZoomIn={handleZoomIn}
+        handleZoomToReplay={handleZoomToReplay}
+        handleResetZoom={handleResetZoom}
+        tooltipsEnabled={tooltipsEnabled}
+        toggleTooltips={toggleTooltips}
+      />
 
       {hasRightAxis && sampleCount > 0 && (
         <Typography
