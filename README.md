@@ -125,6 +125,19 @@ In **Recordings**, choose **Add breakpoint**, select a numeric channel, and set 
 - Local filesystem persistence with no required cloud account.
 - **Settings → Delete workspace data** clears local investigations, open projects, imported recording copies, and saved Triage scans after confirmation. Open any other projects you want included first. MetricBreak keeps the original CSVs and project folders.
 
+#### Analyze a CSV using a project
+
+In MetricBreak, a **project** organizes your work. An **investigation** is what you save inside it, including the replay position, breakpoints, bookmarks, and notes.
+
+1. **Create or open a project.** Go to **Projects → New Project** and enter a name and root folder. If you already have a project, choose **Open**.
+2. **Import the CSV.** Go to **Dashboard → Open CSV** and select your file. If the import wizard asks, confirm the timestamp column and format so replay uses the correct timing.
+3. **Select the channels to inspect.** In **Recordings → Channels**, choose the signals you want on the chart. For a pump trip, start with pressure, flow rate, and pump count if those columns are available.
+4. **Add a breakpoint.** Choose **Add breakpoint** and set a rule for what you’re looking for. For example, use **Rate of Change** to catch a sharp pressure drop, **Flatline** for one stuck sensor, or **Type → Frozen Row** to detect when every channel stops changing.
+5. **Run and inspect the hit.** Click **Continue** to jump to the next match. Use **Step backward** to inspect the samples leading up to it. Use **Previous hit** in the Breakpoints panel to jump to the earlier occurrence of the same rule.
+6. **Bookmark the evidence.** Zoom to the relevant chart window, then bookmark the hit or a nearby sample. Give it a short title and write down what you observed. The bookmark preserves the chart window and selected channels for that finding.
+7. **Save it to the project.** Click **Save as investigation**, choose your project in the **Project** dropdown, enter an **Investigation name**, and save. You can also choose **New project…** from that dropdown if you skipped step 1.
+8. **Resume or share.** Reopen the investigation from its project card in **Projects**. In **Investigations**, choose **HTML report** to share the hit, charts, and notes as a file someone can open in their browser.
+
 ### Multi-file triage
 
 Triage charts a collection of CSV recordings, then opens one file for replay. MetricBreak does not replay every file at once.
