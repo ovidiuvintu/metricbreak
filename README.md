@@ -153,7 +153,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
-| Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. After a reload, clicking a chart asks for that CSV again and opens it at the first match |
+| Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay available when you return to triage. After a reload, clicking a chart asks for that CSV again and opens it at the first match |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |

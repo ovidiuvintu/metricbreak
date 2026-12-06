@@ -47,7 +47,16 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
   const [sort] = useState<TriageSort>(restoredSession?.sort ?? "priority");
   const [lastScan, setLastScan] = useState<TriageScanReference | null>(restoredSession?.lastScan ?? null);
-  const [uploadedFiles, setUploadedFiles] = useState<Record<string, File>>({});
+  const [uploadedFiles, setUploadedFilesState] = useState<Record<string, File>>(uploadsFromSession);
+  const setUploadedFiles = (
+    next: Record<string, File> | ((current: Record<string, File>) => Record<string, File>),
+  ) => {
+    setUploadedFilesState((current) => {
+      const resolved = typeof next === "function" ? next(current) : next;
+      storeSessionUploads(resolved);
+      return resolved;
+    });
+  };
   const [staleByPath, setStaleByPath] = useState<Record<string, { isStale: boolean; reason: string | null }>>({});
   const [restoredFromLastScan, setRestoredFromLastScan] = useState(false);
   const [removedFilePaths, setRemovedFilePaths] = useState<string[]>(restoredSession?.removedFilePaths ?? []);
@@ -470,6 +479,23 @@ function channelNamesFromScan(scan: TriageScan | null): string[] {
     }
   }
   return [...names].sort((left, right) => left.localeCompare(right));
+}
+
+const sessionUploads = new Map<string, File>();
+
+export function clearTriageSessionUploads() {
+  sessionUploads.clear();
+}
+
+function uploadsFromSession(): Record<string, File> {
+  return Object.fromEntries(sessionUploads);
+}
+
+function storeSessionUploads(files: Record<string, File>) {
+  sessionUploads.clear();
+  for (const [path, file] of Object.entries(files)) {
+    sessionUploads.set(path, file);
+  }
 }
 
 function normalizeDisplayPath(path: string): string {
