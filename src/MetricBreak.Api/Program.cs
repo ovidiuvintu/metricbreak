@@ -19,6 +19,7 @@ builder.Services.AddSingleton<InvestigationOpenService>();
 builder.Services.AddSingleton<SessionInvestigationStore>();
 builder.Services.AddSingleton<ProjectWorkspaceStore>();
 builder.Services.AddSingleton<InvestigationBookmarkService>();
+builder.Services.AddSingleton<InvestigationBookmarkWorkbookService>();
 builder.Services.AddScoped<CsvSessionImportService>();
 
 builder.Services.AddOpenApi();

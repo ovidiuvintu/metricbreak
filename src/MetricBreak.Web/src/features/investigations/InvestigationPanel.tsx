@@ -43,7 +43,12 @@ import {
     saveInvestigationSelection,
 } from "./investigationSelectionStorage";
 import type { PendingBookmarkChanges } from "./investigationDraft";
-import { mergeVisibleBookmarks, suggestedInvestigationName } from "./investigationDraft";
+import {
+    hasPendingBookmarkChanges,
+    isDraftBookmarkId,
+    mergeVisibleBookmarks,
+    suggestedInvestigationName,
+} from "./investigationDraft";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { BookmarkSpanChart, type BookmarkChartChannel } from "./BookmarkSpanChart";
 import { bookmarkChartRightNames } from "./bookmarkChartState";
@@ -583,13 +588,46 @@ export function InvestigationPanel({
         [bookmarks, pendingBookmarks],
     );
 
+    const bookmarksAreUnsaved = Boolean(
+        pendingBookmarks && hasPendingBookmarkChanges(pendingBookmarks),
+    );
+    const hasSavedBookmark = visibleBookmarks.some(
+        (bookmark) => !isDraftBookmarkId(bookmark.bookmarkId),
+    );
+    const canExportWorkbook = Boolean(investigationId) &&
+        hasSavedBookmark &&
+        !bookmarksAreUnsaved;
+    const exportHint = !investigationId
+        ? "Save the investigation before exporting."
+        : bookmarksAreUnsaved
+            ? "Save the investigation to include these bookmark changes."
+            : !hasSavedBookmark
+                ? "Save a bookmark before exporting."
+                : "One sheet per bookmark, with the samples in its window.";
+
+    const exportWorkbook = async () => {
+        if (!investigationId || !canExportWorkbook) return;
+        setBusy(true);
+        setError(null);
+        try {
+            await investigationApi.downloadBookmarkWorkbook(
+                investigationId,
+                projectId || null,
+            );
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to export the workbook.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
             <Typography variant="subtitle2">Investigation</Typography>
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. They stay in an unsaved draft
-                until you save the investigation. Project is optional.
+                until you save the investigation. Excel downloads the saved bookmarks. Project is optional.
             </Alert>
 
             {setupHint && (
@@ -718,9 +756,22 @@ export function InvestigationPanel({
             )}
 
             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-                <Typography variant="subtitle2">
-                    Bookmarks ({visibleBookmarks.length})
-                </Typography>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+                    <Typography variant="subtitle2">
+                        Bookmarks ({visibleBookmarks.length})
+                    </Typography>
+                    <Tooltip title={exportHint}>
+                        <span>
+                            <Button
+                                size="small"
+                                disabled={!canExportWorkbook || busy || navigationBusy}
+                                onClick={() => void exportWorkbook()}
+                            >
+                                Excel
+                            </Button>
+                        </span>
+                    </Tooltip>
+                </Stack>
                 <Stack direction="row" spacing={0.5}>
                     <Button
                         size="small"

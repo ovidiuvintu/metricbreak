@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using ClosedXML.Excel;
+using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Api.Tests.Sessions;
 
@@ -459,6 +461,128 @@ public sealed class InvestigationBookmarkEndpointTests
             {
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             }
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
+    [Fact]
+    public async Task Export_WritesOneSheetPerBookmarkUsingTheSavedWindow()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+
+        var rootPath = CreateRootPath();
+
+        try
+        {
+            var (projectId, investigationId) =
+                await ExportInvestigationAsync(client, rootPath, _csvContent);
+            var query =
+                $"/api/investigations/{investigationId}/bookmarks.xlsx?projectId={projectId}";
+
+            using (var empty = await client.GetAsync(query))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+                using var json = await ReadJsonAsync(empty);
+                Assert.Equal("NoBookmarks", json.RootElement.GetProperty("errorCode").GetString());
+            }
+
+            var bookmarkTime = TelemetryTimestamp.FromDateTimeOffset(
+                DateTimeOffset.Parse("2026-11-08T10:00:00Z"));
+
+            using (var created = await client.PostAsJsonAsync(
+                       $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
+                       new
+                       {
+                           sampleSequence = 1,
+                           timestampNanoseconds = bookmarkTime.UnixNanoseconds,
+                           title = "Pressure: window",
+                           annotation = "Only the saved window.",
+                           chart = new
+                           {
+                               windowStart = 0,
+                               windowCount = 2,
+                               channelNames = new[] { "Pressure" },
+                           },
+                       }))
+            {
+                Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            }
+
+            using (var created = await client.PostAsJsonAsync(
+                       $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
+                       new
+                       {
+                           sampleSequence = 2,
+                           timestampNanoseconds = bookmarkTime.UnixNanoseconds + 1_000_000_000L,
+                           title = "Whole span",
+                           annotation = "No saved window.",
+                       }))
+            {
+                Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            }
+
+            using var response = await client.GetAsync(query);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                response.Content.Headers.ContentType?.MediaType);
+            Assert.EndsWith(
+                "bookmarks.xlsx",
+                response.Content.Headers.ContentDisposition?.FileNameStar
+                    ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            using var stream = new MemoryStream(bytes);
+            using var workbook = new XLWorkbook(stream);
+
+            Assert.Equal(2, workbook.Worksheets.Count);
+            var windowSheet = workbook.Worksheet(1);
+            var spanSheet = workbook.Worksheet(2);
+            Assert.Equal("Pressure window", windowSheet.Name);
+            Assert.Equal("Whole span", spanSheet.Name);
+
+            Assert.Equal("Title", windowSheet.Cell(1, 1).GetString());
+            Assert.Equal("Pressure: window", windowSheet.Cell(1, 2).GetString());
+            Assert.Equal("Only the saved window.", windowSheet.Cell(2, 2).GetString());
+            Assert.Equal(1, windowSheet.Cell(3, 2).GetDouble());
+            Assert.Equal("2026-11-08 10:00:00.000 UTC", windowSheet.Cell(4, 2).GetString());
+
+            Assert.Equal("Sample", windowSheet.Cell(6, 1).GetString());
+            Assert.Equal("Timestamp", windowSheet.Cell(6, 2).GetString());
+            Assert.Equal("Time", windowSheet.Cell(6, 3).GetString());
+            Assert.Equal("Pressure", windowSheet.Cell(6, 4).GetString());
+            Assert.Equal(4, windowSheet.LastColumnUsed()!.ColumnNumber());
+            Assert.Equal(8, windowSheet.LastRowUsed()!.RowNumber());
+
+            Assert.Equal(0, windowSheet.Cell(7, 1).GetDouble());
+            Assert.Equal(8500, windowSheet.Cell(7, 4).GetDouble());
+            Assert.Equal(1, windowSheet.Cell(8, 1).GetDouble());
+            Assert.Equal(8700, windowSheet.Cell(8, 4).GetDouble());
+            Assert.False(windowSheet.Cell(7, 1).Style.Font.Bold);
+            Assert.True(windowSheet.Cell(8, 1).Style.Font.Bold);
+            Assert.Equal(XLDataType.Text, windowSheet.Cell(7, 2).DataType);
+            Assert.Equal(
+                windowSheet.Cell(7, 2).GetString(),
+                windowSheet.Cell(8, 2).GetString());
+            Assert.Equal("2026-11-08 10:00:00.000 UTC", windowSheet.Cell(7, 3).GetString());
+
+            Assert.Equal("No saved window.", spanSheet.Cell(2, 2).GetString());
+            Assert.Equal("Pressure", spanSheet.Cell(6, 4).GetString());
+            Assert.Equal("Rate", spanSheet.Cell(6, 5).GetString());
+            Assert.Equal(9, spanSheet.LastRowUsed()!.RowNumber());
+            Assert.Equal(8500, spanSheet.Cell(7, 4).GetDouble());
+            Assert.Equal(40, spanSheet.Cell(7, 5).GetDouble());
+            Assert.Equal(9500, spanSheet.Cell(9, 4).GetDouble());
+            Assert.Equal(45, spanSheet.Cell(9, 5).GetDouble());
+            Assert.True(spanSheet.Cell(9, 1).Style.Font.Bold);
+            Assert.Equal("2026-11-08 10:00:01.000 UTC", spanSheet.Cell(9, 3).GetString());
+            Assert.NotEqual(
+                windowSheet.Cell(7, 2).GetString(),
+                spanSheet.Cell(9, 2).GetString());
         }
         finally
         {

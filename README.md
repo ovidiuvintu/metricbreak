@@ -29,7 +29,7 @@ Traditional charts are useful for seeing trends, but they make these questions s
 5. Stop at a matching event.
 6. Traverse forward or backward through the recorded samples.
 7. Inspect values before and after the event.
-8. Bookmark the finding immediately (draft-first), then save the investigation when ready. The bookmark keeps a zoomed chart of that view: its channels, axis pins, and visible window.
+8. Bookmark the finding immediately (draft-first), then save the investigation when ready. The bookmark keeps a zoomed chart of that view: its channels, axis pins, and visible window. On Investigations, **Excel** downloads those windows as values, one sheet per bookmark.
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
 
@@ -103,6 +103,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
 - The Investigations page lists saved investigations beside the bookmarks for the one you select.
 - Each bookmark charts the channels, axis pins, and window saved with it. The span is read from the archived recording, so the chart is there while you browse Investigations. A view of the whole recording, or a page that has not been zoomed, keeps those channels and uses a short span, 40 samples before the bookmark and 10 after. Older bookmarks, which have no saved view, use the investigation's channels and that same short span.
+- **Excel**, beside the bookmark list, downloads a workbook of the saved bookmarks. Each bookmark is one sheet: title, note, sample, time, and the channel values inside its window. A bookmark with no saved window uses that same short span. The original CSV stays the full recording.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
 
@@ -158,7 +159,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | --- | --- |
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
-| Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Each bookmark shows a zoomed chart of the surrounding samples |
+| Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Each bookmark shows a zoomed chart of the surrounding samples, and those windows can be downloaded as an Excel workbook |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay available when you return to triage. After a reload, clicking a chart asks for that CSV again and opens it at the first match |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
@@ -206,7 +207,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Numeric, Boolean, categorical, composite, and missing-data breakpoints.
 - [x] Recording dashboard with chart and sample inspection.
 - [x] Quick CSV workflow without requiring a project.
-- [x] Investigation persistence foundation, bookmarks with a zoomed span chart, notes, and layout restoration.
+- [x] Investigation persistence foundation, bookmarks with a zoomed span chart, an Excel workbook of those windows, notes, and layout restoration.
 - [x] Choose up to eight CSV files and chart each one.
 - [x] Apply deterministic triage rules across the catalog.
 - [x] Mark each chart red when a rule matched, green when every rule ran and none matched, and gray when a file or rule was not evaluated.
@@ -355,7 +356,7 @@ npm run dev
 
 ### Tests
 
-The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark span charts, and first-investigation helpers. A full browser end-to-end test remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark span charts, and first-investigation helpers. A full browser end-to-end test remains a release task.
 
 ```powershell
 dotnet test MetricBreak.slnx
