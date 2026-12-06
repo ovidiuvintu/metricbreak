@@ -48,7 +48,7 @@ internal static class BreakpointDescription
     private static string Name(Guid channelId, IReadOnlyDictionary<Guid, ChannelDefinition> channels) =>
         channels.TryGetValue(channelId, out var channel) ? channel.Name : channelId.ToString();
 
-    private static string Symbol(ComparisonOperator op) => op switch
+    internal static string Symbol(ComparisonOperator op) => op switch
     {
         ComparisonOperator.GreaterThan => ">",
         ComparisonOperator.GreaterThanOrEqual => ">=",

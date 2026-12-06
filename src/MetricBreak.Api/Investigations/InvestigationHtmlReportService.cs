@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using MetricBreak.Api.Analysis;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Workspaces;
+using MetricBreak.Domain.Breakpoints;
 using static MetricBreak.Api.Investigations.InvestigationExportData;
 
 namespace MetricBreak.Api.Investigations;
@@ -63,8 +65,16 @@ public sealed class InvestigationHtmlReportService(
             focus >= start && focus - start < count);
         html.Append("<section>");
         Element(html, "h2", hit is null ? "Replay position" : "Breakpoint hit");
-        if (hit?.Label is { Length: > 0 } label)
-            Element(html, "p", label);
+        if (hit is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(hit.Label))
+                Element(html, "p", hit.Label);
+
+            var rule = hit.BreakpointId is Guid id
+                ? investigation.Breakpoints.FirstOrDefault(breakpoint => breakpoint.BreakpointId == id)
+                : null;
+            WriteBreakpointDefinition(html, rule);
+        }
 
         if (!TryWriteEvidence(html, investigation, recordingId, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true, out error))
             return false;
@@ -95,6 +105,79 @@ public sealed class InvestigationHtmlReportService(
         html.Append("</main></body></html>");
         file = new InvestigationHtmlReportFile(Encoding.UTF8.GetBytes(html.ToString()), $"{ExportFileStem(investigation)}.html");
         return true;
+    }
+
+    private static void WriteBreakpointDefinition(StringBuilder html, BreakpointExportSnapshot? rule)
+    {
+        if (rule is null)
+        {
+            Element(html, "p", "Saved breakpoint definition unavailable.");
+            return;
+        }
+
+        Element(html, "h3", "Saved breakpoint definition");
+        Element(html, "p", rule.IsEnabled ? "Enabled when saved" : "Disabled when saved");
+        if (rule.Conditions is { Count: > 0 } clauses)
+        {
+            var logic = rule.Operator.ToUpperInvariant();
+            Element(html, "p", $"Composite {logic}");
+            html.Append("<ol>");
+            foreach (var clause in clauses)
+                Element(html, "li", DescribeCondition(clause.ChannelName, clause.Operator, clause.Threshold, clause.Value, clause.Stateful));
+            html.Append("</ol>");
+            return;
+        }
+
+        Element(html, "p", DescribeCondition(rule.ChannelName, rule.Operator, rule.Threshold, rule.Value, rule.Stateful));
+    }
+
+    private static string DescribeCondition(
+        string channel, string op, double threshold, string? value, StatefulBreakpointOptions? stateful)
+    {
+        static string Exact(double number) => number.ToString("R", CultureInfo.InvariantCulture);
+
+        var scope = TextOr(channel, "Recording");
+        switch (op)
+        {
+            case FrozenRowBreakpoint.OperatorName:
+                return $"Frozen Row: all channels unchanged for more than {Exact(threshold)} seconds";
+            case MissingDataBreakpoint.OperatorName:
+                return string.IsNullOrWhiteSpace(channel)
+                    ? $"Recording timestamp gap longer than {Exact(threshold)} seconds"
+                    : $"{scope} missing for more than {Exact(threshold)} seconds";
+            case TimelineBreakpoint.EventOperatorName:
+                return $"Event: {TextOr(value, "Any")}";
+            case TimelineBreakpoint.StageOperatorName:
+                return $"Stage: {TextOr(value, "Any")}";
+        }
+
+        var mode = stateful?.Kind ?? StatefulConditionKind.None;
+        var comparison = Enum.TryParse<ComparisonOperator>(op, ignoreCase: true, out var parsed)
+            ? BreakpointDescription.Symbol(parsed)
+            : op;
+        var operand = parsed == ComparisonOperator.Changed ? "" : $" {value ?? Exact(threshold)}";
+        var description = mode switch
+        {
+            StatefulConditionKind.RateOfChange =>
+                $"{scope} {(stateful!.UseAbsoluteRate ? "absolute" : "signed")} rate of change {comparison}{operand} per second",
+            StatefulConditionKind.Flatline => $"{scope} flatline",
+            _ => $"{scope} {comparison}{operand}",
+        };
+        var settings = new List<string>();
+        if (stateful?.MinHoldSeconds is double seconds)
+            settings.Add($"Minimum hold: {Exact(seconds)} seconds");
+        if (stateful?.MinHoldSamples is int samples)
+            settings.Add($"Minimum hold samples: {samples.ToString(CultureInfo.InvariantCulture)}");
+        if (mode == StatefulConditionKind.RateOfChange)
+            settings.Add($"Lookback samples: {stateful!.LookbackSamples.ToString(CultureInfo.InvariantCulture)}");
+        if (mode == StatefulConditionKind.Flatline)
+        {
+            settings.Add($"Tolerance: {Exact(stateful!.FlatlineTolerance)}");
+            settings.Add($"Minimum window samples: {stateful.MinWindowSamples.ToString(CultureInfo.InvariantCulture)}");
+            settings.Add($"Ignore zero values: {(stateful.IgnoreZeroValues ? "Yes" : "No")}");
+        }
+
+        return settings.Count == 0 ? description : $"{description} ({string.Join(" · ", settings)})";
     }
 
     private bool TryWriteEvidence(
