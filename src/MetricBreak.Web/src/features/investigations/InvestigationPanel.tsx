@@ -30,7 +30,6 @@ import { projectApi } from "../projects/projectApi";
 import type { ProjectSummary } from "../projects/projectTypes";
 import { investigationApi } from "./investigationApi";
 import type {
-    BookmarkChartState,
     InvestigationBookmark,
     InvestigationHit,
     InvestigationSummary,
@@ -50,8 +49,6 @@ import {
     suggestedInvestigationName,
 } from "./investigationDraft";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
-import { BookmarkSpanChart, type BookmarkChartChannel } from "./BookmarkSpanChart";
-import { bookmarkChartRightNames } from "./bookmarkChartState";
 
 interface InvestigationPanelProps {
     sessionId: string | null;
@@ -62,9 +59,6 @@ interface InvestigationPanelProps {
     navigationBusy: boolean;
     setupHint?: string | null;
     selectedChannelIds: string[];
-    sampleCount?: number;
-    sessionRecordingId?: string | null;
-    chartChannels?: BookmarkChartChannel[];
     onSeek: (sequence: number) => void;
     onBookmarksChanged?: () => void;
     onRestoreUiState?: (uiState: InvestigationUiState) => void;
@@ -116,9 +110,6 @@ export function InvestigationPanel({
     navigationBusy,
     setupHint,
     selectedChannelIds,
-    sampleCount = 0,
-    sessionRecordingId = null,
-    chartChannels = [],
     onSeek,
     onBookmarksChanged,
     onRestoreUiState,
@@ -149,12 +140,6 @@ export function InvestigationPanel({
     const [investigations, setInvestigations] = useState<InvestigationSummary[]>([]);
     const [investigationId, setInvestigationId] = useState("");
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
-    const [savedChart, setSavedChart] = useState<{
-        recordingId: string;
-        sampleCount: number;
-        channelNames: string[];
-        rightAxisNames: string[];
-    } | null>(null);
     const [loading, setLoading] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -345,36 +330,6 @@ export function InvestigationPanel({
     useEffect(() => {
         void loadBookmarks();
     }, [loadBookmarks]);
-
-    useEffect(() => {
-        if (!investigationId || isolateDraft) {
-            setSavedChart(null);
-            return;
-        }
-
-        let cancelled = false;
-        void investigationApi.getInvestigation(investigationId, projectId || null)
-            .then((document) => {
-                if (cancelled) return;
-                const recordingId = document.recording?.recordingId ?? "";
-                if (!recordingId || recordingId === "00000000-0000-0000-0000-000000000000") {
-                    setSavedChart(null);
-                    return;
-                }
-                setSavedChart({
-                    recordingId,
-                    sampleCount: document.recording?.sampleCount ?? 0,
-                    channelNames: document.uiState?.selectedChannelNames?.filter(Boolean) ?? [],
-                    rightAxisNames: document.uiState?.rightAxisChannelNames?.filter(Boolean) ?? [],
-                });
-            })
-            .catch(() => {
-                if (!cancelled) setSavedChart(null);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [investigationId, projectId, isolateDraft]);
 
     useEffect(() => {
         if (!recordingName || !investigationId) return;
@@ -603,7 +558,7 @@ export function InvestigationPanel({
             ? "Save the investigation to include these bookmark changes."
             : !hasSavedBookmark
                 ? "Save a bookmark before exporting."
-                : "One sheet per bookmark, with the samples in its window.";
+                : "One sheet per bookmark, with a chart of the samples in its window.";
 
     const exportWorkbook = async () => {
         if (!investigationId || !canExportWorkbook) return;
@@ -627,7 +582,7 @@ export function InvestigationPanel({
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. They stay in an unsaved draft
-                until you save the investigation. Excel downloads the saved bookmarks. Project is optional.
+                until you save the investigation. Excel downloads a chart of each saved bookmark. Project is optional.
             </Alert>
 
             {setupHint && (
@@ -837,15 +792,6 @@ export function InvestigationPanel({
                                             {bookmark.annotation}
                                         </Typography>
                                     )}
-                                    <BookmarkChartForBookmark
-                                        sampleSequence={bookmark.sampleSequence}
-                                        sessionId={sessionId}
-                                        sessionRecordingId={sessionRecordingId}
-                                        sessionSampleCount={sampleCount}
-                                        chartChannels={chartChannels}
-                                        savedChart={isolateDraft ? null : savedChart}
-                                        chart={bookmark.chart}
-                                    />
                                 </ListItemButton>
                                 <Stack direction="row" sx={{ pt: 0.5, flexShrink: 0 }}>
                                     <Tooltip title="Edit bookmark">
@@ -964,78 +910,4 @@ export function InvestigationPanel({
             />
         </Stack>
     );
-}
-
-function BookmarkChartForBookmark({
-    sampleSequence,
-    sessionId,
-    sessionRecordingId,
-    sessionSampleCount,
-    chartChannels,
-    savedChart,
-    chart,
-}: {
-    sampleSequence: number;
-    sessionId?: string | null;
-    sessionRecordingId?: string | null;
-    sessionSampleCount: number;
-    chartChannels: BookmarkChartChannel[];
-    savedChart: {
-        recordingId: string;
-        sampleCount: number;
-        channelNames: string[];
-        rightAxisNames: string[];
-    } | null;
-    chart?: BookmarkChartState | null;
-}) {
-    const frozen = chart && chart.channelNames.length > 0 && chart.windowCount > 0
-        ? chart
-        : null;
-    const recordingId = savedChart?.recordingId || sessionRecordingId || null;
-    const totalSamples = savedChart?.sampleCount || sessionSampleCount;
-    if (frozen && recordingId && totalSamples > 0) {
-        return (
-            <BookmarkSpanChart
-                recordingId={recordingId}
-                sampleSequence={sampleSequence}
-                sampleCount={totalSamples}
-                windowStart={frozen.windowStart}
-                windowCount={frozen.windowCount}
-                channelNames={frozen.channelNames}
-                rightAxisNames={bookmarkChartRightNames(frozen)}
-            />
-        );
-    }
-
-    const sameRecording = Boolean(
-        sessionId &&
-        sessionRecordingId &&
-        savedChart &&
-        sessionRecordingId === savedChart.recordingId,
-    );
-
-    if ((sameRecording || !savedChart) && sessionId && sessionSampleCount > 0 && chartChannels.length > 0) {
-        return (
-            <BookmarkSpanChart
-                sessionId={sessionId}
-                sampleSequence={sampleSequence}
-                sampleCount={sessionSampleCount}
-                channels={chartChannels}
-            />
-        );
-    }
-
-    if (savedChart && savedChart.sampleCount > 0) {
-        return (
-            <BookmarkSpanChart
-                recordingId={savedChart.recordingId}
-                sampleSequence={sampleSequence}
-                sampleCount={savedChart.sampleCount}
-                channelNames={savedChart.channelNames}
-                rightAxisNames={savedChart.rightAxisNames}
-            />
-        );
-    }
-
-    return null;
 }

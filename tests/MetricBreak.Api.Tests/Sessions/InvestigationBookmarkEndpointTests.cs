@@ -4,7 +4,10 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
 using MetricBreak.Domain.Recordings;
+using Chart = DocumentFormat.OpenXml.Drawing.Charts;
 
 namespace MetricBreak.Api.Tests.Sessions;
 
@@ -583,11 +586,45 @@ public sealed class InvestigationBookmarkEndpointTests
             Assert.NotEqual(
                 windowSheet.Cell(7, 2).GetString(),
                 spanSheet.Cell(9, 2).GetString());
+
+            using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+            var formulas = ChartFormulas(package, "Pressure window");
+            Assert.Contains(formulas, formula => formula.Contains("$D$7:$D$8", StringComparison.Ordinal));
+            Assert.DoesNotContain(formulas, formula => formula.Contains("$E$", StringComparison.Ordinal));
+
+            var spanFormulas = ChartFormulas(package, "Whole span");
+            Assert.Contains(spanFormulas, formula => formula.Contains("$D$7:$D$9", StringComparison.Ordinal));
+            Assert.Contains(spanFormulas, formula => formula.Contains("$E$7:$E$9", StringComparison.Ordinal));
         }
         finally
         {
             DeleteRoot(rootPath);
         }
+    }
+
+    private static IReadOnlyList<string> ChartFormulas(
+        SpreadsheetDocument package,
+        string sheetName)
+    {
+        var workbookPart = package.WorkbookPart;
+        Assert.NotNull(workbookPart);
+        var sheet = workbookPart!.Workbook.Descendants<DocumentFormat.OpenXml.Spreadsheet.Sheet>()
+            .Single(item => item.Name == sheetName);
+        var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+        var chartPart = Assert.Single(worksheetPart.DrawingsPart!.ChartParts);
+        var validator = new OpenXmlValidator();
+        var chartErrors = validator.Validate(chartPart)
+            .Select(error => error.Description)
+            .ToArray();
+        Assert.Empty(chartErrors);
+        var drawingErrors = validator.Validate(worksheetPart.DrawingsPart)
+            .Select(error => error.Description)
+            .ToArray();
+        Assert.Empty(drawingErrors);
+        return chartPart.ChartSpace!
+            .Descendants<Chart.Formula>()
+            .Select(formula => formula.Text)
+            .ToArray();
     }
 
     private static string CreateRootPath()

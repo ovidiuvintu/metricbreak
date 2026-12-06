@@ -2716,14 +2716,6 @@ export function RecordingDashboard({
         navigationBusy={navigationBusy}
         setupHint={investigationSetupHint}
         selectedChannelIds={selectedChannelIds}
-        sampleCount={session?.sampleCount ?? 0}
-        sessionRecordingId={session?.recordingId ?? null}
-        chartChannels={selectedChannelIds.flatMap((channelId) => {
-          const channel = channels.find((item) => item.channelId === channelId);
-          if (!channel) return [];
-          const yAxisIndex: 0 | 1 = effectiveRightAxisIds.includes(channelId) ? 1 : 0;
-          return [{ channelId, name: channel.name, yAxisIndex }];
-        })}
         onSeek={(sequence) => void handleSeek(sequence)}
         onBookmarksChanged={() => {
           setBookmarkRevision((value) => value + 1);

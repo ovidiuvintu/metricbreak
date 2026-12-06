@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using MetricBreak.Api.Recordings;
+using MetricBreak.Domain.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
 using MetricBreak.Ingestion.Csv;
@@ -141,7 +142,15 @@ internal static class TriageEndpoints
 
                     var scan = scanner.ScanPaths(sources, parsedRules, cancellationToken);
 
-                    _ = manifestStore.TrySave(scan, parsedRules, out var manifestInfo);
+                    if (manifestStore.TrySave(scan, parsedRules, out var manifestInfo) &&
+                        manifestInfo.ManifestId is Guid savedManifestId)
+                    {
+                        manifestStore.StoreUploads(
+                            savedManifestId,
+                            sources
+                                .Select(source => (source.DisplayPath, source.FilePath))
+                                .ToArray());
+                    }
                     scan = scan with
                     {
                         ManifestId = manifestInfo.ManifestId,
@@ -242,53 +251,60 @@ internal static class TriageEndpoints
                     }
                 }
 
-                ImportedCsvRecording imported;
-                try
-                {
-                    imported = importer.Import(fullPath, mapping: null);
-                }
-                catch (Exception exception) when (
-                    exception is ArgumentException or FormatException or InvalidDataException)
+                return OpenRecording(
+                    fullPath,
+                    request.InitialSequence,
+                    manager,
+                    catalog,
+                    importer);
+            })
+            .WithName("OpenTriageFile")
+            .WithTags(_triageTag)
+            .Produces<CreateSessionResponse>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status409Conflict);
+
+        app.MapPost(
+            "/api/triage/uploads/open",
+            (
+                OpenTriageUploadRequest request,
+                TriageScanManifestStore manifestStore,
+                ReplaySessionManager manager,
+                RecordingCatalogStore catalog,
+                CsvRecordingImporter importer) =>
+            {
+                if (request.ManifestId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(request.FilePath))
                 {
                     return Results.BadRequest(new
                     {
-                        Code = "ImportFailed",
-                        Error = exception.Message,
+                        Code = "InvalidUpload",
+                        Error = "Manifest ID and file path are required.",
                     });
                 }
 
-                catalog.RegisterImportedRecording(imported, fullPath);
-                var sessionId = manager.Create(imported);
-
-                if (request.InitialSequence is long initialSequence)
+                if (!manifestStore.TryGetUpload(
+                        request.ManifestId,
+                        request.FilePath,
+                        out var archivePath) ||
+                    archivePath is null)
                 {
-                    if (initialSequence < 0 || initialSequence >= imported.Reader.SampleCount)
+                    return Results.Conflict(new
                     {
-                        return Results.BadRequest(new
-                        {
-                            Code = "InvalidSequence",
-                            Error = "Initial sequence is outside the recording.",
-                        });
-                    }
-
-                    _ = manager.TrySeekWithSnapshot(
-                        sessionId,
-                        initialSequence,
-                        out _,
-                        out _);
+                        Code = "UploadNotFound",
+                        Error = "Choose the CSV again to open this chart.",
+                    });
                 }
 
-                return Results.Created(
-                    $"/api/sessions/{sessionId}",
-                    new CreateSessionResponse(
-                        sessionId,
-                        imported.Recording.Id,
-                        imported.Recording.Name,
-                        imported.Reader.SampleCount,
-                        "Ready",
-                        CsvImportWarnings.ForResponse(imported.ImportIssues)));
+                return OpenRecording(
+                    archivePath,
+                    request.InitialSequence,
+                    manager,
+                    catalog,
+                    importer,
+                    request.FilePath);
             })
-            .WithName("OpenTriageFile")
+            .WithName("OpenTriageUpload")
             .WithTags(_triageTag)
             .Produces<CreateSessionResponse>(StatusCodes.Status201Created)
             .Produces(StatusCodes.Status400BadRequest)
@@ -363,6 +379,89 @@ internal static class TriageEndpoints
         return app;
     }
 
+    private static IResult OpenRecording(
+        string fullPath,
+        long? initialSequence,
+        ReplaySessionManager manager,
+        RecordingCatalogStore catalog,
+        CsvRecordingImporter importer,
+        string? displayFileName = null)
+    {
+        ImportedCsvRecording imported;
+        try
+        {
+            imported = importer.Import(fullPath, mapping: null);
+            imported = WithDisplayName(imported, displayFileName);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or FormatException or InvalidDataException)
+        {
+            return Results.BadRequest(new
+            {
+                Code = "ImportFailed",
+                Error = exception.Message,
+            });
+        }
+
+        catalog.RegisterImportedRecording(imported, fullPath);
+        var sessionId = manager.Create(imported);
+
+        if (initialSequence is long sequence)
+        {
+            if (sequence < 0 || sequence >= imported.Reader.SampleCount)
+            {
+                return Results.BadRequest(new
+                {
+                    Code = "InvalidSequence",
+                    Error = "Initial sequence is outside the recording.",
+                });
+            }
+
+            _ = manager.TrySeekWithSnapshot(
+                sessionId,
+                sequence,
+                out _,
+                out _);
+        }
+
+        return Results.Created(
+            $"/api/sessions/{sessionId}",
+            new CreateSessionResponse(
+                sessionId,
+                imported.Recording.Id,
+                imported.Recording.Name,
+                imported.Reader.SampleCount,
+                "Ready",
+                CsvImportWarnings.ForResponse(imported.ImportIssues)));
+    }
+
+    private static ImportedCsvRecording WithDisplayName(
+        ImportedCsvRecording imported,
+        string? displayFileName)
+    {
+        var displayName = string.IsNullOrWhiteSpace(displayFileName)
+            ? null
+            : Path.GetFileNameWithoutExtension(displayFileName);
+        if (string.IsNullOrWhiteSpace(displayName) ||
+            string.Equals(displayName, imported.Recording.Name, StringComparison.Ordinal))
+        {
+            return imported;
+        }
+
+        return new ImportedCsvRecording(
+            new Recording(
+                imported.Recording.Id,
+                displayName,
+                imported.Recording.Source,
+                imported.Recording.CreatedAt),
+            imported.Channels,
+            imported.Reader,
+            imported.TimestampOrigin,
+            imported.Timeline,
+            imported.TimestampMapping,
+            imported.ImportIssues);
+    }
+
     private static string DisplayPath(string? fileName)
     {
         var name = (fileName ?? "").Replace('\\', '/').Trim().TrimStart('/');
@@ -388,6 +487,11 @@ internal static class TriageEndpoints
 public sealed record ScanTriageFolderRequest(
     string FolderPath,
     IReadOnlyList<CsvTriageRuleRequest>? Rules = null);
+
+public sealed record OpenTriageUploadRequest(
+    Guid ManifestId,
+    string FilePath,
+    long? InitialSequence = null);
 
 public sealed record OpenTriageFileRequest(
     string FilePath,
