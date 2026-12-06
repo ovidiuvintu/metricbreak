@@ -24,7 +24,7 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 1. Start from Dashboard: open a CSV, try the bundled sample, or enter from Triage for multi-file intake.
 2. Select the channels to inspect.
-3. Define a conditional, missing-data, or composite breakpoint.
+3. Add a breakpoint for a channel condition, missing data, a timeline marker, or a combination of conditions.
 4. Run or debug the recording.
 5. Stop at a matching event.
 6. Traverse forward or backward through the recorded samples.
@@ -76,9 +76,24 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Numeric threshold and edge conditions.
 - Boolean and categorical equality, inequality, and change conditions.
 - Missing-data conditions for recording gaps and prolonged empty channels.
-- Composite `AND` and `OR` breakpoints.
-- Breakpoint hit navigation and coverage information.
-- Breakpoint evaluation remains authoritative even when chart rendering is throttled.
+- Event and stage breakpoints at imported timeline markers.
+- Composite `AND` and `OR` breakpoints. The API also accepts stateful options on individual clauses. An `AND` rule requires all clauses to match on the same sample, including any stateful hits.
+- **Next hit** and **Previous hit** in the Breakpoints panel navigate hits for that rule. Replay step controls move one sample at a time.
+- Coverage information for supported threshold and composite comparisons. Breakpoint evaluation continues when chart rendering is throttled.
+
+#### Stateful breakpoints
+
+A stateful breakpoint uses recent samples to decide when to hit.
+
+In **Recordings**, choose **Add breakpoint**, select a numeric channel, and set **Condition Mode**.
+
+| Mode | When it hits | Example |
+| --- | --- | --- |
+| **Threshold** | A sample matches the comparison. Set **Min Hold (sec)** to require the comparison to stay true for that long, measured from the first matching sample using recording timestamps. | Set pressure to `> 9000` psi and **Min Hold (sec)** to `3` to catch a sustained rise above the threshold. |
+| **Rate of Change (Δ/s)** | The change from the earlier sample to the current sample, divided by elapsed seconds, matches the comparison. **Lookback Samples** defaults to one. | Set the pressure rate to `< -100` psi/sec to catch a rapid drop. |
+| **Flatline (Stuck Sensor)** | Values stay within **Tolerance** of the first value for **Min Window Samples**. The defaults are exact equality and 10 samples, with zero readings ignored. | Use the defaults to catch a pressure gauge that reports the same nonzero reading 10 times in a row. |
+
+**Min Hold (sec)** can also debounce rate-of-change hits or impose a time requirement on a flatline. If a rule has both a sample minimum and a time minimum, both must be met. Missing or invalid samples interrupt a streak. A stateful condition produces one hit per qualifying streak. The chart shades the contributing hold or lookback window beside the hit marker.
 
 ### Inspection and visualization
 
@@ -136,7 +151,7 @@ Each chart:
 
 Rules:
 
-- Channel condition, using the same comparisons as breakpoints, including edges.
+- Channel condition, with threshold and edge comparisons, minimum hold time for threshold comparisons, signed rate of change, and flatline detection.
 - Missing data on one channel, or a timestamp gap when no channel is chosen.
 - Missing rows implied by a confirmed cadence.
 - Duplicate timestamps.
@@ -204,7 +219,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 
 - [x] Typed CSV ingestion and recording sessions.
 - [x] Deterministic forward and reverse replay.
-- [x] Numeric, Boolean, categorical, composite, and missing-data breakpoints.
+- [x] Numeric, Boolean, categorical, composite, missing-data, and timeline breakpoints. Stateful modes include minimum hold, rate of change, and flatline.
 - [x] Recording dashboard with chart and sample inspection.
 - [x] Quick CSV workflow without requiring a project.
 - [x] Investigation persistence foundation, bookmarks, an Excel workbook that charts each bookmark window, notes, and layout restoration.
