@@ -50,6 +50,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, File>>({});
   const [staleByPath, setStaleByPath] = useState<Record<string, { isStale: boolean; reason: string | null }>>({});
   const [restoredFromLastScan, setRestoredFromLastScan] = useState(false);
+  const [removedFilePaths, setRemovedFilePaths] = useState<string[]>(restoredSession?.removedFilePaths ?? []);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -88,8 +89,9 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       filters,
       sort,
       lastScan,
+      removedFilePaths,
     });
-  }, [folderPath, rules, filters, sort, lastScan]);
+  }, [folderPath, rules, filters, sort, lastScan, removedFilePaths]);
 
   async function scanSelected(list: FileList | null) {
     const selected = list ? Array.from(list) : [];
@@ -174,8 +176,23 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   }
 
   function rememberScan(next: TriageScan, options?: { restored?: boolean }) {
-    setScan(next);
-    setRestoredFromLastScan(options?.restored === true);
+    const restored = options?.restored === true;
+    const hidden = restored ? new Set(removedFilePaths) : new Set<string>();
+    const files = restored
+      ? next.files.filter((file) => !hidden.has(file.filePath))
+      : next.files;
+    if (!restored) setRemovedFilePaths([]);
+    if (restored && files.length === 0) {
+      setScan(null);
+      setRestoredFromLastScan(false);
+      setLastScan(null);
+      setRemovedFilePaths([]);
+      setStaleByPath({});
+      return;
+    }
+
+    setScan({ ...next, files });
+    setRestoredFromLastScan(restored);
     setLastScan({
       manifestId: next.manifestId,
       scannedAtUtc: next.scannedAtUtc,
@@ -184,8 +201,8 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       folderPath: next.folderPath,
     });
     setStaleByPath({});
-    const restored = loadTriageReviews(next);
-    saveTriageReviews(next, restored);
+    const reviews = loadTriageReviews(next);
+    saveTriageReviews(next, reviews);
 
     if (next.manifestId) {
       void refreshStale(next.manifestId);
@@ -255,6 +272,28 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     } finally {
       setOpeningKey(null);
     }
+  }
+
+  function removeRestoredFile(filePath: string) {
+    if (!scan) return;
+    const files = scan.files.filter((file) => file.filePath !== filePath);
+    setUploadedFiles((current) => {
+      if (!(filePath in current)) return current;
+      const next = { ...current };
+      delete next[filePath];
+      return next;
+    });
+    if (files.length === 0) {
+      setScan(null);
+      setRestoredFromLastScan(false);
+      setLastScan(null);
+      setRemovedFilePaths([]);
+      setStaleByPath({});
+      return;
+    }
+
+    setRemovedFilePaths((current) => current.includes(filePath) ? current : [...current, filePath]);
+    setScan({ ...scan, files });
   }
 
   const filesWithStale: TriageFile[] =
@@ -356,6 +395,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
                     file={file}
                     busy={openingKey === file.filePath}
                     onOpen={() => void openFile(file)}
+                    onRemove={restoredFromLastScan ? () => removeRestoredFile(file.filePath) : undefined}
                   />
                 ))}
               </Box>
