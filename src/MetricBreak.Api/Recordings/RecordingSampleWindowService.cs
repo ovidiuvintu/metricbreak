@@ -34,6 +34,12 @@ public sealed class RecordingSampleWindowService
         _importer = importer;
     }
 
+    internal void ClearCache()
+    {
+        lock (_gate)
+            _cache.Clear();
+    }
+
     public bool TryRead(
         Guid recordingId,
         long start,

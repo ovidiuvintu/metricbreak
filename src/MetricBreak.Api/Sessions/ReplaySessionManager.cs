@@ -931,6 +931,12 @@ public sealed class ReplaySessionManager
         }
     }
 
+    internal void CloseAll()
+    {
+        foreach (var sessionId in _sessions.Keys)
+            Remove(sessionId);
+    }
+
     public bool Remove(Guid sessionId)
     {
         if (!_sessions.TryGetValue(sessionId, out var entry))

@@ -145,6 +145,13 @@ public sealed class SessionInvestigationStore
             .ToArray();
     }
 
+    internal void DeleteAll()
+    {
+        foreach (var path in Workspaces.ManagedWorkspaceFiles.List(
+            _storageDirectory, "*.json", Workspaces.ManagedWorkspaceFiles.IsId))
+            Workspaces.ManagedWorkspaceFiles.Delete(path);
+    }
+
     public bool TryDelete(Guid investigationId)
     {
         if (investigationId == Guid.Empty)

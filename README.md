@@ -123,6 +123,7 @@ In **Recordings**, choose **Add breakpoint**, select a numeric channel, and set 
 - **Job**, beside Excel, downloads one sheet per channel on the chart. Each sheet is that channel for every sample in the recording, with a line chart. A draft is saved first so the sheets match the channels on screen.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
+- **Settings → Delete workspace data** clears local investigations, open projects, imported recording copies, and saved Triage scans after confirmation. Open any other projects you want included first. MetricBreak keeps the original CSVs and project folders.
 
 ### Multi-file triage
 

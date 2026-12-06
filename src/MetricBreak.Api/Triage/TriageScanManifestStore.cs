@@ -233,6 +233,26 @@ internal sealed class TriageScanManifestStore
         return true;
     }
 
+    internal void DeleteAll()
+    {
+        var uploads = Path.Combine(_rootDirectory, "uploads");
+        Workspaces.ManagedWorkspaceFiles.EnsureLocalDirectories(uploads);
+        if (Directory.Exists(uploads))
+        {
+            foreach (var directory in Directory.EnumerateDirectories(uploads, "*", SearchOption.TopDirectoryOnly)
+                .Where(path => Workspaces.ManagedWorkspaceFiles.IsId(Path.GetFileName(path))))
+            {
+                foreach (var path in Workspaces.ManagedWorkspaceFiles.List(directory, "*", name =>
+                    name.Length > 5 && name[4] == '-' && name.AsSpan(0, 4).IndexOfAnyExceptInRange('0', '9') < 0))
+                    Workspaces.ManagedWorkspaceFiles.Delete(path);
+                Workspaces.ManagedWorkspaceFiles.Delete(Path.Combine(directory, "index.json"));
+            }
+        }
+        foreach (var path in Workspaces.ManagedWorkspaceFiles.List(
+            _rootDirectory, "*.json", Workspaces.ManagedWorkspaceFiles.IsId))
+            Workspaces.ManagedWorkspaceFiles.Delete(path);
+    }
+
     private string UploadDirectory(Guid manifestId) =>
         Path.Combine(_rootDirectory, "uploads", manifestId.ToString("N"));
 

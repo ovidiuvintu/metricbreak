@@ -113,6 +113,15 @@ public sealed class RecordingCatalogStore
         SaveCatalog(new RecordingCatalogDocument(_catalogSchemaVersion, entries));
     }
 
+    internal void DeleteAll()
+    {
+        foreach (var path in Workspaces.ManagedWorkspaceFiles.List(
+            _archiveDirectory, "*.csv", Workspaces.ManagedWorkspaceFiles.IsId))
+            Workspaces.ManagedWorkspaceFiles.Delete(path);
+
+        Workspaces.ManagedWorkspaceFiles.Delete(_catalogPath);
+    }
+
     public string GetArchiveFilePath(RecordingCatalogEntry entry)
     {
         return Path.Combine(_archiveDirectory, entry.ArchiveFileName);
