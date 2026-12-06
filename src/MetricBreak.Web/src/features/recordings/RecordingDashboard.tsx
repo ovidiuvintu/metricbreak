@@ -2750,13 +2750,14 @@ export function RecordingDashboard({
           }
         }}
         onPersistInvestigation={async (input) => {
-          await persistInvestigation({
+          const exported = await persistInvestigation({
             ...input,
             investigationId: input.investigationId
               || persistedInvestigationIdRef.current
               || context.investigationId
               || null,
           });
+          return exported.investigationId;
         }}
       />
       </Box>

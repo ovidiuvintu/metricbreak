@@ -13,12 +13,12 @@ const channels = [
 ];
 
 describe("resolveBookmarkWindow", () => {
-  it("uses a short span when the chart shows the whole recording", () => {
+  it("keeps the whole recording when that is the chart", () => {
     expect(resolveBookmarkWindow(100, 200, {
       pageStart: 0,
       dataZoomStartPercent: 0,
       dataZoomEndPercent: 100,
-    })).toEqual(bookmarkSampleWindow(100, 200));
+    })).toEqual({ start: 0, count: 200 });
   });
 
   it("keeps a zoomed window that contains the sample", () => {
@@ -34,12 +34,12 @@ describe("resolveBookmarkWindow", () => {
     expect(window!.count).toBeLessThan(800);
   });
 
-  it("uses a short span when the page is not zoomed", () => {
+  it("keeps the visible page when the page is not zoomed", () => {
     expect(resolveBookmarkWindow(100, 20_000, {
       pageStart: 0,
       dataZoomStartPercent: 0,
       dataZoomEndPercent: 100,
-    })).toEqual(bookmarkSampleWindow(100, 20_000));
+    })).toEqual({ start: 0, count: 5000 });
   });
 
   it("uses the short span when the zoom does not contain the sample", () => {
