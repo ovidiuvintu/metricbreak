@@ -91,7 +91,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 
 ### Investigations and projects
 
-- Quick CSV analysis without creating a project.
+- Open a CSV without creating a project.
 - Draft-first investigation flow: bookmark evidence from the recording workspace before naming the investigation.
 - Save investigation directly from the recording workspace (project assignment optional; project-free is supported).
 - Explicit Save as Project workflow for work that should be resumed as a project container.
@@ -99,10 +99,6 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
-
-### Analysis
-
-Analysis calculations and API endpoints are implemented for window statistics, sampling health, channel comparison, and breakpoint lead-up analysis. The React analysis panels are also present in the code, but Analysis is not in the current sidebar. An old analysis link opens the Dashboard. State-transition timelines and a user-facing workflow for comparing and aligning recordings remain planned.
 
 ### Multi-file triage
 
@@ -156,7 +152,6 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
-| Analysis | Window statistics, sampling health, channel comparison, and breakpoint lead-up calculations are implemented; Analysis is not in the current sidebar |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, green or red outlines from rule results, open at the first match, return to triage, and restore of the scan snapshot. Uploaded files must be chosen again before they can be opened after leaving Triage or reloading |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
@@ -182,7 +177,7 @@ Recommended product description:
 
 > **MetricBreak helps engineers find what happened immediately before a failure in recorded telemetry. Set a breakpoint, replay forward or backward, inspect related channels, and save the evidence.**
 
-MetricBreak should not initially position itself as a replacement for Grafana, Datadog, MATLAB, or full measurement-analysis suites. Those products solve broader or different problems. MetricBreak should focus on the investigation workflow those tools do not make central: breakpoint-driven replay of recorded data.
+MetricBreak should not initially position itself as a replacement for Grafana, Datadog, MATLAB, or full measurement suites. Those products solve broader or different problems. MetricBreak should focus on the investigation workflow those tools do not make central: breakpoint-driven replay of recorded data.
 
 ## Similar and complementary products
 
@@ -190,7 +185,7 @@ MetricBreak overlaps with several categories, but is not a direct clone of any o
 
 - **Grafana, Datadog, and Splunk:** strong observability, dashboards, search, and incident workflows; generally not centered on deterministic sample-level forward/backward replay.
 - **MATLAB/Simulink Data Inspector:** strong signal inspection and run comparison; typically more powerful but heavier for a simple CSV investigation workflow.
-- **NI DIAdem and measurement-analysis tools:** strong engineering test-data capabilities; MetricBreak aims to be lighter-weight and debugger-oriented.
+- **NI DIAdem and measurement tools:** strong engineering test-data capabilities; MetricBreak aims to be lighter-weight and debugger-oriented.
 - **Jupyter, pandas, Polars, and DuckDB:** flexible and powerful analytical alternatives; MetricBreak provides a visual, no-code starting point with replay and breakpoint semantics.
 
 These products validate that the problem exists. MetricBreak needs to win on investigation speed, simplicity, and reproducible evidence for a focused audience.
@@ -205,8 +200,6 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Recording dashboard with chart and sample inspection.
 - [x] Quick CSV workflow without requiring a project.
 - [x] Investigation persistence foundation, bookmarks, notes, and layout restoration.
-- [x] Window statistics, sampling-health checks, and channel comparison.
-- [x] Breakpoint lead-up analysis with sample navigation and evidence bookmarks.
 - [x] Choose up to eight CSV files and chart each one.
 - [x] Apply deterministic triage rules across the catalog.
 - [x] Mark each chart green when no rule was violated and red when one was.
@@ -286,7 +279,7 @@ Recording     Investigations    Triage
 Dashboard
 ```
 
-The replay engine, recording model, breakpoint evaluation, and analysis logic are independent of projects. Projects organize references and saved investigation state; they do not own or silently delete the original recording source.
+The replay engine, recording model, and breakpoint evaluation are independent of projects. Projects organize references and saved investigation state; they do not own or silently delete the original recording source.
 
 ## Design principles
 
