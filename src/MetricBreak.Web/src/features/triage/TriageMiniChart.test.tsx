@@ -85,4 +85,35 @@ describe("TriageMiniChart tooltip", () => {
       borderColor: theme.palette.success.main,
     });
   });
+
+  it("stays green when the file has data problems but no rule was violated", () => {
+    const theme = createTheme();
+    const file = createFile();
+    file.matchedRuleCount = 0;
+    file.ruleResults = file.ruleResults?.map((result) => ({ ...result, status: "Unmatched" })) ?? [];
+    file.importIssues = ["A row was skipped."];
+    file.missingData = {
+      missingValueCount: 4,
+      channelsWithMissingValues: 1,
+    };
+    file.timestampQuality = {
+      cadenceSource: null,
+      cadenceNanoseconds: null,
+      duplicateGroupCount: 1,
+      gapCount: 2,
+      missingTimestampCount: 1,
+      intervalMinimumNanoseconds: null,
+      intervalMaximumNanoseconds: null,
+    };
+
+    render(
+      <ThemeProvider theme={theme}>
+        <TriageMiniChart file={file} onOpen={vi.fn()} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "pump.csv" })).toHaveStyle({
+      borderColor: theme.palette.success.main,
+    });
+  });
 });

@@ -274,7 +274,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         Catalog CSV files and scan their metadata. Replay still opens one recording at a time.
         Choosing files uploads them from this computer, and another selection adds to the charts.
         Rules use the same comparisons as breakpoints.
-        Up to eight CSV files are drawn as charts. A green outline means no rule was violated. A red outline means a rule was violated or the file has a problem. Click a chart to open that recording.
+        Up to eight CSV files are drawn as charts. A green outline means no rule was violated. A red outline means a rule was violated. Click a chart to open that recording.
       </Typography>
 
       <TriageRulesEditor

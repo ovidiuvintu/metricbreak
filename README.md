@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage can scan a folder or chosen files, apply rules, and open one recording at its first match. Before a public CSV MVP release, the full workflow needs browser end-to-end coverage, measured recording-size and memory targets, and offline launch validation on a clean Windows machine.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Before a public CSV MVP release, the full workflow needs browser end-to-end coverage, measured recording-size and memory targets, and offline launch validation on a clean Windows machine.
 
 ## The problem
 
@@ -33,19 +33,12 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
 
-### Sidebar navigation order
+### Sidebar
 
-The recommended navigation order in the UI is aligned with the investigation flow:
+The sidebar has two groups:
 
-1. Dashboard
-2. Recordings
-3. Triage
-4. Investigations
-5. Analysis
-6. Projects
-7. Settings
-
-This keeps first actions (open/replay) ahead of follow-up actions (investigate/analyze) and configuration surfaces.
+1. Dashboard, Projects, and Settings.
+2. The current workspace: Recordings, Triage, and Investigations.
 
 ## Why MetricBreak?
 
@@ -109,43 +102,33 @@ The initial product is deliberately offline-first and does not require cloud ser
 
 ### Analysis
 
-The analysis workspace includes:
-
-- Window-based channel statistics.
-- Sampling-health and cadence checks.
-- Numeric channel comparisons and correlations.
-- Breakpoint lead-up analysis showing what changed from the preceding sample and which channels first departed from their values at the start of a configurable lookback window.
-- Links to the underlying samples and an action to bookmark the changes immediately before the current sample.
-
-Planned analysis includes state-transition timelines and comparison of a failing recording with a known-good recording.
+Analysis calculations and API endpoints are implemented for window statistics, sampling health, channel comparison, and breakpoint lead-up analysis. The React analysis panels are also present in the code, but Analysis is not in the current sidebar. An old analysis link opens the Dashboard. State-transition timelines and a user-facing workflow for comparing and aligning recordings remain planned.
 
 ### Multi-file triage
 
-Triage catalogs a collection of CSV recordings, then opens one file for replay. MetricBreak does not replay every file at once.
+Triage charts a collection of CSV recordings, then opens one file for replay. MetricBreak does not replay every file at once.
 
 ```text
-Select files or a folder
+Choose CSV files
     ↓
-Scan recording metadata
+Scan each file and draw a mini chart
     ↓
 Apply deterministic triage rules
     ↓
-Filter and prioritize recordings
-    ↓
 Open one recording at the first relevant match
     ↓
-Investigate and save evidence
+Investigate, then return to triage
 ```
 
-Each scanned file shows:
+Choose CSV files uploads them from this computer. Another selection adds charts, and choosing a file already shown updates that chart. Triage holds at most eight charts. A selection that would pass eight files is rejected, and the charts already shown stay.
 
-- File name, path, size, timestamp range, and sample count.
-- Channel names and inferred types, collapsed when the list is long.
-- Missing values, import issues, and timestamp quality: cadence, gaps, duplicate timestamps, and missing timestamps.
-- Each rule as its own row, with the match count and the clock time of the first match.
-- Status: `Unreviewed`, `Interesting`, `Needs investigation`, `Reviewed`, or `Excluded`.
-- Priority, reason, and notes.
-- **Open at first match**, which starts replay at the earliest matching sample.
+Each chart:
+
+- Shows the file name and a short numeric trace.
+- Uses a green outline when no rule was violated. Missing values, gaps, and other file problems do not change that outline.
+- Uses a red outline when a rule was violated.
+- Lists each rule on hover, with violated yes or no.
+- Opens that recording when clicked. Replay starts at the earliest matching sample. Recordings opened from triage offer **Back to triage**.
 
 Rules:
 
@@ -160,9 +143,9 @@ Rules:
 
 After a scan, channel rules offer the scanned names in a dropdown. A saved name that is not in the latest scan stays selectable.
 
-The scan keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the last scan and checks whether each file is still unchanged. A missing, resized, or rewritten file is marked stale. A changed file can be opened from the start only after confirmation. Status, priority, and notes stay in this browser for that scan.
+The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The browser-uploaded files themselves are not retained; after leaving Triage or reloading, choose those files again before opening them.
 
-Scan manifests are stored next to saved investigations, in the local MetricBreak data folder. A manifest left in the temporary directory is moved there the next time the API starts.
+Scan manifests are stored with other local MetricBreak data. A manifest left in the temporary directory is moved there the next time the API starts.
 
 ## MVP assessment
 
@@ -173,8 +156,8 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
-| Analysis | Window statistics, sampling health, channel comparison, and breakpoint lead-up analysis are implemented |
-| Multi-file CSV triage | Implemented: rules, filters, open at the first match, stale-file checks, and restore of the last scan. Manifests are stored with the other local MetricBreak data |
+| Analysis | Window statistics, sampling health, channel comparison, and breakpoint lead-up calculations are implemented; Analysis is not in the current sidebar |
+| Multi-file CSV triage | Implemented: up to eight CSV charts, rules, green or red outlines from rule results, open at the first match, return to triage, and restore of the scan snapshot. Uploaded files must be chosen again before they can be opened after leaving Triage or reloading |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
@@ -224,10 +207,10 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Investigation persistence foundation, bookmarks, notes, and layout restoration.
 - [x] Window statistics, sampling-health checks, and channel comparison.
 - [x] Breakpoint lead-up analysis with sample navigation and evidence bookmarks.
-- [x] Catalog multiple CSV files or a folder and scan their metadata.
+- [x] Choose up to eight CSV files and chart each one.
 - [x] Apply deterministic triage rules across the catalog.
-- [x] Filter and prioritize triage results by status, priority, rule, and data quality.
-- [x] Open a selected recording directly at its first relevant match.
+- [x] Mark each chart green when no rule was violated and red when one was.
+- [x] Open a selected recording directly at its first relevant match, with a way back to triage.
 - [x] Persist catalog identity, scan metadata, rule-set version, and stale-file state for the life of the scan manifest.
 - [x] Store triage scan manifests with the other local MetricBreak data, and move manifests left in the temporary directory.
 - [ ] Browser end-to-end coverage for the complete CSV workflow.
@@ -246,7 +229,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 
 ### After the CSV MVP
 
-- [ ] Compare two recordings and align their timelines.
+- [ ] Expose the implemented recording-comparison capability in the UI and align timelines.
 - [ ] Detect divergence from a known-good recording.
 - [ ] Expand data-quality diagnostics and telemetry search.
 - [ ] Evaluate Parquet, database, and other recording formats.
@@ -299,7 +282,7 @@ ASP.NET Core API
     v
 React / TypeScript UI
     |              |              |
-Recording     Investigations   Analysis
+Recording     Investigations    Triage
 Dashboard
 ```
 
@@ -372,7 +355,7 @@ npm run dev
 
 ### Tests
 
-The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, and project persistence. The web app has Vitest coverage for triage and investigation drafts. A full browser end-to-end test remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, and first-investigation helpers. A full browser end-to-end test remains a release task.
 
 ```powershell
 dotnet test MetricBreak.slnx

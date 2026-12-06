@@ -6,15 +6,9 @@ import { getSeriesColor } from "../../theme/chartTheme";
 import type { TriageFile } from "./triageApi";
 
 export function fileHasIssues(file: TriageFile): boolean {
-  if (file.status === "Failed" || file.isStale === true) return true;
-  if ((file.matchedRuleCount ?? 0) > 0) return true;
-  if (file.importIssues.length > 0) return true;
-  if ((file.missingData?.missingValueCount ?? 0) > 0) return true;
-  const quality = file.timestampQuality;
-  if (!quality) return false;
-  return quality.gapCount > 0
-    || quality.duplicateGroupCount > 0
-    || (quality.missingTimestampCount ?? 0) > 0;
+  const results = file.ruleResults ?? [];
+  if (results.length > 0) return results.some((result) => result.status === "Matched");
+  return (file.matchedRuleCount ?? 0) > 0;
 }
 
 export function TriageMiniChart({
