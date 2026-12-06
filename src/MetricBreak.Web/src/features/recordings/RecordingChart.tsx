@@ -587,6 +587,11 @@ function revealOverlappingSeries(
   }
 }
 
+function formatSequenceTick(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return Math.round(value).toLocaleString();
+}
+
 function formatNumericTick(value: number): string {
   const absolute = Math.abs(value);
 
@@ -2013,8 +2018,7 @@ export function RecordingChart({
         axisLabel: {
           color: chartTheme.axisTextColor,
           hideOverlap: true,
-          formatter: (value: number) =>
-            Math.round(value).toLocaleString(),
+          formatter: formatSequenceTick,
         },
 
         splitLine: {
@@ -2027,6 +2031,10 @@ export function RecordingChart({
         axisPointer: {
           show: true,
           snap: false,
+          label: {
+            formatter: (params: { value: number | string }) =>
+              formatSequenceTick(Number(params.value)),
+          },
           lineStyle: {
             color: chartTheme.cursorColor,
             type: "dashed" as const,
