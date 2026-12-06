@@ -4,12 +4,73 @@ import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
 import { getSeriesColor } from "../../theme/chartTheme";
-import type { TriageFile } from "./triageApi";
+import type { TriageFile, TriageRuleResult } from "./triageApi";
 
-export function fileHasIssues(file: TriageFile): boolean {
-  const results = file.ruleResults ?? [];
-  if (results.length > 0) return results.some((result) => result.status === "Matched");
-  return (file.matchedRuleCount ?? 0) > 0;
+export type TriageVerdict = "matched" | "no-match" | "not-evaluated";
+
+export function triageVerdict(file: TriageFile): { verdict: TriageVerdict; reason: string | null } {
+  if (file.status === "Failed") {
+    return {
+      verdict: "not-evaluated",
+      reason: file.error?.trim() || "This file could not be read.",
+    };
+  }
+
+  const results = sortedResults(file);
+  if (results.length === 0) {
+    if ((file.matchedRuleCount ?? 0) > 0) return { verdict: "matched", reason: null };
+    return { verdict: "not-evaluated", reason: "No rules were configured." };
+  }
+
+  if (results.some((result) => result.status === "Matched")) {
+    return { verdict: "matched", reason: null };
+  }
+
+  const unevaluated = results.filter((result) => result.status !== "Unmatched");
+  if (unevaluated.length > 0) {
+    return {
+      verdict: "not-evaluated",
+      reason: unevaluated
+        .map((result) => result.detail?.trim() || `${result.summary} could not be evaluated.`)
+        .join(" "),
+    };
+  }
+
+  return { verdict: "no-match", reason: null };
+}
+
+function sortedResults(file: TriageFile): TriageRuleResult[] {
+  return [...(file.ruleResults ?? [])].sort((left, right) => left.ruleIndex - right.ruleIndex);
+}
+
+function outlineColor(verdict: TriageVerdict): string {
+  if (verdict === "matched") return "error.main";
+  if (verdict === "no-match") return "success.main";
+  return "grey.500";
+}
+
+function statusColor(status: string): string {
+  if (status === "Matched") return "error.main";
+  if (status === "Unmatched") return "success.main";
+  return "grey.500";
+}
+
+function ruleLine(result: TriageRuleResult): { label: string; detail: string } {
+  if (result.status === "Matched") {
+    const hits = `${result.matchCount.toLocaleString()} ${result.matchCount === 1 ? "hit" : "hits"}`;
+    const when = result.firstTimestamp ? formatClock(result.firstTimestamp) : "time unavailable";
+    return { label: "Matched", detail: `${result.summary} · ${hits} · ${when}` };
+  }
+  if (result.status === "Unmatched") {
+    return { label: "No match", detail: `${result.summary} · 0 hits` };
+  }
+  const reason = result.detail?.trim() || "This rule could not be evaluated.";
+  return { label: "Not evaluated", detail: `${result.summary} · ${reason}` };
+}
+
+function formatClock(iso: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})/.exec(iso);
+  return match ? `${match[1]} ${match[2]}` : iso;
 }
 
 export function TriageMiniChart({
@@ -24,7 +85,8 @@ export function TriageMiniChart({
   onRemove?: () => void;
 }) {
   const theme = useTheme();
-  const issues = fileHasIssues(file);
+  const outcome = triageVerdict(file);
+  const results = sortedResults(file);
   const series = (file.preview ?? []).filter((item) => item.values.length > 0);
   const option = {
     animation: false,
@@ -48,7 +110,7 @@ export function TriageMiniChart({
         position: "relative",
         bgcolor: "background.paper",
         border: 2,
-        borderColor: issues ? "error.main" : "success.main",
+        borderColor: outlineColor(outcome.verdict),
         borderRadius: 1,
       }}
     >
@@ -73,7 +135,7 @@ export function TriageMiniChart({
     <Box
       component="button"
       type="button"
-      aria-label={issues ? `${file.fileName}, issues found` : file.fileName}
+      aria-label={chartLabel(file.fileName, outcome.verdict)}
       disabled={busy}
       onClick={onOpen}
       sx={{
@@ -105,8 +167,25 @@ export function TriageMiniChart({
         />
       ) : (
         <Typography variant="caption" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
-          {file.status === "Failed" ? file.error ?? "This file could not be read." : "No numeric trace."}
+          {file.status === "Failed" ? outcome.reason ?? "This file could not be read." : "No numeric trace."}
         </Typography>
+      )}
+      {results.length === 0 && outcome.reason && file.status !== "Failed" && (
+        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+          {outcome.reason}
+        </Typography>
+      )}
+      {results.length > 0 && (
+        <Box sx={{ display: "grid", rowGap: 0.25, mt: 0.5 }}>
+          {results.map((result) => {
+            const line = ruleLine(result);
+            return (
+              <Typography key={result.ruleIndex} variant="caption" component="div" sx={{ color: statusColor(result.status) }}>
+                {`${line.label} · ${line.detail}`}
+              </Typography>
+            );
+          })}
+        </Box>
       )}
     </Box>
     </Tooltip>
@@ -114,19 +193,29 @@ export function TriageMiniChart({
   );
 }
 
+function chartLabel(fileName: string, verdict: TriageVerdict): string {
+  if (verdict === "matched") return `${fileName}, matched`;
+  if (verdict === "no-match") return `${fileName}, no match`;
+  return `${fileName}, not evaluated`;
+}
+
 function RuleTooltip({ file }: { file: TriageFile }) {
-  const results = [...(file.ruleResults ?? [])].sort((left, right) => left.ruleIndex - right.ruleIndex);
+  const outcome = triageVerdict(file);
+  const results = sortedResults(file);
   if (results.length === 0) {
-    return <Typography variant="caption">No rules</Typography>;
+    return <Typography variant="caption">{outcome.reason ?? "Not evaluated"}</Typography>;
   }
 
   return (
     <Box sx={{ display: "grid", rowGap: 0.25 }}>
-      {results.map((result) => (
-        <Typography key={result.ruleIndex} variant="caption" component="div">
-          {`${result.summary} — Violated: ${result.status === "Matched" ? "Yes" : "No"}`}
-        </Typography>
-      ))}
+      {results.map((result) => {
+        const line = ruleLine(result);
+        return (
+          <Typography key={result.ruleIndex} variant="caption" component="div">
+            {`${line.label} · ${line.detail}`}
+          </Typography>
+        );
+      })}
     </Box>
   );
 }

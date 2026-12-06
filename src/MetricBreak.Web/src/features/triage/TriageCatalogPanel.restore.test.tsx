@@ -263,7 +263,7 @@ describe("TriageCatalogPanel restore flow", () => {
     await waitFor(() => {
       expect(screen.queryByText(/checking staleness/)).not.toBeInTheDocument();
     });
-    const chart = screen.getByRole("button", { name: "pump.csv, issues found" });
+    const chart = screen.getByRole("button", { name: "pump.csv, matched" });
     await user.click(chart);
 
     await waitFor(() => {
