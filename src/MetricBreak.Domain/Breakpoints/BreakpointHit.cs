@@ -33,6 +33,7 @@ public sealed record BreakpointHit
     public bool IsComposite { get; }
 
     public bool IsMissingData { get; }
+    public bool IsFrozenRow { get; private init; }
 
     public bool IsTimeline { get; }
 
@@ -100,6 +101,16 @@ public sealed record BreakpointHit
             });
     }
 
+    public static BreakpointHit ForFrozenRow(
+        FrozenRowBreakpoint breakpoint, SamplePosition position, TelemetryTimestamp timestamp,
+        StatefulBreakpointEvaluator.HitDetails details) =>
+        new(breakpoint.Id, position, timestamp, Guid.Empty, details.ElapsedSeconds!.Value,
+            breakpoint.MinimumSeconds, missingData: false)
+        {
+            IsFrozenRow = true,
+            WindowStartSampleIndex = details.WindowStartSampleIndex
+        };
+
     public static BreakpointHit ForMissingData(
         Guid breakpointId,
         SamplePosition position,
@@ -127,13 +138,6 @@ public sealed record BreakpointHit
         double minimumSeconds,
         bool missingData)
     {
-        if (!missingData)
-        {
-            throw new ArgumentException(
-                "Use the comparison constructor for a value breakpoint.",
-                nameof(missingData));
-        }
-
         ValidateCommon(breakpointId, position);
 
         if (double.IsNaN(gapSeconds) || double.IsInfinity(gapSeconds) || gapSeconds < 0)
@@ -154,7 +158,7 @@ public sealed record BreakpointHit
         Operator = default;
         Threshold = minimumSeconds;
         IsComposite = false;
-        IsMissingData = true;
+        IsMissingData = missingData;
         LogicalOperator = null;
         Conditions = Array.AsReadOnly(Array.Empty<BreakpointConditionHit>());
     }

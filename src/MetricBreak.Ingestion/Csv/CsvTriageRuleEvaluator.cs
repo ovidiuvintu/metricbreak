@@ -408,7 +408,7 @@ public static class CsvTriageRuleEvaluator
         {
             cancellationToken.ThrowIfCancellationRequested();
             var sample = reader.Read(sequence);
-            var value = PresentValue(channel, sample.GetTypedValue(channel.Id));
+            var value = FrozenRowDetector.PresentValue(channel, sample.GetTypedValue(channel.Id));
             var nanoseconds = sample.Timestamp.UnixNanoseconds;
 
             if (inRun && SameValue(value, runValue))
@@ -489,58 +489,25 @@ public static class CsvTriageRuleEvaluator
             return Result(index, summary, UnmatchedStatus, 0, null, null, "Recording has no samples.");
         }
 
-        var minimum = MinimumNanoseconds(rule.MinimumSeconds);
+        var detector = new FrozenRowDetector(imported.Channels, rule.MinimumSeconds);
         long runs = 0;
-        long longest = 0;
         long? firstSequence = null;
         long? firstNanoseconds = null;
-        TelemetrySample? runStart = null;
-        long runStartNanoseconds = 0;
-        long runStartSequence = 0;
-        long previousNanoseconds = 0;
-        var counted = false;
         var reader = imported.Reader;
-
         for (var sequence = 0L; sequence < reader.SampleCount; sequence++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var sample = reader.Read(sequence);
-            var nanoseconds = sample.Timestamp.UnixNanoseconds;
-            var continues = runStart is not null
-                && nanoseconds != previousNanoseconds
-                && SameRow(imported, runStart, sample);
-
-            if (continues)
-            {
-                var elapsed = nanoseconds - runStartNanoseconds;
-                if (elapsed > longest)
-                    longest = elapsed;
-
-                if (!counted && elapsed > minimum)
-                {
-                    counted = true;
-                    runs++;
-                    if (firstSequence is null)
-                    {
-                        firstSequence = runStartSequence;
-                        firstNanoseconds = runStartNanoseconds;
-                    }
-                }
-
-                previousNanoseconds = nanoseconds;
+            if (detector.Observe(reader.Read(sequence)) is not { } frozen)
                 continue;
-            }
 
-            runStart = sample;
-            runStartNanoseconds = nanoseconds;
-            runStartSequence = sequence;
-            previousNanoseconds = nanoseconds;
-            counted = false;
+            runs++;
+            firstSequence ??= frozen.StartSequence;
+            firstNanoseconds ??= frozen.StartTimestamp.UnixNanoseconds;
         }
 
         if (runs == 0)
         {
-            var seconds = longest / 1_000_000_000d;
+            var seconds = detector.LongestRunNanoseconds / 1_000_000_000d;
             return Result(
                 index,
                 summary,
@@ -563,25 +530,6 @@ public static class CsvTriageRuleEvaluator
             firstSequence,
             timestamp,
             null);
-    }
-
-    private static bool SameRow(
-        ImportedCsvRecording imported,
-        TelemetrySample left,
-        TelemetrySample right)
-    {
-        foreach (var channel in imported.Channels)
-        {
-            var leftValue = PresentValue(channel, left.GetTypedValue(channel.Id));
-            var rightValue = PresentValue(channel, right.GetTypedValue(channel.Id));
-            if (leftValue is null && rightValue is null)
-                continue;
-
-            if (!SameValue(leftValue, rightValue))
-                return false;
-        }
-
-        return true;
     }
 
     private static IReadOnlyList<DuplicateTimestampGroup> DuplicateGroups(
@@ -627,19 +575,6 @@ public static class CsvTriageRuleEvaluator
             .OrderBy(pair => pair.Value[0])
             .Select(pair => new DuplicateTimestampGroup(pair.Key, pair.Value))
             .ToArray();
-    }
-
-    private static ChannelValue? PresentValue(ChannelDefinition channel, ChannelValue? value)
-    {
-        return value switch
-        {
-            ChannelValue.Numeric number when channel.ValueType == ChannelValueType.Numeric &&
-                double.IsFinite(number.Value) => number,
-            ChannelValue.Boolean boolean when channel.ValueType == ChannelValueType.Boolean => boolean,
-            ChannelValue.Categorical text when channel.ValueType == ChannelValueType.Categorical &&
-                text.Value.Length > 0 => text,
-            _ => null,
-        };
     }
 
     private static bool SameValue(ChannelValue? left, ChannelValue? right)

@@ -76,6 +76,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Numeric threshold and edge conditions.
 - Boolean and categorical equality, inequality, and change conditions.
 - Missing-data conditions for recording gaps and prolonged empty channels.
+- **Frozen Row** in **Add breakpoint → Type** checks every channel in the recording, even when only some are plotted. Set **Longer than (seconds)** and use **Continue** to stop at the first sample that exceeds the duration. Each unchanged run produces one hit.
 - Event and stage breakpoints at imported timeline markers.
 - Composite `AND` and `OR` breakpoints. The API also accepts stateful options on individual clauses. An `AND` rule requires all clauses to match on the same sample, including any stateful hits.
 - **Next hit** and **Previous hit** in the Breakpoints panel navigate hits for that rule. Replay step controls move one sample at a time.

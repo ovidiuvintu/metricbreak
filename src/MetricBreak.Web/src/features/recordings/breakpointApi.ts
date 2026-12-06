@@ -15,6 +15,7 @@ export type ComparisonOperator =
 export type BreakpointOperator =
   | ComparisonOperator
   | "MissingLongerThan"
+  | "FrozenRow"
   | "TimelineEvent"
   | "TimelineStage";
 
@@ -138,6 +139,14 @@ export const breakpointApi = {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
+    });
+  },
+
+  createFrozenRow(sessionId: string, minimumSeconds: number): Promise<Breakpoint> {
+    return apiRequest<Breakpoint>(`${sessionPath(sessionId)}/frozen-row`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ minimumSeconds }),
     });
   },
 

@@ -59,11 +59,12 @@ interface BreakpointDialogProps {
   timeline?: RecordingTimeline | null;
   onClose: () => void;
   onCreate: (request: CreateBreakpointRequest) => Promise<void>;
+  onCreateFrozenRow: (minimumSeconds: number) => Promise<void>;
   onCreateMissingData: (request: CreateMissingDataBreakpointRequest) => Promise<void>;
   onCreateTimeline: (request: CreateTimelineBreakpointRequest) => Promise<void>;
 }
 
-type BreakpointKind = "comparison" | "missing" | "timeline";
+type BreakpointKind = "comparison" | "missing" | "timeline" | "frozen-row";
 
 function uniqueMarkerNames(entries: readonly TimelineEntry[]): string[] {
   const seen = new Set<string>();
@@ -143,6 +144,7 @@ export function BreakpointDialog({
   timeline = null,
   onClose,
   onCreate,
+  onCreateFrozenRow,
   onCreateMissingData,
   onCreateTimeline,
 }: BreakpointDialogProps) {
@@ -209,6 +211,7 @@ export function BreakpointDialog({
 
   const needsTypedValue = conditionMode !== "Flatline" && selectedType !== "Numeric" && ["Equal", "NotEqual"].includes(operator);
   const missingDuration = Number(missingSeconds);
+  const validFrozenRow = Number.isFinite(missingDuration) && missingDuration > 0;
   const validMissing =
     missingSeconds.trim() !== "" &&
     Number.isFinite(missingDuration) &&
@@ -239,6 +242,11 @@ export function BreakpointDialog({
 
   const handleCreate = async () => {
     if (busy) return;
+
+    if (kind === "frozen-row") {
+      if (validFrozenRow) await onCreateFrozenRow(missingDuration);
+      return;
+    }
 
     if (kind === "missing") {
       if (!validMissing) return;
@@ -300,6 +308,7 @@ export function BreakpointDialog({
             >
               <MenuItem value="comparison">Value comparison</MenuItem>
               <MenuItem value="missing">Missing data</MenuItem>
+              <MenuItem value="frozen-row">Frozen Row</MenuItem>
               <MenuItem value="timeline">Event or stage</MenuItem>
             </Select>
           </FormControl>}
@@ -341,6 +350,16 @@ export function BreakpointDialog({
                     : `This recording has no ${markerNoun}s.`}
               </Typography>
             </>
+          ) : kind === "frozen-row" ? (
+            <TextField
+              label="Longer than (seconds)"
+              type="number"
+              size="small"
+              value={missingSeconds}
+              onChange={(event) => setMissingSeconds(event.target.value)}
+              helperText="Stops when all channels in a row stay unchanged for longer than this."
+              fullWidth
+            />
           ) : kind === "missing" ? (
             <>
               <FormControl fullWidth size="small">
@@ -489,7 +508,7 @@ export function BreakpointDialog({
         <Button
           variant="contained"
           onClick={handleCreate}
-          disabled={(kind === "missing" ? !validMissing : kind === "timeline" ? !validTimeline : !valid) || busy}
+          disabled={(kind === "frozen-row" ? !validFrozenRow : kind === "missing" ? !validMissing : kind === "timeline" ? !validTimeline : !valid) || busy}
         >
           {draft?.breakpointId ? "Save Breakpoint" : "Create Breakpoint"}
         </Button>

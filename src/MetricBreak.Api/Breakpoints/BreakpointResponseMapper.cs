@@ -35,6 +35,9 @@ public static class BreakpointResponseMapper
             IsEnabled: isEnabled);
     }
 
+    public static BreakpointResponse Map(FrozenRowBreakpoint breakpoint, bool isEnabled) =>
+        new(breakpoint.Id, Guid.Empty, FrozenRowBreakpoint.OperatorName, breakpoint.MinimumSeconds, isEnabled);
+
     public static BreakpointResponse Map(
         TimelineBreakpoint breakpoint,
         bool isEnabled)

@@ -114,6 +114,30 @@ internal static class BreakpointEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         app.MapPost(
+            "/api/sessions/{sessionId:guid}/breakpoints/frozen-row",
+            (Guid sessionId, CreateFrozenRowBreakpointRequest request, ReplaySessionManager manager) =>
+            {
+                try
+                {
+                    var breakpoint = manager.AddFrozenRowBreakpoint(sessionId, request.MinimumSeconds);
+                    if (breakpoint is null)
+                        return Results.NotFound();
+
+                    return Results.Created($"/api/sessions/{sessionId}/breakpoints/{breakpoint.Id}",
+                        BreakpointResponseMapper.Map(breakpoint, isEnabled: true));
+                }
+                catch (ArgumentException exception)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+            })
+            .WithName("CreateSessionFrozenRowBreakpoint")
+            .WithTags(_breakpointTag)
+            .Produces<BreakpointResponse>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        app.MapPost(
             "/api/sessions/{sessionId:guid}/breakpoints/missing-data",
             (
                 Guid sessionId,
