@@ -616,9 +616,6 @@ public sealed class InvestigationBookmarkWorkbookService
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var raw in names)
         {
-            if (channels.Count >= _maxChannels)
-                break;
-
             var name = raw?.Trim();
             if (string.IsNullOrEmpty(name) || !seen.Add(name))
                 continue;
