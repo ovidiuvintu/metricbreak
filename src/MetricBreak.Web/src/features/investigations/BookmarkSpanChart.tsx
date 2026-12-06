@@ -8,9 +8,9 @@ import { recordingApi } from "../recordings/recordingApi";
 import { recordingCatalogApi, type RecordingSampleChannel } from "../recordings/recordingCatalogApi";
 import type { SampleRangeItem } from "../recordings/sampleTypes";
 import { numericPlotValue } from "../recordings/chartAxisAssignment";
+import { bookmarkSampleWindow } from "./bookmarkChartState";
 
-export const BOOKMARK_SPAN_BEFORE = 40;
-export const BOOKMARK_SPAN_AFTER = 10;
+export { BOOKMARK_SPAN_AFTER, BOOKMARK_SPAN_BEFORE, bookmarkSampleWindow } from "./bookmarkChartState";
 
 export interface BookmarkChartChannel {
   channelId: string;
@@ -18,16 +18,16 @@ export interface BookmarkChartChannel {
   yAxisIndex: 0 | 1;
 }
 
-export function bookmarkSampleWindow(
-  sequence: number,
+export function clampBookmarkWindow(
+  windowStart: number,
+  windowCount: number,
   sampleCount: number,
 ): { start: number; count: number } | null {
-  if (!Number.isSafeInteger(sequence) || sequence < 0 || sampleCount < 1) return null;
-  const start = Math.max(0, sequence - BOOKMARK_SPAN_BEFORE);
-  const end = Math.min(sampleCount, sequence + BOOKMARK_SPAN_AFTER + 1);
-  const count = end - start;
+  if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowCount)) return null;
+  if (windowStart < 0 || windowCount < 1 || sampleCount < 1 || windowStart >= sampleCount) return null;
+  const count = Math.min(windowCount, sampleCount - windowStart);
   if (count < 1) return null;
-  return { start, count };
+  return { start: windowStart, count };
 }
 
 export function resolveBookmarkChannels(
@@ -55,6 +55,8 @@ export function BookmarkSpanChart({
   channels = [],
   channelNames = [],
   rightAxisNames = [],
+  windowStart = null,
+  windowCount = null,
 }: {
   sessionId?: string | null;
   recordingId?: string | null;
@@ -63,9 +65,13 @@ export function BookmarkSpanChart({
   channels?: BookmarkChartChannel[];
   channelNames?: string[];
   rightAxisNames?: string[];
+  windowStart?: number | null;
+  windowCount?: number | null;
 }) {
   const theme = useTheme();
-  const span = bookmarkSampleWindow(sampleSequence, sampleCount);
+  const span = (windowStart != null && windowCount != null)
+    ? clampBookmarkWindow(windowStart, windowCount, sampleCount)
+    : bookmarkSampleWindow(sampleSequence, sampleCount);
   const channelKey = channels.map((channel) => `${channel.channelId}:${channel.yAxisIndex}`).join("|");
   const nameKey = `${channelNames.join("|")}::${rightAxisNames.join("|")}`;
   const [loaded, setLoaded] = useState<{

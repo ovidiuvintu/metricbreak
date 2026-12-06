@@ -390,6 +390,82 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    [Fact]
+    public async Task Create_PersistsChartWindowAndKeepsItWhenTheTitleChanges()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+
+        try
+        {
+            var (projectId, investigationId) =
+                await ExportInvestigationAsync(client, rootPath, _csvContent);
+
+            Guid bookmarkId;
+            using (var createResponse = await client.PostAsJsonAsync(
+                       $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
+                       new
+                       {
+                           sampleSequence = 1,
+                           timestampNanoseconds = 42L,
+                           title = "Zoomed pressure",
+                           chart = new
+                           {
+                               windowStart = 0,
+                               windowCount = 3,
+                               channelNames = new[] { "Pressure", "Rate" },
+                               rightAxisNames = new[] { "Pressure" },
+                               axisPins = new[]
+                               {
+                                   new { channelName = "Pressure", side = "right" },
+                               },
+                           },
+                       }))
+            {
+                Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+                using var json = await ReadJsonAsync(createResponse);
+                bookmarkId = json.RootElement.GetProperty("bookmarkId").GetGuid();
+                var chart = json.RootElement.GetProperty("chart");
+                Assert.Equal(0, chart.GetProperty("windowStart").GetInt64());
+                Assert.Equal(3, chart.GetProperty("windowCount").GetInt32());
+                Assert.Equal("Pressure", chart.GetProperty("channelNames")[0].GetString());
+                Assert.Equal("right", chart.GetProperty("axisPins")[0].GetProperty("side").GetString());
+            }
+
+            using (var updateResponse = await client.PutAsJsonAsync(
+                       $"/api/investigations/{investigationId}/bookmarks/{bookmarkId}?projectId={projectId}",
+                       new { title = "Renamed", annotation = "kept the chart" }))
+            {
+                Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+                using var json = await ReadJsonAsync(updateResponse);
+                Assert.Equal(3, json.RootElement.GetProperty("chart").GetProperty("windowCount").GetInt32());
+            }
+
+            using (var invalid = await client.PostAsJsonAsync(
+                       $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
+                       new
+                       {
+                           sampleSequence = 1,
+                           timestampNanoseconds = 42L,
+                           title = "Bad window",
+                           chart = new
+                           {
+                               windowStart = 50,
+                               windowCount = 2,
+                               channelNames = new[] { "Pressure" },
+                           },
+                       }))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            }
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
     private static string CreateRootPath()
     {
         var rootPath = Path.Combine(

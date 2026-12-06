@@ -37,6 +37,7 @@ export interface ExportBookmarkChange {
     timestampNanoseconds: number;
     title?: string | null;
     annotation?: string | null;
+    chart?: BookmarkChartState | null;
 }
 
 export interface ExportInvestigationRequest {
@@ -73,6 +74,19 @@ export interface OpenInvestigationResponse {
     status: string;
 }
 
+export interface BookmarkAxisPinState {
+    channelName: string;
+    side: "left" | "right";
+}
+
+export interface BookmarkChartState {
+    windowStart: number;
+    windowCount: number;
+    channelNames: string[];
+    rightAxisNames?: string[];
+    axisPins?: BookmarkAxisPinState[];
+}
+
 export interface InvestigationBookmark {
     bookmarkId: string;
     investigationId: string;
@@ -82,6 +96,7 @@ export interface InvestigationBookmark {
     annotation: string | null;
     createdAtUtc: string;
     modifiedAtUtc: string;
+    chart?: BookmarkChartState | null;
 }
 
 export interface CreateBookmarkRequest {
@@ -89,6 +104,7 @@ export interface CreateBookmarkRequest {
     timestampNanoseconds: number;
     title?: string | null;
     annotation?: string | null;
+    chart?: BookmarkChartState | null;
 }
 
 export interface UpdateBookmarkRequest {

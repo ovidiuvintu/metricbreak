@@ -71,11 +71,24 @@ public sealed class InvestigationBookmarkService
             return false;
         }
 
+        if (!InvestigationBookmarkMutations.TryNormalizeChart(
+                request.Chart,
+                investigation.Recording.SampleCount,
+                out var chart,
+                out var chartError))
+        {
+            error = new ProjectStoreError(
+                "InvalidBookmarkChart",
+                chartError ?? "Bookmark chart is invalid.");
+            return false;
+        }
+
         var snapshot = InvestigationBookmarkMutations.Create(
             request.SampleSequence,
             request.TimestampNanoseconds,
             request.Title,
-            request.Annotation);
+            request.Annotation,
+            chart);
 
         var updated = InvestigationBookmarkMutations.Add(investigation, snapshot);
 
@@ -238,6 +251,7 @@ public sealed class InvestigationBookmarkService
             bookmark.Title,
             bookmark.Annotation,
             bookmark.CreatedAtUtc,
-            bookmark.ModifiedAtUtc);
+            bookmark.ModifiedAtUtc,
+            bookmark.Chart);
     }
 }

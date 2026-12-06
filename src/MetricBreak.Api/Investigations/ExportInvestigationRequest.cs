@@ -5,7 +5,8 @@ public sealed record ExportBookmarkSnapshot(
     long SampleSequence,
     long TimestampNanoseconds,
     string? Title,
-    string? Annotation);
+    string? Annotation,
+    BookmarkChartSnapshot? Chart = null);
 
 public sealed record ExportInvestigationRequest(
     Guid? InvestigationId = null,
