@@ -43,7 +43,7 @@ function createFile(): TriageFile {
         status: "Matched",
         matchCount: 2,
         firstSampleSequence: 0,
-        firstTimestamp: null,
+        firstTimestamp: "2026-11-08T10:00:04Z",
         detail: null,
       },
     ],
@@ -62,10 +62,13 @@ describe("TriageMiniChart tooltip", () => {
     await user.hover(screen.getByRole("button", { name: /pump\.csv/ }));
 
     const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Pressure > 11 — Violated: Yes");
-    expect(tooltip).toHaveTextContent("At least 1 duplicate timestamp group — Violated: No");
+    expect(tooltip).toHaveTextContent("Matched · Pressure > 11 · 2 hits · 2026-11-08 10:00:04");
+    expect(tooltip).toHaveTextContent("No match · At least 1 duplicate timestamp group · 0 hits");
     expect(tooltip.textContent?.indexOf("Pressure > 11")).toBeLessThan(
       tooltip.textContent?.indexOf("duplicate timestamp") ?? -1,
+    );
+    expect(screen.getByRole("heading", { name: "pump.csv" }).closest("button")).toHaveTextContent(
+      "Matched · Pressure > 11 · 2 hits · 2026-11-08 10:00:04",
     );
   });
 
@@ -81,9 +84,68 @@ describe("TriageMiniChart tooltip", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByRole("button", { name: "pump.csv" }).parentElement).toHaveStyle({
+    expect(screen.getByRole("button", { name: "pump.csv, no match" }).parentElement).toHaveStyle({
       borderColor: theme.palette.success.main,
     });
+  });
+
+  it("uses a gray outline when a rule was not evaluated", () => {
+    const theme = createTheme();
+    const file = createFile();
+    file.matchedRuleCount = 0;
+    file.ruleResults = [
+      {
+        ruleIndex: 0,
+        summary: "Pressure > 11",
+        status: "NotApplicable",
+        matchCount: 0,
+        firstSampleSequence: null,
+        firstTimestamp: null,
+        detail: "Channel 'Pressure' was not found.",
+      },
+    ];
+
+    render(
+      <ThemeProvider theme={theme}>
+        <TriageMiniChart file={file} onOpen={vi.fn()} />
+      </ThemeProvider>,
+    );
+
+    const chart = screen.getByRole("button", { name: "pump.csv, not evaluated" });
+    expect(chart.parentElement).toHaveStyle({ borderColor: theme.palette.grey[500] });
+    expect(chart).toHaveTextContent("Not evaluated · Pressure > 11 · Channel 'Pressure' was not found.");
+  });
+
+  it("uses a gray outline when the file failed or no rules were configured", () => {
+    const theme = createTheme();
+    const failed = createFile();
+    failed.status = "Failed";
+    failed.error = "The timestamp column could not be read.";
+    failed.ruleResults = [];
+    failed.matchedRuleCount = null;
+
+    const { rerender } = render(
+      <ThemeProvider theme={theme}>
+        <TriageMiniChart file={failed} onOpen={vi.fn()} />
+      </ThemeProvider>,
+    );
+
+    const failedChart = screen.getByRole("button", { name: "pump.csv, not evaluated" });
+    expect(failedChart).toHaveTextContent("The timestamp column could not be read.");
+    expect(failedChart.textContent?.match(/could not be read/g)).toHaveLength(1);
+
+    const unconfigured = createFile();
+    unconfigured.matchedRuleCount = 0;
+    unconfigured.ruleResults = [];
+    rerender(
+      <ThemeProvider theme={theme}>
+        <TriageMiniChart file={unconfigured} onOpen={vi.fn()} />
+      </ThemeProvider>,
+    );
+
+    const chart = screen.getByRole("button", { name: "pump.csv, not evaluated" });
+    expect(chart.parentElement).toHaveStyle({ borderColor: theme.palette.grey[500] });
+    expect(chart).toHaveTextContent("No rules were configured.");
   });
 
   it("removes the chart without opening it", async () => {
@@ -128,7 +190,7 @@ describe("TriageMiniChart tooltip", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByRole("button", { name: "pump.csv" }).parentElement).toHaveStyle({
+    expect(screen.getByRole("button", { name: "pump.csv, no match" }).parentElement).toHaveStyle({
       borderColor: theme.palette.success.main,
     });
   });

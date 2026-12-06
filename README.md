@@ -121,9 +121,10 @@ Choose CSV files uploads them from this computer. Another selection adds charts,
 Each chart:
 
 - Shows the file name and a short numeric trace.
-- Uses a green outline when no rule was violated. Missing values, gaps, and other file problems do not change that outline.
-- Uses a red outline when a rule was violated.
-- Lists each rule on hover, with violated yes or no.
+- Uses a red outline when a rule matched, and shows that rule's name, hit count, and first-hit time.
+- Uses a green outline when every rule ran and none matched. Missing values and gaps do not change that outline.
+- Uses a gray outline when the file failed, no rules were configured, or a rule could not be evaluated, and shows the reason.
+- Lists each rule on the card and on hover: Matched with the hit count and first-hit time, No match, or Not evaluated with the reason.
 - Opens that recording when clicked. Replay starts at the earliest matching sample. Recordings opened from triage offer **Back to triage**.
 
 Rules:
@@ -152,7 +153,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Replay and breakpoint engine | Implemented |
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load |
-| Multi-file CSV triage | Implemented: up to eight CSV charts, rules, green or red outlines from rule results, open at the first match, return to triage, and restore of the scan snapshot. Uploaded files must be chosen again before they can be opened after leaving Triage or reloading |
+| Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. Uploaded files must be chosen again before they can be opened after leaving Triage or reloading |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
@@ -202,7 +203,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Investigation persistence foundation, bookmarks, notes, and layout restoration.
 - [x] Choose up to eight CSV files and chart each one.
 - [x] Apply deterministic triage rules across the catalog.
-- [x] Mark each chart green when no rule was violated and red when one was.
+- [x] Mark each chart red when a rule matched, green when every rule ran and none matched, and gray when a file or rule was not evaluated.
 - [x] Open a selected recording directly at its first relevant match, with a way back to triage.
 - [x] Persist catalog identity, scan metadata, rule-set version, and stale-file state for the life of the scan manifest.
 - [x] Store triage scan manifests with the other local MetricBreak data, and move manifests left in the temporary directory.
