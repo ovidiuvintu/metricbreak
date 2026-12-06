@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
+    Alert,
     Box,
     Button,
     Card,
     CardContent,
     Chip,
+    CircularProgress,
     LinearProgress,
+    List,
+    ListItemButton,
+    ListItemText,
     Stack,
     Typography,
 } from "@mui/material";
@@ -15,6 +20,8 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
 import type { Breakpoint, CompositeBreakpoint } from "../recordings/breakpointApi";
 import { recordingApi } from "../recordings/recordingApi";
+import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
+import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import type { SessionState } from "../recordings/sessionTypes";
 import { investigationApi } from "../investigations/investigationApi";
 import { loadInvestigationSelection } from "../investigations/investigationSelectionStorage";
@@ -33,6 +40,7 @@ interface RecordingDebuggerDashboardProps {
     onQuickOpenFile: (file: File) => void;
     quickOpenBusy?: boolean;
     onTrySample?: () => void;
+    onOpenRecording?: (response: CreateSessionResponse) => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
     onOpenInvestigations: () => void;
@@ -69,6 +77,7 @@ export function RecordingDebuggerDashboard({
     onQuickOpenFile,
     quickOpenBusy = false,
     onTrySample,
+    onOpenRecording,
     onResumeDebugging,
     onManageBreakpoints,
     onOpenInvestigations,
@@ -304,14 +313,14 @@ export function RecordingDebuggerDashboard({
                 flex: 1,
                 minHeight: 0,
                 height: "100%",
-                overflow: "hidden",
                 display: "flex",
                 flexDirection: "column",
                 gap: 1,
-                maxWidth: 900,
+                maxWidth: 1120,
                 mx: "auto",
                 width: "100%",
                 py: 0.25,
+                overflow: "auto",
             }}
         >
             <Box sx={{ flexShrink: 0 }}>
@@ -369,10 +378,18 @@ export function RecordingDebuggerDashboard({
                     flex: 1,
                     minHeight: 0,
                     display: "grid",
-                    gridTemplateColumns: { xs: "1fr 1fr", md: "1fr 1fr" },
+                    gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 300px" },
+                    gridTemplateRows: { xs: "auto minmax(180px, 1fr)", lg: "minmax(0, 1fr)" },
+                    gap: 1.25,
+                }}
+            >
+            <Box
+                sx={{
+                    minHeight: 280,
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
                     gridTemplateRows: "1fr 1fr",
                     gap: 1.25,
-                    overflow: "hidden",
                 }}
             >
                 <SectionCard
@@ -479,6 +496,15 @@ export function RecordingDebuggerDashboard({
                     )}
                 </SectionCard>
             </Box>
+            <StartAnotherRecording
+                currentRecordingId={session.recordingId}
+                busy={quickOpenBusy}
+                onTrySample={onTrySample}
+                onImport={onImport}
+                onQuickOpenFile={onQuickOpenFile}
+                onOpenRecording={onOpenRecording}
+            />
+            </Box>
         </Box>
         </QuickOpenSurface>
     );
@@ -566,6 +592,147 @@ function QuickOpenSurface({
                 </Box>
             )}
         </Box>
+    );
+}
+
+function StartAnotherRecording({
+    currentRecordingId,
+    busy,
+    onTrySample,
+    onImport,
+    onQuickOpenFile,
+    onOpenRecording,
+}: {
+    currentRecordingId: string;
+    busy: boolean;
+    onTrySample?: () => void;
+    onImport: () => void;
+    onQuickOpenFile: (file: File) => void;
+    onOpenRecording?: (response: CreateSessionResponse) => void;
+}) {
+    const [items, setItems] = useState<RecordingCatalogItem[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [openingId, setOpeningId] = useState<string | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        setLoading(true);
+        setError(null);
+        void recordingCatalogApi.list()
+            .then((response) => {
+                if (!cancelled) setItems(response.recordings);
+            })
+            .catch((err: unknown) => {
+                if (!cancelled) {
+                    setError(err instanceof Error ? err.message : "Unable to load recordings.");
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [currentRecordingId]);
+
+    const openItem = async (item: RecordingCatalogItem) => {
+        if (!onOpenRecording || item.recordingId === currentRecordingId || openingId) return;
+        setOpeningId(item.recordingId);
+        setError(null);
+        try {
+            onOpenRecording(await recordingCatalogApi.open(item.recordingId));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Unable to open recording.");
+        } finally {
+            setOpeningId(null);
+        }
+    };
+
+    return (
+        <SectionCard title="Start another recording" sx={{ height: "100%" }}>
+            <Stack spacing={1} sx={{ minHeight: 0, flex: 1 }}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                    {onTrySample && (
+                        <Button
+                            variant="contained"
+                            size="small"
+                            onClick={onTrySample}
+                            disabled={busy || openingId !== null}
+                        >
+                            Try the sample
+                        </Button>
+                    )}
+                    <Button
+                        component="label"
+                        variant="outlined"
+                        size="small"
+                        startIcon={<UploadFileIcon />}
+                        disabled={busy || openingId !== null}
+                    >
+                        {busy ? "Opening..." : "Open CSV"}
+                        <input
+                            type="file"
+                            accept=".csv,text/csv"
+                            hidden
+                            onChange={(event) => {
+                                const selected = event.target.files?.[0];
+                                event.target.value = "";
+                                if (selected) onQuickOpenFile(selected);
+                            }}
+                        />
+                    </Button>
+                    <Button
+                        variant="text"
+                        size="small"
+                        onClick={onImport}
+                        disabled={busy || openingId !== null}
+                    >
+                        Import options
+                    </Button>
+                </Stack>
+                {error && <Alert severity="error">{error}</Alert>}
+                {loading ? (
+                    <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
+                        <CircularProgress size={22} />
+                    </Box>
+                ) : items.length === 0 ? (
+                    <Typography variant="caption" color="text.secondary">
+                        No recordings imported yet.
+                    </Typography>
+                ) : (
+                    <List
+                        disablePadding
+                        sx={{ flex: 1, minHeight: 0, overflow: "auto" }}
+                    >
+                        {items.map((item) => {
+                            const current = item.recordingId === currentRecordingId;
+                            return (
+                                <ListItemButton
+                                    key={item.recordingId}
+                                    selected={current}
+                                    disabled={busy || (openingId !== null && openingId !== item.recordingId)}
+                                    onClick={() => void openItem(item)}
+                                    sx={{ px: 1, py: 0.5, borderRadius: 1 }}
+                                >
+                                    <ListItemText
+                                        primary={item.name}
+                                        secondary={current
+                                            ? "Open now"
+                                            : `${item.sampleCount.toLocaleString()} samples`}
+                                        slotProps={{
+                                            primary: { noWrap: true, variant: "body2" },
+                                            secondary: { noWrap: true, variant: "caption" },
+                                        }}
+                                    />
+                                    {openingId === item.recordingId && <CircularProgress size={16} />}
+                                </ListItemButton>
+                            );
+                        })}
+                    </List>
+                )}
+            </Stack>
+        </SectionCard>
     );
 }
 
