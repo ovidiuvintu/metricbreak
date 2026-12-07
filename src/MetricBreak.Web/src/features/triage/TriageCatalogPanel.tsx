@@ -21,6 +21,7 @@ import { ApiError } from "../../shared/api/httpClient";
 import { triageApi, type TriageFile, type TriageRuleRequest, type TriageScan } from "./triageApi";
 import { TriageMiniChart, triageVerdict } from "./TriageMiniChart";
 import { TriageRulesEditor } from "./TriageRulesEditor";
+import { loadRulesPinned, saveRulesPinned } from "./triagePreferences";
 import { loadTriageReviews, saveTriageReviews } from "./triageReviewStorage";
 import {
   loadTriageSessionState,
@@ -657,23 +658,6 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   );
 }
 
-const RULES_PINNED_KEY = "metricbreak-triage-rules-pinned";
-
-function loadRulesPinned(): boolean {
-  try {
-    return localStorage.getItem(RULES_PINNED_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function saveRulesPinned(value: boolean) {
-  try {
-    localStorage.setItem(RULES_PINNED_KEY, String(value));
-  } catch {
-    // Storage may be unavailable.
-  }
-}
 
 function mergeFiles(current: TriageFile[], added: TriageFile[]): TriageFile[] {
   const next = [...current];

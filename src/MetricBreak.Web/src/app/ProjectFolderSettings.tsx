@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, Stack, TextField } from "@mui/material";
+import { SettingsCard } from "./SettingsCard";
 import {
   isAbsoluteProjectFolder,
   readDefaultProjectsFolder,
@@ -12,8 +13,8 @@ export function ProjectFolderSettings() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const save = () => {
-    const value = folder.trim();
+  const save = (candidate = folder) => {
+    const value = candidate.trim();
     if (value && !isAbsoluteProjectFolder(value)) {
       setError("Enter an absolute folder path on the machine running MetricBreak.");
       return;
@@ -31,30 +32,33 @@ export function ProjectFolderSettings() {
   };
 
   return (
-    <Card variant="outlined">
-      <CardContent>
-        <Stack spacing={1.5}>
-          <Typography variant="subtitle1">Projects</Typography>
-          <TextField
-            size="small"
-            label="Default projects folder"
-            placeholder={"C:\\MetricBreak\\Projects"}
-            value={folder}
-            onChange={(event) => {
-              setFolder(event.target.value);
-              setMessage(null);
-              setError(null);
-            }}
-            helperText="Prefills the root directory for new projects. Clear the field to remove the default."
-            error={Boolean(error)}
-          />
-          {error && <Alert severity="error">{error}</Alert>}
-          {message && <Alert severity="success">{message}</Alert>}
-          <Button variant="outlined" disabled={folder.trim() === saved} onClick={save} sx={{ alignSelf: "flex-start" }}>
-            Save default folder
-          </Button>
-        </Stack>
-      </CardContent>
-    </Card>
+    <SettingsCard title="Projects">
+      <TextField
+        size="small"
+        label="Default projects folder"
+        placeholder={"C:\\MetricBreak\\Projects"}
+        value={folder}
+        onChange={(event) => {
+          setFolder(event.target.value);
+          setMessage(null);
+          setError(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && folder.trim() !== saved) save();
+        }}
+        helperText="Prefills the root directory for new projects."
+        error={Boolean(error)}
+      />
+      {error && <Alert severity="error">{error}</Alert>}
+      {message && <Alert severity="success">{message}</Alert>}
+      <Stack direction="row" spacing={1}>
+        <Button variant="outlined" disabled={folder.trim() === saved} onClick={() => save()}>
+          Save default folder
+        </Button>
+        <Button disabled={!folder && !saved} onClick={() => save("")}>
+          Reset
+        </Button>
+      </Stack>
+    </SettingsCard>
   );
 }
