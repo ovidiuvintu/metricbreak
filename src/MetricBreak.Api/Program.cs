@@ -60,6 +60,11 @@ _ = app.Services
 
 app.UseMiddleware<WorkspaceResetMiddleware>();
 
+app.MapGet("/api/about", () => ProductBuildInfo.Current)
+    .WithName("GetProductBuildInfo")
+    .WithTags("About")
+    .Produces<ProductBuildInfo>();
+
 app.MapPost(WorkspaceReset.Route, (ResetWorkspaceRequest request, WorkspaceReset workspace) =>
 {
     if (request.Confirmation != WorkspaceReset.Confirmation)

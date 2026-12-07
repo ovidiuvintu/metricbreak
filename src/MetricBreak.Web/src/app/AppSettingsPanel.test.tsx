@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AppSettingsPanel } from "./AppSettingsPanel";
+import { productBuildInfo } from "./productBuildInfo";
 
 describe("AppSettingsPanel", () => {
   it("toggles the theme and saves the triage pin preference", async () => {
@@ -24,5 +25,8 @@ describe("AppSettingsPanel", () => {
     await user.click(screen.getByRole("switch", { name: "Open the rules drawer by default" }));
     expect(localStorage.getItem("metricbreak-triage-rules-pinned")).toBe("true");
     expect(screen.getByText("Danger zone")).toBeInTheDocument();
+    expect(screen.getByText("About")).toBeInTheDocument();
+    expect(screen.getByText(`MetricBreak v${productBuildInfo.version}`)).toBeInTheDocument();
+    expect(screen.getByText(`Build: ${productBuildInfo.buildIdentifier}`)).toBeInTheDocument();
   });
 });

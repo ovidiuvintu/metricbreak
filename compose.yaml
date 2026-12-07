@@ -3,7 +3,10 @@ services:
     build:
       context: .
       target: api
-    image: metricbreak-api:local
+      args:
+        METRICBREAK_VERSION: ${METRICBREAK_VERSION:?Set METRICBREAK_VERSION from src/MetricBreak.Web/package.json}
+        METRICBREAK_BUILD_ID: ${METRICBREAK_BUILD_ID:-local}
+    image: metricbreak-api:${METRICBREAK_VERSION}
     ports:
       - "127.0.0.1:5070:8080"
     volumes:
@@ -16,7 +19,10 @@ services:
     build:
       context: .
       target: client
-    image: metricbreak-client:local
+      args:
+        METRICBREAK_VERSION: ${METRICBREAK_VERSION:?Set METRICBREAK_VERSION from src/MetricBreak.Web/package.json}
+        METRICBREAK_BUILD_ID: ${METRICBREAK_BUILD_ID:-local}
+    image: metricbreak-client:${METRICBREAK_VERSION}
     ports:
       - "127.0.0.1:5069:8080"
     depends_on:

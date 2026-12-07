@@ -1,0 +1,17 @@
+# MetricBreak v0.1.0-beta.1
+
+Initial beta of the offline-first telemetry debugger.
+
+- Import CSV telemetry with typed channels and replay in either direction.
+- Investigate breakpoint hits, annotate bookmarks, and save/reopen investigations.
+- Review multiple recordings with triage rules.
+- Run the self-contained Windows package or separate Docker API/client images.
+- Find the product version and build identifier in Settings > About or `/api/about`.
+
+## Beta limitations
+
+- A clean-Windows, offline first-launch validation remains outstanding.
+- The web build still reports existing React hook dependency and bundle-size warnings.
+- Back up important recordings and investigations before trying a new beta.
+
+The release packaging command appends the exact build identifier and runtime to the copy included with each downloadable archive.

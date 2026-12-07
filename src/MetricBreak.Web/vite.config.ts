@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { buildMetadataDefines } from "./buildMetadata.ts";
 
 export default defineConfig({
+    define: buildMetadataDefines(),
     plugins: [react()],
     resolve: {
         // Prefer the TypeScript sources over a compiled .js file beside them.

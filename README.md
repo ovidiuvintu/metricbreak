@@ -357,11 +357,33 @@ After that build, `artifacts\metricbreak-windows\Launch.cmd` starts the same pac
 
 The two-process development setup below remains the way to work on the API and the Vite dev server separately.
 
+## Product version and releases
+
+`src/MetricBreak.Web/package.json` is the single product-version source. .NET builds read its version; Vite embeds it; Docker builds check their requested version against it. The current product version is **0.1.0-beta.1**.
+
+Settings > About shows the version and build identifier. The API exposes the same metadata at `/api/about`. `METRICBREAK_BUILD_ID` stamps both builds (CI uses the full commit SHA); unstamped development builds explicitly show `local`. Metadata is compiled into the binaries/assets, not read from runtime environment variables.
+
+To bump the version, run `npm --prefix src/MetricBreak.Web version 0.1.0-beta.2 --no-git-tag-version` and update the heading and content of `RELEASE-NOTES.md`. This updates the manifest and lockfile together; there is no backend version to edit.
+
+Create a self-contained Windows release without changing or starting the usual local package:
+
+```powershell
+.\Launch-MetricBreak.cmd -ReleaseArchive
+```
+
+On x64 Windows this writes `artifacts\releases\0.1.0-beta.1\MetricBreak-0.1.0-beta.1-win-x64.zip`, `SHA256SUMS.txt`, and `RELEASE-NOTES.md`. ARM64 Windows uses `win-arm64`. The ZIP contains the launcher, API, web UI, license notices, and release notes with the exact build identifier. Packaging stamps the Git commit automatically (with `-dirty` for uncommitted changes); an explicit `METRICBREAK_BUILD_ID` can be used by a release system. Only publish artifacts built from a clean, reviewed commit. Verify downloads with `Get-FileHash <archive> -Algorithm SHA256` against `SHA256SUMS.txt`.
+
 ## Local launch (Docker)
 
-```text
+From the repository root, set the version from the manifest and optionally stamp the commit:
+
+```powershell
+$env:METRICBREAK_VERSION = (Get-Content src\MetricBreak.Web\package.json -Raw | ConvertFrom-Json).version
+$env:METRICBREAK_BUILD_ID = git rev-parse HEAD
 docker compose up --build
 ```
+
+This builds `metricbreak-api:0.1.0-beta.1` and `metricbreak-client:0.1.0-beta.1`, with matching OCI version/revision labels. No images are pushed to a registry by this command.
 
 This starts two services:
 
@@ -373,8 +395,8 @@ Neither service calls external hosts while running. A project path entered in th
 If the build reports a certificate chain error because antivirus or a proxy replaces HTTPS certificates, export that CA in PEM form and build each image with it:
 
 ```text
-docker build --secret id=extra-ca,src=path/to/ca.crt --target api -t metricbreak-api:local .
-docker build --secret id=extra-ca,src=path/to/ca.crt --target client -t metricbreak-client:local .
+docker build --secret id=extra-ca,src=path/to/ca.crt --build-arg METRICBREAK_VERSION --build-arg METRICBREAK_BUILD_ID --target api -t "metricbreak-api:$env:METRICBREAK_VERSION" .
+docker build --secret id=extra-ca,src=path/to/ca.crt --build-arg METRICBREAK_VERSION --build-arg METRICBREAK_BUILD_ID --target client -t "metricbreak-client:$env:METRICBREAK_VERSION" .
 docker compose up -d --no-build
 ```
 
