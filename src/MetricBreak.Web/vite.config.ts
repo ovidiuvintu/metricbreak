@@ -10,7 +10,7 @@ export default defineConfig({
     server: {
         proxy: {
             "/api": {
-                target: "http://localhost:5069",
+                target: process.env.METRICBREAK_API_URL ?? "http://localhost:5069",
                 changeOrigin: true,
             },
         },

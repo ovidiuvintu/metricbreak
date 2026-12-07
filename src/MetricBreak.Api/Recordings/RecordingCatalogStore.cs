@@ -18,9 +18,7 @@ public sealed class RecordingCatalogStore
         string? catalogPath = null,
         string? archiveDirectory = null)
     {
-        var root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MetricBreak");
+        var root = LocalDataDirectory.Root();
 
         _catalogPath = Path.GetFullPath(
             catalogPath ?? Path.Combine(root, "recordings-catalog.json"));

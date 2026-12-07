@@ -15,10 +15,7 @@ public sealed class SessionInvestigationStore
 
     public SessionInvestigationStore(string? storageDirectory = null)
         : this(
-            storageDirectory ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MetricBreak",
-                "investigations"),
+            storageDirectory ?? Path.Combine(LocalDataDirectory.Root(), "investigations"),
             storageDirectory is null
                 ? Path.Combine(Path.GetTempPath(), "metricbreak", "investigations")
                 : null)
