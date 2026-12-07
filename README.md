@@ -159,11 +159,13 @@ Choose CSV files uploads them from this computer. Another selection adds charts,
 Each chart:
 
 - Shows the file name and a short numeric trace.
-- Uses a red outline when a rule matched, and shows that rule's name, hit count, and first-hit time.
+- Uses a red outline when a rule matched.
 - Uses a green outline when every rule ran and none matched. Missing values and gaps do not change that outline.
-- Uses a gray outline when the file failed, no rules were configured, or a rule could not be evaluated, and shows the reason.
-- Lists each rule on the card and on hover: Matched with the hit count and first-hit time, No match, or Not evaluated with the reason.
+- Uses a gray outline when the file failed, no rules were configured, or a rule could not be evaluated.
+- Summarizes rule outcomes on the card. **Rule details** and the hover tooltip list each rule, including hit counts, first-hit times, and reasons a rule could not be evaluated.
 - Opens that recording when clicked. Replay starts at the earliest matching sample. Recordings opened from triage offer **Back to triage**.
+
+Open **Rules** to edit rules in the drawer, or choose **Add rule** after files have been scanned. Rules apply automatically once all are complete; an unfinished rule prevents applying the updated set. The drawer shows one expanded rule at a time.
 
 Rules:
 

@@ -4,14 +4,20 @@ import {
   Box,
   Button,
   CircularProgress,
+  Drawer,
+  IconButton,
+  Popover,
   Stack,
   Typography,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import CloseIcon from "@mui/icons-material/Close";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutlined";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { ApiError } from "../../shared/api/httpClient";
-import { triageApi, type TriageFile, type TriageScan } from "./triageApi";
-import { TriageMiniChart } from "./TriageMiniChart";
+import { triageApi, type TriageFile, type TriageRuleRequest, type TriageScan } from "./triageApi";
+import { TriageMiniChart, triageVerdict } from "./TriageMiniChart";
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import { loadTriageReviews, saveTriageReviews } from "./triageReviewStorage";
 import {
@@ -19,7 +25,7 @@ import {
   saveTriageSessionState,
   type TriageScanReference,
 } from "./triageSessionStorage";
-import { rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
+import { createRuleDraft, rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
 import { recordingApi } from "../recordings/recordingApi";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import {
@@ -46,6 +52,8 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [busy, setBusy] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [rules, setRules] = useState<TriageRuleDraft[]>(restoredSession?.rules ?? []);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null);
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
   const [sort] = useState<TriageSort>(restoredSession?.sort ?? "priority");
   const [lastScan, setLastScan] = useState<TriageScanReference | null>(restoredSession?.lastScan ?? null);
@@ -65,6 +73,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const reopenInputRef = useRef<HTMLInputElement>(null);
   const pendingOpenRef = useRef<TriageFile | null>(null);
+  const appliedRulesKey = useRef<string | null>(null);
 
   useEffect(() => {
     const manifestId = restoredSession?.lastScan?.manifestId;
@@ -143,12 +152,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     }
 
     const parsed = rulesFromDrafts(rules);
-    if ("error" in parsed) {
-      setWarning(null);
-      setError(parsed.error);
-      return;
-    }
-
+    const ruleRequests = "error" in parsed ? [] : parsed.rules;
     const keepingFolder = Boolean(scan?.folderPath);
     const filesToScan = keepingFolder
       ? [...incoming.values()]
@@ -161,24 +165,13 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       return;
     }
 
-    const body = new FormData();
-    for (const file of included) {
-      const relative = file.webkitRelativePath || file.name;
-      body.append("files", file, relative);
-    }
-    if (parsed.rules.length > 0) {
-      body.append("rules", JSON.stringify(parsed.rules));
-    }
-
-    setBusy(true);
-    setError(null);
     setWarning(limitWarning);
     setNotice(skipped > 0
       ? `Skipped ${skipped} file${skipped === 1 ? "" : "s"} that ${skipped === 1 ? "is" : "are"} not CSV.`
       : null);
-    try {
-      const added = await triageApi.scanFiles(body);
-      if (keepingFolder && scan) {
+
+    if (keepingFolder && scan) {
+      await scanUploaded(included, ruleRequests, (added) => {
         setScan({
           ...scan,
           files: mergeFiles(scan.files, added.files),
@@ -190,16 +183,41 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
             file,
           ])),
         }));
-        return;
-      }
+      });
+      return;
+    }
 
+    await scanUploaded(included, ruleRequests, (added) => {
       rememberScan(added);
       const byDisplayPath: Record<string, File> = {};
       for (const file of included) {
         byDisplayPath[normalizeDisplayPath(file.webkitRelativePath || file.name)] = file;
       }
       setUploadedFiles(byDisplayPath);
+    });
+  }
+
+  async function scanUploaded(
+    files: File[],
+    ruleRequests: TriageRuleRequest[],
+    accept: (scanResult: TriageScan) => void,
+  ) {
+    const key = JSON.stringify(ruleRequests);
+    appliedRulesKey.current = key;
+    const body = new FormData();
+    for (const file of files) {
+      body.append("files", file, file.webkitRelativePath || file.name);
+    }
+    if (ruleRequests.length > 0) {
+      body.append("rules", JSON.stringify(ruleRequests));
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      accept(await triageApi.scanFiles(body));
     } catch (err) {
+      if (appliedRulesKey.current === key) appliedRulesKey.current = null;
       if (err instanceof ApiError && err.code === "UploadTooLarge") {
         setWarning(err.message);
         return;
@@ -243,6 +261,30 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       void refreshStale(next.manifestId);
     }
   }
+
+  useEffect(() => {
+    if (scan?.folderPath) return;
+    const files = Object.values(uploadedFiles);
+    if (files.length === 0) return;
+    const parsed = rulesFromDrafts(rules);
+    if ("error" in parsed) return;
+    const key = JSON.stringify(parsed.rules);
+    if (key === appliedRulesKey.current) return;
+
+    const timeout = window.setTimeout(() => {
+      void scanUploaded(files, parsed.rules, (added) => {
+        rememberScan(added);
+        const byDisplayPath: Record<string, File> = {};
+        for (const file of files) {
+          byDisplayPath[normalizeDisplayPath(file.webkitRelativePath || file.name)] = file;
+        }
+        setUploadedFiles(byDisplayPath);
+      });
+    }, 400);
+    return () => window.clearTimeout(timeout);
+  // Finished rules are applied to the files already chosen.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rules, uploadedFiles, scan?.folderPath]);
 
   async function refreshStale(manifestId: string) {
     try {
@@ -395,41 +437,54 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
   const shown = filesWithStale;
   const channelNames = useMemo(() => channelNamesFromScan(scan), [scan]);
+  const rulesDisabled = busy || !scan || scan.files.length === 0;
+  const counts = { matched: 0, "no-match": 0, "not-evaluated": 0 };
+  for (const file of shown) counts[triageVerdict(file).verdict] += 1;
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1100, p: 2 }}>
-      <Typography variant="h6">Triage</Typography>
-      <Typography variant="body2" color="text.secondary">
-        Catalog CSV files and scan their metadata. Replay still opens one recording at a time.
-        Choosing files uploads them from this computer, and another selection adds to the charts.
-        Rules use the same comparisons as breakpoints.
-        Up to eight CSV files are drawn as charts. A red outline means a rule matched. A green outline means every rule ran and none matched. A gray outline means the file or a rule was not evaluated. Click a chart to open that recording.
-      </Typography>
-
-      <TriageRulesEditor
-        rules={rules}
-        channelNames={channelNames}
-        disabled={busy}
-        onChange={setRules}
-      />
-
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1}
-        useFlexGap
-        sx={{ alignItems: { sm: "center" }, flexWrap: "wrap" }}
-      >
+    <Stack spacing={1.5} sx={{ p: 2, minWidth: 0 }}>
+      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+        <Typography variant="h6" sx={{ mr: 1 }}>Triage</Typography>
         <Button
           variant="outlined"
           startIcon={<UploadFileIcon />}
           disabled={busy}
           onClick={() => fileInputRef.current?.click()}
-          sx={{ flexShrink: 0, height: 40 }}
         >
           Choose CSV files
         </Button>
+        <Typography variant="body2" color="text.secondary">
+          {`${shown.length} ${shown.length === 1 ? "file" : "files"}`}
+        </Typography>
+        <Button variant="outlined" onClick={() => setRulesOpen(true)}>
+          {`Rules: ${rules.length}`}
+        </Button>
+        <Button
+          startIcon={<AddIcon />}
+          disabled={rulesDisabled}
+          onClick={() => {
+            setRules(current => [...current, createRuleDraft()]);
+            setRulesOpen(true);
+          }}
+        >
+          Add rule
+        </Button>
+        <IconButton aria-label="Triage help" onClick={(event) => setHelpAnchor(event.currentTarget)}>
+          <HelpOutlineIcon />
+        </IconButton>
         {busy && <CircularProgress size={22} />}
       </Stack>
+      <Popover
+        open={Boolean(helpAnchor)}
+        anchorEl={helpAnchor}
+        onClose={() => setHelpAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+      >
+        <Typography variant="body2" sx={{ p: 2, maxWidth: 360 }}>
+          Choose up to eight CSV files, then add rules. Further selections add files. Red outlines indicate a match,
+          green means no rules matched, and gray means the file or a rule was not evaluated. Select a chart to open it in replay.
+        </Typography>
+      </Popover>
 
       <input
         ref={fileInputRef}
@@ -463,8 +518,31 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         </Typography>
       )}
 
+      <Drawer
+        anchor="right"
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        slotProps={{ paper: { "aria-label": "Triage rules", sx: { width: { xs: "100%", sm: 520 }, maxWidth: "100%", p: 2 } } }}
+      >
+        <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+          <Typography variant="h6">Triage rules</Typography>
+          <IconButton aria-label="Close rules" onClick={() => setRulesOpen(false)}><CloseIcon /></IconButton>
+        </Stack>
+        <TriageRulesEditor
+          rules={rules}
+          channelNames={channelNames}
+          disabled={rulesDisabled}
+          onChange={setRules}
+        />
+      </Drawer>
+
       {scan && (
         <Stack spacing={1.5}>
+          {shown.length > 0 && (
+            <Typography variant="body2" color="text.secondary" aria-label="File status summary">
+              {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
+            </Typography>
+          )}
           {scan.truncated && (
             <Alert severity="warning">
               {scan.omittedFileCount.toLocaleString()} more CSV file{scan.omittedFileCount === 1 ? "" : "s"} were left out of this scan.
@@ -484,7 +562,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
+                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
                   gap: 1.5,
                 }}
               >

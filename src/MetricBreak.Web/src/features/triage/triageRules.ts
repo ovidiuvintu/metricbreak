@@ -58,6 +58,11 @@ export function createRuleDraft(): TriageRuleDraft {
   };
 }
 
+export function ruleDraftError(draft: TriageRuleDraft, number: number): string | null {
+  const parsed = parseDraft(draft, number);
+  return "error" in parsed ? parsed.error : null;
+}
+
 export function rulesFromDrafts(drafts: TriageRuleDraft[]): { rules: TriageRuleRequest[] } | { error: string } {
   const rules: TriageRuleRequest[] = [];
   for (let index = 0; index < drafts.length; index++) {

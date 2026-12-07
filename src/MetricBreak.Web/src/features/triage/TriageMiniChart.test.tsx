@@ -1,5 +1,5 @@
 import { ThemeProvider, createTheme } from "@mui/material/styles";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -59,7 +59,7 @@ describe("TriageMiniChart tooltip", () => {
       </ThemeProvider>,
     );
 
-    await user.hover(screen.getByRole("button", { name: /pump\.csv/ }));
+    await user.hover(screen.getByRole("button", { name: "pump.csv, matched" }));
 
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Matched · Pressure > 11 · 2 hits · 2026-11-08 10:00:04");
@@ -67,9 +67,13 @@ describe("TriageMiniChart tooltip", () => {
     expect(tooltip.textContent?.indexOf("Pressure > 11")).toBeLessThan(
       tooltip.textContent?.indexOf("duplicate timestamp") ?? -1,
     );
-    expect(screen.getByRole("heading", { name: "pump.csv" }).closest("button")).toHaveTextContent(
-      "Matched · Pressure > 11 · 2 hits · 2026-11-08 10:00:04",
-    );
+    expect(screen.getByRole("button", { name: "pump.csv, matched" })).toHaveTextContent("1 matched · 1 no match");
+    await user.click(screen.getByRole("button", { name: "Rule details for pump.csv" }));
+    const dialog = screen.getByRole("dialog", { name: "Rule results: pump.csv" });
+    expect(dialog).toHaveTextContent("Matched · Pressure > 11 · 2 hits · 2026-11-08 10:00:04");
+    expect(dialog).toHaveTextContent("No match · At least 1 duplicate timestamp group · 0 hits");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("uses a green outline when no rule was violated", () => {
@@ -113,7 +117,7 @@ describe("TriageMiniChart tooltip", () => {
 
     const chart = screen.getByRole("button", { name: "pump.csv, not evaluated" });
     expect(chart.parentElement).toHaveStyle({ borderColor: theme.palette.grey[500] });
-    expect(chart).toHaveTextContent("Not evaluated · Pressure > 11 · Channel 'Pressure' was not found.");
+    expect(chart).toHaveTextContent("1 not evaluated");
   });
 
   it("uses a gray outline when the file failed or no rules were configured", () => {
