@@ -36,6 +36,7 @@ interface InvestigationsHomePanelProps {
     busy?: boolean;
     limit?: number;
     title?: string;
+    pageTitle?: boolean;
     showDelete?: boolean;
     projectId?: string;
     onListChanged?: () => void;
@@ -46,6 +47,7 @@ export function InvestigationsHomePanel({
     busy = false,
     limit,
     title = "Investigations",
+    pageTitle = false,
     showDelete = false,
     projectId = "",
     onListChanged,
@@ -120,7 +122,7 @@ export function InvestigationsHomePanel({
 
     return (
         <Stack spacing={1}>
-            <Typography variant="subtitle2">{title}</Typography>
+            <Typography variant={pageTitle ? "h6" : "subtitle2"}>{title}</Typography>
             {error && <Alert severity="error">{error}</Alert>}
 
             {items.length === 0 ? (

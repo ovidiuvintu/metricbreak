@@ -1787,7 +1787,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           sx={{
             flexShrink: 0,
             px: 0.5,
-            fontSize: "0.65rem",
+            fontSize: "0.7rem",
             letterSpacing: 0.2,
             opacity: 0.85,
           }}
@@ -2105,7 +2105,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                         mb: 1,
                         color: "warning.main",
                         opacity: 0.85,
-                        fontSize: "0.68rem",
+                        fontSize: "0.7rem",
                         lineHeight: 1.35,
                       }}
                     >

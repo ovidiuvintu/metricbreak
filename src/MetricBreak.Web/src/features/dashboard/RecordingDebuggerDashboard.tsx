@@ -224,7 +224,7 @@ export function RecordingDebuggerDashboard({
                     overflow: "hidden",
                 }}
             >
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                <Typography variant="h6">
                     Recording Dashboard
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
@@ -342,7 +342,6 @@ export function RecordingDebuggerDashboard({
                 >
                     <Typography
                         variant="h6"
-                        sx={{ fontWeight: 700, lineHeight: 1.2 }}
                         noWrap
                     >
                         {session.recordingName}
@@ -425,7 +424,7 @@ export function RecordingDebuggerDashboard({
                     action={(
                         <Button
                             size="small"
-                            sx={{ minWidth: 0, px: 0.5, fontSize: "0.72rem" }}
+                            sx={{ minWidth: 0, px: 0.5, fontSize: "0.7rem" }}
                             endIcon={<ChevronRightIcon fontSize="small" />}
                             onClick={onManageBreakpoints}
                         >
@@ -448,7 +447,7 @@ export function RecordingDebuggerDashboard({
                     action={(
                         <Button
                             size="small"
-                            sx={{ minWidth: 0, px: 0.5, fontSize: "0.72rem" }}
+                            sx={{ minWidth: 0, px: 0.5, fontSize: "0.7rem" }}
                             endIcon={<ChevronRightIcon fontSize="small" />}
                             onClick={onOpenInvestigations}
                         >

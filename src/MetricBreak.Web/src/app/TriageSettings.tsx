@@ -26,7 +26,7 @@ export function TriageSettings() {
             }}
           />
         }
-        label="Pin the rules panel beside the charts"
+        label="Open the rules drawer by default"
       />
       <Box>
         <Button

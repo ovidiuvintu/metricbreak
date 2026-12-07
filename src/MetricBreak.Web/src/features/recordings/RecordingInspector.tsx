@@ -32,7 +32,7 @@ export function RecordingInspector({
             minHeight: 34,
             minWidth: 0,
             px: 0.5,
-            fontSize: "0.72rem",
+            fontSize: "0.7rem",
             textTransform: "none",
           },
         }}

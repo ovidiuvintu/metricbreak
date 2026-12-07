@@ -240,7 +240,7 @@ export function BreakpointPanel({
             >
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Tooltip title={format(b)}>
-                  <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                     {timelineLabel(b.operator, b.value) ??
                       (b.operator === "FrozenRow" ? "Frozen Row" : b.operator === "MissingLongerThan" ? scopeName(b.channelId) : (names.get(b.channelId) ?? b.channelId))}
                   </Typography>
