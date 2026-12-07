@@ -36,6 +36,23 @@ jobs:
       - name: Test
         run: dotnet test MetricBreak.slnx --configuration Release
 
+  benchmark:
+    name: Recording size targets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
+
+      - name: Measure the supported recording
+        run: dotnet run --project benchmarks/MetricBreak.Benchmarks --configuration Release
+
   web:
     name: Web lint and tests
     runs-on: ubuntu-latest

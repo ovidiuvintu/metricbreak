@@ -3,8 +3,8 @@ using System.Globalization;
 using System.Text;
 using MetricBreak.Benchmarks;
 
-const int sampleCount = 32_400;
-const int channelCount = 50;
+const int sampleCount = RecordingTargets.Samples;
+const int channelCount = RecordingTargets.Channels;
 
 var filePath = Path.Combine(
     Path.GetTempPath(),
@@ -37,7 +37,7 @@ try
 
     // The recording stays inside this call. After it returns, a
     // collection shows whether close actually released the import.
-    ImportMeasurement.Run(filePath, sampleCount, beforeImport);
+    var import = ImportMeasurement.Run(filePath, sampleCount, beforeImport);
 
     ForceFullCollection();
     var afterRelease = MemorySnapshot.Capture();
@@ -54,16 +54,38 @@ try
     Console.WriteLine(
         $"Fragmented: {ToMb(memoryInfo.FragmentedBytes):N2} MB");
 
-    SessionWorkloadBenchmark.MeasureOpenCloseCycles(
+    var openCloseHeapGrowth = SessionWorkloadBenchmark.MeasureOpenCloseCycles(
         filePath,
         beforeImport);
 
+    var run = new RecordingRun(
+        import.ImportMilliseconds,
+        import.ImportPeakHeapGrowthBytes,
+        import.ChartPagesMilliseconds,
+        import.FirstPageJsonBytes,
+        import.FirstPageJsonMilliseconds,
+        afterRelease.HeapBytes - beforeImport.HeapBytes,
+        openCloseHeapGrowth);
+
+    RecordingTargets.Print(run);
+    var missed = RecordingTargets.Check(run);
+    if (missed.Count > 0)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Recording targets were missed.");
+        foreach (var failure in missed)
+        {
+            Console.WriteLine(failure);
+        }
+
+        return 1;
+    }
+
     Console.WriteLine();
-    Console.WriteLine("Benchmark completed successfully.");
-    Console.WriteLine(
-        "No supported file size is set from this run.");
+    Console.WriteLine("Recording targets met.");
 
     RepresentationBenchmark.Run();
+    return 0;
 }
 finally
 {
