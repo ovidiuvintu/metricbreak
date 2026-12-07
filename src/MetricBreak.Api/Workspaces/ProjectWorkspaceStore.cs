@@ -26,9 +26,7 @@ public sealed class ProjectWorkspaceStore
     {
         _workspaceStatePath = Path.GetFullPath(
             workspaceStatePath ?? Path.Combine(
-                Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData),
-                "MetricBreak",
+                LocalDataDirectory.Root(),
                 "workspace-state.json"));
 
         _beforeManifestCommit = beforeManifestCommit;

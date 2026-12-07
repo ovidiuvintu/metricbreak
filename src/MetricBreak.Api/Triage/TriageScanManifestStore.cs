@@ -36,10 +36,7 @@ internal sealed class TriageScanManifestStore
     }
 
     private static string DefaultDirectory() =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MetricBreak",
-            "triage-manifests");
+        Path.Combine(LocalDataDirectory.Root(), "triage-manifests");
 
     private static string LegacyDirectory() =>
         Path.Combine(Path.GetTempPath(), "metricbreak", "triage-manifests");

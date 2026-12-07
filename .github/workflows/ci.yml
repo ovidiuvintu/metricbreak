@@ -55,3 +55,40 @@ jobs:
       - run: npm run lint
       - run: npm run test:run
       - run: npm run build
+
+  e2e:
+    name: Browser end-to-end
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/MetricBreak.Web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/MetricBreak.Web/package-lock.json
+
+      - run: npm ci
+      - run: npm run e2e:install
+      - run: npm run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            src/MetricBreak.Web/playwright-report
+            src/MetricBreak.Web/test-results
+          retention-days: 7

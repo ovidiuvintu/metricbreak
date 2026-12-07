@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Before a public CSV MVP release, the full workflow needs browser end-to-end coverage, measured recording-size and memory targets, and offline launch validation on a clean Windows machine.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Before a public CSV MVP release, measured recording-size and memory targets and offline launch validation on a clean Windows machine are still needed.
 
 ## The problem
 
@@ -196,11 +196,11 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | CSV investigation workflow | Implemented, including quick open without a project |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
-| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. A full browser end-to-end test is pending |
+| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. One Playwright test covers import, breakpoint, bookmark, save, and reopen in a browser and runs in CI. Triage is not yet covered end to end |
 | Large-file and performance validation | A benchmark measures import time, peak memory, chart-page reads, and repeated session open and close. Supported recording-size and memory targets are pending |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
-A CSV MVP release still needs a browser pass from CSV import through investigation save and reopen, measured recording-size targets, and a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen.
+A CSV MVP release still needs measured recording-size targets and a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen.
 
 ## Intended first users
 
@@ -249,7 +249,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Open a selected recording directly at its first relevant match, with a way back to triage.
 - [x] Persist catalog identity, scan metadata, rule-set version, and stale-file state for the life of the scan manifest.
 - [x] Store triage scan manifests with the other local MetricBreak data, and move manifests left in the temporary directory.
-- [ ] Browser end-to-end coverage for the complete CSV workflow.
+- [x] Browser end-to-end coverage for the main CSV workflow (import, breakpoint, bookmark, save, reopen).
 - [x] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
 - [ ] Large-file performance and memory validation with explicit targets.
 - [x] Versioned investigation schema and upgrade of older saved investigations.
@@ -392,7 +392,7 @@ npm run dev
 
 ### Tests
 
-The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark chart windows, and first-investigation helpers. A full browser end-to-end test remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark chart windows, and first-investigation helpers. A Playwright browser test covers the main CSV workflow. A broader end-to-end pass, including triage, remains a release task.
 
 ```powershell
 dotnet test MetricBreak.slnx
@@ -400,6 +400,15 @@ npm --prefix src/MetricBreak.Web run check
 ```
 
 `check` runs ESLint and then the Vitest suite. `npm run lint` and `npm run test:run` still run each half on its own.
+
+The browser test imports a CSV, hits a breakpoint, bookmarks the hit, saves the investigation, and reopens it from a fresh browser session. It starts its own API and web server on ports 5169 and 5273, and stores its data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run it:
+
+```powershell
+npm --prefix src/MetricBreak.Web run e2e:install
+npm --prefix src/MetricBreak.Web run e2e
+```
+
+The API reads `METRICBREAK_DATA_DIR` to move its local data folder. Leave it unset for normal use.
 
 ### Performance benchmark
 
