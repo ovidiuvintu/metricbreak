@@ -5,6 +5,13 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
 
+    <ProductVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)src/MetricBreak.Web/package.json')), '&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</ProductVersion>
+    <Version>$(ProductVersion)</Version>
+    <BuildIdentifier Condition="'$(BuildIdentifier)' == ''">$(METRICBREAK_BUILD_ID)</BuildIdentifier>
+    <BuildIdentifier Condition="'$(BuildIdentifier)' == ''">local</BuildIdentifier>
+    <InformationalVersion>$(Version)+$(BuildIdentifier)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest</AnalysisLevel>
@@ -13,4 +20,10 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
+  <Target Name="ValidateProductBuildInfo" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(Version)' != '$(ProductVersion)'" Text="Version must match the product version in package.json; update the manifest instead of overriding Version." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$'))" Text="The product version must be a semantic version without build metadata." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(BuildIdentifier)', '^[0-9A-Za-z.-]+$'))" Text="METRICBREAK_BUILD_ID must contain only letters, digits, dots and hyphens." />
+    <Error Condition="'$(METRICBREAK_VERSION)' != '' and '$(METRICBREAK_VERSION)' != '$(Version)'" Text="METRICBREAK_VERSION must match the product version in package.json." />
+  </Target>
 </Project>

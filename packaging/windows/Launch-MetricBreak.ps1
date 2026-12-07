@@ -7,6 +7,7 @@
 param(
     [switch] $SkipBuild,
     [switch] $BuildOnly,
+    [switch] $ReleaseArchive,
     [switch] $NoBrowser,
     [int] $Port = 5069
 )
@@ -243,16 +244,61 @@ function Start-PackagedServer {
 }
 
 $repoRoot = Get-RepoRoot
+$version = (Get-Content (Join-Path $repoRoot "src\MetricBreak.Web\package.json") -Raw | ConvertFrom-Json).version
+$rid = Get-WindowsRid
 $publishDir = Join-Path $repoRoot "artifacts\metricbreak-windows"
-
-if (-not $SkipBuild) {
-    Build-Package -RepoRoot $repoRoot -PublishDir $publishDir -Rid (Get-WindowsRid)
-    Write-PackageLauncher -PublishDir $publishDir -Port $Port
+if ($ReleaseArchive) {
+    if ($SkipBuild) { throw "-ReleaseArchive cannot be combined with -SkipBuild." }
+    $releaseDir = Join-Path $repoRoot "artifacts\releases\$version"
+    $publishDir = Join-Path $releaseDir "MetricBreak-$version-$rid"
 }
 
-if ($BuildOnly) {
-    Write-Host "Package ready: $publishDir"
-    return
-}
+$previousBuildId = $env:METRICBREAK_BUILD_ID
+try {
+    if (-not $SkipBuild) {
+        if (-not $env:METRICBREAK_BUILD_ID) {
+            Push-Location $repoRoot
+            try {
+                $env:METRICBREAK_BUILD_ID = (& git rev-parse HEAD).Trim()
+                if ($LASTEXITCODE -ne 0) { throw "Cannot determine the build revision. Set METRICBREAK_BUILD_ID explicitly." }
+                $changes = & git status --porcelain
+                if ($LASTEXITCODE -ne 0) { throw "Cannot determine whether the build revision has uncommitted changes." }
+                if ($changes) { $env:METRICBREAK_BUILD_ID += "-dirty" }
+            }
+            finally { Pop-Location }
+        }
+        if ($ReleaseArchive -and $env:METRICBREAK_BUILD_ID -eq "local") {
+            throw "Release archives require an identifiable METRICBREAK_BUILD_ID, not 'local'."
+        }
+        Build-Package -RepoRoot $repoRoot -PublishDir $publishDir -Rid $rid
+        Write-PackageLauncher -PublishDir $publishDir -Port $Port
 
-Start-PackagedServer -PublishDir $publishDir -Port $Port -NoBrowser:$NoBrowser
+        if ($ReleaseArchive) {
+            $notes = Get-Content (Join-Path $repoRoot "RELEASE-NOTES.md") -Raw
+            if (-not $notes.StartsWith("# MetricBreak v$version`n") -and -not $notes.StartsWith("# MetricBreak v$version`r`n")) {
+                throw "Update RELEASE-NOTES.md to match product version $version."
+            }
+            $notes += "`n## Build`n`nVersion: $version`nBuild: $env:METRICBREAK_BUILD_ID`nRuntime: $rid`n"
+            $notesPath = Join-Path $releaseDir "RELEASE-NOTES.md"
+            Set-Content -Path $notesPath -Value $notes -Encoding UTF8
+            Copy-Item $notesPath $publishDir -Force
+            $archiveName = "MetricBreak-$version-$rid.zip"
+            $archivePath = Join-Path $releaseDir $archiveName
+            Compress-Archive -Path (Join-Path $publishDir "*") -DestinationPath $archivePath -Force
+            $hash = (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            Set-Content -Path (Join-Path $releaseDir "SHA256SUMS.txt") -Value "$hash  $archiveName" -Encoding ASCII
+            Write-Host "Release ready: $archivePath"
+            return
+        }
+    }
+
+    if ($BuildOnly) {
+        Write-Host "Package ready: $publishDir"
+        return
+    }
+
+    Start-PackagedServer -PublishDir $publishDir -Port $Port -NoBrowser:$NoBrowser
+}
+finally {
+    $env:METRICBREAK_BUILD_ID = $previousBuildId
+}

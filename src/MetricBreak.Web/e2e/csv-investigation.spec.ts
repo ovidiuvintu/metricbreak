@@ -6,6 +6,16 @@ const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta
 // Unique per run: retries and repeats share one API and data folder.
 const investigationName = `E2E pressure investigation ${Date.now()}`;
 
+test("About shows the same version and build as the API", async ({ page }) => {
+  const response = await page.request.get("/api/about");
+  expect(response.ok()).toBe(true);
+  const about: { version: string; buildIdentifier: string } = await response.json();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByText(`MetricBreak v${about.version}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Build: ${about.buildIdentifier}`, { exact: true })).toBeVisible();
+});
+
 test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }) => {
   test.setTimeout(60_000);
   await page.goto("/");

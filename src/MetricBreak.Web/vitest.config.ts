@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
+import { buildMetadataDefines } from "./buildMetadata.ts";
 
 export default defineConfig({
+  define: buildMetadataDefines(),
   resolve: {
     // Prefer the TypeScript sources over a compiled .js file beside them.
     extensions: [".mjs", ".mts", ".ts", ".tsx", ".jsx", ".js", ".json"],

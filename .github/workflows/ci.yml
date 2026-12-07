@@ -18,6 +18,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  METRICBREAK_BUILD_ID: ${{ github.sha }}
+
 jobs:
   dotnet:
     name: .NET tests

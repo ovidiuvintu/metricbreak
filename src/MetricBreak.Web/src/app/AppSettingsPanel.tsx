@@ -10,6 +10,7 @@ import { ProjectFolderSettings } from "./ProjectFolderSettings";
 import { SettingsCard } from "./SettingsCard";
 import { TriageSettings } from "./TriageSettings";
 import { WorkspaceResetPanel } from "./WorkspaceResetPanel";
+import { productBuildInfo } from "./productBuildInfo";
 
 interface AppSettingsPanelProps {
   themeMode: PaletteMode;
@@ -66,6 +67,16 @@ export function AppSettingsPanel({
         <TriageSettings />
         <ProjectFolderSettings />
       </Box>
+
+      <SettingsCard title="About" description="Include this information when reporting a problem.">
+        <Typography variant="body1">MetricBreak v{productBuildInfo.version}</Typography>
+        <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+          Build: {productBuildInfo.buildIdentifier}
+        </Typography>
+        {productBuildInfo.buildIdentifier === "local" && (
+          <Typography variant="caption" color="text.secondary">Local development build (not a release artifact).</Typography>
+        )}
+      </SettingsCard>
 
       <Typography variant="overline" color="error">Danger zone</Typography>
       <WorkspaceResetPanel />
