@@ -3,7 +3,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "../../shared/api/httpClient";
-import { clearTriageSessionUploads, TriageCatalogPanel } from "./TriageCatalogPanel";
+import { TriageCatalogPanel } from "./TriageCatalogPanel";
+import { clearTriageSessionUploads } from "./triageSessionUploads";
 import type { TriageScan } from "./triageApi";
 
 const recordingApiMocks = vi.hoisted(() => ({
