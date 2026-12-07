@@ -27,8 +27,8 @@ export function AppSettingsPanel({
   return (
     <Stack spacing={2} sx={{ maxWidth: 1000, p: { xs: 1, md: 2 } }}>
       <Box>
-        <Typography variant="h4">Settings</Typography>
-        <Typography color="text.secondary">
+        <Typography variant="h6">Settings</Typography>
+        <Typography variant="body2" color="text.secondary">
           Application preferences for this browser.
         </Typography>
       </Box>

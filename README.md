@@ -165,7 +165,9 @@ Each chart:
 - Summarizes rule outcomes on the card. **Rule details** and the hover tooltip list each rule, including hit counts, first-hit times, and reasons a rule could not be evaluated.
 - Opens that recording when clicked. Replay starts at the earliest matching sample. Recordings opened from triage offer **Back to triage**.
 
-Open **Rules** to edit rules in the drawer, or choose **Add rule** after files have been scanned. Rules apply automatically once all are complete; an unfinished rule prevents applying the updated set. The drawer shows one expanded rule at a time. Use the pin icon in the drawer header to dock the rules beside the charts; the choice is remembered, and unpinning returns to the drawer.
+Triage uses an IDE-style layout: a compact toolbar with colored Matched / No match / Not evaluated count badges, "Triage results" and "Triage rules" tool windows with title bars, and a status bar showing the state and file counts.
+
+Rules live in a collapsible drawer on the right edge, like the sidebar: click the chevron on the slim rail (or **Rules**) to expand it and the chevron in its header to collapse it. **Add rule** also expands it, and the open or closed state is remembered. Rules apply automatically once all are complete; an unfinished rule prevents applying the updated set. The drawer shows one expanded rule at a time.
 
 Rules:
 

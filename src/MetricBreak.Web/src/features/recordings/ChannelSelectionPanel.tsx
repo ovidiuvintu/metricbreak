@@ -203,7 +203,7 @@ export function ChannelSelectionPanel({
             variant="caption"
             component="div"
             sx={{
-              fontSize: "0.72rem",
+              fontSize: "0.7rem",
               lineHeight: 1.45,
               color: "text.secondary",
             }}
@@ -331,7 +331,7 @@ export function ChannelSelectionPanel({
                     "& .MuiToggleButton-root": {
                       px: 0.75,
                       py: 0.15,
-                      fontSize: "0.65rem",
+                      fontSize: "0.7rem",
                       fontWeight: 700,
                       lineHeight: 1.2,
                       minWidth: 26,

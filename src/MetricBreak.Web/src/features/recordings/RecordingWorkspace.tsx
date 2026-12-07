@@ -193,9 +193,8 @@ export function RecordingWorkspace({
               >
                 <Typography
                   variant="subtitle2"
-                  sx={{ fontWeight: 600, fontSize: "0.8rem" }}
-                >
-                  Current Values
+                                  >
+                                    Current Values
                 </Typography>
 
                 <Tooltip
@@ -321,9 +320,8 @@ export function RecordingWorkspace({
             {!channelsCollapsed && (
               <Typography
                 variant="subtitle2"
-                sx={{ fontWeight: 600, fontSize: "0.8rem" }}
-              >
-                Inspector
+                              >
+                                Inspector
               </Typography>
             )}
 

@@ -263,8 +263,8 @@ export function ChannelList({
                       noWrap
                       sx={{
                         display: "block",
-                        fontSize: "0.65rem",
-                        fontVariantNumeric: "tabular-nums",
+                        fontSize: "0.7rem",
+                         fontVariantNumeric: "tabular-nums",
                         visibility: previousValue != null ? "visible" : "hidden",
                       }}
                     >

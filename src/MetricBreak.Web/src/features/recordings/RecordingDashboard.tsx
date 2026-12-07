@@ -2262,7 +2262,7 @@ export function RecordingDashboard({
         variant="caption"
         color="text.secondary"
         noWrap
-        sx={{ fontSize: "0.68rem" }}
+        sx={{ fontSize: "0.7rem" }}
       >
         {session
           ? `Session: ${session.sessionId}`
@@ -2473,7 +2473,8 @@ export function RecordingDashboard({
         }}
       >
         <InvestigationsHomePanel
-          title="Workspace investigations"
+          title="Investigations"
+                    pageTitle
           showDelete
           onOpen={handleOpenInvestigation}
           busy={loading || navigationBusy}

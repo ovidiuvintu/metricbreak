@@ -25,7 +25,7 @@ export function RecordingOverview({
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h5">
+        <Typography variant="h6">
           {session.recordingName}
         </Typography>
 

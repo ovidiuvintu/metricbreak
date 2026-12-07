@@ -1,19 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
   Button,
   CircularProgress,
-  Drawer,
   IconButton,
   Popover,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import CloseIcon from "@mui/icons-material/Close";
-import PushPinIcon from "@mui/icons-material/PushPin";
-import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import RuleIcon from "@mui/icons-material/Rule";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutlined";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
@@ -61,13 +61,13 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     rulesCommit.current += 1;
     setCommittedRules(next);
   }
-  const [rulesOpen, setRulesOpen] = useState(false);
-  const [rulesPinned, setRulesPinned] = useState(loadRulesPinned);
-  function togglePinned() {
-    const next = !rulesPinned;
-    setRulesPinned(next);
-    setRulesOpen(false);
-    saveRulesPinned(next);
+  const [rulesOpen, setRulesOpenState] = useState(loadRulesPinned);
+  function setRulesOpen(next: boolean | ((current: boolean) => boolean)) {
+    setRulesOpenState((current) => {
+      const resolved = typeof next === "function" ? next(current) : next;
+      saveRulesPinned(resolved);
+      return resolved;
+    });
   }
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null);
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
@@ -457,22 +457,14 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
   const rulesPanelContent = (
     <>
-      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-        <Typography variant="h6">Triage rules</Typography>
-        <Stack direction="row">
-          <IconButton
-            aria-label={rulesPinned ? "Unpin rules" : "Pin rules"}
-            aria-pressed={rulesPinned}
-            onClick={togglePinned}
-          >
-            {rulesPinned ? <PushPinIcon /> : <PushPinOutlinedIcon />}
+      <ToolWindowHeader title="Triage rules">
+        <Tooltip title="Collapse rules">
+          <IconButton size="small" aria-label="Collapse rules" onClick={() => setRulesOpen(false)}>
+            <ChevronRightIcon fontSize="small" />
           </IconButton>
-          {!rulesPinned && (
-            <IconButton aria-label="Close rules" onClick={() => setRulesOpen(false)}><CloseIcon /></IconButton>
-          )}
-        </Stack>
-      </Stack>
-      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        </Tooltip>
+      </ToolWindowHeader>
+      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", p: 1.5 }}>
         <TriageRulesEditor
           rules={rules}
           channelNames={channelNames}
@@ -485,24 +477,44 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   );
 
   return (
-    <Stack spacing={1.5} sx={{ p: 2, minWidth: 0, flex: 1, minHeight: 0, overflow: "hidden" }}>
-      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+    <Stack spacing={0} sx={{ minWidth: 0, flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <Stack
+        direction="row"
+        useFlexGap
+        spacing={0.5}
+        sx={{
+          alignItems: "center",
+          flexWrap: "wrap",
+          px: 1,
+          py: 0.5,
+          borderBottom: 1,
+          borderColor: "divider",
+          bgcolor: "action.hover",
+        }}
+      >
         <Typography variant="h6" sx={{ mr: 1 }}>Triage</Typography>
         <Button
-          variant="outlined"
+          size="small"
           startIcon={<UploadFileIcon />}
           disabled={busy}
           onClick={() => fileInputRef.current?.click()}
         >
           Choose CSV files
         </Button>
-        <Typography variant="body2" color="text.secondary">
-          {`${shown.length} ${shown.length === 1 ? "file" : "files"}`}
-        </Typography>
-        <Button variant="outlined" onClick={() => setRulesOpen(true)}>
-          {`Rules: ${rules.length}`}
-        </Button>
+        <Tooltip title={rulesOpen ? "Collapse the rules drawer" : "Expand the rules drawer"}>
+          <Button
+            size="small"
+            variant={rulesOpen ? "contained" : "outlined"}
+            startIcon={<RuleIcon />}
+            aria-pressed={rulesOpen}
+            aria-label={`Rules: ${rules.length}`}
+            onClick={() => setRulesOpen(current => !current)}
+          >
+            {`Rules: ${rules.length}`}
+          </Button>
+        </Tooltip>
         <Button
+          size="small"
           startIcon={<AddIcon />}
           disabled={rulesDisabled}
           onClick={() => {
@@ -516,10 +528,18 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         >
           Add rule
         </Button>
-        <IconButton aria-label="Triage help" onClick={(event) => setHelpAnchor(event.currentTarget)}>
-          <HelpOutlineIcon />
+        <Box sx={{ flex: 1 }} />
+        {scan && (
+          <>
+            <CountPill label="Matched" color="error.main" count={counts.matched} />
+            <CountPill label="No match" color="success.main" count={counts["no-match"]} />
+            <CountPill label="Not evaluated" color="text.disabled" count={counts["not-evaluated"]} />
+          </>
+        )}
+        <IconButton size="small" aria-label="Triage help" onClick={(event) => setHelpAnchor(event.currentTarget)}>
+          <HelpOutlineIcon fontSize="small" />
         </IconButton>
-        {busy && <CircularProgress size={22} />}
+        {busy && <CircularProgress size={18} />}
       </Stack>
       <Popover
         open={Boolean(helpAnchor)}
@@ -550,49 +570,37 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         onChange={(event) => void openChosenFile(event.target.files)}
       />
 
-      {error && <Alert severity="error">{error}</Alert>}
-      {warning && <Alert severity="warning">{warning}</Alert>}
-      {notice && <Alert severity="info">{notice}</Alert>}
-      {restoredFromLastScan && (
-        <Alert severity="info">
-          Restored from last scan snapshot.
-        </Alert>
-      )}
-
-      {!scan && lastScan && (
-        <Typography variant="caption" color="text.secondary">
-          {`Last scan ${new Date(lastScan.scannedAtUtc).toLocaleString()} · manifest ${shortToken(lastScan.manifestId)} · rules ${shortToken(lastScan.rulesVersion)} · parser ${lastScan.parserVersion ?? "unknown"}${lastScan.folderPath ? ` · ${lastScan.folderPath}` : ""}`}
-        </Typography>
-      )}
-
-      <Drawer
-        anchor="right"
-        open={rulesOpen && !rulesPinned}
-        onClose={() => setRulesOpen(false)}
-        slotProps={{ paper: { "aria-label": "Triage rules", sx: { width: { xs: "100%", sm: 520 }, maxWidth: "100%", p: 2, overflow: "hidden" } } }}
-      >
-        {rulesPanelContent}
-      </Drawer>
-
-      {scan && shown.length > 0 && (
-        <Typography variant="body2" color="text.secondary" aria-label="File status summary">
-          {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
-        </Typography>
-      )}
+      <Stack spacing={1} sx={{ px: 1, "&:not(:empty)": { pt: 1 } }}>
+        {error && <Alert severity="error">{error}</Alert>}
+        {warning && <Alert severity="warning">{warning}</Alert>}
+        {notice && <Alert severity="info">{notice}</Alert>}
+        {restoredFromLastScan && (
+          <Alert severity="info">
+            Restored from last scan snapshot.
+          </Alert>
+        )}
+        {!scan && lastScan && (
+          <Typography variant="caption" color="text.secondary">
+            {`Last scan ${new Date(lastScan.scannedAtUtc).toLocaleString()} · manifest ${shortToken(lastScan.manifestId)} · rules ${shortToken(lastScan.rulesVersion)} · parser ${lastScan.parserVersion ?? "unknown"}${lastScan.folderPath ? ` · ${lastScan.folderPath}` : ""}`}
+          </Typography>
+        )}
+      </Stack>
 
       <Box
         sx={{
           display: "flex",
           flexDirection: { xs: "column", md: "row" },
           alignItems: "stretch",
-          gap: 2,
+          gap: 1,
+          p: 1,
           minWidth: 0,
           flex: 1,
           minHeight: 0,
         }}
       >
+      <ToolWindow title="Triage results" grow>
       {scan ? (
-        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" }}>
+        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", p: 1.5 }}>
           {scan.truncated && (
             <Alert severity="warning">
               {scan.omittedFileCount.toLocaleString()} more CSV file{scan.omittedFileCount === 1 ? "" : "s"} were left out of this scan.
@@ -630,31 +638,144 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           )}
         </Stack>
       ) : (
-        <Box sx={{ flex: 1 }} />
-      )}
-      {rulesPinned && (
-        <Box
-          role="complementary"
-          aria-label="Pinned triage rules"
-          sx={{
-            width: { xs: "100%", md: 420 },
-            flexShrink: 0,
-            p: 2,
-            border: 1,
-            borderColor: "divider",
-            borderRadius: 1,
-            display: "flex",
-            flexDirection: "column",
-            maxHeight: { xs: "70vh", md: "none" },
-            minHeight: 0,
-            overflow: "hidden",
-          }}
-        >
-          {rulesPanelContent}
+        <Box sx={{ flex: 1, p: 1.5 }}>
+          <Typography variant="body2" color="text.secondary">
+            Choose CSV files to see them here.
+          </Typography>
         </Box>
       )}
+      </ToolWindow>
+      {rulesOpen ? (
+        <ToolWindow
+          title="Triage rules"
+          ariaLabel="Triage rules"
+          role="complementary"
+          width={{ xs: "100%", md: 420 }}
+        >
+          {rulesPanelContent}
+        </ToolWindow>
+      ) : (
+        <Stack
+          role="complementary"
+          aria-label="Triage rules (collapsed)"
+          sx={{
+            alignItems: "center",
+            flex: "0 0 auto",
+            width: { xs: "100%", md: 40 },
+            border: 1,
+            borderColor: "divider",
+            bgcolor: "action.hover",
+          }}
+        >
+          <Tooltip title="Expand rules" placement="left">
+            <IconButton aria-label="Expand rules" onClick={() => setRulesOpen(true)} sx={{ my: 0.5 }}>
+              <ChevronLeftIcon />
+            </IconButton>
+          </Tooltip>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: { xs: "none", md: "block" }, writingMode: "vertical-rl", py: 1, userSelect: "none" }}
+          >
+            {`Rules (${rules.length})`}
+          </Typography>
+        </Stack>
+      )}
       </Box>
+
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{ px: 1.5, py: 0.25, borderTop: 1, borderColor: "divider", bgcolor: "primary.main", color: "primary.contrastText" }}
+      >
+        <Typography variant="caption" sx={{ flex: 1 }}>{busy ? "Working…" : "Ready"}</Typography>
+        {scan && shown.length > 0 && (
+          <Typography variant="caption" aria-label="File status summary">
+            {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
+          </Typography>
+        )}
+        <Typography variant="caption">{`${shown.length} ${shown.length === 1 ? "file" : "files"}`}</Typography>
+      </Stack>
     </Stack>
+  );
+}
+
+interface ToolWindowHeaderProps {
+  title: string;
+  children?: ReactNode;
+}
+
+function ToolWindowHeader({ title, children }: ToolWindowHeaderProps) {
+  return (
+    <Stack
+      direction="row"
+      sx={{
+        alignItems: "center",
+        px: 1.5,
+        py: 0.25,
+        borderBottom: 1,
+        borderColor: "divider",
+        bgcolor: "action.hover",
+        flexShrink: 0,
+      }}
+    >
+      <Typography variant="subtitle2" sx={{ flex: 1 }}>{title}</Typography>
+      {children}
+    </Stack>
+  );
+}
+
+interface ToolWindowProps {
+  title: string;
+  children: ReactNode;
+  grow?: boolean;
+  ariaLabel?: string;
+  role?: string;
+  width?: { xs: string; md: number };
+}
+
+function ToolWindow({ title, children, grow, ariaLabel, role, width }: ToolWindowProps) {
+  return (
+    <Box
+      role={role}
+      aria-label={ariaLabel}
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        flex: grow ? 1 : "0 0 auto",
+        width: grow ? undefined : width,
+        minWidth: 0,
+        minHeight: 0,
+        maxHeight: { xs: grow ? "none" : "70vh", md: "none" },
+        border: 1,
+        borderColor: "divider",
+        overflow: "hidden",
+      }}
+    >
+      {grow && <ToolWindowHeader title={title} />}
+      {children}
+    </Box>
+  );
+}
+
+interface CountPillProps {
+  label: string;
+  color: string;
+  count: number;
+}
+
+function CountPill({ label, color, count }: CountPillProps) {
+  return (
+    <Tooltip title={label}>
+      <Stack
+        direction="row"
+        spacing={0.75}
+        sx={{ alignItems: "center", px: 0.75, py: 0.25, border: 1, borderColor: "divider", borderRadius: 0.5 }}
+      >
+        <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: color }} />
+        <Typography variant="caption">{count}</Typography>
+      </Stack>
+    </Tooltip>
   );
 }
 

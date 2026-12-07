@@ -21,7 +21,7 @@ describe("AppSettingsPanel", () => {
     await user.click(screen.getByRole("switch", { name: "Dark mode" }));
     expect(toggled).toBe(1);
 
-    await user.click(screen.getByRole("switch", { name: "Pin the rules panel beside the charts" }));
+    await user.click(screen.getByRole("switch", { name: "Open the rules drawer by default" }));
     expect(localStorage.getItem("metricbreak-triage-rules-pinned")).toBe("true");
     expect(screen.getByText("Danger zone")).toBeInTheDocument();
   });

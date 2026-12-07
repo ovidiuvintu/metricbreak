@@ -90,8 +90,8 @@ export function ProjectDashboard({
         }}
       >
         <Box>
-          <Typography variant="h4">Project Workspace</Typography>
-          <Typography color="text.secondary">
+          <Typography variant="h6">Project Workspace</Typography>
+          <Typography variant="body2" color="text.secondary">
             Manage recorded time-series investigations.
           </Typography>
         </Box>
