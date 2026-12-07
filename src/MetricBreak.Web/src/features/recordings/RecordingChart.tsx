@@ -287,6 +287,7 @@ export function RecordingChart({
   );
 
   const chartRef = useRef<ReactECharts>(null);
+  const [readyChart, setReadyChart] = useState<EChartsType | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [plotFrame, setPlotFrame] = useState<ChartPlotFrame | null>(null);
   const plotAreaRef = useRef<HTMLDivElement>(null);
@@ -1198,20 +1199,22 @@ export function RecordingChart({
 
   useEffect(() => {
     const pending = pendingViewportRestoreRef.current;
-    if (!pending || loading || samples.length === 0 || pageStart !== pending.pageStart) {
+    if (!pending || loading || samples.length === 0 || pageStart !== pending.pageStart ||
+        !readyChart || readyChart.isDisposed() ||
+        chartRef.current?.getEchartsInstance() !== readyChart) {
       return;
     }
 
+    // echarts-for-react replaces its temporary instance before onChartReady.
+    // Restoring earlier loses the zoom when the final instance is initialized.
     pendingViewportRestoreRef.current = null;
-    withChart((chart) => {
-      applyViewportPercents(
-        chart,
-        pending.dataZoomStartPercent,
-        pending.dataZoomEndPercent,
-      );
-    });
+    applyViewportPercents(
+      readyChart,
+      pending.dataZoomStartPercent,
+      pending.dataZoomEndPercent,
+    );
     manualPageRef.current = false;
-  }, [loading, samples, pageStart]);
+  }, [loading, samples, pageStart, readyChart, restoreChartViewportRequestId]);
 
   useEffect(() => {
     if (!registerChartViewportReader) return;
@@ -1489,6 +1492,7 @@ export function RecordingChart({
   // This also handles clicks on empty areas of the plot.
   const handleChartReady = useCallback(
     (chart: EChartsType) => {
+      setReadyChart(chart);
       keepPointerVisible(chart);
       const chartDom = chart.getDom();
 

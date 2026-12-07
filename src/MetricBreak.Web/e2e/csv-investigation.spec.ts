@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import type { ExportInvestigationRequest } from "../src/features/investigations/investigationTypes.ts";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 // Unique per run: retries and repeats share one API and data folder.
 const investigationName = `E2E pressure investigation ${Date.now()}`;
 
 test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }) => {
+  test.setTimeout(60_000);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recording Dashboard" })).toBeVisible();
 
@@ -39,8 +41,15 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await page.getByRole("button", { name: "Save as investigation" }).click();
   const saveDialog = page.getByRole("dialog");
   await saveDialog.getByRole("textbox", { name: "Investigation name" }).fill(investigationName);
+  const exportRequest = page.waitForRequest(request =>
+    request.method() === "POST" && /\/api\/sessions\/[^/]+\/export/.test(request.url()));
   await saveDialog.getByRole("button", { name: "Save as investigation" }).click();
   await expect(page.getByText(`Saved investigation ${investigationName}.`)).toBeVisible();
+  const exported: ExportInvestigationRequest = (await exportRequest).postDataJSON();
+  const savedViewport = exported.uiState?.chartViewport;
+  expect(savedViewport).toBeTruthy();
+  if (!savedViewport) throw new Error("The investigation must save its chart viewport.");
+  expect(savedViewport.dataZoomEndPercent - savedViewport.dataZoomStartPercent).toBeLessThan(100);
 
   // Reopen from the saved list in a fresh browser context, so nothing comes from
   // in-memory state or browser storage. Only what the API saved can bring it back.
@@ -60,4 +69,36 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await reopened.getByRole("tab", { name: "Breakpoints" }).click();
   await expect(reopened.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeVisible();
   await returning.close();
+
+  // Reload restores the active investigation. Reopening it without edits must
+  // not show a false unsaved-changes prompt or lose the saved zoom.
+  await page.reload();
+  await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
+  await page.getByRole("button", { name: "Investigations" }).click();
+  await page.getByRole("button", { name: new RegExp(`^${investigationName}`) })
+    .getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
+  await expect(page.getByText(/1 bookmark/)).toBeVisible();
+
+  const resaveRequest = page.waitForRequest(request =>
+    request.method() === "POST" && /\/api\/sessions\/[^/]+\/export/.test(request.url()));
+  await page.getByRole("button", { name: "Save investigation", exact: true }).click();
+  const resaveDialog = page.getByRole("dialog");
+  await resaveDialog.getByRole("button", { name: "Save investigation", exact: true }).click();
+  await expect(resaveDialog).toHaveCount(0);
+  const resaved: ExportInvestigationRequest = (await resaveRequest).postDataJSON();
+  expect(resaved.uiState?.chartViewport?.pageStart).toBe(savedViewport.pageStart);
+  expect(resaved.uiState?.chartViewport?.dataZoomStartPercent).toBeCloseTo(savedViewport.dataZoomStartPercent, 6);
+  expect(resaved.uiState?.chartViewport?.dataZoomEndPercent).toBeCloseTo(savedViewport.dataZoomEndPercent, 6);
+
+  // A genuine zoom change still requires confirmation before reopening.
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await page.getByRole("button", { name: "Investigations" }).click();
+  await page.getByRole("button", { name: new RegExp(`^${investigationName}`) })
+    .getByRole("button", { name: "Open", exact: true }).click();
+  const unsavedDialog = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
+  await expect(unsavedDialog).toBeVisible();
+  await unsavedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(unsavedDialog).toHaveCount(0);
 });

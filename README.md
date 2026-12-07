@@ -401,7 +401,7 @@ npm --prefix src/MetricBreak.Web run check
 
 `check` runs ESLint and then the Vitest suite. `npm run lint` and `npm run test:run` still run each half on its own.
 
-The browser test imports a CSV, hits a breakpoint, bookmarks the hit, saves the investigation, and reopens it from a fresh browser session. It starts its own API and web server on ports 5169 and 5273, and stores its data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run it:
+The browser test imports a CSV, hits a breakpoint, bookmarks the hit, saves the investigation, and reopens it from a fresh browser session. It also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. It starts its own API and web server on ports 5169 and 5273, and stores its data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run it:
 
 ```powershell
 npm --prefix src/MetricBreak.Web run e2e:install
