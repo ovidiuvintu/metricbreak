@@ -69,6 +69,27 @@ public sealed class ReplaySessionBreakpointTests
     }
 
     [Fact]
+    public void StatefulComposite_OverlappingHoldsAreStableInBothDirections()
+    {
+        var session = CreateSession(0, 6, 6, 9, 9, 6, 9, 9, 0);
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(_pressureChannelId, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(_pressureChannelId, ComparisonOperator.GreaterThan, 8)
+        ]);
+        var breakpoints = new BreakpointCollection();
+        breakpoints.Add(rule);
+
+        var hits = session.FindBreakpointHitsInRange([rule], 0, 9);
+        Assert.Equal(new long[] { 3, 6 }, hits.Select(hit => hit.SampleSequence));
+        Assert.All(hits, hit => Assert.Equal(1, hit.WindowStartSampleIndex));
+        Assert.Equal(3, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Equal(6, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Equal(3, session.RunBackwardToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Equal(6, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+    }
+
+    [Fact]
     public void FindBreakpointHitsInRange_ListsHitsWithoutMovingCursor()
     {
         var session = CreateSession(
