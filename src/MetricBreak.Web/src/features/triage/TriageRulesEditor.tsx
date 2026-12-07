@@ -25,6 +25,7 @@ interface TriageRulesEditorProps {
   channelNames?: string[];
   disabled?: boolean;
   onChange: (rules: TriageRuleDraft[]) => void;
+  onCommit?: (rules: TriageRuleDraft[]) => void;
 }
 
 export function TriageRulesEditor({
@@ -32,11 +33,14 @@ export function TriageRulesEditor({
   channelNames = [],
   disabled = false,
   onChange,
+  onCommit,
 }: TriageRulesEditorProps) {
   const [expandedId, setExpandedId] = useState<string | null>(() => rules.at(-1)?.id ?? null);
 
-  function update(id: string, patch: Partial<TriageRuleDraft>) {
-    onChange(rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)));
+  function update(id: string, patch: Partial<TriageRuleDraft>, commit = false) {
+    const next = rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule));
+    onChange(next);
+    if (commit) onCommit?.(next);
   }
 
   return (
@@ -51,15 +55,17 @@ export function TriageRulesEditor({
           disabled={disabled}
           onClick={() => {
             const rule = createRuleDraft();
+            const next = [...rules, rule];
             setExpandedId(rule.id);
-            onChange([...rules, rule]);
+            onChange(next);
+            onCommit?.(next);
           }}
         >
           Add rule
         </Button>
       </Stack>
-      <Typography variant="body2" color="text.secondary">
-        Complete rules are applied automatically. With no rules, a scan lists metadata only.
+        <Typography variant="body2" color="text.secondary">
+        A typed value is applied when you leave the field. With no rules, a scan lists metadata only.
       </Typography>
       {rules.length === 0 ? null : (
         <Stack spacing={1}>
@@ -89,7 +95,11 @@ export function TriageRulesEditor({
                       size="small"
                       color="inherit"
                       disabled={disabled}
-                      onClick={() => onChange(rules.filter((item) => item.id !== rule.id))}
+                      onClick={() => {
+                        const next = rules.filter((item) => item.id !== rule.id);
+                        onChange(next);
+                        onCommit?.(next);
+                      }}
                     >
                       Remove
                     </Button>
@@ -112,7 +122,7 @@ export function TriageRulesEditor({
                       label="Type"
                       value={rule.kind}
                       disabled={disabled}
-                      onChange={(event) => update(rule.id, { kind: event.target.value as TriageRuleKind })}
+                      onChange={(event) => update(rule.id, { kind: event.target.value as TriageRuleKind }, true)}
                     >
                       {ruleKindOptions.map((option) => (
                         <MenuItem key={option.value} value={option.value}>
@@ -124,7 +134,8 @@ export function TriageRulesEditor({
                       rule={rule}
                       channelNames={channelNames}
                       disabled={disabled}
-                      onChange={(patch) => update(rule.id, patch)}
+                      onChange={(patch, commit) => update(rule.id, patch, commit)}
+                      onBlur={() => onCommit?.(rules)}
                     />
                     {pending && (
                       <Typography variant="body2" color="text.secondary" sx={{ gridColumn: "1 / -1" }}>
@@ -218,11 +229,13 @@ function RuleFields({
   channelNames,
   disabled,
   onChange,
+  onBlur,
 }: {
   rule: TriageRuleDraft;
   channelNames: string[];
   disabled: boolean;
-  onChange: (patch: Partial<TriageRuleDraft>) => void;
+  onChange: (patch: Partial<TriageRuleDraft>, commit?: boolean) => void;
+  onBlur: () => void;
 }) {
   const needsChannel = rule.kind === "Condition"
     || rule.kind === "RequiredChannel"
@@ -250,7 +263,7 @@ function RuleFields({
           channelNames={channelNames}
           emptyLabel={rule.kind === "MissingData" ? "Any timestamp gap" : undefined}
           disabled={disabled}
-          onChange={(channelName) => onChange({ channelName })}
+          onChange={(channelName) => onChange({ channelName }, true)}
         />
       )}
       {rule.kind === "Condition" && (
@@ -261,7 +274,7 @@ function RuleFields({
               conditionMode,
               ...(conditionMode === "RateOfChange" && ["Changed", "RisingEdge", "FallingEdge"].includes(rule.operator)
                 ? { operator: "GreaterThan" as const } : {}),
-            });
+            }, true);
           }}>
           <MenuItem value="None">Threshold</MenuItem>
           <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
@@ -270,17 +283,17 @@ function RuleFields({
       )}
       {rule.kind === "Condition" && (
         <TextField size="small" type="number" label="Min Hold (sec)" value={rule.holdSeconds ?? ""}
-          disabled={disabled} fullWidth onChange={(event) => onChange({ holdSeconds: event.target.value })} />
+          disabled={disabled} fullWidth onChange={(event) => onChange({ holdSeconds: event.target.value })} onBlur={onBlur} />
       )}
       {rule.kind === "Condition" && mode === "Flatline" && (
         <TextField size="small" type="number" label="Tolerance"
           value={rule.tolerance ?? "0"} disabled={disabled} fullWidth
-          onChange={(event) => onChange({ tolerance: event.target.value })} />
+          onChange={(event) => onChange({ tolerance: event.target.value })} onBlur={onBlur} />
       )}
       {rule.kind === "Condition" && mode === "RateOfChange" && (
         <TextField size="small" type="number" label="Lookback Samples"
           value={rule.lookbackSamples ?? "1"} disabled={disabled} fullWidth
-          onChange={(event) => onChange({ lookbackSamples: event.target.value })} />
+          onChange={(event) => onChange({ lookbackSamples: event.target.value })} onBlur={onBlur} />
       )}
       {needsOperator && (
         <TextField
@@ -289,7 +302,7 @@ function RuleFields({
           label="Operator"
           value={rule.operator}
           disabled={disabled}
-          onChange={(event) => onChange({ operator: event.target.value as ComparisonOperator })}
+          onChange={(event) => onChange({ operator: event.target.value as ComparisonOperator }, true)}
           fullWidth
         >
           {conditionOperators.filter((option) => mode === "None" ||
@@ -307,6 +320,7 @@ function RuleFields({
           value={rule.threshold}
           disabled={disabled}
           onChange={(event) => onChange({ threshold: event.target.value })}
+          onBlur={onBlur}
           fullWidth
         />
       )}
@@ -318,6 +332,7 @@ function RuleFields({
           value={rule.value}
           disabled={disabled}
           onChange={(event) => onChange({ value: event.target.value })}
+          onBlur={onBlur}
           fullWidth
         />
       )}
@@ -328,6 +343,7 @@ function RuleFields({
           value={rule.minimumSeconds}
           disabled={disabled}
           onChange={(event) => onChange({ minimumSeconds: event.target.value })}
+          onBlur={onBlur}
           fullWidth
         />
       )}
@@ -338,6 +354,7 @@ function RuleFields({
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}
+          onBlur={onBlur}
           fullWidth
         />
       )}
@@ -348,6 +365,7 @@ function RuleFields({
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}
+          onBlur={onBlur}
           fullWidth
         />
       )}
@@ -358,6 +376,7 @@ function RuleFields({
           value={rule.durationSeconds}
           disabled={disabled}
           onChange={(event) => onChange({ durationSeconds: event.target.value })}
+          onBlur={onBlur}
           fullWidth
         />
       )}

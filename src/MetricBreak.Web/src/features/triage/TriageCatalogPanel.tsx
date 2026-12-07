@@ -52,6 +52,12 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [busy, setBusy] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [rules, setRules] = useState<TriageRuleDraft[]>(restoredSession?.rules ?? []);
+  const [committedRules, setCommittedRules] = useState(rules);
+  const rulesCommit = useRef(0);
+  function commitRules(next: TriageRuleDraft[]) {
+    rulesCommit.current += 1;
+    setCommittedRules(next);
+  }
   const [rulesOpen, setRulesOpen] = useState(false);
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null);
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
@@ -201,6 +207,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     files: File[],
     ruleRequests: TriageRuleRequest[],
     accept: (scanResult: TriageScan) => void,
+    lock = true,
   ) {
     const key = JSON.stringify(ruleRequests);
     appliedRulesKey.current = key;
@@ -212,7 +219,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       body.append("rules", JSON.stringify(ruleRequests));
     }
 
-    setBusy(true);
+    if (lock) setBusy(true);
     setError(null);
     try {
       accept(await triageApi.scanFiles(body));
@@ -224,7 +231,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       }
       setError(err instanceof Error ? err.message : "Unable to scan those files.");
     } finally {
-      setBusy(false);
+      if (lock) setBusy(false);
     }
   }
 
@@ -263,28 +270,25 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   }
 
   useEffect(() => {
-    if (scan?.folderPath) return;
+    if (rulesCommit.current === 0 || scan?.folderPath) return;
     const files = Object.values(uploadedFiles);
     if (files.length === 0) return;
-    const parsed = rulesFromDrafts(rules);
+    const parsed = rulesFromDrafts(committedRules);
     if ("error" in parsed) return;
     const key = JSON.stringify(parsed.rules);
     if (key === appliedRulesKey.current) return;
 
-    const timeout = window.setTimeout(() => {
-      void scanUploaded(files, parsed.rules, (added) => {
-        rememberScan(added);
-        const byDisplayPath: Record<string, File> = {};
-        for (const file of files) {
-          byDisplayPath[normalizeDisplayPath(file.webkitRelativePath || file.name)] = file;
-        }
-        setUploadedFiles(byDisplayPath);
-      });
-    }, 400);
-    return () => window.clearTimeout(timeout);
-  // Finished rules are applied to the files already chosen.
+    void scanUploaded(files, parsed.rules, (added) => {
+      rememberScan(added);
+      const byDisplayPath: Record<string, File> = {};
+      for (const file of files) {
+        byDisplayPath[normalizeDisplayPath(file.webkitRelativePath || file.name)] = file;
+      }
+      setUploadedFiles(byDisplayPath);
+    }, false);
+  // A typed threshold is committed when the field is left, so this does not run between keystrokes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rules, uploadedFiles, scan?.folderPath]);
+  }, [committedRules, uploadedFiles, scan?.folderPath]);
 
   async function refreshStale(manifestId: string) {
     try {
@@ -463,7 +467,11 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           startIcon={<AddIcon />}
           disabled={rulesDisabled}
           onClick={() => {
-            setRules(current => [...current, createRuleDraft()]);
+            setRules(current => {
+              const next = [...current, createRuleDraft()];
+              commitRules(next);
+              return next;
+            });
             setRulesOpen(true);
           }}
         >
@@ -533,6 +541,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           channelNames={channelNames}
           disabled={rulesDisabled}
           onChange={setRules}
+          onCommit={commitRules}
         />
       </Drawer>
 

@@ -475,7 +475,10 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.click(screen.getByRole("button", { name: "Rules: 1" }));
     expect(screen.getByText("Rule 1 needs a missing-data duration greater than zero.")).toBeInTheDocument();
 
-    await user.type(screen.getByRole("textbox", { name: "Longer than (seconds)" }), "5");
+    const duration = screen.getByRole("textbox", { name: "Longer than (seconds)" });
+    await user.type(duration, "5");
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
+    await user.tab();
     await waitFor(() => expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(2));
     expect(String(triageApiMocks.scanFiles.mock.calls[1][0].get("rules"))).toContain("MissingData");
   });
