@@ -40,6 +40,8 @@ The sidebar has two groups:
 1. Dashboard, Projects, and Settings.
 2. The current workspace: Recordings, Triage, and Investigations.
 
+For step-by-step examples, see the [customer tutorials](docs/tutorials/README.md): a project-free investigation, a project-based incident review, and multi-file triage.
+
 ## Why MetricBreak?
 
 MetricBreak is designed for **post-event investigation**, not live monitoring or dashboard construction.
