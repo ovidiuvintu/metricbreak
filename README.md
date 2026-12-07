@@ -327,6 +327,8 @@ Dashboard
 
 The replay engine, recording model, and breakpoint evaluation are independent of projects. Projects organize references and saved investigation state; they do not own or silently delete the original recording source.
 
+The web UI keeps replay and navigation orchestration in its feature containers, with separate components for investigation saving, bookmark lists, and sampling health. Chart paging calculations and analysis formatting live in independently testable modules. These boundaries simplify maintenance without changing replay behavior or implying a measured rendering-speed improvement.
+
 ## Design principles
 
 1. **Deterministic by default.** Identical recordings, rules, and sample positions produce identical evaluations regardless of navigation direction.

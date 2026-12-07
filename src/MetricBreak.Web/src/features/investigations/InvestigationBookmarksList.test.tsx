@@ -1,0 +1,50 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { InvestigationBookmarksList } from "./InvestigationBookmarksList";
+import type { InvestigationBookmark } from "./investigationTypes";
+
+const bookmark: InvestigationBookmark = {
+  bookmarkId: "bookmark-1", investigationId: "investigation-1", sampleSequence: 10,
+  timestampNanoseconds: 10_000_000_000, title: " Pressure rise ", annotation: "Check the lead-up",
+  createdAtUtc: "2026-11-08T10:00:00Z", modifiedAtUtc: "2026-11-08T10:00:00Z",
+};
+
+function props() {
+  return {
+    bookmarks: [bookmark], loading: false, disabled: false, saved: true,
+    timestampOrigin: "Elapsed" as const, onSeek: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(),
+  };
+}
+
+describe("InvestigationBookmarksList", () => {
+  it("preserves seek, edit and delete actions and annotations", async () => {
+    const handlers = props();
+    const user = userEvent.setup();
+    render(<InvestigationBookmarksList {...handlers} />);
+    expect(screen.getByText("Check the lead-up")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Pressure rise/ }));
+    expect(handlers.onSeek).toHaveBeenCalledWith(10);
+    await user.click(screen.getByRole("button", { name: "Edit bookmark" }));
+    expect(handlers.onEdit).toHaveBeenCalledWith(bookmark);
+    await user.click(screen.getByRole("button", { name: "Delete bookmark" }));
+    expect(handlers.onDelete).toHaveBeenCalledWith("bookmark-1");
+  });
+
+  it("disables all actions while busy", () => {
+    render(<InvestigationBookmarksList {...props()} disabled />);
+    expect(screen.getByRole("button", { name: /Pressure rise/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Edit bookmark" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete bookmark" })).toBeDisabled();
+  });
+
+  it("distinguishes draft, saved-empty, and loading states", () => {
+    const { rerender } = render(<InvestigationBookmarksList {...props()} bookmarks={[]} saved={false} />);
+    expect(screen.getByText("Bookmarks stay in this draft until you save the investigation.")).toBeInTheDocument();
+    rerender(<InvestigationBookmarksList {...props()} bookmarks={[]} />);
+    expect(screen.getByText("No bookmarks yet. Pause at an interesting sample and add one.")).toBeInTheDocument();
+    rerender(<InvestigationBookmarksList {...props()} loading />);
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.queryByText("Pressure rise")).not.toBeInTheDocument();
+  });
+});

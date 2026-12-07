@@ -6,7 +6,6 @@ import {
   Checkbox,
   CircularProgress,
   FormControlLabel,
-  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -22,13 +21,9 @@ import type { ChannelMetadata } from "../recordings/channelMetadata";
 import type { SessionState } from "../recordings/sessionTypes";
 import { analysisApi } from "./analysisApi";
 import { EventAnalysisSection, RecordingComparisonSection } from "./HitAnalysis";
-import type {
-  ChannelCoverage,
-  ChannelWindowSummary,
-  SamplingGap,
-  SamplingHealth,
-  WindowAnalysis,
-} from "./analysisTypes";
+import { SamplingSection, SequenceLink } from "./SamplingSection";
+import { cadenceToNanoseconds, formatMeasure, formatOptional, formatTimestamp, type CadenceUnit } from "./analysisFormatting";
+import type { ChannelWindowSummary, WindowAnalysis } from "./analysisTypes";
 
 interface AnalysisPanelProps {
   session: SessionState | null;
@@ -45,7 +40,6 @@ interface AnalysisPanelProps {
 }
 
 const visibleComparisons = 8;
-type CadenceUnit = "s" | "ms" | "min";
 
 export function AnalysisPanel({
   session,
@@ -487,261 +481,6 @@ export function AnalysisPanel({
   );
 }
 
-function SamplingSection({
-  sampling,
-  origin,
-  cadenceInput,
-  cadenceUnit,
-  loading,
-  onCadenceInput,
-  onCadenceUnit,
-  onApplyCadence,
-  onClearCadence,
-  onInspectSample,
-}: {
-  sampling: SamplingHealth;
-  origin: SessionState["timestampOrigin"];
-  cadenceInput: string;
-  cadenceUnit: CadenceUnit;
-  loading: boolean;
-  onCadenceInput: (value: string) => void;
-  onCadenceUnit: (unit: CadenceUnit) => void;
-  onApplyCadence: () => void;
-  onClearCadence: () => void;
-  onInspectSample: (sequence: number) => void;
-}) {
-  const completeChannels = sampling.channelCount - sampling.missingChannels.length;
-  return (
-    <Stack spacing={1.5}>
-      <Box>
-        <Typography variant="h6">Data health</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Recording span, observed spacing, duplicate timestamps, missing values, and gaps.
-          Duplicate samples stay in the recording.
-        </Typography>
-      </Box>
-
-      <Typography variant="body2">
-        {formatTimestamp(sampling.startTimestampNanoseconds, origin)}
-        {" – "}
-        {formatTimestamp(sampling.endTimestampNanoseconds, origin)}
-        {" · "}
-        {formatDuration(durationBetween(
-          sampling.startTimestampNanoseconds,
-          sampling.endTimestampNanoseconds,
-        ))}
-        {" · "}
-        {sampling.sampleCount.toLocaleString()} samples
-      </Typography>
-
-      <Typography variant="body2">
-        {sampling.positiveIntervalCount === 0
-          ? "No positive interval between samples."
-          : (
-            <>
-              Observed intervals: min {formatDuration(sampling.intervalMinimumNanoseconds)}
-              {" · "}
-              median {formatDuration(sampling.intervalMedianNanoseconds)}
-              {" · "}
-              most common {formatDuration(sampling.intervalModeNanoseconds)}
-              {" ("}
-              {sampling.intervalModeCount.toLocaleString()}
-              {" of "}
-              {sampling.positiveIntervalCount.toLocaleString()}
-              {") · "}
-              max {formatDuration(sampling.intervalMaximumNanoseconds)}
-            </>
-          )}
-      </Typography>
-
-      <Typography variant="body2">
-        {cadenceSentence(sampling)}
-      </Typography>
-
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-        <TextField
-          size="small"
-          label="Expected interval"
-          value={cadenceInput}
-          onChange={(event) => onCadenceInput(event.target.value)}
-          sx={{ width: 160 }}
-        />
-        <TextField
-          select
-          size="small"
-          label="Unit"
-          value={cadenceUnit}
-          onChange={(event) => onCadenceUnit(event.target.value as CadenceUnit)}
-          sx={{ width: 130 }}
-        >
-          <MenuItem value="ms">milliseconds</MenuItem>
-          <MenuItem value="s">seconds</MenuItem>
-          <MenuItem value="min">minutes</MenuItem>
-        </TextField>
-        <Button size="small" variant="outlined" onClick={onApplyCadence} disabled={loading}>
-          Declare
-        </Button>
-        {sampling.cadenceSource === "declared" && (
-          <Button size="small" onClick={onClearCadence} disabled={loading}>
-            Clear declared interval
-          </Button>
-        )}
-      </Stack>
-
-      <Box>
-        <Typography variant="subtitle2">Duplicate timestamps</Typography>
-        {sampling.duplicateGroupCount === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            No duplicate timestamps.
-          </Typography>
-        ) : (
-          <>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-              {sampling.duplicateGroupCount.toLocaleString()} timestamps are shared by{" "}
-              {sampling.duplicateSampleCount.toLocaleString()} samples. Each sample is kept.
-            </Typography>
-            <TableContainer sx={{ maxHeight: 240 }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Timestamp</TableCell>
-                    <TableCell>Samples</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {sampling.duplicates.map((group) => (
-                    <TableRow key={group.timestampNanoseconds} hover>
-                      <TableCell>{formatTimestamp(group.timestampNanoseconds, origin)}</TableCell>
-                      <TableCell>
-                        <SequenceList sequences={group.sequences} onInspectSample={onInspectSample} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </>
-        )}
-      </Box>
-
-      <Box>
-        <Typography variant="subtitle2">Missing channel values</Typography>
-        {sampling.missingChannels.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            Every channel has a value on every sample.
-          </Typography>
-        ) : (
-          <>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-              {completeChannels.toLocaleString()} of {sampling.channelCount.toLocaleString()} channels
-              are complete. The first missing sample opens on the recording.
-            </Typography>
-            <TableContainer sx={{ maxHeight: 240 }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Channel</TableCell>
-                    <TableCell align="right">Missing</TableCell>
-                    <TableCell>First missing</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {sampling.missingChannels.map((channel) => (
-                    <TableRow key={channel.channelId} hover>
-                      <TableCell>{coverageLabel(channel)}</TableCell>
-                      <TableCell align="right">{channel.missingCount.toLocaleString()}</TableCell>
-                      <TableCell>
-                        <SequenceLink sequence={channel.firstSequence} onInspectSample={onInspectSample} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </>
-        )}
-      </Box>
-
-      <Box>
-        <Typography variant="subtitle2">Gaps</Typography>
-        <Typography variant="caption" color="text.secondary">
-          Each gap opens the sample before it and the sample after it.
-          {sampling.missingTimestampCount == null
-            ? " Missing timestamps are not counted until a cadence is confirmed or declared."
-            : ` ${sampling.missingTimestampCount.toLocaleString()} timestamps are missing at the current cadence.`}
-        </Typography>
-        {sampling.gapCount === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            No gaps in the sample spacing.
-          </Typography>
-        ) : (
-          <TableContainer sx={{ maxHeight: 280, mt: 0.5 }}>
-            <Table size="small" stickyHeader>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Before</TableCell>
-                  <TableCell>After</TableCell>
-                  <TableCell>Interval</TableCell>
-                  <TableCell align="right">Missing timestamps</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {sampling.gaps.map((gap) => (
-                  <TableRow key={`${gap.beforeSequence}:${gap.afterSequence}`} hover>
-                    <TableCell>
-                      <SequenceLink sequence={gap.beforeSequence} onInspectSample={onInspectSample} />
-                    </TableCell>
-                    <TableCell>
-                      <SequenceLink sequence={gap.afterSequence} onInspectSample={onInspectSample} />
-                    </TableCell>
-                    <TableCell>{gapIntervalLabel(gap)}</TableCell>
-                    <TableCell align="right">
-                      {gap.missingTimestamps == null ? "—" : gap.missingTimestamps.toLocaleString()}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </Box>
-    </Stack>
-  );
-}
-
-function cadenceSentence(sampling: SamplingHealth): string {
-  if (sampling.cadenceSource === "declared" && sampling.cadenceNanoseconds) {
-    return `Declared cadence: ${formatDuration(sampling.cadenceNanoseconds)}. Missing timestamps use this interval.`;
-  }
-  if (sampling.cadenceSource === "confirmed" && sampling.cadenceNanoseconds) {
-    return `Confirmed cadence: ${formatDuration(sampling.cadenceNanoseconds)}, from the most common interval. Missing timestamps use this interval.`;
-  }
-  return "Intervals do not share one cadence, so missing timestamps are not counted. Declare an expected interval to count them.";
-}
-
-function gapIntervalLabel(gap: SamplingGap): string {
-  if (gap.intervalNanoseconds.startsWith("-")) {
-    return `Clock moved backward ${formatDuration(gap.intervalNanoseconds.slice(1))}`;
-  }
-  return formatDuration(gap.intervalNanoseconds);
-}
-
-function SequenceList({
-  sequences,
-  onInspectSample,
-}: {
-  sequences: number[];
-  onInspectSample: (sequence: number) => void;
-}) {
-  return (
-    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-      {sequences.map((sequence) => (
-        <SequenceLink key={sequence} sequence={sequence} onInspectSample={onInspectSample} />
-      ))}
-    </Box>
-  );
-}
-
 function Extreme({
   value,
   sequence,
@@ -775,98 +514,6 @@ function channelLabel(channel: ChannelWindowSummary): string {
   return channel.unit ? `${channel.name} (${channel.unit})` : channel.name;
 }
 
-function coverageLabel(channel: ChannelCoverage): string {
-  return channel.unit ? `${channel.name} (${channel.unit})` : channel.name;
-}
-
-function formatMeasure(value: number): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
-}
-
-function formatOptional(value: number | null): string {
-  return value == null ? "—" : formatMeasure(value);
-}
-
-function cadenceToNanoseconds(input: string, unit: CadenceUnit): string | null {
-  const value = Number(input);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  const scale = unit === "ms" ? 1_000_000 : unit === "min" ? 60_000_000_000 : 1_000_000_000;
-  const nanoseconds = Math.round(value * scale);
-  if (!Number.isSafeInteger(nanoseconds) || nanoseconds <= 0) return null;
-  return String(nanoseconds);
-}
-
-function durationBetween(start: string, end: string): string {
-  try {
-    return (BigInt(end) - BigInt(start)).toString();
-  } catch {
-    return "0";
-  }
-}
-
-function formatDuration(nanoseconds: string | null): string {
-  if (nanoseconds == null) return "—";
-  let value: bigint;
-  try {
-    value = BigInt(nanoseconds);
-  } catch {
-    return nanoseconds;
-  }
-
-  const sign = value < 0n ? "-" : "";
-  const magnitude = value < 0n ? -value : value;
-  const seconds = magnitude / 1_000_000_000n;
-  const remainder = magnitude % 1_000_000_000n;
-
-  if (seconds === 0n) {
-    const milliseconds = remainder / 1_000_000n;
-    if (milliseconds === 0n) return `${sign}${remainder.toString()} ns`;
-    return `${sign}${milliseconds.toString()} ms`;
-  }
-
-  if (seconds < 60n) {
-    if (remainder === 0n) return `${sign}${seconds.toString()} s`;
-    const milliseconds = (remainder / 1_000_000n).toString().padStart(3, "0").replace(/0+$/, "");
-    return `${sign}${seconds.toString()}.${milliseconds} s`;
-  }
-
-  const minutes = seconds / 60n;
-  const leftoverSeconds = seconds % 60n;
-  if (minutes < 60n) {
-    return leftoverSeconds === 0n
-      ? `${sign}${minutes.toString()} min`
-      : `${sign}${minutes.toString()} min ${leftoverSeconds.toString()} s`;
-  }
-
-  const hours = minutes / 60n;
-  const leftoverMinutes = minutes % 60n;
-  return leftoverMinutes === 0n
-    ? `${sign}${hours.toString()} h`
-    : `${sign}${hours.toString()} h ${leftoverMinutes.toString()} min`;
-}
-
-function formatTimestamp(nanoseconds: string, origin: SessionState["timestampOrigin"]): string {
-  try {
-    const value = BigInt(nanoseconds);
-    if (origin === "Elapsed") {
-      const negative = value < 0n;
-      const magnitude = negative ? -value : value;
-      const seconds = magnitude / 1_000_000_000n;
-      const fraction = (magnitude % 1_000_000_000n)
-        .toString()
-        .padStart(9, "0")
-        .replace(/0+$/, "");
-      const body = fraction.length === 0 ? seconds.toString() : `${seconds}.${fraction}`;
-      return `${negative ? "-" : ""}${body} s`;
-    }
-
-    const date = new Date(Number(value / 1_000_000n));
-    return Number.isNaN(date.getTime()) ? nanoseconds : date.toISOString();
-  } catch {
-    return nanoseconds;
-  }
-}
-
 function renderOtherSummary(channel: ChannelWindowSummary): string {
   if (channel.valueType === "Boolean") {
     return `${channel.trueCount ?? 0} true · ${channel.falseCount ?? 0} false · ${channel.changeCount ?? 0} changes`;
@@ -876,23 +523,4 @@ function renderOtherSummary(channel: ChannelWindowSummary): string {
     ? "no mode"
     : `${channel.mode} (${channel.modeCount ?? 0})`;
   return `${channel.distinctCount ?? 0} distinct · mode ${mode} · ${channel.changeCount ?? 0} changes`;
-}
-
-function SequenceLink({
-  sequence,
-  onInspectSample,
-}: {
-  sequence: number | null;
-  onInspectSample: (sequence: number) => void;
-}) {
-  if (sequence == null) return <span>—</span>;
-  return (
-    <Button
-      size="small"
-      sx={{ minWidth: 0, p: 0, verticalAlign: "baseline" }}
-      onClick={() => onInspectSample(sequence)}
-    >
-      #{sequence.toLocaleString()}
-    </Button>
-  );
 }
