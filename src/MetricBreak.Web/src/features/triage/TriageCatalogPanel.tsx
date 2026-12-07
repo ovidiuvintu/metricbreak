@@ -12,6 +12,8 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutlined";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
@@ -59,6 +61,13 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     setCommittedRules(next);
   }
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesPinned, setRulesPinned] = useState(loadRulesPinned);
+  function togglePinned() {
+    const next = !rulesPinned;
+    setRulesPinned(next);
+    setRulesOpen(false);
+    saveRulesPinned(next);
+  }
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null);
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
   const [sort] = useState<TriageSort>(restoredSession?.sort ?? "priority");
@@ -445,6 +454,33 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const counts = { matched: 0, "no-match": 0, "not-evaluated": 0 };
   for (const file of shown) counts[triageVerdict(file).verdict] += 1;
 
+  const rulesPanelContent = (
+    <>
+      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+        <Typography variant="h6">Triage rules</Typography>
+        <Stack direction="row">
+          <IconButton
+            aria-label={rulesPinned ? "Unpin rules" : "Pin rules"}
+            aria-pressed={rulesPinned}
+            onClick={togglePinned}
+          >
+            {rulesPinned ? <PushPinIcon /> : <PushPinOutlinedIcon />}
+          </IconButton>
+          {!rulesPinned && (
+            <IconButton aria-label="Close rules" onClick={() => setRulesOpen(false)}><CloseIcon /></IconButton>
+          )}
+        </Stack>
+      </Stack>
+      <TriageRulesEditor
+        rules={rules}
+        channelNames={channelNames}
+        disabled={rulesDisabled}
+        onChange={setRules}
+        onCommit={commitRules}
+      />
+    </>
+  );
+
   return (
     <Stack spacing={1.5} sx={{ p: 2, minWidth: 0 }}>
       <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
@@ -528,25 +564,24 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
       <Drawer
         anchor="right"
-        open={rulesOpen}
+        open={rulesOpen && !rulesPinned}
         onClose={() => setRulesOpen(false)}
         slotProps={{ paper: { "aria-label": "Triage rules", sx: { width: { xs: "100%", sm: 520 }, maxWidth: "100%", p: 2 } } }}
       >
-        <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-          <Typography variant="h6">Triage rules</Typography>
-          <IconButton aria-label="Close rules" onClick={() => setRulesOpen(false)}><CloseIcon /></IconButton>
-        </Stack>
-        <TriageRulesEditor
-          rules={rules}
-          channelNames={channelNames}
-          disabled={rulesDisabled}
-          onChange={setRules}
-          onCommit={commitRules}
-        />
+        {rulesPanelContent}
       </Drawer>
 
-      {scan && (
-        <Stack spacing={1.5}>
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: { xs: "column", md: "row" },
+          alignItems: "flex-start",
+          gap: 2,
+          minWidth: 0,
+        }}
+      >
+      {scan ? (
+        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, width: "100%" }}>
           {shown.length > 0 && (
             <Typography variant="body2" color="text.secondary" aria-label="File status summary">
               {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
@@ -588,9 +623,50 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
             </>
           )}
         </Stack>
+      ) : (
+        <Box sx={{ flex: 1 }} />
       )}
+      {rulesPinned && (
+        <Box
+          role="complementary"
+          aria-label="Pinned triage rules"
+          sx={{
+            width: { xs: "100%", md: 420 },
+            flexShrink: 0,
+            p: 2,
+            border: 1,
+            borderColor: "divider",
+            borderRadius: 1,
+            position: { md: "sticky" },
+            top: { md: 0 },
+            maxHeight: { md: "calc(100vh - 120px)" },
+            overflowY: "auto",
+          }}
+        >
+          {rulesPanelContent}
+        </Box>
+      )}
+      </Box>
     </Stack>
   );
+}
+
+const RULES_PINNED_KEY = "metricbreak-triage-rules-pinned";
+
+function loadRulesPinned(): boolean {
+  try {
+    return localStorage.getItem(RULES_PINNED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveRulesPinned(value: boolean) {
+  try {
+    localStorage.setItem(RULES_PINNED_KEY, String(value));
+  } catch {
+    // Storage may be unavailable.
+  }
 }
 
 function mergeFiles(current: TriageFile[], added: TriageFile[]): TriageFile[] {
