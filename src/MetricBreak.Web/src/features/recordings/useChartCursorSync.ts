@@ -318,5 +318,8 @@ export function useChartCursorSync({
       chart.off("datazoom", updateCursorNow);
       observer.disconnect();
     };
+  // Hover, palette, bookmarks and refs are read when the effect runs. Re-running
+  // the layout pass for each of them would reposition the cursor mid-interaction.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, samples, option]);
 }

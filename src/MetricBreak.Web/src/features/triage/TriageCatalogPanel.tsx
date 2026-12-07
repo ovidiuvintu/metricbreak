@@ -19,7 +19,9 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { ApiError } from "../../shared/api/httpClient";
 import { triageApi, type TriageFile, type TriageRuleRequest, type TriageScan } from "./triageApi";
-import { TriageMiniChart, triageVerdict } from "./TriageMiniChart";
+import { TriageMiniChart } from "./TriageMiniChart";
+import { storeSessionUploads, uploadsFromSession } from "./triageSessionUploads";
+import { triageVerdict } from "./triageVerdict";
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import { loadRulesPinned, saveRulesPinned } from "./triagePreferences";
 import { loadTriageReviews, saveTriageReviews } from "./triageReviewStorage";
@@ -799,23 +801,6 @@ function channelNamesFromScan(scan: TriageScan | null): string[] {
     }
   }
   return [...names].sort((left, right) => left.localeCompare(right));
-}
-
-const sessionUploads = new Map<string, File>();
-
-export function clearTriageSessionUploads() {
-  sessionUploads.clear();
-}
-
-function uploadsFromSession(): Record<string, File> {
-  return Object.fromEntries(sessionUploads);
-}
-
-function storeSessionUploads(files: Record<string, File>) {
-  sessionUploads.clear();
-  for (const [path, file] of Object.entries(files)) {
-    sessionUploads.set(path, file);
-  }
 }
 
 function normalizeDisplayPath(path: string): string {
