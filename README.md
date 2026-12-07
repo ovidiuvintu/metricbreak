@@ -78,7 +78,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Missing-data conditions for recording gaps and prolonged empty channels.
 - **Frozen Row** in **Add breakpoint → Type** checks every channel in the recording, even when only some are plotted. Set **Longer than (seconds)** and use **Continue** to stop at the first sample that exceeds the duration. Each unchanged run produces one hit.
 - Event and stage breakpoints at imported timeline markers.
-- Composite `AND` and `OR` breakpoints. The API also accepts stateful options on individual clauses. An `AND` rule requires all clauses to match on the same sample, including any stateful hits.
+- Composite `AND` and `OR` breakpoints. The API also accepts stateful options on individual clauses. Qualified stateful clauses remain satisfied while their conditions continue, so `AND` combines overlapping qualifying periods rather than requiring simultaneous one-shot hits.
 - **Next hit** and **Previous hit** in the Breakpoints panel navigate hits for that rule. Replay step controls move one sample at a time.
 - Coverage information for supported threshold and composite comparisons. Breakpoint evaluation continues when chart rendering is throttled.
 
@@ -94,7 +94,9 @@ In **Recordings**, choose **Add breakpoint**, select a numeric channel, and set 
 | **Rate of Change (Δ/s)** | The change from the earlier sample to the current sample, divided by elapsed seconds, matches the comparison. **Lookback Samples** defaults to one. | Set the pressure rate to `< -100` psi/sec to catch a rapid drop. |
 | **Flatline (Stuck Sensor)** | Values stay within **Tolerance** of the first value for **Min Window Samples**. The defaults are exact equality and 10 samples, with zero readings ignored. | Use the defaults to catch a pressure gauge that reports the same nonzero reading 10 times in a row. |
 
-**Min Hold (sec)** can also debounce rate-of-change hits or impose a time requirement on a flatline. If a rule has both a sample minimum and a time minimum, both must be met. Missing or invalid samples interrupt a streak. A stateful condition produces one hit per qualifying streak. The chart shades the contributing hold or lookback window beside the hit marker.
+**Min Hold (sec)** can also debounce rate-of-change hits or impose a time requirement on a flatline. If a rule has both a sample minimum and a time minimum, both must be met. Missing or invalid samples interrupt a streak. A single stateful breakpoint produces one hit per qualifying streak. The chart shades the contributing hold or lookback window beside the hit marker.
+
+A composite containing stateful clauses fires when its combined `AND` or `OR` condition first becomes satisfied, and rearms when that combined condition becomes false. For example, if pressure stays above 8,000 psi from 0 seconds and requires a 10-second hold, then flow drops below 50 at 15 seconds, the `AND` breakpoint fires at 15 seconds. For `OR`, overlapping satisfied clauses form one continuous qualifying period, not separate hits as each clause qualifies. This replaces the earlier simultaneous-stateful-hit semantics for saved composite rules too. Stateless-only composites still match every qualifying sample. `Changed`, `RisingEdge`, and `FallingEdge` remain sample-local events: they are never latched, and each matching edge can fire the composite even during a sustained qualifying period.
 
 ### Inspection and visualization
 

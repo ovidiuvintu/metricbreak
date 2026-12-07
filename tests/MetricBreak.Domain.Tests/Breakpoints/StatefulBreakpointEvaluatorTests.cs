@@ -44,8 +44,8 @@ public sealed class StatefulBreakpointEvaluatorTests
 
     [Theory]
     [InlineData(LogicalOperator.And, 2)]
-    [InlineData(LogicalOperator.Or, 1, 2, 3)]
-    public void Composite_MatchesStatefulHitsAtTheSameSample(LogicalOperator op, params int[] expected)
+    [InlineData(LogicalOperator.Or, 1)]
+    public void Composite_FiresOnEntryToCombinedSatisfaction(LogicalOperator op, params int[] expected)
     {
         var rule = new CompositeBreakpoint(Guid.NewGuid(), op,
         [
@@ -54,6 +54,173 @@ public sealed class StatefulBreakpointEvaluatorTests
         ]);
 
         Assert.Equal(expected, StatefulBreakpointEvaluator.Evaluate(rule, Samples(0, 9, 10, 11)));
+    }
+
+    [Fact]
+    public void CompositeAnd_MatchesOverlappingQualifyingPeriodsAtFifteenSeconds()
+    {
+        var flow = Guid.NewGuid();
+        var samples = Enumerable.Range(0, 20).Select(index => new TelemetrySample(index,
+            new TelemetryTimestamp(index * 1_000_000_000L),
+            new Dictionary<Guid, double?> { [Channel] = 8500, [flow] = index < 15 ? 60 : 40 })).ToArray();
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 8000, stateful: new(MinHoldSeconds: 10)),
+            new(flow, ComparisonOperator.LessThan, 50)
+        ]);
+
+        var compiled = StatefulBreakpointEvaluator.Compile(rule, samples.Length, index => samples[(int)index]);
+        Assert.Equal(new[] { 15 }, compiled.HitSampleIndices);
+        var detail = compiled.Details[15];
+        Assert.Equal(new[] { true, true }, detail.ClauseMatches);
+        Assert.Equal(0, detail.WindowStartSampleIndex);
+    }
+
+    [Fact]
+    public void CompositeAnd_TwoHoldsCanQualifyAtDifferentSamples()
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, ComparisonOperator.GreaterThan, 8, stateful: new(MinHoldSamples: 3))
+        ]);
+
+        Assert.Equal(new[] { 4 }, StatefulBreakpointEvaluator.Evaluate(rule, Samples(0, 6, 9, 10, 11, 12)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(double.NaN)]
+    [InlineData(0d)]
+    public void CompositeAnd_InvalidOrFalseSamplesResetTheHold(double? interruption)
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, ComparisonOperator.GreaterThan, 8)
+        ]);
+
+        Assert.Equal(new[] { 2, 5 }, StatefulBreakpointEvaluator.Evaluate(rule, Samples(6, 6, 9, interruption, 9, 9, 9)));
+    }
+
+    [Fact]
+    public void CompositeAnd_RearmsWhenOtherClauseClearsWithoutRestartingTheHold()
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, ComparisonOperator.GreaterThan, 8)
+        ]);
+
+        Assert.Equal(new[] { 2, 4 }, StatefulBreakpointEvaluator.Evaluate(rule, Samples(6, 6, 9, 6, 9, 9)));
+    }
+
+    [Fact]
+    public void CompositeOr_OverlappingClausesFormOneQualifyingPeriod()
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.Or,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, ComparisonOperator.LessThan, 3)
+        ]);
+
+        Assert.Equal(new[] { 0, 3, 7 }, StatefulBreakpointEvaluator.Evaluate(rule, Samples(1, 1, 6, 6, 6, 1, 4, 1)));
+    }
+
+    [Theory]
+    [InlineData(LogicalOperator.And, 2, 3)]
+    [InlineData(LogicalOperator.Or, 1, 2, 3)]
+    public void Composite_StatelessComparisonsStillMatchEverySample(LogicalOperator op, params int[] expected)
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), op,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5),
+            new(Channel, ComparisonOperator.GreaterThan, 8)
+        ]);
+
+        Assert.Equal(expected, StatefulBreakpointEvaluator.Evaluate(rule, Samples(0, 6, 9, 10)));
+    }
+
+    [Theory]
+    [InlineData(LogicalOperator.And, 3, 4)]
+    [InlineData(LogicalOperator.Or, 1, 3, 4)]
+    public void Composite_ChangedRemainsAnEventEvenDuringSustainedSatisfaction(LogicalOperator op, params int[] expected)
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), op,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, ComparisonOperator.Changed, 0)
+        ]);
+
+        Assert.Equal(expected, StatefulBreakpointEvaluator.Evaluate(rule, Samples(9, 9, 9, 10, 11, 11)));
+    }
+
+    [Fact]
+    public void CompositeAnd_RateAndFlatlineRemainSatisfiedAfterQualification()
+    {
+        var flat = Guid.NewGuid();
+        var samples = Enumerable.Range(0, 7).Select(index => new TelemetrySample(index,
+            new TelemetryTimestamp(index * 1_000_000_000L),
+            new Dictionary<Guid, double?> { [Channel] = index * 10, [flat] = index < 3 ? index + 1 : 20 })).ToArray();
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(StatefulConditionKind.RateOfChange)),
+            new(flat, ComparisonOperator.Equal, 0, stateful: new(StatefulConditionKind.Flatline, MinWindowSamples: 3))
+        ]);
+
+        Assert.Equal(new[] { 5 }, StatefulBreakpointEvaluator.Evaluate(rule, samples));
+    }
+
+    [Fact]
+    public void CompositeAnd_DoesNotLatchANonoverlappingQualifiedClause()
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, ComparisonOperator.LessThan, 3)
+        ]);
+
+        Assert.Empty(StatefulBreakpointEvaluator.Evaluate(rule, Samples(6, 6, 6, 1, 1)));
+    }
+
+    [Fact]
+    public void CompositeAnd_TimestampRollbackRestartsQualification()
+    {
+        var samples = Samples(9, 9, 9, 9, 9);
+        samples[3] = new TelemetrySample(3, new TelemetryTimestamp(0),
+            new Dictionary<Guid, double?> { [Channel] = 9 });
+        samples[4] = new TelemetrySample(4, new TelemetryTimestamp(1_000_000_000L),
+            new Dictionary<Guid, double?> { [Channel] = 9 });
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSeconds: 1)),
+            new(Channel, ComparisonOperator.GreaterThan, 8)
+        ]);
+
+        Assert.Equal(new[] { 1, 4 }, StatefulBreakpointEvaluator.Evaluate(rule, samples));
+    }
+
+    [Fact]
+    public void Flatline_OneSampleWindowsStillFireForEachNewAnchor()
+    {
+        var rule = Rule(ComparisonOperator.Equal, 0,
+            new(StatefulConditionKind.Flatline, MinWindowSamples: 1));
+
+        Assert.Equal(new[] { 0, 2 }, StatefulBreakpointEvaluator.Evaluate(rule, Samples(9, 9, 10, 10)));
+    }
+
+    [Theory]
+    [InlineData(ComparisonOperator.RisingEdge, 3, 5)]
+    [InlineData(ComparisonOperator.FallingEdge, 4)]
+    public void CompositeAnd_ExplicitEdgesAreNotLatched(ComparisonOperator op, params int[] expected)
+    {
+        var rule = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+        [
+            new(Channel, ComparisonOperator.GreaterThan, 5, stateful: new(MinHoldSamples: 2)),
+            new(Channel, op, 8)
+        ]);
+
+        Assert.Equal(expected, StatefulBreakpointEvaluator.Evaluate(rule, Samples(6, 6, 6, 9, 6, 9, 9)));
     }
 
     [Theory]

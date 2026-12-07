@@ -34,28 +34,43 @@ public static class StatefulBreakpointEvaluator
         var matches = new bool[clauses.Length];
         var indices = new List<int>();
         var details = new Dictionary<int, HitDetails>();
+        var oneShot = IsStateful(breakpoint);
+        var previouslyMatched = false;
         TelemetrySample? previous = null;
         for (var index = 0; index < checked((int)count); index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var sample = read(index);
+            if (previous is not null && sample.Timestamp.UnixNanoseconds < previous.Timestamp.UnixNanoseconds)
+                previouslyMatched = false;
+
             int? windowStart = null;
+            var edgeMatched = false;
             for (var clause = 0; clause < trackers.Length; clause++)
             {
                 matches[clause] = trackers[clause].Advance(index, sample, previous);
                 if (matches[clause] && trackers[clause].WindowStart is int start)
                     windowStart = Math.Min(windowStart ?? start, start);
+                if (matches[clause] && clauses[clause].Operator is
+                    (ComparisonOperator.Changed or ComparisonOperator.RisingEdge or ComparisonOperator.FallingEdge))
+                    edgeMatched = true;
             }
 
             var matched = breakpoint is CompositeBreakpoint { LogicalOperator: LogicalOperator.Or }
                 ? Array.Exists(matches, value => value)
                 : Array.TrueForAll(matches, value => value);
-            if (matched)
+            // Stateful clauses stay satisfied throughout their qualifying streak.
+            // Emit on entry to the combined condition, but keep explicit edges as events.
+            var enteringCondition = breakpoint is ConditionalBreakpoint
+                ? trackers[0].JustQualified
+                : !previouslyMatched;
+            if (matched && (!oneShot || enteringCondition || edgeMatched))
             {
                 indices.Add(index);
                 details.Add(index, new HitDetails((bool[])matches.Clone(), windowStart,
                     trackers.Select(tracker => tracker.ObservedRate).ToArray()));
             }
+            previouslyMatched = matched;
             previous = sample;
         }
         return new CompiledHits(indices.ToArray(), details);
@@ -93,16 +108,18 @@ public static class StatefulBreakpointEvaluator
         private int _windowStart;
         private int _count;
         private TelemetryTimestamp _startedAt;
-        private bool _fired;
+        private bool _qualified;
         private double _anchor;
 
         public int? WindowStart { get; private set; }
         public double? ObservedRate { get; private set; }
+        public bool JustQualified { get; private set; }
 
         public bool Advance(int index, TelemetrySample sample, TelemetrySample? previous)
         {
             WindowStart = null;
             ObservedRate = null;
+            JustQualified = false;
             if (clause.Stateful is not { RequiresHistory: true } options)
                 return Matches(sample, previous);
             if (previous is not null && sample.Timestamp.UnixNanoseconds < previous.Timestamp.UnixNanoseconds)
@@ -141,11 +158,12 @@ public static class StatefulBreakpointEvaluator
 
             var minimum = Math.Max(options.MinHoldSamples ?? 1,
                 options.Kind == StatefulConditionKind.Flatline ? options.MinWindowSamples : 1);
-            if (_fired || _count < minimum ||
+            if (_count < minimum ||
                 Seconds(sample.Timestamp, _startedAt) < (options.MinHoldSeconds ?? 0))
                 return false;
 
-            _fired = true;
+            JustQualified = !_qualified;
+            _qualified = true;
             WindowStart = options.Kind == StatefulConditionKind.RateOfChange ? _windowStart : _streakStart;
             return true;
         }
@@ -199,7 +217,7 @@ public static class StatefulBreakpointEvaluator
         private void Reset()
         {
             _count = 0;
-            _fired = false;
+            _qualified = false;
         }
 
         private static double Seconds(TelemetryTimestamp later, TelemetryTimestamp earlier) =>
