@@ -471,18 +471,20 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
           )}
         </Stack>
       </Stack>
-      <TriageRulesEditor
-        rules={rules}
-        channelNames={channelNames}
-        disabled={rulesDisabled}
-        onChange={setRules}
-        onCommit={commitRules}
-      />
+      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <TriageRulesEditor
+          rules={rules}
+          channelNames={channelNames}
+          disabled={rulesDisabled}
+          onChange={setRules}
+          onCommit={commitRules}
+        />
+      </Box>
     </>
   );
 
   return (
-    <Stack spacing={1.5} sx={{ p: 2, minWidth: 0 }}>
+    <Stack spacing={1.5} sx={{ p: 2, minWidth: 0, flex: 1, minHeight: 0, overflow: "hidden" }}>
       <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
         <Typography variant="h6" sx={{ mr: 1 }}>Triage</Typography>
         <Button
@@ -566,27 +568,30 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         anchor="right"
         open={rulesOpen && !rulesPinned}
         onClose={() => setRulesOpen(false)}
-        slotProps={{ paper: { "aria-label": "Triage rules", sx: { width: { xs: "100%", sm: 520 }, maxWidth: "100%", p: 2 } } }}
+        slotProps={{ paper: { "aria-label": "Triage rules", sx: { width: { xs: "100%", sm: 520 }, maxWidth: "100%", p: 2, overflow: "hidden" } } }}
       >
         {rulesPanelContent}
       </Drawer>
+
+      {scan && shown.length > 0 && (
+        <Typography variant="body2" color="text.secondary" aria-label="File status summary">
+          {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
+        </Typography>
+      )}
 
       <Box
         sx={{
           display: "flex",
           flexDirection: { xs: "column", md: "row" },
-          alignItems: "flex-start",
+          alignItems: "stretch",
           gap: 2,
           minWidth: 0,
+          flex: 1,
+          minHeight: 0,
         }}
       >
       {scan ? (
-        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, width: "100%" }}>
-          {shown.length > 0 && (
-            <Typography variant="body2" color="text.secondary" aria-label="File status summary">
-              {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
-            </Typography>
-          )}
+        <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" }}>
           {scan.truncated && (
             <Alert severity="warning">
               {scan.omittedFileCount.toLocaleString()} more CSV file{scan.omittedFileCount === 1 ? "" : "s"} were left out of this scan.
@@ -597,9 +602,9 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
               No CSV files were found.
             </Typography>
           ) : (
-            <>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
               {shown.length > MAX_TRIAGE_CHARTS && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
                   Showing the first {MAX_TRIAGE_CHARTS} of {shown.length.toLocaleString()} files.
                 </Typography>
               )}
@@ -620,7 +625,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
                   />
                 ))}
               </Box>
-            </>
+            </Box>
           )}
         </Stack>
       ) : (
@@ -637,10 +642,11 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
             border: 1,
             borderColor: "divider",
             borderRadius: 1,
-            position: { md: "sticky" },
-            top: { md: 0 },
-            maxHeight: { md: "calc(100vh - 120px)" },
-            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            maxHeight: { xs: "70vh", md: "none" },
+            minHeight: 0,
+            overflow: "hidden",
           }}
         >
           {rulesPanelContent}
