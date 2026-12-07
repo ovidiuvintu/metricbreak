@@ -10,7 +10,7 @@ internal static class SessionWorkloadBenchmark
     private const int PageSize = 5000;
     private const int OpenCloseCycles = 5;
 
-    public static void MeasureChart(ImportedCsvRecording imported)
+    public static ChartPagesResult MeasureChart(ImportedCsvRecording imported)
     {
         var manager = new ReplaySessionManager();
         var sessionId = manager.Create(imported);
@@ -74,9 +74,13 @@ internal static class SessionWorkloadBenchmark
         }
 
         GC.KeepAlive(json);
+        return new ChartPagesResult(
+            totalMilliseconds,
+            json.LongLength,
+            jsonWatch.Elapsed.TotalMilliseconds);
     }
 
-    public static void MeasureOpenCloseCycles(
+    public static long MeasureOpenCloseCycles(
         string filePath,
         MemorySnapshot baseline)
     {
@@ -87,6 +91,8 @@ internal static class SessionWorkloadBenchmark
             $"{OpenCloseCycles} cycles. Each imports the CSV, opens a session, reads the first chart page, closes the session, then collects.");
 
         var importer = new CsvRecordingImporter();
+        long firstHeapDelta = 0;
+        long lastHeapDelta = 0;
 
         for (var cycle = 1; cycle <= OpenCloseCycles; cycle++)
         {
@@ -114,9 +120,18 @@ internal static class SessionWorkloadBenchmark
             imported = null;
             var heapBytes = GC.GetTotalMemory(forceFullCollection: true);
             var fragmentedBytes = GC.GetGCMemoryInfo().FragmentedBytes;
+            var heapDelta = heapBytes - baseline.HeapBytes;
+            if (cycle == 1)
+            {
+                firstHeapDelta = heapDelta;
+            }
+
+            lastHeapDelta = heapDelta;
             Console.WriteLine(
-                $"Cycle {cycle}: {watch.Elapsed.TotalMilliseconds:N2} ms to import and read {sampleCount:N0} samples, heap after close {ToMb(heapBytes - baseline.HeapBytes):N2} MB, fragmented {ToMb(fragmentedBytes):N2} MB");
+                $"Cycle {cycle}: {watch.Elapsed.TotalMilliseconds:N2} ms to import and read {sampleCount:N0} samples, heap after close {ToMb(heapDelta):N2} MB, fragmented {ToMb(fragmentedBytes):N2} MB");
         }
+
+        return lastHeapDelta - firstHeapDelta;
     }
 
     private static double ToMb(long bytes) =>

@@ -8,7 +8,7 @@ namespace MetricBreak.Benchmarks;
 
 internal static class ImportMeasurement
 {
-    public static void Run(
+    public static ImportResult Run(
         string filePath,
         int sampleCount,
         MemorySnapshot beforeImport)
@@ -99,10 +99,16 @@ internal static class ImportMeasurement
         Console.WriteLine(
             $"Threshold: {hit.Threshold:N0}");
 
-        SessionWorkloadBenchmark.MeasureChart(imported);
+        var chart = SessionWorkloadBenchmark.MeasureChart(imported);
         GC.KeepAlive(imported);
         GC.KeepAlive(session);
         GC.KeepAlive(hit);
+        return new ImportResult(
+            importWatch.Elapsed.TotalMilliseconds,
+            importPeak.HeapBytes - beforeImport.HeapBytes,
+            chart.PagesMilliseconds,
+            chart.FirstPageJsonBytes,
+            chart.FirstPageJsonMilliseconds);
     }
 
     private static void ForceFullCollection()
