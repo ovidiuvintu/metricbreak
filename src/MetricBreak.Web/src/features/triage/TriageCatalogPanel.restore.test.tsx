@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "../../shared/api/httpClient";
@@ -203,6 +203,24 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(screen.getByRole("combobox", { name: "Channel" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close rules" }));
     expect(await screen.findByRole("button", { name: "Rules: 1" })).toBeInTheDocument();
+  });
+
+  it("pins the rules panel beside the results and remembers it", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<TriageCatalogPanel onOpened={() => {}} />);
+
+    await user.click(screen.getByRole("button", { name: "Rules: 0" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Triage rules" })).getByRole("button", { name: "Pin rules" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Triage rules" })).not.toBeInTheDocument());
+    const pinned = screen.getByRole("complementary", { name: "Pinned triage rules" });
+    expect(within(pinned).queryByRole("button", { name: "Close rules" })).not.toBeInTheDocument();
+    expect(localStorage.getItem("metricbreak-triage-rules-pinned")).toBe("true");
+
+    unmount();
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    await user.click(within(screen.getByRole("complementary", { name: "Pinned triage rules" })).getByRole("button", { name: "Unpin rules" }));
+    expect(screen.queryByRole("complementary", { name: "Pinned triage rules" })).not.toBeInTheDocument();
   });
 
   it("shows every restored file", async () => {
