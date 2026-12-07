@@ -3,17 +3,13 @@ import {
     Alert,
     Box,
     Button,
-    CircularProgress,
     Dialog,
     DialogActions,
     DialogContent,
     DialogContentText,
     DialogTitle,
-    Divider,
     FormControl,
-    IconButton,
     InputLabel,
-    ListItemButton,
     MenuItem,
     Select,
     Stack,
@@ -22,8 +18,6 @@ import {
     Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 
 import { projectApi } from "../projects/projectApi";
@@ -36,7 +30,7 @@ import type {
     InvestigationUiState,
 } from "./investigationTypes";
 import { BookmarkEditorDialog } from "./BookmarkEditorDialog";
-import { formatBookmarkTime } from "./formatBookmarkTime";
+import { InvestigationBookmarksList } from "./InvestigationBookmarksList";
 import {
     loadInvestigationSelection,
     saveInvestigationSelection,
@@ -836,82 +830,19 @@ export function InvestigationPanel({
                 </Stack>
             </Box>
 
-            {loading ? (
-                <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-                    <CircularProgress size={24} />
-                </Box>
-            ) : visibleBookmarks.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-                    {investigationId
-                        ? "No bookmarks yet. Pause at an interesting sample and add one."
-                        : "Bookmarks stay in this draft until you save the investigation."}
-                </Typography>
-            ) : (
-                <Stack divider={<Divider flexItem />} spacing={0}>
-                    {visibleBookmarks.map((bookmark) => {
-                        const label = bookmark.title?.trim() ||
-                            `Sample ${bookmark.sampleSequence.toLocaleString()}`;
-
-                        return (
-                            <Box
-                                key={bookmark.bookmarkId}
-                                sx={{ display: "flex", alignItems: "flex-start", gap: 0.5 }}
-                            >
-                                <ListItemButton
-                                    dense
-                                    disabled={navigationBusy || busy}
-                                    onClick={() => onSeek(bookmark.sampleSequence)}
-                                    sx={{ flex: 1, alignItems: "flex-start", flexDirection: "column" }}
-                                >
-                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                        {label}
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                        #{bookmark.sampleSequence.toLocaleString()} ·{" "}
-                                        {formatBookmarkTime(
-                                            bookmark.timestampNanoseconds,
-                                            timestampOrigin,
-                                        )}
-                                    </Typography>
-                                    {bookmark.annotation && (
-                                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                                            {bookmark.annotation}
-                                        </Typography>
-                                    )}
-                                </ListItemButton>
-                                <Stack direction="row" sx={{ pt: 0.5, flexShrink: 0 }}>
-                                    <Tooltip title="Edit bookmark">
-                                        <span>
-                                            <IconButton
-                                                size="small"
-                                                disabled={busy || navigationBusy}
-                                                onClick={() => {
-                                                    setEditingBookmark(bookmark);
-                                                    setEditorOpen(true);
-                                                }}
-                                            >
-                                                <EditOutlinedIcon fontSize="small" />
-                                            </IconButton>
-                                        </span>
-                                    </Tooltip>
-                                    <Tooltip title="Delete bookmark">
-                                        <span>
-                                            <IconButton
-                                                size="small"
-                                                color="error"
-                                                disabled={busy || navigationBusy}
-                                                onClick={() => void handleDeleteBookmark(bookmark.bookmarkId)}
-                                            >
-                                                <DeleteOutlineIcon fontSize="small" />
-                                            </IconButton>
-                                        </span>
-                                    </Tooltip>
-                                </Stack>
-                            </Box>
-                        );
-                    })}
-                </Stack>
-            )}
+            <InvestigationBookmarksList
+                bookmarks={visibleBookmarks}
+                loading={loading}
+                disabled={busy || navigationBusy}
+                saved={Boolean(investigationId)}
+                timestampOrigin={timestampOrigin}
+                onSeek={onSeek}
+                onEdit={(bookmark) => {
+                    setEditingBookmark(bookmark);
+                    setEditorOpen(true);
+                }}
+                onDelete={(bookmarkId) => { void handleDeleteBookmark(bookmarkId); }}
+            />
 
             <Dialog
                 open={discardDialogOpen}

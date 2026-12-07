@@ -1,5 +1,6 @@
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
 import { RecordingToolbar } from "./RecordingToolbar";
+import { SaveInvestigationDialog } from "./SaveInvestigationDialog";
 import { useRecordingChartChannels } from "./useRecordingChartChannels";
 import { useRecordingChartViewport } from "./useRecordingChartViewport";
 
@@ -15,14 +16,8 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  FormControl,
-  FormHelperText,
-  InputLabel,
-  MenuItem,
-  Select,
   Snackbar,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 
@@ -2791,8 +2786,24 @@ export function RecordingDashboard({
         onCreate={handleCreateCompositeBreakpoint}
       />
 
-      <Dialog
+      <SaveInvestigationDialog
         open={saveInvestigationOpen}
+        updating={Boolean(context.investigationId)}
+        busy={saveInvestigationBusy}
+        projects={saveInvestigationProjects}
+        projectId={saveInvestigationProjectId}
+        newProjectDestination={NEW_PROJECT_DESTINATION}
+        newProjectName={saveNewProjectName}
+        newProjectRoot={saveNewProjectRoot}
+        name={saveInvestigationName}
+        description={saveInvestigationDescription}
+        recordingName={session?.recordingName}
+        error={saveInvestigationError}
+        onProjectIdChange={setSaveInvestigationProjectId}
+        onNewProjectNameChange={setSaveNewProjectName}
+        onNewProjectRootChange={setSaveNewProjectRoot}
+        onNameChange={setSaveInvestigationName}
+        onDescriptionChange={setSaveInvestigationDescription}
         onClose={() => {
           if (saveInvestigationBusy) return;
           setSaveInvestigationOpen(false);
@@ -2802,107 +2813,8 @@ export function RecordingDashboard({
           pendingWizardRef.current = null;
           pendingSampleRef.current = false;
         }}
-      >
-        <DialogTitle>
-          {context.investigationId ? "Save investigation" : "Save as investigation"}
-        </DialogTitle>
-        <DialogContent sx={{ pt: 1.5, minWidth: 360 }}>
-          <Stack spacing={1.5} sx={{ mt: 0.5 }}>
-            <FormControl size="small" fullWidth>
-              <InputLabel id="save-investigation-project-label" shrink>Project</InputLabel>
-              <Select
-                labelId="save-investigation-project-label"
-                label="Project"
-                displayEmpty
-                value={saveInvestigationProjectId}
-                onChange={(event) => setSaveInvestigationProjectId(event.target.value)}
-              >
-                <MenuItem value="">No project</MenuItem>
-                {saveInvestigationProjects.map((project) => (
-                  <MenuItem key={project.projectId} value={project.projectId}>
-                    {project.projectName}
-                  </MenuItem>
-                ))}
-                <MenuItem value={NEW_PROJECT_DESTINATION}>New project…</MenuItem>
-              </Select>
-              <FormHelperText>
-                Optional. No project keeps this investigation in the workspace list.
-              </FormHelperText>
-            </FormControl>
-
-            {saveInvestigationProjectId === NEW_PROJECT_DESTINATION && (
-              <>
-                <TextField
-                  size="small"
-                  label="Project name"
-                  value={saveNewProjectName}
-                  onChange={(event) => setSaveNewProjectName(event.target.value)}
-                  disabled={saveInvestigationBusy}
-                  fullWidth
-                />
-                <TextField
-                  size="small"
-                  label="Root directory"
-                  value={saveNewProjectRoot}
-                  onChange={(event) => setSaveNewProjectRoot(event.target.value)}
-                  placeholder="C:\MetricBreak\Projects\MyProject"
-                  helperText="Folder on the machine running the MetricBreak API."
-                  disabled={saveInvestigationBusy}
-                  fullWidth
-                />
-              </>
-            )}
-
-            <TextField
-              size="small"
-              label="Investigation name"
-              value={saveInvestigationName}
-              onChange={(event) => setSaveInvestigationName(event.target.value)}
-              placeholder={session?.recordingName?.replace(/\.csv$/i, "") || "Investigation"}
-              fullWidth
-            />
-
-            <TextField
-              size="small"
-              label="Description (optional)"
-              value={saveInvestigationDescription}
-              onChange={(event) => setSaveInvestigationDescription(event.target.value)}
-              placeholder="What did you find?"
-              fullWidth
-              multiline
-              minRows={2}
-            />
-
-            {saveInvestigationError && (
-              <Alert severity="error">{saveInvestigationError}</Alert>
-            )}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={() => {
-              if (saveInvestigationBusy) return;
-              setSaveInvestigationOpen(false);
-              setSaveInvestigationError(null);
-              continueAfterSaveRef.current = false;
-              pendingSessionNavRef.current = null;
-              pendingWizardRef.current = null;
-              pendingSampleRef.current = false;
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              void handleSaveInvestigation();
-            }}
-            disabled={saveInvestigationBusy}
-          >
-            {saveInvestigationBusy ? "Saving..." : (context.investigationId ? "Save investigation" : "Save as investigation")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        onSave={() => { void handleSaveInvestigation(); }}
+      />
 
       <Dialog
         open={sessionNavDiscardOpen}
