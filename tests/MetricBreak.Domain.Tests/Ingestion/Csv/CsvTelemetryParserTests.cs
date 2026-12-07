@@ -1,6 +1,6 @@
 using MetricBreak.Ingestion.Csv;
 
-namespace MetricBreak.Domain.Tests.Injestion.Csv;
+namespace MetricBreak.Domain.Tests.Ingestion.Csv;
 
 public sealed class CsvTelemetryParserTests
 {
