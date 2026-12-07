@@ -2686,7 +2686,7 @@ export function RecordingDashboard({
         {section === "dashboard" ? dashboardView
           : section === "investigations" ? investigationsView
           : section === "triage" ? (
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+            <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               <TriageCatalogPanel onOpened={handleTriageOpen} />
             </Box>
           )

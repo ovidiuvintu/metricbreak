@@ -44,7 +44,7 @@ export function TriageRulesEditor({
   }
 
   return (
-    <Stack spacing={1.5}>
+    <Stack spacing={1.5} sx={{ minHeight: 0, flex: 1 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
         <Typography variant="subtitle1" sx={{ flex: 1 }}>
           Rules
@@ -68,7 +68,7 @@ export function TriageRulesEditor({
         A typed value is applied when you leave the field. With no rules, a scan lists metadata only.
       </Typography>
       {rules.length === 0 ? null : (
-        <Stack spacing={1}>
+        <Stack spacing={1} sx={{ minHeight: 0, flex: 1, overflowY: "auto" }}>
           {rules.map((rule, index) => {
             const pending = ruleDraftError(rule, index + 1);
             return (
