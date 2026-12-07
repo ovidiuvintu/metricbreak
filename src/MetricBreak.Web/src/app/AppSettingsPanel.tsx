@@ -1,8 +1,5 @@
 import {
   Box,
-  Button,
-  Card,
-  CardContent,
   FormControlLabel,
   Stack,
   Switch,
@@ -10,6 +7,8 @@ import {
 } from "@mui/material";
 import type { PaletteMode } from "@mui/material";
 import { ProjectFolderSettings } from "./ProjectFolderSettings";
+import { SettingsCard } from "./SettingsCard";
+import { TriageSettings } from "./TriageSettings";
 import { WorkspaceResetPanel } from "./WorkspaceResetPanel";
 
 interface AppSettingsPanelProps {
@@ -26,7 +25,7 @@ export function AppSettingsPanel({
   onSlidingWindowChange,
 }: AppSettingsPanelProps) {
   return (
-    <Stack spacing={3} sx={{ maxWidth: 560, p: { xs: 1, md: 2 } }}>
+    <Stack spacing={2} sx={{ maxWidth: 1000, p: { xs: 1, md: 2 } }}>
       <Box>
         <Typography variant="h4">Settings</Typography>
         <Typography color="text.secondary">
@@ -34,30 +33,25 @@ export function AppSettingsPanel({
         </Typography>
       </Box>
 
-      <Card variant="outlined">
-        <CardContent>
-          <Typography variant="subtitle1" gutterBottom>
-            Appearance
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Current theme: {themeMode === "light" ? "Light" : "Dark"}
-          </Typography>
-          <Button variant="outlined" onClick={onToggleTheme}>
-            Switch to {themeMode === "light" ? "dark" : "light"} mode
-          </Button>
-        </CardContent>
-      </Card>
+      <Typography variant="overline" color="text.secondary">General</Typography>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" },
+          gap: 2,
+        }}
+      >
+        <SettingsCard title="Appearance" description="Choose the colour theme.">
+          <FormControlLabel
+            control={<Switch checked={themeMode === "dark"} onChange={onToggleTheme} />}
+            label="Dark mode"
+          />
+        </SettingsCard>
 
-      <Card variant="outlined">
-        <CardContent>
-          <Typography variant="subtitle1" gutterBottom>
-            Chart
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            While playback is running, the chart can follow the cursor by sliding
-            the visible samples. Turn this off to stay on fixed pages and use
-            Previous and Next.
-          </Typography>
+        <SettingsCard
+          title="Chart"
+          description="While playback is running, the chart can follow the cursor by sliding the visible samples. Turn this off to stay on fixed pages and use Previous and Next."
+        >
           <FormControlLabel
             control={
               <Switch
@@ -67,9 +61,13 @@ export function AppSettingsPanel({
             }
             label="Slide the chart with playback"
           />
-        </CardContent>
-      </Card>
-      <ProjectFolderSettings />
+        </SettingsCard>
+
+        <TriageSettings />
+        <ProjectFolderSettings />
+      </Box>
+
+      <Typography variant="overline" color="error">Danger zone</Typography>
       <WorkspaceResetPanel />
     </Stack>
   );

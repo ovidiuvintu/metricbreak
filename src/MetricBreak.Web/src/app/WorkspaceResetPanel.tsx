@@ -1,10 +1,11 @@
 import { useState } from "react";
 import {
-  Alert, Button, Card, CardContent, Dialog, DialogActions, DialogContent,
-  DialogContentText, DialogTitle, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent,
+  DialogContentText, DialogTitle, TextField,
 } from "@mui/material";
 import { apiRequest } from "../shared/api/httpClient";
 import { clearWorkspaceBrowserData } from "../workspace/workspaceStorage";
+import { SettingsCard } from "./SettingsCard";
 
 const confirmationWord = "DELETE";
 
@@ -33,12 +34,12 @@ export function WorkspaceResetPanel() {
 
   return (
     <>
-      <Card variant="outlined">
-        <CardContent>
-          <Typography variant="subtitle1" gutterBottom>Workspace data</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Delete local investigations, open projects, imported recording copies, and saved Triage scans.
-          </Typography>
+      <SettingsCard
+        danger
+        title="Workspace data"
+        description="Delete local investigations, open projects, imported recording copies, and saved Triage scans."
+      >
+        <Box>
           <Button
             variant="outlined"
             color="error"
@@ -50,8 +51,8 @@ export function WorkspaceResetPanel() {
           >
             Delete workspace data
           </Button>
-        </CardContent>
-      </Card>
+        </Box>
+      </SettingsCard>
       <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Delete workspace data?</DialogTitle>
         <DialogContent>
