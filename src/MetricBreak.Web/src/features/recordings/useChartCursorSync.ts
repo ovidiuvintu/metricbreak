@@ -4,7 +4,7 @@ import type { EChartsType } from "echarts/core";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import type { SampleRangeItem } from "./sampleTypes";
 import type { ChartViewportSnapshot } from "./RecordingChart";
-import { readChartPlotFrame, readSequenceViewport, type ChartPlotFrame } from "./chartDataZoom";
+import { readChartPlotFrame, readSequenceViewport, snapshotSequenceViewport, type ChartPlotFrame } from "./chartDataZoom";
 import { buildFirstSeriesMarkLine, type buildRecordingChartOption } from "./recordingChartOptions";
 
 export const CURSOR_LABEL_PAGE_HOLD = 128;
@@ -18,6 +18,7 @@ interface ChartCursorSyncInput {
   sessionId: string;
   pageStart: number;
   pageEnd: number;
+  sampleCount: number;
   samples: SampleRangeItem[];
   option: ReturnType<typeof buildRecordingChartOption>["option"];
   currentSequence: number | null;
@@ -37,7 +38,7 @@ interface ChartCursorSyncInput {
 }
 
 export function useChartCursorSync({
-  chartRef, sessionId, pageStart, pageEnd, samples, option, currentSequence,
+  chartRef, sessionId, pageStart, pageEnd, sampleCount, samples, option, currentSequence,
   previewSequence, playbackState, showCursor, cursorHovered, paletteMode,
   investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
   dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
@@ -93,11 +94,7 @@ export function useChartCursorSync({
       const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
       const viewport = readSequenceViewport(chart, ps, pe);
       if (!viewport) return;
-      latestViewportRef.current = {
-        pageStart: ps,
-        dataZoomStartPercent: viewport.startPercent,
-        dataZoomEndPercent: viewport.endPercent,
-      };
+      latestViewportRef.current = snapshotSequenceViewport(viewport, sampleCount);
     };
 
     const update = () => {
@@ -321,5 +318,5 @@ export function useChartCursorSync({
   // Hover, palette, bookmarks and refs are read when the effect runs. Re-running
   // the layout pass for each of them would reposition the cursor mid-interaction.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, samples, option]);
+  }, [sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, sampleCount, samples, option]);
 }

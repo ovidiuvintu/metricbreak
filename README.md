@@ -102,6 +102,7 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 
 - Numeric channel plotting with channel selection, series colors, and a left or right Y axis.
 - Paginated sample windows and chart zooming. During playback, a sliding window follows the replay cursor. Page buttons stay available when that window is turned off.
+- Switch the chart between **Full treatment** and **Current stage**. The stage follows the replay cursor and runs from its marker up to the next stage; long stages remain paginated. If there is no active stage, the full treatment is shown.
 - Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.
 - Replay cursor and scrubber.
 - Values, channels, breakpoint, and timeline inspection tabs.

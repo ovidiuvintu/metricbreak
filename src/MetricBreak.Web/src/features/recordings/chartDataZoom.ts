@@ -1,4 +1,5 @@
 import type { EChartsType } from "echarts/core";
+import { PAGE_SIZE } from "./chartPaging";
 
 /** Whether a sequence lies in the current inside-dataZoom window (not just the page). */
 export function sequenceInZoomedViewport(
@@ -114,6 +115,16 @@ export function readSequenceViewport(
     visibleMin,
     visibleMax,
     visibleWidth: Math.max(0, visibleMax - visibleMin),
+  };
+}
+
+export function snapshotSequenceViewport(viewport: SequenceViewport, sampleCount: number) {
+  const fullPageEnd = Math.min(sampleCount, viewport.pageStart + PAGE_SIZE);
+  const { fullMin, fullWidth } = pageBounds(viewport.pageStart, fullPageEnd);
+  return {
+    pageStart: viewport.pageStart,
+    dataZoomStartPercent: viewport.pageEnd === fullPageEnd ? viewport.startPercent : (viewport.visibleMin - fullMin) / fullWidth * 100,
+    dataZoomEndPercent: viewport.pageEnd === fullPageEnd ? viewport.endPercent : (viewport.visibleMax - fullMin) / fullWidth * 100,
   };
 }
 

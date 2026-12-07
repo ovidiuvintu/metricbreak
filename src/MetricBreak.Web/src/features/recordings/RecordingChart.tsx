@@ -39,6 +39,7 @@ import {
   type ChartPlotFrame,
   resetViewport,
   sequencesToViewportPercents,
+  snapshotSequenceViewport,
   zoomViewportAtAnchor,
   zoomViewportByFactor,
   zoomViewportToSequence,
@@ -71,6 +72,7 @@ import type {
 import {
   pickTimelineEventHit,
   resolveActiveStage,
+  resolveStageRange,
   TIMELINE_EVENTS_SERIES_ID,
   type ChartTimelineEntry,
   type TimelineEventHit,
@@ -177,6 +179,7 @@ type HoverDetails = {
 };
 
 const CHART_TOOLTIP_WIDTH = 340;
+const EMPTY_PLOT_SAMPLES: SampleRangeItem[] = [];
 
 function keepPointerVisible(chart: EChartsType) {
   const zr = chart.getZr() as {
@@ -333,11 +336,28 @@ export function RecordingChart({
     );
     return sliced.length > 0 ? sliced : null;
   };
-  const [pageStart, setPageStart] = useState(0);
-  const pageCount = Math.ceil(sampleCount / PAGE_SIZE);
-  const maxPageStart = sampleCount <= 0 ? 0 : Math.floor((sampleCount - 1) / PAGE_SIZE) * PAGE_SIZE;
-  const activePage = Math.min(pageCount - 1, Math.max(0, Math.floor(pageStart / PAGE_SIZE)));
-  const pageEnd = Math.min(sampleCount, pageStart + PAGE_SIZE);
+  const [stageView, setStageView] = useState(false);
+  const [fullPageStart, setFullPageStart] = useState(0);
+  const [stageWindow, setStageWindow] = useState<{ key: string; start: number } | null>(null);
+  const stageRange = stageView ? resolveStageRange(timelineStages, currentSequence, sampleCount) : null;
+  const rangeStart = stageRange?.start ?? 0;
+  const rangeEnd = stageRange?.end ?? sampleCount;
+  const rangeLength = rangeEnd - rangeStart;
+  const stageKey = stageRange ? `${sessionId}:${rangeStart}:${rangeEnd}` : null;
+  const pageForSequence = useCallback((sequence: number) =>
+    rangeStart + pageStartForSequence(sequence - rangeStart, rangeLength), [rangeStart, rangeLength]);
+  const pageStart = stageKey
+    ? stageWindow?.key === stageKey ? stageWindow.start : pageForSequence(currentSequence ?? rangeStart)
+    : fullPageStart;
+  const setPageStart = useCallback((next: number | ((current: number) => number)) => {
+    const start = typeof next === "function" ? next(pageStart) : next;
+    if (stageKey) setStageWindow({ key: stageKey, start });
+    else setFullPageStart(start);
+  }, [pageStart, stageKey]);
+  const pageCount = Math.ceil(rangeLength / PAGE_SIZE);
+  const maxPageStart = rangeLength <= 0 ? rangeStart : rangeStart + Math.floor((rangeLength - 1) / PAGE_SIZE) * PAGE_SIZE;
+  const activePage = Math.min(pageCount - 1, Math.max(0, Math.floor((pageStart - rangeStart) / PAGE_SIZE)));
+  const pageEnd = Math.min(rangeEnd, pageStart + PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [hover, setHover] = useState<HoverDetails | null>(null);
@@ -751,6 +771,7 @@ export function RecordingChart({
   const pageWindowRef = useRef({ pageStart, pageEnd });
   const sampleCountRef = useRef(sampleCount);
   const pendingChartViewportRef = useRef<PendingChartViewport | null>(null);
+  const pendingViewportRestoreRef = useRef<ChartViewportSnapshot | null>(null);
   const latestViewportRef = useRef<ChartViewportSnapshot | null>(null);
   const chartViewRef = useRef<{ pageStart: number; pageEnd: number; samples: SampleRangeItem[] }>({
     pageStart: 0,
@@ -779,10 +800,21 @@ export function RecordingChart({
   // A page change must never be interpreted as a replay cursor movement.
   // Manual page browsing is independent of the replay cursor.
   const manualPageRef = useRef(false);
+  const rangeKey = `${sessionId}:${stageView}:${stageKey ?? "full"}`;
+  const previousRangeKeyRef = useRef(rangeKey);
+  useLayoutEffect(() => {
+    if (previousRangeKeyRef.current === rangeKey) return;
+    previousRangeKeyRef.current = rangeKey;
+    if (!pendingViewportRestoreRef.current) {
+      manualPageRef.current = false;
+      pendingChartViewportRef.current = { kind: "reset" };
+    }
+  }, [rangeKey]);
   // A window left between page boundaries follows the cursor onto the real page
   // once the cursor leaves it. Playback may leave the window unaligned while
   // the cursor is still inside, and pausing keeps that view.
   if (
+    !stageRange &&
     playbackState !== "playing" &&
     sampleCount > 0 &&
     currentSequence !== null &&
@@ -823,6 +855,23 @@ export function RecordingChart({
       setHover(null);
     } else if (sequenceChanged && !dragRef.current && previewSequence !== null) {
       setPreviewSequence(null);
+    }
+
+    if (stageKey) {
+      if (dragRef.current || !sequenceChanged || currentSequence === null) return;
+      if (manualPageRef.current && currentSequence >= pageStart && currentSequence < pageEnd) {
+        manualPageRef.current = false;
+      }
+      if (manualPageRef.current) return;
+      if (slidingWindow && playbackState === "playing") {
+        const next = slidingWindowStart(pageStart - rangeStart, currentSequence - rangeStart,
+          rangeLength, previous?.sequence == null || currentSequence >= previous.sequence);
+        if (next !== null) setPageStart(rangeStart + next);
+      } else if (currentSequence < pageStart || currentSequence >= pageEnd) {
+        pendingChartViewportRef.current = { kind: "reset" };
+        setPageStart(pageForSequence(currentSequence));
+      }
+      return;
     }
 
     // Manual page browsing must remain independent of ordinary replay updates.
@@ -894,23 +943,21 @@ export function RecordingChart({
 
     pendingChartViewportRef.current = { kind: "reset" };
     setPageStart(aligned);
-  }, [sessionId, currentSequence, sampleCount, previewSequence, playbackState, pageStart, pageEnd, slidingWindow]);
+  }, [sessionId, currentSequence, sampleCount, previewSequence, playbackState, pageStart, pageEnd, slidingWindow, stageKey, rangeStart, rangeLength, pageForSequence, setPageStart]);
 
   const slidingWindowRef = useRef(slidingWindow);
   useEffect(() => {
     const turnedOff = slidingWindowRef.current && !slidingWindow;
     slidingWindowRef.current = slidingWindow;
     if (!turnedOff || currentSequence === null || sampleCount <= 0) return;
-    const aligned = pageStartForSequence(
-      Math.max(0, Math.min(currentSequence, sampleCount - 1)),
-      sampleCount,
-    );
+    const aligned = pageForSequence(Math.max(rangeStart, Math.min(currentSequence, rangeEnd - 1)));
     if (aligned === pageStart) return;
     manualPageRef.current = false;
     pendingChartViewportRef.current = { kind: "reset" };
     setPageStart(aligned);
-  }, [slidingWindow, currentSequence, sampleCount, pageStart]);
+  }, [slidingWindow, currentSequence, sampleCount, pageStart, rangeStart, rangeEnd, pageForSequence, setPageStart]);
 
+  const samplesWindowRef = useRef<{ start: number; end: number } | null>(null);
   // Layout effect applies prefetched data before the browser paints a new page.
   // Keep the current traces up until the overlapping window is ready.
   useLayoutEffect(() => {
@@ -937,9 +984,10 @@ export function RecordingChart({
       return;
     }
 
-    const windowEnd = Math.min(sampleCount, pageStart + PAGE_SIZE);
+    const windowEnd = pageEnd;
     const applySamples = (loaded: SampleRangeItem[]) => {
       if (pageLoadGenerationRef.current !== loadId) return;
+      samplesWindowRef.current = { start: pageStart, end: windowEnd };
       setSamples(loaded);
       setLoading(false);
       setError("");
@@ -953,7 +1001,7 @@ export function RecordingChart({
     };
 
     if (!publish()) {
-      if (samplesRef.current.length === 0) {
+      if (samplesRef.current.length === 0 || stageKey) {
         setLoading(true);
         setError("");
       }
@@ -986,7 +1034,7 @@ export function RecordingChart({
         void requestPage(neighbor).catch(() => { /* Retry on actual navigation. */ });
       }
     }
-  }, [sessionId, pageStart, sampleCount, selectedChannelIds.length, playbackState]);
+  }, [sessionId, pageStart, pageEnd, sampleCount, selectedChannelIds.length, playbackState, stageKey]);
 
   useEffect(() => {
     if (selectedChannelIds.length === 0) {
@@ -1034,8 +1082,8 @@ export function RecordingChart({
   // Keep the selected page visible until the user explicitly scrubs/seeks.
   const navigateToPage = (direction: -1 | 1) => {
     if (playbackState === "playing" && slidingWindow) return;
-    const aligned = Math.floor(pageStart / PAGE_SIZE) * PAGE_SIZE;
-    const next = Math.max(0, Math.min(maxPageStart, aligned + direction * PAGE_SIZE));
+    const aligned = rangeStart + Math.floor((pageStart - rangeStart) / PAGE_SIZE) * PAGE_SIZE;
+    const next = Math.max(rangeStart, Math.min(maxPageStart, aligned + direction * PAGE_SIZE));
     if (next === pageStart) return;
     manualPageRef.current = true;
     pendingChartViewportRef.current = { kind: "reset" };
@@ -1046,7 +1094,8 @@ export function RecordingChart({
   const samplesMatchWindow =
     samples.length > 0 &&
     samples[0].sequence >= pageStart &&
-    samples[samples.length - 1].sequence < pageEnd;
+    samples[samples.length - 1].sequence < pageEnd &&
+    (!stageKey || (samplesWindowRef.current?.start === pageStart && samplesWindowRef.current.end === pageEnd));
   if (chartViewSessionRef.current !== sessionId) {
     chartViewSessionRef.current = sessionId;
     chartViewRef.current = { pageStart: 0, pageEnd: 0, samples: [] };
@@ -1055,7 +1104,8 @@ export function RecordingChart({
   }
   const plotPageStart = chartViewRef.current.pageStart;
   const plotPageEnd = chartViewRef.current.pageEnd;
-  const plotSamples = chartViewRef.current.samples;
+  const plotSamples = stageRange && (plotPageStart < rangeStart || plotPageEnd > rangeEnd)
+    ? EMPTY_PLOT_SAMPLES : chartViewRef.current.samples;
 
 
   const hasPlottedSeries = useMemo(() => {
@@ -1129,7 +1179,7 @@ export function RecordingChart({
   }, [option, onSeriesColorsChange]);
 
   useChartCursorSync({
-    chartRef, sessionId, pageStart, pageEnd, samples, option, currentSequence,
+    chartRef, sessionId, pageStart, pageEnd, sampleCount, samples, option, currentSequence,
     previewSequence, playbackState, showCursor, cursorHovered, paletteMode: theme.palette.mode,
     investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
     dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
@@ -1143,14 +1193,13 @@ export function RecordingChart({
     });
   }, [viewportFocusRequestId, viewportFocusSequence]);
 
-  const pendingViewportRestoreRef = useRef<ChartViewportSnapshot | null>(null);
-
   useEffect(() => {
     if (restoreChartViewportRequestId <= 0 || !restoreChartViewport) return;
     pendingViewportRestoreRef.current = restoreChartViewport;
     pendingChartViewportRef.current = null;
     manualPageRef.current = true;
-    setPageStart(restoreChartViewport.pageStart);
+    setStageView(false);
+    setFullPageStart(restoreChartViewport.pageStart);
   }, [restoreChartViewportRequestId, restoreChartViewport]);
 
   useEffect(() => {
@@ -1182,11 +1231,7 @@ export function RecordingChart({
           const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
           const viewport = readSequenceViewport(chart, ps, pe);
           if (viewport) {
-            latestViewportRef.current = {
-              pageStart: ps,
-              dataZoomStartPercent: viewport.startPercent,
-              dataZoomEndPercent: viewport.endPercent,
-            };
+            latestViewportRef.current = snapshotSequenceViewport(viewport, sampleCountRef.current);
           }
         }
         // The chart unmounts on Triage. Keep the last layout so leaving the
@@ -1302,15 +1347,15 @@ export function RecordingChart({
 
     const holdOnEdge = (direction: -1 | 1, edgePixel: number) => {
       const now = performance.now();
-      const maxStart = count <= 1 ? 0 : Math.floor((count - 1) / PAGE_SIZE) * PAGE_SIZE;
-      const aligned = Math.floor(window.pageStart / PAGE_SIZE) * PAGE_SIZE;
-      const nextStart = Math.max(0, Math.min(maxStart, aligned + direction * PAGE_SIZE));
+      const maxStart = maxPageStart;
+      const aligned = rangeStart + Math.floor((window.pageStart - rangeStart) / PAGE_SIZE) * PAGE_SIZE;
+      const nextStart = Math.max(rangeStart, Math.min(maxStart, aligned + direction * PAGE_SIZE));
       if (nextStart !== window.pageStart && now - edgeScrollAtRef.current >= 400) {
         edgeScrollAtRef.current = now;
         // Enter the next page at its first sample, or the previous page at its last.
         dragRef.current!.sequence = direction > 0
           ? nextStart
-          : Math.min(count - 1, nextStart + PAGE_SIZE - 1);
+          : Math.min(rangeEnd - 1, nextStart + PAGE_SIZE - 1);
         pendingChartViewportRef.current = { kind: "reset" };
         setPageStart(nextStart);
         return;
@@ -1332,11 +1377,11 @@ export function RecordingChart({
       renderDragPosition(pixel, dragRef.current!.sequence);
     };
 
-    if (Number.isFinite(axisRight) && x > axisRight + 6 && window.pageEnd < count) {
+    if (Number.isFinite(axisRight) && x > axisRight + 6 && window.pageEnd < rangeEnd) {
       holdOnEdge(1, axisRight);
       return;
     }
-    if (Number.isFinite(axisLeft) && x < axisLeft - 6 && window.pageStart > 0) {
+    if (Number.isFinite(axisLeft) && x < axisLeft - 6 && window.pageStart > rangeStart) {
       holdOnEdge(-1, axisLeft);
       return;
     }
@@ -1738,7 +1783,22 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         handleResetZoom={handleResetZoom}
         tooltipsEnabled={tooltipsEnabled}
         toggleTooltips={toggleTooltips}
+        stageView={stageView}
+        onStageViewChange={(enabled) => {
+          manualPageRef.current = false;
+          pendingChartViewportRef.current = { kind: "reset" };
+          setStageWindow(null);
+          if (!enabled && currentSequence !== null) {
+            setFullPageStart(pageStartForSequence(currentSequence, sampleCount));
+          }
+          setStageView(enabled);
+        }}
       />
+      {stageView && (
+        <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, flexShrink: 0 }}>
+          {stageRange ? `Current stage: ${stageRange.stage.name}` : "No stage at the replay cursor; showing the full treatment."}
+        </Typography>
+      )}
 
       {hasRightAxis && sampleCount > 0 && (
         <Typography
@@ -2256,7 +2316,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         >
           <Typography variant="caption" color="text.secondary" noWrap>
             Samples {((plotSamples.length > 0 ? plotPageStart : pageStart) + 1).toLocaleString()}–{(plotSamples.length > 0 ? plotPageEnd : pageEnd).toLocaleString()} of {sampleCount.toLocaleString()}
-            {pageCount > 1 ? ` · Page ${Math.floor((plotSamples.length > 0 ? plotPageStart : pageStart) / PAGE_SIZE) + 1} of ${pageCount}` : ""}
+            {pageCount > 1 ? ` · Page ${Math.floor(((plotSamples.length > 0 ? plotPageStart : pageStart) - rangeStart) / PAGE_SIZE) + 1} of ${pageCount}` : ""}
             {visibleInvestigationBookmarkCount > 0
               ? ` · ${visibleInvestigationBookmarkCount} bookmark${visibleInvestigationBookmarkCount === 1 ? "" : "s"} (dashed violet — click to seek)`
               : ""}
@@ -2265,7 +2325,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           {pageCount > 1 && (
             <ButtonGroup size="small" variant="outlined" aria-label="Chart page navigation" sx={{ flexShrink: 0 }}>
               <Button
-                disabled={(slidingWindow && playbackState === "playing") || pageStart <= 0}
+                disabled={(slidingWindow && playbackState === "playing") || pageStart <= rangeStart}
                 title={slidingWindow && playbackState === "playing" ? "Page buttons are available when the sliding window is off" : "Previous page"}
                 onClick={() => navigateToPage(-1)}
               >
