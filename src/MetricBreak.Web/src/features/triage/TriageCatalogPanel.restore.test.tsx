@@ -174,6 +174,37 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(triageApiMocks.checkStale).not.toHaveBeenCalled();
   });
 
+  it("enables rules only after a CSV file has been scanned", async () => {
+    const user = userEvent.setup();
+    triageApiMocks.scanFiles.mockResolvedValue({
+      ...createScan("upload"),
+      folderPath: null,
+      manifestId: null,
+      files: [{
+        ...createScan("upload").files[0],
+        fileName: "a.csv",
+        filePath: "a.csv",
+        channels: [{ name: "Pressure", unit: null, valueType: "Numeric", missingCount: 0 }],
+      }],
+    });
+
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+
+    const addRule = screen.getByRole("button", { name: "Add rule" });
+    expect(addRule).toBeDisabled();
+
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, new File(["Pressure"], "a.csv", { type: "text/csv" }));
+
+    await waitFor(() => expect(addRule).toBeEnabled());
+    expect(screen.getByLabelText("File status summary")).toHaveTextContent("Matched 0 · No match 0 · Not evaluated 1");
+    await user.click(addRule);
+    expect(screen.getByRole("dialog", { name: "Triage rules" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Channel" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close rules" }));
+    expect(await screen.findByRole("button", { name: "Rules: 1" })).toBeInTheDocument();
+  });
+
   it("shows every restored file", async () => {
     const manifestId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
     saveSessionWithLastScan(manifestId, {
@@ -400,6 +431,53 @@ describe("TriageCatalogPanel restore flow", () => {
     const uploaded = (triageApiMocks.scanFiles.mock.calls[0][0].getAll("files") as File[])
       .map((file) => file.name);
     expect(uploaded).toEqual(["a.csv"]);
+  });
+
+  it("chooses a file while a rule is unfinished, then applies the finished rule", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("metricbreak-triage-session", JSON.stringify({
+      schemaVersion: 1,
+      folderPath: "",
+      rules: [{
+        id: "rule-1",
+        kind: "MissingData",
+        channelName: "",
+        operator: "GreaterThan",
+        threshold: "",
+        value: "",
+        minimumSeconds: "",
+        sampleCount: "",
+        durationSeconds: "",
+      }],
+      filters: { status: "Any", priority: "Any", rule: "Any", quality: "Any", stale: "Any" },
+      sort: "priority",
+      lastScan: null,
+      removedFilePaths: [],
+    }));
+    triageApiMocks.scanFiles.mockResolvedValue({
+      ...createScan("upload"),
+      folderPath: null,
+      manifestId: null,
+      files: [{
+        ...createScan("upload").files[0],
+        fileName: "a.csv",
+        filePath: "a.csv",
+      }],
+    });
+
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, new File(["a"], "a.csv", { type: "text/csv" }));
+
+    expect(await screen.findByText("a.csv")).toBeInTheDocument();
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
+    expect(triageApiMocks.scanFiles.mock.calls[0][0].get("rules")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Rules: 1" }));
+    expect(screen.getByText("Rule 1 needs a missing-data duration greater than zero.")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Longer than (seconds)" }), "5");
+    await waitFor(() => expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(2));
+    expect(String(triageApiMocks.scanFiles.mock.calls[1][0].get("rules"))).toContain("MissingData");
   });
 
   it("opens the next chosen CSV after returning to triage", async () => {

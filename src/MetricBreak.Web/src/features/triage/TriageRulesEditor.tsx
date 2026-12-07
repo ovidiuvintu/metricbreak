@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Box,
   Button,
@@ -7,12 +8,14 @@ import {
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 
 import type { ComparisonOperator } from "../recordings/breakpointApi";
 import type { TriageRuleKind } from "./triageApi";
 import {
   conditionOperators,
   createRuleDraft,
+  ruleDraftError,
   ruleKindOptions,
   type TriageRuleDraft,
 } from "./triageRules";
@@ -30,74 +33,138 @@ export function TriageRulesEditor({
   disabled = false,
   onChange,
 }: TriageRulesEditorProps) {
+  const [expandedId, setExpandedId] = useState<string | null>(() => rules.at(-1)?.id ?? null);
+
   function update(id: string, patch: Partial<TriageRuleDraft>) {
     onChange(rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)));
   }
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={1.5}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>
+        <Typography variant="subtitle1" sx={{ flex: 1 }}>
           Rules
         </Typography>
         <Button
           size="small"
           startIcon={<AddIcon />}
           disabled={disabled}
-          onClick={() => onChange([...rules, createRuleDraft()])}
+          onClick={() => {
+            const rule = createRuleDraft();
+            setExpandedId(rule.id);
+            onChange([...rules, rule]);
+          }}
         >
           Add rule
         </Button>
       </Stack>
-      {rules.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No rules yet. A scan without rules lists metadata only.
-        </Typography>
-      ) : (
-        rules.map((rule, index) => (
-          <Box
-            key={rule.id}
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr", sm: "minmax(180px, 220px) minmax(0, 1fr) auto" },
-              gap: 1,
-              alignItems: "center",
-            }}
-          >
-            <TextField
-              select
-              size="small"
-              label={`Rule ${index + 1}`}
-              value={rule.kind}
-              disabled={disabled}
-              onChange={(event) => update(rule.id, { kind: event.target.value as TriageRuleKind })}
-            >
-              {ruleKindOptions.map((option) => (
-                <MenuItem key={option.value} value={option.value}>
-                  {option.label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <RuleFields
-              rule={rule}
-              channelNames={channelNames}
-              disabled={disabled}
-              onChange={(patch) => update(rule.id, patch)}
-            />
-            <Button
-              size="small"
-              color="inherit"
-              disabled={disabled}
-              onClick={() => onChange(rules.filter((item) => item.id !== rule.id))}
-              sx={{ justifySelf: "end", height: 40 }}
-            >
-              Remove
-            </Button>
-          </Box>
-        ))
+      <Typography variant="body2" color="text.secondary">
+        Complete rules are applied automatically. With no rules, a scan lists metadata only.
+      </Typography>
+      {rules.length === 0 ? null : (
+        <Stack spacing={1}>
+          {rules.map((rule, index) => {
+            const pending = ruleDraftError(rule, index + 1);
+            return (
+              <Box
+                key={rule.id}
+                sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}
+              >
+                <Stack spacing={1.5}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                    <Button
+                      color="inherit"
+                      endIcon={<ExpandMoreIcon sx={{ transform: expandedId === rule.id ? "rotate(180deg)" : undefined }} />}
+                      aria-expanded={expandedId === rule.id}
+                      aria-label={`${expandedId === rule.id ? "Collapse" : "Edit"} rule ${index + 1}: ${ruleSummary(rule)}`}
+                      title={ruleSummary(rule)}
+                      onClick={() => setExpandedId(expandedId === rule.id ? null : rule.id)}
+                      sx={{ flex: 1, minWidth: 0, justifyContent: "space-between", textAlign: "left" }}
+                    >
+                      <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {`Rule ${index + 1}: ${ruleSummary(rule)}`}
+                      </Box>
+                    </Button>
+                    <Button
+                      size="small"
+                      color="inherit"
+                      disabled={disabled}
+                      onClick={() => onChange(rules.filter((item) => item.id !== rule.id))}
+                    >
+                      Remove
+                    </Button>
+                  </Stack>
+                  {expandedId !== rule.id && pending && (
+                    <Typography variant="body2" color="text.secondary">{pending}</Typography>
+                  )}
+                  {expandedId === rule.id && <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+                      gap: 1.5,
+                      "& > *": { minWidth: 0 },
+                    }}
+                  >
+                    <TextField
+                      select
+                      fullWidth
+                      size="small"
+                      label="Type"
+                      value={rule.kind}
+                      disabled={disabled}
+                      onChange={(event) => update(rule.id, { kind: event.target.value as TriageRuleKind })}
+                    >
+                      {ruleKindOptions.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <RuleFields
+                      rule={rule}
+                      channelNames={channelNames}
+                      disabled={disabled}
+                      onChange={(patch) => update(rule.id, patch)}
+                    />
+                    {pending && (
+                      <Typography variant="body2" color="text.secondary" sx={{ gridColumn: "1 / -1" }}>
+                        {pending}
+                      </Typography>
+                    )}
+                  </Box>}
+                </Stack>
+              </Box>
+            );
+          })}
+        </Stack>
       )}
     </Stack>
   );
+}
+
+function ruleSummary(rule: TriageRuleDraft): string {
+  const label = ruleKindOptions.find(option => option.value === rule.kind)?.label ?? rule.kind;
+  const parts = [label];
+  if (rule.channelName.trim()) parts.push(rule.channelName.trim());
+  if (rule.kind === "Condition") {
+    const mode = rule.conditionMode ?? "None";
+    if (mode === "Flatline") parts.push("Flatline", `tolerance ${rule.tolerance || "0"}`);
+    else {
+      if (mode === "RateOfChange") parts.push("Rate of change");
+      const operator = conditionOperators.find(option => option.value === rule.operator)?.label ?? rule.operator;
+      parts.push([operator, rule.operator === "Changed" ? "" : rule.threshold].filter(Boolean).join(" "));
+      if (mode === "None" && ["Equal", "NotEqual"].includes(rule.operator) && rule.value) parts.push(`value ${rule.value}`);
+      if (mode === "RateOfChange" && rule.lookbackSamples) parts.push(`lookback ${rule.lookbackSamples} samples`);
+    }
+    if (rule.holdSeconds) parts.push(`hold ${rule.holdSeconds}s`);
+  } else if (["MissingData", "FrozenChannel", "FrozenRow"].includes(rule.kind) && rule.minimumSeconds) {
+    parts.push(`${rule.minimumSeconds}s`);
+  } else if (["MinimumSamples", "MaximumSamples", "MissingRows", "DuplicateTimestamps"].includes(rule.kind) && rule.sampleCount) {
+    parts.push(rule.sampleCount);
+  } else if (["MinimumDuration", "MaximumDuration"].includes(rule.kind) && rule.durationSeconds) {
+    parts.push(`${rule.durationSeconds}s`);
+  }
+  return parts.join(" · ");
 }
 
 function channelOptions(channelNames: string[], current: string): string[] {
@@ -130,14 +197,15 @@ function ChannelSelect({
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
-      sx={{ flex: "2 1 220px" }}
-      slotProps={optional
-        ? { inputLabel: { shrink: true }, select: { displayEmpty: true } }
-        : undefined}
+      fullWidth
+      slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
     >
       {optional
         ? <MenuItem value="">{emptyLabel}</MenuItem>
-        : value.trim() === "" && <MenuItem value="" sx={{ display: "none" }} />}
+        : <MenuItem value="" sx={{ display: "none" }} />}
+      {channelNames.length === 0 && value.trim() === "" && !optional && (
+        <MenuItem value="__none" disabled>Choose files to list channels</MenuItem>
+      )}
       {channelOptions(channelNames, value).map((name) => (
         <MenuItem key={name} value={name}>{name}</MenuItem>
       ))}
@@ -174,13 +242,8 @@ function RuleFields({
   const needsDuration = rule.kind === "MinimumDuration" || rule.kind === "MaximumDuration";
 
   return (
-    <Stack
-      direction={{ xs: "column", sm: "row" }}
-      spacing={1}
-      useFlexGap
-      sx={{ alignItems: { sm: "center" }, flexWrap: "wrap" }}
-    >
-      {needsChannel && channelNames.length > 0 && (rule.kind === "Condition" || rule.kind === "MissingData" || rule.kind === "FrozenChannel") ? (
+    <>
+      {needsChannel && (
         <ChannelSelect
           label={rule.kind === "MissingData" ? "Channel (optional)" : "Channel"}
           value={rule.channelName}
@@ -189,41 +252,35 @@ function RuleFields({
           disabled={disabled}
           onChange={(channelName) => onChange({ channelName })}
         />
-      ) : needsChannel ? (
-        <TextField
-          size="small"
-          label={rule.kind === "MissingData" ? "Channel (optional)" : "Channel"}
-          value={rule.channelName}
-          disabled={disabled}
-          onChange={(event) => onChange({ channelName: event.target.value })}
-          sx={{ flex: "2 1 200px" }}
-        />
-      ) : null}
+      )}
       {rule.kind === "Condition" && (
-        <>
-          <TextField select size="small" label="Condition Mode" value={mode} disabled={disabled}
-            onChange={(event) => {
-              const conditionMode = event.target.value as NonNullable<TriageRuleDraft["conditionMode"]>;
-              onChange({
-                conditionMode,
-                ...(conditionMode === "RateOfChange" && ["Changed", "RisingEdge", "FallingEdge"].includes(rule.operator)
-                  ? { operator: "GreaterThan" as const } : {}),
-              });
-            }} sx={{ flex: "1 1 165px" }}>
-            <MenuItem value="None">Threshold</MenuItem>
-            <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
-            <MenuItem value="Flatline">Flatline (Stuck Sensor)</MenuItem>
-          </TextField>
-          <TextField size="small" type="number" label="Min Hold (sec)" value={rule.holdSeconds ?? ""}
-            disabled={disabled} onChange={(event) => onChange({ holdSeconds: event.target.value })}
-            sx={{ flex: "1 1 130px" }} />
-          {mode === "Flatline" && <TextField size="small" type="number" label="Tolerance"
-            value={rule.tolerance ?? "0"} disabled={disabled}
-            onChange={(event) => onChange({ tolerance: event.target.value })} sx={{ flex: "1 1 110px" }} />}
-          {mode === "RateOfChange" && <TextField size="small" type="number" label="Lookback Samples"
-            value={rule.lookbackSamples ?? "1"} disabled={disabled}
-            onChange={(event) => onChange({ lookbackSamples: event.target.value })} sx={{ flex: "1 1 130px" }} />}
-        </>
+        <TextField select size="small" label="Condition Mode" value={mode} disabled={disabled} fullWidth
+          onChange={(event) => {
+            const conditionMode = event.target.value as NonNullable<TriageRuleDraft["conditionMode"]>;
+            onChange({
+              conditionMode,
+              ...(conditionMode === "RateOfChange" && ["Changed", "RisingEdge", "FallingEdge"].includes(rule.operator)
+                ? { operator: "GreaterThan" as const } : {}),
+            });
+          }}>
+          <MenuItem value="None">Threshold</MenuItem>
+          <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
+          <MenuItem value="Flatline">Flatline (Stuck Sensor)</MenuItem>
+        </TextField>
+      )}
+      {rule.kind === "Condition" && (
+        <TextField size="small" type="number" label="Min Hold (sec)" value={rule.holdSeconds ?? ""}
+          disabled={disabled} fullWidth onChange={(event) => onChange({ holdSeconds: event.target.value })} />
+      )}
+      {rule.kind === "Condition" && mode === "Flatline" && (
+        <TextField size="small" type="number" label="Tolerance"
+          value={rule.tolerance ?? "0"} disabled={disabled} fullWidth
+          onChange={(event) => onChange({ tolerance: event.target.value })} />
+      )}
+      {rule.kind === "Condition" && mode === "RateOfChange" && (
+        <TextField size="small" type="number" label="Lookback Samples"
+          value={rule.lookbackSamples ?? "1"} disabled={disabled} fullWidth
+          onChange={(event) => onChange({ lookbackSamples: event.target.value })} />
       )}
       {needsOperator && (
         <TextField
@@ -233,7 +290,7 @@ function RuleFields({
           value={rule.operator}
           disabled={disabled}
           onChange={(event) => onChange({ operator: event.target.value as ComparisonOperator })}
-          sx={{ flex: "1 1 140px" }}
+          fullWidth
         >
           {conditionOperators.filter((option) => mode === "None" ||
             !["Changed", "RisingEdge", "FallingEdge"].includes(option.value)).map((option) => (
@@ -250,7 +307,7 @@ function RuleFields({
           value={rule.threshold}
           disabled={disabled}
           onChange={(event) => onChange({ threshold: event.target.value })}
-          sx={{ flex: "1 1 120px" }}
+          fullWidth
         />
       )}
       {needsValue && (
@@ -261,7 +318,7 @@ function RuleFields({
           value={rule.value}
           disabled={disabled}
           onChange={(event) => onChange({ value: event.target.value })}
-          sx={{ flex: "2 1 160px" }}
+          fullWidth
         />
       )}
       {needsMissing && (
@@ -271,7 +328,7 @@ function RuleFields({
           value={rule.minimumSeconds}
           disabled={disabled}
           onChange={(event) => onChange({ minimumSeconds: event.target.value })}
-          sx={{ flex: "1 1 180px" }}
+          fullWidth
         />
       )}
       {needsSamples && (
@@ -281,7 +338,7 @@ function RuleFields({
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}
-          sx={{ flex: "1 1 140px" }}
+          fullWidth
         />
       )}
       {needsAtLeast && (
@@ -291,7 +348,7 @@ function RuleFields({
           value={rule.sampleCount}
           disabled={disabled}
           onChange={(event) => onChange({ sampleCount: event.target.value })}
-          sx={{ flex: "1 1 140px" }}
+          fullWidth
         />
       )}
       {needsDuration && (
@@ -301,9 +358,9 @@ function RuleFields({
           value={rule.durationSeconds}
           disabled={disabled}
           onChange={(event) => onChange({ durationSeconds: event.target.value })}
-          sx={{ flex: "1 1 140px" }}
+          fullWidth
         />
       )}
-    </Stack>
+    </>
   );
 }

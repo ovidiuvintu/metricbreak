@@ -1,5 +1,6 @@
+import { useState } from "react";
 import CloseIcon from "@mui/icons-material/Close";
-import { Box, IconButton, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
@@ -49,12 +50,6 @@ function outlineColor(verdict: TriageVerdict): string {
   return "grey.500";
 }
 
-function statusColor(status: string): string {
-  if (status === "Matched") return "error.main";
-  if (status === "Unmatched") return "success.main";
-  return "grey.500";
-}
-
 function ruleLine(result: TriageRuleResult): { label: string; detail: string } {
   if (result.status === "Matched") {
     const hits = `${result.matchCount.toLocaleString()} ${result.matchCount === 1 ? "hit" : "hits"}`;
@@ -85,8 +80,17 @@ export function TriageMiniChart({
   onRemove?: () => void;
 }) {
   const theme = useTheme();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const outcome = triageVerdict(file);
   const results = sortedResults(file);
+  const matched = results.filter(result => result.status === "Matched").length;
+  const unmatched = results.filter(result => result.status === "Unmatched").length;
+  const unevaluated = results.length - matched - unmatched;
+  const summary = [
+    matched > 0 ? `${matched} matched` : null,
+    unmatched > 0 ? `${unmatched} no match` : null,
+    unevaluated > 0 ? `${unevaluated} not evaluated` : null,
+  ].filter(Boolean).join(" · ");
   const series = (file.preview ?? []).filter((item) => item.values.length > 0);
   const option = {
     animation: false,
@@ -127,6 +131,7 @@ export function TriageMiniChart({
     )}
     <Tooltip
       title={<RuleTooltip file={file} />}
+      describeChild
       placement="top"
       arrow
       enterDelay={300}
@@ -176,19 +181,22 @@ export function TriageMiniChart({
         </Typography>
       )}
       {results.length > 0 && (
-        <Box sx={{ display: "grid", rowGap: 0.25, mt: 0.5 }}>
-          {results.map((result) => {
-            const line = ruleLine(result);
-            return (
-              <Typography key={result.ruleIndex} variant="caption" component="div" sx={{ color: statusColor(result.status) }}>
-                {`${line.label} · ${line.detail}`}
-              </Typography>
-            );
-          })}
-        </Box>
+        <Typography variant="caption" sx={{ mt: 0.5, color: outlineColor(outcome.verdict) }}>
+          {summary}
+        </Typography>
       )}
     </Box>
     </Tooltip>
+    {results.length > 0 && (
+      <Button size="small" onClick={() => setDetailsOpen(true)} aria-label={`Rule details for ${file.fileName}`} sx={{ ml: 0.5, mb: 0.5 }}>
+        Rule details
+      </Button>
+    )}
+    <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm" aria-labelledby="triage-rule-details-title">
+      <DialogTitle id="triage-rule-details-title">{`Rule results: ${file.fileName}`}</DialogTitle>
+      <DialogContent><RuleTooltip file={file} /></DialogContent>
+      <DialogActions><Button onClick={() => setDetailsOpen(false)}>Close</Button></DialogActions>
+    </Dialog>
     </Box>
   );
 }
