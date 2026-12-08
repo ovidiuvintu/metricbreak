@@ -9,6 +9,16 @@ import type {
     UpdateBookmarkRequest,
 } from "./investigationTypes";
 
+export interface SavedInvestigationBreakpoint {
+    breakpointId: string;
+    channelName: string;
+    operator: string;
+    threshold: number;
+    value?: string | null;
+    isEnabled: boolean;
+    conditions?: { channelName: string; operator: string; threshold: number; value?: string | null }[] | null;
+}
+
 export const investigationApi = {
     listProjectInvestigations(
         projectId: string,
@@ -75,6 +85,7 @@ export const investigationApi = {
     ): Promise<{
         schemaVersion: number;
         investigationId: string;
+        breakpoints?: SavedInvestigationBreakpoint[];
         metadata?: {
             name?: string | null;
             description?: string | null;

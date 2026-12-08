@@ -26,6 +26,7 @@ describe("investigation channel previews", () => {
     const onSelect = vi.fn();
     render(<InvestigationChannelCharts sessionId="session" selectedChannelIds={["pressure", "mode"]} disabled={false} onSelect={onSelect} />);
     await userEvent.click(screen.getByRole("button", { name: "Charts" }));
+    expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
     expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Mode" })).toBeVisible();
     for (const name of ["All selected channels", "Pressure (bar)", "Mode"]) {

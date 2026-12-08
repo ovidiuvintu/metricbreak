@@ -5,7 +5,10 @@ import { InvestigationExplorer } from "./InvestigationExplorer";
 import { investigationApi } from "./investigationApi";
 import { projectApi } from "../projects/projectApi";
 import { apiRequest } from "../../shared/api/httpClient";
+import type { ChartSelection } from "./InvestigationChannelCharts";
 
+vi.mock("./InvestigationChartView", () => ({ InvestigationChartView: ({ selection }: { selection: ChartSelection }) =>
+  <div>Chart: {selection.channelName ?? "All selected channels"}</div> }));
 vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
 vi.mock("../projects/projectApi", () => ({ projectApi: { getOpenProjects: vi.fn() } }));
 vi.mock("./investigationApi", () => ({ investigationApi: {
@@ -35,7 +38,7 @@ function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplor
   render(<InvestigationExplorer hasSession activeInvestigationId={null} activeProjectId={null} busy={false} revision={0}
     breakpointPanel={<div>Breakpoint editor</div>} onOpenBreakpoints={onOpenBreakpoints} onOpenBookmarks={onOpenBookmarks}
     onOpen={onOpen} onListChanged={onListChanged} {...overrides}>
-    <div>Active editor draft</div>
+    {overrides.children ?? <div>Active editor draft</div>}
   </InvestigationExplorer>);
   return { onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged };
 }
@@ -83,7 +86,7 @@ describe("investigation explorer", () => {
     const { onOpen } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session" });
     const project = await screen.findByRole("region", { name: "Pump tests" });
     expect(within(project).getByRole("button", { name: "Collapse investigation" })).toBeVisible();
-    for (const name of ["Analysis", "Charts", "Source"]) {
+    for (const name of ["Charts", "Source"]) {
       expect(within(project).getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
     }
     await user.click(within(project).getByRole("button", { name: "Source" }));
@@ -93,8 +96,9 @@ describe("investigation explorer", () => {
     expect(screen.getByText("flow.csv · Read only")).toBeVisible();
     expect(onOpen).not.toHaveBeenCalled();
     await user.click(within(project).getByRole("button", { name: "Analysis" }));
-    await user.click(within(project).getByRole("button", { name: "Investigation details" }));
-    expect(await screen.findByText("Flow dropped")).toBeVisible();
+    expect(screen.getByText("Active editor draft")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Investigation details" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Editing");
   });
 
   it("shows saved bookmarks and opens their investigation for editing", async () => {
@@ -154,11 +158,12 @@ describe("investigation explorer", () => {
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
-    expect(onOpenBreakpoints).toHaveBeenCalledWith("p1", "p");
+    expect(onOpenBreakpoints).not.toHaveBeenCalled();
     expect(screen.queryByText("Breakpoint editor")).not.toBeInTheDocument();
-    expect(screen.getByText("Open this investigation to view and edit its breakpoints.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Open investigation" }));
-    expect(onOpenBreakpoints).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("No breakpoints configured.")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Preview · Flow review (read only)");
+    await user.click(screen.getByRole("button", { name: "Open investigation to add or edit breakpoints" }));
+    expect(onOpenBreakpoints).toHaveBeenCalledWith("p1", "p");
   });
 
   it("previews an open-project investigation without opening it and preserves the draft editor", async () => {
@@ -247,7 +252,72 @@ describe("investigation explorer", () => {
     const project = await screen.findByRole("region", { name: "Pump tests" });
     expect(within(project).getByRole("button", { name: "Delete investigation from tree" })).toBeDisabled();
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
-    expect(screen.getByRole("button", { name: "Delete investigation" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Delete investigation" })).not.toBeInTheDocument();
+  });
+
+  it("keeps unsaved work and saving visible while previewing and returns to the mounted editor", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    renderExplorer({ activeInvestigationName: "Pressure draft", unsavedChanges: true, onSave,
+      children: <input aria-label="Draft notes" defaultValue="" /> });
+    await user.type(screen.getByRole("textbox", { name: "Draft notes" }), "Keep my changes");
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
+    await user.click(within(project).getByRole("button", { name: /Flow review/ }));
+    expect(await screen.findByText("Flow dropped")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Preview · Flow review (read only)");
+    expect(screen.getByText("Unsaved changes · Pressure draft")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save investigation" }));
+    expect(onSave).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Return to active investigation" }));
+    expect(screen.getByRole("textbox", { name: "Draft notes" })).toHaveValue("Keep my changes");
+    expect(screen.getByRole("status")).toHaveTextContent("Editing · Pressure draft");
+  });
+
+  it("switches the active editor directly between Analysis and Bookmarks", async () => {
+    const user = userEvent.setup();
+    renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session",
+      children: (view) => <div>Editor mode: {view}</div> });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
+    expect(screen.getByText("Editor mode: bookmarks")).toBeVisible();
+    await user.click(within(project).getByRole("button", { name: "Analysis" }));
+    expect(screen.getByText("Editor mode: analysis")).toBeVisible();
+  });
+
+  it("selects combined charts in the owning investigation's preview", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [
+      { channelId: "flow", name: "Flow", unit: null, valueType: "Numeric", values: [1] },
+    ] });
+    const user = userEvent.setup();
+    renderExplorer({ activeInvestigationName: "Pressure draft", activeProjectId: "p", unsavedChanges: true });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
+    await user.click(within(project).getByRole("button", { name: "Charts" }));
+    expect(await screen.findByText("Chart: All selected channels")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Preview · Flow review (read only)");
+    expect(screen.getByText("Unsaved changes · Pressure draft")).toBeVisible();
+  });
+
+  it("previews saved breakpoint rules without opening another investigation", async () => {
+    vi.mocked(investigationApi.getInvestigation).mockResolvedValue({ schemaVersion: 1, investigationId: "p1",
+      session: { sequenceNumber: 12 }, breakpoints: [
+        { breakpointId: "rule", channelName: "Flow", operator: "GreaterThan", threshold: 150, isEnabled: false },
+      ] });
+    const user = userEvent.setup();
+    const { onOpenBreakpoints } = renderExplorer({ activeProjectId: "p" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
+    await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
+    expect(await screen.findByText("Flow · Greater Than · 150")).toBeVisible();
+    expect(screen.getByText("Disabled")).toBeVisible();
+    expect(onOpenBreakpoints).not.toHaveBeenCalled();
+  });
+
+  it("does not mark an unsaved draft as saved", () => {
+    renderExplorer();
+    expect(screen.getByText("Draft · Current investigation / draft")).toBeVisible();
+    expect(screen.queryByText(/^Saved ·/)).not.toBeInTheDocument();
   });
 
   it("reports a failed project listing", async () => {

@@ -19,15 +19,19 @@ import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import { projectApi } from "../projects/projectApi";
 import type { ProjectSummary } from "../projects/projectTypes";
-import { investigationApi } from "./investigationApi";
+import { investigationApi, type SavedInvestigationBreakpoint } from "./investigationApi";
 import type { InvestigationBookmark, InvestigationSummary } from "./investigationTypes";
 
 type Selection = { projectId: string; projectName: string; item: InvestigationSummary };
 type Group = { projectId: string; name: string; items: InvestigationSummary[]; error: string | null; warning: string | null };
-type Detail = { description: string; sequence: number; bookmarks: InvestigationBookmark[] };
+type Detail = { description: string; sequence: number; bookmarks: InvestigationBookmark[]; breakpoints: SavedInvestigationBreakpoint[] };
 
 interface InvestigationExplorerProps {
-  children: ReactNode;
+  children: ReactNode | ((view: "analysis" | "bookmarks") => ReactNode);
+  activeInvestigationName?: string;
+  unsavedChanges?: boolean;
+  saveBusy?: boolean;
+  onSave?: () => void;
   hasSession: boolean;
   activeInvestigationId: string | null;
   activeProjectId: string | null;
@@ -58,7 +62,8 @@ function InvestigationFolder({ name, icon, children, onSelect }: { name: string;
 }
 
 export function InvestigationExplorer({
-  children, hasSession, activeInvestigationId, activeProjectId, busy, revision,
+  children, activeInvestigationName = "Current investigation / draft", unsavedChanges = false, saveBusy = false, onSave,
+  hasSession, activeInvestigationId, activeProjectId, busy, revision,
   sessionId, selectedChannelIds, breakpointPanel,
   onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged,
 }: InvestigationExplorerProps) {
@@ -125,7 +130,7 @@ export function InvestigationExplorer({
   }, [revision, refresh]);
 
   useEffect(() => {
-    if (!selection || (selectionView !== "details" && selectionView !== "bookmarks")) return;
+    if (!selection || (selectionView !== "details" && selectionView !== "bookmarks" && selectionView !== "breakpoints")) return;
     let current = true;
     setDetail(null);
     setDetailError(null);
@@ -133,12 +138,13 @@ export function InvestigationExplorer({
     const { projectId, item } = selection;
     void Promise.all([
       investigationApi.getInvestigation(item.investigationId, projectId || null),
-      investigationApi.listBookmarks(item.investigationId, projectId || null),
+      selectionView === "breakpoints" ? Promise.resolve({ bookmarks: [] }) : investigationApi.listBookmarks(item.investigationId, projectId || null),
     ]).then(([document, result]) => {
       if (current) setDetail({
         description: document.metadata?.description?.trim() ?? "",
         sequence: document.session.sequenceNumber,
         bookmarks: result.bookmarks,
+        breakpoints: document.breakpoints ?? [],
       });
     }).catch((err: unknown) => {
       if (current) setDetailError(messageFor(err, "Unable to load investigation details."));
@@ -207,7 +213,7 @@ export function InvestigationExplorer({
             onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}
           >
             <FindInPageOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
-            <ListItemText primary={displayName(entry.item)}
+            <ListItemText primary={displayName(entry.item)} secondary={isCurrent ? `Editing${unsavedChanges ? " · Unsaved changes" : ""}` : undefined}
               slotProps={{ primary: { noWrap: true, id: allowExpansion ? `investigation-${key}` : undefined } }} />
           </ListItemButton>
           <IconButton size="small" color="error" aria-label="Delete investigation from tree"
@@ -220,9 +226,12 @@ export function InvestigationExplorer({
           </IconButton>
         </Box>
         {allowExpansion && open && <>
-          <InvestigationFolder name="Analysis" icon={<AnalyticsOutlinedIcon color="primary" fontSize="small" />}>
-            <Button sx={{ textTransform: "none" }} onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>Investigation details</Button>
-          </InvestigationFolder>
+          <Box sx={{ pl: 2 }}>
+            <Button sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
+              onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>
+              <AnalyticsOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Analysis
+            </Button>
+          </Box>
           <Box sx={{ pl: 2 }}>
             <Button sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
               onClick={() => { setChartSelection(null); setSelectionView("bookmarks"); setSelection(entry); }}>
@@ -235,14 +244,14 @@ export function InvestigationExplorer({
                 setChartSelection(null);
                 setSelectionView("breakpoints");
                 setSelection(entry);
-                if (!isCurrent) onOpenBreakpoints(entry.item.investigationId, entry.projectId);
               }}>
               <AdjustIcon color="error" fontSize="small" sx={{ mr: 1 }} />Breakpoints
             </Button>
           </Box>
           <InvestigationChannelCharts key={`${key}:${revision}:${refresh}`}
             sessionId={isCurrent ? sessionId ?? undefined : undefined} selectedChannelIds={isCurrent ? selectedChannelIds : undefined}
-            investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy} onSelect={setChartSelection} />
+            investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy}
+            onSelect={(chart) => { setSelection(entry); setChartSelection(chart); }} />
           <InvestigationFolder name="Source" icon={<DescriptionOutlinedIcon color="action" fontSize="small" />}
             onSelect={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>
             <Button sx={{ textTransform: "none", overflowWrap: "anywhere" }} onClick={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>{entry.item.recordingName}</Button>
@@ -267,7 +276,7 @@ export function InvestigationExplorer({
               <Button variant={!selection && !chartSelection ? "contained" : "outlined"} onClick={() => { setChartSelection(null); setSelection(null); }}>Current investigation / draft</Button>
             </Box>
             {draftExpanded && sessionId && <InvestigationChannelCharts sessionId={sessionId} selectedChannelIds={selectedChannelIds}
-              disabled={busy} onSelect={setChartSelection} />}
+              disabled={busy} onSelect={(chart) => { setSelection(null); setChartSelection(chart); }} />}
           </>}
           {error && <Alert severity="error">{error}</Alert>}
           {loading && <CircularProgress size={24} aria-label="Loading investigations" />}
@@ -294,9 +303,25 @@ export function InvestigationExplorer({
           })}
         </Stack>
       </Box>
-      <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto" }}>
-        <Box sx={{ display: !chartSelection && (!selection || (selectionView === "bookmarks" && isActive)) ? "block" : "none" }}>
-          {hasSession ? children : <Typography color="text.secondary" sx={{ p: 2 }}>Select an investigation to preview it, or open a recording to start a draft.</Typography>}
+      <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <Stack spacing={1} sx={{ flexShrink: 0, p: 1, borderBottom: 1, borderColor: "divider" }}>
+          <Typography role="status" variant="subtitle2">
+            {selection && !isActive ? `Preview · ${displayName(selection.item)} (read only)` : hasSession ? `Editing · ${activeInvestigationName}` : "No active investigation"}
+          </Typography>
+          {selection && !isActive && <Typography variant="caption" color="text.secondary">Previewing saved data does not change the active investigation. Open it to edit.</Typography>}
+          {hasSession && <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Typography variant="body2" color={unsavedChanges ? "warning.main" : "text.secondary"}>
+              {unsavedChanges ? `Unsaved changes · ${activeInvestigationName}` : `${activeInvestigationId ? "Saved" : "Draft"} · ${activeInvestigationName}`}
+            </Typography>
+            {onSave && <Button size="small" disabled={busy || saveBusy || (!unsavedChanges && Boolean(activeInvestigationId))} onClick={onSave}>{saveBusy ? "Saving…" : "Save investigation"}</Button>}
+            {(selection || chartSelection) && <Button size="small" onClick={() => { setChartSelection(null); setSelection(null); setSelectionView("details"); }}>Return to active investigation</Button>}
+          </Stack>}
+          {chartSelection && <Typography variant="caption" color="text.secondary">Read-only chart · {chartSelection.channelName ?? "All selected channels"}</Typography>}
+        </Stack>
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+        <Box sx={{ display: !chartSelection && (!selection || ((selectionView === "bookmarks" || selectionView === "details") && isActive)) ? "block" : "none" }}>
+          {hasSession ? typeof children === "function" ? children(selectionView === "bookmarks" && isActive ? "bookmarks" : "analysis") : children
+            : <Typography color="text.secondary" sx={{ p: 2 }}>Select an investigation to preview it, or open a recording to start a draft.</Typography>}
         </Box>
         {chartSelection && <InvestigationChartView selection={chartSelection} />}
         {selection && !chartSelection && selectionView === "bookmarks" && !isActive && <Stack spacing={1} sx={{ p: 1 }}>
@@ -312,27 +337,31 @@ export function InvestigationExplorer({
         </Stack>}
         {selection && !chartSelection && selectionView === "breakpoints" && <Box sx={{ p: 1 }}>
           <Typography variant="h6">{displayName(selection.item)}</Typography>
-          {isActive ? breakpointPanel : busy ? <CircularProgress aria-label="Loading investigation breakpoints" /> : <Stack spacing={1}>
-            <Alert severity="info">Open this investigation to view and edit its breakpoints.</Alert>
-            <Button variant="contained" onClick={() => onOpenBreakpoints(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
+          {isActive ? breakpointPanel : <Stack spacing={1}>
+            <Button variant="contained" disabled={busy} onClick={() => onOpenBreakpoints(selection.item.investigationId, selection.projectId)}>Open investigation to add or edit breakpoints</Button>
+            {detailError && <Alert severity="error">{detailError}</Alert>}
+            {detailLoading && <CircularProgress aria-label="Loading investigation breakpoints" />}
+            {detail && (detail.breakpoints.length === 0 ? <Typography>No breakpoints configured.</Typography> :
+              <List dense>{detail.breakpoints.map(rule => <li key={rule.breakpointId}>
+                <ListItemText primary={rule.conditions?.length ? `Composite · ${rule.operator}` : `${rule.channelName} · ${rule.operator.replace(/([a-z])([A-Z])/g, "$1 $2")} · ${rule.value ?? rule.threshold}`}
+                  secondary={`${rule.isEnabled ? "Enabled" : "Disabled"}${rule.conditions?.length ? ` · ${rule.conditions.map(condition => `${condition.channelName} ${condition.operator} ${condition.value ?? condition.threshold}`).join("; ")}` : ""}`} />
+              </li>)}</List>)}
           </Stack>}
         </Box>}
         {selection && !chartSelection && selectionView === "source" && <InvestigationSourceView
           key={`${selection.projectId}:${selection.item.investigationId}`}
           investigationId={selection.item.investigationId} projectId={selection.projectId} recordingName={selection.item.recordingName} />}
-        {selection && !chartSelection && selectionView === "details" && <Stack spacing={1.5} sx={{ p: 1 }}>
+        {selection && !chartSelection && selectionView === "details" && !isActive && <Stack spacing={1.5} sx={{ p: 1 }}>
           <Typography variant="h6">{displayName(selection.item)}</Typography>
           <Typography variant="body2" color="text.secondary">{selection.projectName} · {selection.item.recordingName}</Typography>
           <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-            {isActive && <Button onClick={() => setSelection(null)}>Edit current investigation</Button>}
             <Button variant="contained" disabled={busy || actionBusy || !selection.projectId} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
             <Button disabled={busy || actionBusy} onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
             <Button disabled={busy || actionBusy} onClick={() => void download("job")}>Job</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>
           </Stack>
-          {isActive && <Typography variant="caption" color="text.secondary">The active investigation cannot be deleted here.</Typography>}
           {detailError && <Alert severity="error">{detailError}</Alert>}
           {detailLoading && <CircularProgress size={24} aria-label="Loading investigation details" />}
           {detail && <>
@@ -346,7 +375,8 @@ export function InvestigationExplorer({
               </li>)}</List>}
           </>}
               </Stack>}
-            </Box>
+        </Box>
+      </Box>
             <Dialog open={deleteTarget !== null} onClose={() => !actionBusy && setDeleteTarget(null)}>
               <DialogTitle>Delete investigation?</DialogTitle>
               <DialogContent>

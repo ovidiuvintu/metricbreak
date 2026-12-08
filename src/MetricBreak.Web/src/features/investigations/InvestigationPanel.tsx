@@ -44,6 +44,7 @@ import {
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 
 interface InvestigationPanelProps {
+    view?: "all" | "analysis" | "bookmarks";
     sessionId: string | null;
     recordingName: string | null;
     currentSequence: number | null;
@@ -69,6 +70,8 @@ interface InvestigationPanelProps {
     breakpointHit?: InvestigationHit | null;
     pendingBookmarks?: PendingBookmarkChanges;
     isolateDraft?: boolean;
+    name?: string;
+    onNameChange?: (value: string) => void;
     notes?: string;
     onNotesChange?: (value: string) => void;
     onNotesBaseline?: (value: string) => void;
@@ -95,6 +98,7 @@ interface InvestigationPanelProps {
 }
 
 export function InvestigationPanel({
+    view = "all",
     sessionId,
     recordingName,
     currentSequence,
@@ -114,6 +118,8 @@ export function InvestigationPanel({
     breakpointHit = null,
     pendingBookmarks,
     isolateDraft = false,
+    name,
+    onNameChange,
     notes,
     onNotesChange,
     onNotesBaseline,
@@ -336,12 +342,13 @@ export function InvestigationPanel({
         });
     }, [recordingName, projectId, investigationId]);
 
+    const nameValue = name !== undefined ? name : investigationName;
     const descriptionValue = notes !== undefined ? notes : investigationDescription;
 
     const saveInvestigation = async (): Promise<string | null> => {
         if (!sessionId) return null;
 
-        const name = investigationName.trim();
+        const name = nameValue.trim();
         if (!name) {
             setError("Enter an investigation name.");
             return null;
@@ -638,7 +645,7 @@ export function InvestigationPanel({
 
     return (
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
-            <Typography variant="subtitle2">Investigation</Typography>
+            <Typography variant="subtitle2">{view === "bookmarks" ? "Bookmarks" : "Investigation"}</Typography>
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
@@ -653,6 +660,7 @@ export function InvestigationPanel({
 
             {error && <Alert severity="error">{error}</Alert>}
 
+            {view === "all" && <>
             <FormControl size="small" fullWidth>
                 <InputLabel id="investigation-project-label" shrink>Project</InputLabel>
                 <Select
@@ -680,11 +688,18 @@ export function InvestigationPanel({
                 </Typography>
             )}
 
+            </>}
+
+            {view !== "bookmarks" && <>
             <TextField
                 size="small"
                 label="Investigation name"
-                value={investigationName}
-                onChange={(event) => setInvestigationName(event.target.value)}
+                value={nameValue}
+                onChange={(event) => {
+                    const value = event.target.value;
+                    if (name === undefined) setInvestigationName(value);
+                    onNameChange?.(value);
+                }}
                 placeholder={recordingName ?? "Investigation name"}
                 fullWidth
             />
@@ -704,7 +719,7 @@ export function InvestigationPanel({
                 minRows={2}
             />
 
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            {view === "all" && <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
                 <Button
                     size="small"
                     variant="outlined"
@@ -725,8 +740,10 @@ export function InvestigationPanel({
                 >
                     Open investigation
                 </Button>
-            </Stack>
+            </Stack>}
+            </>}
 
+            {view === "all" && <>
             <FormControl size="small" fullWidth>
                 <InputLabel id="investigation-select-label" shrink>Investigation</InputLabel>
                 <Select
@@ -769,6 +786,9 @@ export function InvestigationPanel({
                 </Typography>
             )}
 
+            </>}
+
+            {view !== "analysis" && <>
             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
                     <Typography variant="subtitle2">
@@ -845,6 +865,7 @@ export function InvestigationPanel({
                 }}
                 onDelete={(bookmarkId) => { void handleDeleteBookmark(bookmarkId); }}
             />
+            </>}
 
             <Dialog
                 open={discardDialogOpen}
