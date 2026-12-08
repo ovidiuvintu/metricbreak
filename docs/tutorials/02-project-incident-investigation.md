@@ -21,7 +21,7 @@ The project is an organizational container; an investigation is the saved work f
 2. Check the **Timestamp column**, **Timestamp format**, and normalized preview if prompted. Select **Continue**.
 3. In **Channels**, select the pressure and flow-rate signals. Select **Continue**.
 4. In **Breakpoints**, choose **Add**. Use **Value comparison**, select your pressure channel, choose **>**, and enter a meaningful threshold in the channel's units. For illustration, use `9000` only if that value is appropriate to your data. Select **Create Breakpoint**, then **Continue**.
-5. Choose **Run** to go to the first hit, or choose **Debug** to open paused and use **Continue replay** when ready.
+5. Choose **Run** to go to the first hit, or choose **Debug** to open paused and use **Find next hit** when ready.
 
 **Expected result:** If the recording contains an enabled rule match after the starting position, the hit notice identifies the sample. If it does not, review the channel, units, threshold, and recording range; do not assume there was a fault or that the equipment is safe.
 
@@ -31,7 +31,7 @@ The project is an organizational container; an investigation is the saved work f
 2. Choose **Step backward** to inspect the preceding sample. Continue stepping back or use the chart to examine more of the lead-up.
 3. At a useful earlier point, right-click the chart or **Current sample**, then choose **Bookmark this sample**. For an explanatory title and annotation, use **Investigations → Add with note…** at the cursor, or edit the bookmark afterward.
 4. Give the bookmarks distinct names, such as `Pressure threshold hit` and `Before pressure rise`. Record the observed values and their units, and note any data gaps or uncertainty. Do not write a suspected cause as a confirmed fact.
-5. In the **Breakpoints** tab, use the rule's **Previous occurrence** or **Next occurrence** controls to compare other matches. A simple `>` rule can match multiple consecutive samples; use an edge condition when your question is specifically about crossing a threshold.
+5. In the **Breakpoints** tab, use the rule's **Previous hit** or **Next hit** controls to compare other matches. A simple `>` rule can match multiple consecutive samples; use an edge condition when your question is specifically about crossing a threshold.
 
 Choose the channels and zoom window you want before bookmarking: the bookmark keeps that chart context. Click a bookmark in the list to return to its sample.
 

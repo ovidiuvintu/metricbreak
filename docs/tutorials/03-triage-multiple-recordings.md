@@ -29,7 +29,7 @@ A missing pressure channel, incompatible data, or other scan problem can prevent
 1. Select a red chart. For an unchanged file, the recording opens at its earliest matching sample. Inspect the rule details first if you need to know which rule produced the match.
 2. Inspect the relevant channels and the **Values** tab. Step backward to see what happened before the match. The match marks a condition, not a confirmed root cause.
 3. Right-click a relevant chart sample or **Current sample** and choose **Bookmark this sample**. On **Investigations**, edit the bookmark or use **Add with note…** to record what you observed.
-4. If you want replay navigation for the condition within this recording, add a corresponding breakpoint using **Add breakpoint**. A triage rule and a recording breakpoint are separate controls; verify the breakpoint before using **Continue replay**.
+4. If you want replay navigation for the condition within this recording, add a corresponding breakpoint using **Add breakpoint**. A triage rule and a recording breakpoint are separate controls; verify the breakpoint before using **Find next hit**.
 5. Choose **Save as investigation**. Select **No project** for a one-off review, an existing project to group related work, or **New project…** to create a project while saving. Give the investigation a descriptive name and save it.
 
 ## 4. Return to the other files

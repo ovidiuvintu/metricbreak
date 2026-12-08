@@ -151,7 +151,7 @@ export function BreakpointPanel({
   <>
       {onRunTo && (
         <>
-          <Tooltip title="Previous occurrence">
+          <Tooltip title="Previous hit for this breakpoint">
             <span>
               <IconButton
                 size="small"
@@ -163,7 +163,7 @@ export function BreakpointPanel({
               </IconButton>
             </span>
           </Tooltip>
-          <Tooltip title="Next occurrence">
+          <Tooltip title="Next hit for this breakpoint">
             <span>
               <IconButton
                 size="small"
@@ -212,7 +212,7 @@ export function BreakpointPanel({
       </Box>
       {onRunTo && total > 0 && (
         <Typography variant="caption" color="text.secondary">
-          Use ◀ ▶ on each breakpoint to jump to previous or next occurrence (like Find Next).
+          Use ◀ ▶ on a breakpoint to find its previous or next hit. Find next hit in the replay controls searches all enabled breakpoints.
         </Typography>
       )}
       {error && <Alert severity="error">{error}</Alert>}

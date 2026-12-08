@@ -70,7 +70,7 @@ This rule marks the first sample above 7,000 psi after an immediately preceding 
 An investigation is the saved debugging session for one recording. It keeps the name, the notes, the replay position, the breakpoints, the selected channels, the chart layout, and the bookmarks.
 
 1. From **Breakdown**, use **Step backward** once. Open **Values** and verify that you are at **10:37:59 UTC**, sequence **2279**. Treating pressure is **5,521.7 psi** and slurry rate is **44.884 bbl/min**.
-2. Open **Breakpoints** and use **Next occurrence** on the 7,000 psi rule. The cursor should return to **10:38:00 UTC**, sequence **2280**. In **Values**, confirm **7,490.4 psi** and **45.061 bbl/min**.
+2. Open **Breakpoints** and use **Next hit** on the 7,000 psi rule. The cursor should return to **10:38:00 UTC**, sequence **2280**. In **Values**, confirm **7,490.4 psi** and **45.061 bbl/min**.
 3. In the sidebar, open **Investigations**. Under **Project**, select **Hydraulic fracturing treatment**. Set **Investigation name** to **Treating pressure crossings at Breakdown and Pad**. Enter the investigation question in **Description / notes**, then select **Save as investigation**.
 
 The button label changes to **Save investigation**. Use that after you change the notes, the cursor, the breakpoints, or the chart. It updates this same investigation. If the chart layout changed and you switch to another investigation, MetricBreak asks whether to discard that unsaved layout.
@@ -98,10 +98,10 @@ For the preceding trend, inspect sequences **2277–2279**. Slurry rate reads **
 
 ### 7. Compare the next hit
 
-1. Return to **Recordings**, open **Breakpoints**, and use **Next occurrence** twice from sequence **2279**. The first jump returns to **Breakdown**. The second lands at **10:45:04 UTC**, sequence **2704**, four seconds after the **Pad** stage begins.
-2. Inspect **Values** at the hit. Step backward once to inspect the preceding sample. Then use the rule’s **Next occurrence** to return to sequence **2704**.
+1. Return to **Recordings**, open **Breakpoints**, and use **Next hit** twice from sequence **2279**. The first jump returns to **Breakdown**. The second lands at **10:45:04 UTC**, sequence **2704**, four seconds after the **Pad** stage begins.
+2. Inspect **Values** at the hit. Step backward once to inspect the preceding sample. Then use the rule’s **Next hit** to return to sequence **2704**.
 3. Verify the preceding trend at sequences **2701–2703**. Slurry rate reads **70.963 → 72.169 → 73.132 bbl/min**, then continues rising at the crossing.
-4. Bookmark sequence **2704** as **Pad crossing**. To check reverse navigation, use **Previous occurrence** from sequence **2704**. It should return to sequence **2280**.
+4. Bookmark sequence **2704** as **Pad crossing**. To check reverse navigation, use **Previous hit** from sequence **2704**. It should return to sequence **2280**.
 
 All timestamps below are UTC on November 8, 2026. Sample sequences start at zero.
 
