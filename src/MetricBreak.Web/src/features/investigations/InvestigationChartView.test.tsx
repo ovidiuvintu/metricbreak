@@ -23,7 +23,10 @@ describe("investigation chart view", () => {
     const single = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
     expect(single.series).toHaveLength(1);
     expect(single.series[0].data).toEqual([[0, 1], [1, null], [2, 3]]);
-    expect(single.xAxis).toMatchObject({ show: true, name: "Sample", axisLine: { show: true }, axisTick: { show: true }, axisLabel: { show: true } });
+    expect(single.xAxis).toMatchObject({ show: true, name: "Sequence", axisLine: { show: true }, axisTick: { show: true }, axisLabel: { show: true } });
+    const slider = single.dataZoom.find((zoom: { type: string }) => zoom.type === "slider");
+    expect(slider).toMatchObject({ bottom: 10, height: 24, moveHandleIcon: "none" });
+    expect(single.grid.bottom - single.xAxis.nameGap).toBeGreaterThan(slider.bottom + slider.height + 16);
     rerender(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: null, channelName: null }} />);
     await waitFor(() => expect(screen.getByRole("heading", { name: "All selected channels" })).toBeVisible());
     const combined = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");

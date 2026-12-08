@@ -38,9 +38,9 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
       animation: false,
       tooltip: { trigger: "axis" },
       legend: { data: numeric.map((channel) => channel.name), type: "scroll" },
-      grid: { left: 70, right: 30, top: 50, bottom: 75 },
+      grid: { left: 70, right: 30, top: 50, bottom: 100 },
       xAxis: {
-        type: "value", show: true, name: "Sample", nameLocation: "middle", nameGap: 32,
+        type: "value", show: true, name: "Sequence", nameLocation: "middle", nameGap: 32,
         min: 0, max: Math.max(0, data.totalSamples - 1),
         axisLine: { show: true, lineStyle: { color: theme.palette.text.secondary } },
         axisTick: { show: true, lineStyle: { color: theme.palette.text.secondary } },
@@ -48,7 +48,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
         nameTextStyle: { color: theme.palette.text.secondary },
       },
       yAxis: { type: "value", scale: true },
-      dataZoom: [{ type: "inside" }, { type: "slider" }],
+      dataZoom: [{ type: "inside" }, { type: "slider", bottom: 10, height: 24, moveHandleIcon: "none" }],
       series: numeric.map((channel, index) => ({
         name: channel.name, type: "line", showSymbol: false, connectNulls: false,
         lineStyle: { color: getSeriesColor(theme.palette.mode, index) },

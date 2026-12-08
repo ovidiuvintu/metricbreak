@@ -58,8 +58,8 @@ export function InvestigationChannelCharts({ sessionId, selectedChannelIds, inve
     <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>
       {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
         !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
-          <Button disabled={disabled} onClick={() => onSelect({ url, channelId: null, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
-          {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} onClick={() => onSelect({ url, channelId: channel.channelId, channelName: channel.name })}
+          <Button disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => onSelect({ url, channelId: null, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
+          {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => onSelect({ url, channelId: channel.channelId, channelName: channel.name })}
             sx={{ justifyContent: "start", textTransform: "none" }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>)}
         </>}
     </Stack></Collapse>

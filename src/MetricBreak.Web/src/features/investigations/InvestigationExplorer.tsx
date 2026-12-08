@@ -13,6 +13,7 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import FindInPageOutlinedIcon from "@mui/icons-material/FindInPageOutlined";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
+import BookmarksOutlinedIcon from "@mui/icons-material/BookmarksOutlined";
 import AdjustIcon from "@mui/icons-material/Adjust";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
@@ -36,6 +37,7 @@ interface InvestigationExplorerProps {
   selectedChannelIds?: string[];
   breakpointPanel: ReactNode;
   onOpenBreakpoints: (investigationId: string, projectId: string) => void;
+  onOpenBookmarks: (investigationId: string, projectId: string) => void;
   onOpen: (investigationId: string, projectId: string) => Promise<void>;
   onListChanged: () => void;
 }
@@ -58,7 +60,7 @@ function InvestigationFolder({ name, icon, children, onSelect }: { name: string;
 export function InvestigationExplorer({
   children, hasSession, activeInvestigationId, activeProjectId, busy, revision,
   sessionId, selectedChannelIds, breakpointPanel,
-  onOpen, onOpenBreakpoints, onListChanged,
+  onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged,
 }: InvestigationExplorerProps) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ "": true });
@@ -66,7 +68,7 @@ export function InvestigationExplorer({
   const [draftExpanded, setDraftExpanded] = useState(true);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [selectionView, setSelectionView] = useState<"details" | "source" | "breakpoints">("details");
+  const [selectionView, setSelectionView] = useState<"details" | "source" | "breakpoints" | "bookmarks">("details");
   const [chartSelection, setChartSelection] = useState<ChartSelection | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,7 +125,7 @@ export function InvestigationExplorer({
   }, [revision, refresh]);
 
   useEffect(() => {
-    if (!selection || selectionView !== "details") return;
+    if (!selection || (selectionView !== "details" && selectionView !== "bookmarks")) return;
     let current = true;
     setDetail(null);
     setDetailError(null);
@@ -222,6 +224,12 @@ export function InvestigationExplorer({
             <Button sx={{ textTransform: "none" }} onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>Investigation details</Button>
           </InvestigationFolder>
           <Box sx={{ pl: 2 }}>
+            <Button sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
+              onClick={() => { setChartSelection(null); setSelectionView("bookmarks"); setSelection(entry); }}>
+              <BookmarksOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Bookmarks
+            </Button>
+          </Box>
+          <Box sx={{ pl: 2 }}>
             <Button disabled={busy} sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
               onClick={() => {
                 setChartSelection(null);
@@ -287,10 +295,21 @@ export function InvestigationExplorer({
         </Stack>
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto" }}>
-        <Box sx={{ display: selection || chartSelection ? "none" : "block" }}>
+        <Box sx={{ display: !chartSelection && (!selection || (selectionView === "bookmarks" && isActive)) ? "block" : "none" }}>
           {hasSession ? children : <Typography color="text.secondary" sx={{ p: 2 }}>Select an investigation to preview it, or open a recording to start a draft.</Typography>}
         </Box>
         {chartSelection && <InvestigationChartView selection={chartSelection} />}
+        {selection && !chartSelection && selectionView === "bookmarks" && !isActive && <Stack spacing={1} sx={{ p: 1 }}>
+          <Typography variant="h6">Bookmarks · {displayName(selection.item)}</Typography>
+          <Button variant="contained" disabled={busy} onClick={() => onOpenBookmarks(selection.item.investigationId, selection.projectId)}>Open investigation to add or edit bookmarks</Button>
+          {detailError && <Alert severity="error">{detailError}</Alert>}
+          {detailLoading && <CircularProgress aria-label="Loading bookmarks" />}
+          {detail && (detail.bookmarks.length === 0 ? <Typography>No bookmarks yet.</Typography> :
+            <List dense>{detail.bookmarks.map(bookmark => <li key={bookmark.bookmarkId}>
+              <ListItemText primary={bookmark.title?.trim() || `Sample ${bookmark.sampleSequence.toLocaleString()}`}
+                secondary={`Sample ${bookmark.sampleSequence.toLocaleString()}${bookmark.annotation ? ` · ${bookmark.annotation}` : ""}`} />
+            </li>)}</List>)}
+        </Stack>}
         {selection && !chartSelection && selectionView === "breakpoints" && <Box sx={{ p: 1 }}>
           <Typography variant="h6">{displayName(selection.item)}</Typography>
           {isActive ? breakpointPanel : busy ? <CircularProgress aria-label="Loading investigation breakpoints" /> : <Stack spacing={1}>
