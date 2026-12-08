@@ -3,6 +3,7 @@ import { RecordingToolbar } from "./RecordingToolbar";
 import { SaveInvestigationDialog } from "./SaveInvestigationDialog";
 import { useRecordingChartChannels } from "./useRecordingChartChannels";
 import { useRecordingChartViewport } from "./useRecordingChartViewport";
+import { usePreviousWatchSample } from "./usePreviousWatchSample";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -103,9 +104,8 @@ import {
 } from "./breakpointApi";
 
 import type { CreateSessionResponse } from "./recordingTypes";
-import type { CurrentSample, SessionState } from "./sessionTypes";
+import type { SessionState } from "./sessionTypes";
 import type { ChannelExtent, ChannelMetadata } from "./channelMetadata";
-import type { SampleRangeItem } from "./sampleTypes";
 
 interface PinnedBreakpointHit {
   sequence: number;
@@ -214,17 +214,6 @@ export function RecordingDashboard({
   const [recordingTimeline, setRecordingTimeline] =
     useState<RecordingTimeline | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(false);
-
-  const [previousSampleResult, setPreviousSampleResult] = useState<{
-    sessionId: string;
-    currentSequence: number;
-    sample: SampleRangeItem;
-  } | null>(null);
-  // Samples already shown, keyed by session and sequence. Stepping reuses the
-  // sample that was just on screen, so the Values list does not drop its
-  // comparison and redraw a frame later.
-  const seenSamplesRef = useRef(new Map<string, CurrentSample | SampleRangeItem>());
-  const seenSessionRef = useRef<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [seeking, setSeeking] = useState(false);
@@ -400,69 +389,11 @@ export function RecordingDashboard({
     activeSessionIdRef.current = null;
   }, [sessionDropTick]);
 
-  // Fetch the immediately preceding *recorded* sample only when inspecting Values.
-  // A cancellation flag prevents older seeks from publishing stale comparisons.
-  const watchSessionId = session?.sessionId;
-  const watchSequence = session?.currentSample?.sequence;
-  const watchSample = session?.currentSample ?? null;
-
-  if (seenSessionRef.current !== (watchSessionId ?? null)) {
-    seenSamplesRef.current.clear();
-    seenSessionRef.current = watchSessionId ?? null;
-  }
-
-  const rememberSample = (sample: CurrentSample | SampleRangeItem | null | undefined) => {
-    if (!watchSessionId || !sample) return;
-    const cache = seenSamplesRef.current;
-    const key = `${watchSessionId}:${sample.sequence}`;
-    cache.delete(key);
-    cache.set(key, sample);
-    while (cache.size > 64) {
-      const oldest = cache.keys().next().value;
-      if (oldest === undefined) break;
-      cache.delete(oldest);
-    }
-  };
-
-  rememberSample(watchSample);
-  if (previousSampleResult && previousSampleResult.sessionId === watchSessionId) {
-    rememberSample(previousSampleResult.sample);
-  }
-
-  const cachedPrevious =
-    watchSessionId && watchSequence != null && watchSequence > 0
-      ? seenSamplesRef.current.get(`${watchSessionId}:${watchSequence - 1}`) ?? null
-      : null;
-
-  useEffect(() => {
-    if (inspectorTab !== 2 || !watchSessionId || watchSequence == null || watchSequence <= 0) {
-      return;
-    }
-
-    if (seenSamplesRef.current.has(`${watchSessionId}:${watchSequence - 1}`)) {
-      return;
-    }
-
-    let cancelled = false;
-    void recordingApi.getSamples(watchSessionId, watchSequence - 1, 1)
-      .then((response) => {
-        if (cancelled) return;
-        const preceding = response.samples.find((item) => item.sequence === watchSequence - 1);
-        if (preceding) {
-          setPreviousSampleResult({
-            sessionId: watchSessionId,
-            currentSequence: watchSequence,
-            sample: preceding,
-          });
-        }
-      })
-      .catch((error: unknown) => {
-        // No comparison is displayed when the preceding sample cannot be retrieved.
-        if (!cancelled) console.warn("Unable to load previous watch sample:", error);
-      });
-
-    return () => { cancelled = true; };
-  }, [inspectorTab, watchSessionId, watchSequence]);
+  const previousWatchSample = usePreviousWatchSample(
+    session?.sessionId,
+    session?.currentSample ?? null,
+    inspectorTab === 2,
+  );
 
   useEffect(() => {
     if (!session?.recordingId || session.currentSample == null) return;
@@ -494,15 +425,6 @@ export function RecordingDashboard({
       cancelled = true;
     };
   }, [session?.sessionId, breakpointCoverageKey]);
-
-  const fetchedPreviousSample =
-    previousSampleResult != null &&
-    previousSampleResult.sessionId === watchSessionId &&
-    previousSampleResult.currentSequence === watchSequence &&
-    previousSampleResult.sample.sequence + 1 === watchSequence
-      ? previousSampleResult.sample
-      : null;
-  const previousWatchSample = cachedPrevious ?? fetchedPreviousSample;
 
   useEffect(() => {
     const sessionId = session?.sessionId;
