@@ -15,6 +15,7 @@ public sealed class ProjectWorkspaceStore
         };
 
     private readonly ConcurrentDictionary<Guid, string> _projectRoots = new();
+    private readonly object _projectCreationGate = new();
 
     private readonly string _workspaceStatePath;
     private readonly Action? _beforeManifestCommit;
@@ -56,6 +57,31 @@ public sealed class ProjectWorkspaceStore
         {
             return false;
         }
+    }
+
+    public IReadOnlyList<ProjectSummaryResponse> GetAvailableProjects(string folder)
+    {
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(folder);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return [];
+        }
+
+        if ((attributes & FileAttributes.Directory) == 0)
+            throw new IOException("The projects folder is not a directory.");
+        var projects = new List<ProjectSummaryResponse>();
+        foreach (var root in Directory.EnumerateDirectories(folder))
+        {
+            if (!File.Exists(GetManifestPath(root))) continue;
+            if (!TryLoadManifest(root, out var manifest, out var error) || manifest is null)
+                throw new InvalidDataException($"Unable to read project at {root}: {error?.Message}");
+            projects.Add(new ProjectSummaryResponse(manifest.ProjectId, manifest.ProjectName, root, manifest.Investigations.Count));
+        }
+        return projects.OrderBy(project => project.ProjectName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public IReadOnlyList<ProjectSummaryResponse> GetOpenProjects()
@@ -149,6 +175,28 @@ public sealed class ProjectWorkspaceStore
         }
 
         return true;
+    }
+
+    public bool TryCreateProjectInFolder(
+        string projectName,
+        string folder,
+        out ProjectSummaryResponse? project,
+        out ProjectStoreError? error)
+    {
+        var rootPath = Path.Combine(folder, projectName);
+        lock (_projectCreationGate)
+        {
+            if (Directory.Exists(rootPath) || File.Exists(rootPath))
+            {
+                project = null;
+                error = new ProjectStoreError(
+                    "ProjectAlreadyExists",
+                    "The project folder already exists. Choose another project name.");
+                return false;
+            }
+
+            return TryCreateProject(projectName, rootPath, out project, out error);
+        }
     }
 
     public bool TryCreateProject(

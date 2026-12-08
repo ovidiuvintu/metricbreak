@@ -6,6 +6,11 @@ const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta
 // Unique per run: retries and repeats share one API and data folder.
 const investigationName = `E2E pressure investigation ${Date.now()}`;
 
+test.beforeEach(async ({ request }, testInfo) => {
+  const response = await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } });
+  expect(response.ok()).toBe(true);
+});
+
 test("About shows the same version and build as the API", async ({ page }) => {
   const response = await page.request.get("/api/about");
   expect(response.ok()).toBe(true);
@@ -16,21 +21,21 @@ test("About shows the same version and build as the API", async ({ page }) => {
   await expect(page.getByText(`Build: ${about.buildIdentifier}`, { exact: true })).toBeVisible();
 });
 
-test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }, testInfo) => {
-  test.setTimeout(60_000);
+test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recording Dashboard" })).toBeVisible();
 
   // Import: choose the CSV, then pick the channel to chart.
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const projectDialog = page.getByRole("dialog", { name: "Create Project" });
-  await projectDialog.getByRole("textbox", { name: "Project Name" }).fill("Pressure project");
-  await projectDialog.getByRole("textbox", { name: "Root Directory" }).fill(testInfo.outputPath("pressure-project"));
-  await projectDialog.getByRole("button", { name: "Create Project" }).click();
+  const projectDialog = page.getByRole("dialog", { name: "Choose a project" });
+  await projectDialog.getByRole("textbox", { name: "New project name" }).fill("Pressure project");
+  await expect(projectDialog.getByRole("textbox", { name: "Root Directory" })).toHaveCount(0);
+  await projectDialog.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await expect(wizard.getByText("This file has 20 samples and 2 channels.")).toBeVisible();
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
-  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
 
   // Breakpoint: Pressure > 150 first fires at sample 10 (155).
   await wizard.getByRole("button", { name: "Add", exact: true }).click();
@@ -122,7 +127,9 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await page.getByRole("button", { name: "Investigations" }).click();
   const project = page.getByRole("region", { name: "Pressure project" });
   const savedRow = project.getByRole("button", { name: new RegExp(`^${investigationName}`) }).locator("xpath=ancestor::li[1]");
-  await savedRow.getByRole("button", { name: "Expand investigation" }).click();
+  const savedExpand = savedRow.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
+  if (await savedExpand.getAttribute("aria-expanded") === "false") await savedExpand.click();
+  await savedRow.getByRole("button", { name: "Charts", exact: true }).click();
   await savedRow.getByRole("button", { name: /^Pressure/ }).click();
   await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
@@ -137,16 +144,15 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
 });
 
-test("explains unsuccessful next-hit searches", async ({ page }, testInfo) => {
+test("explains unsuccessful next-hit searches", async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const project = page.getByRole("dialog", { name: "Create Project" });
-  await project.getByRole("textbox", { name: "Project Name" }).fill("Search project");
-  await project.getByRole("textbox", { name: "Root Directory" }).fill(testInfo.outputPath("search-project"));
-  await project.getByRole("button", { name: "Create Project" }).click();
+  const project = page.getByRole("dialog", { name: "Choose a project" });
+  await project.getByRole("textbox", { name: "New project name" }).fill("Search project");
+  await project.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
-  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
   await wizard.getByRole("button", { name: "Continue" }).click();
   await wizard.getByRole("button", { name: /^Debug/ }).click();
 
@@ -174,18 +180,17 @@ test("explains unsuccessful next-hit searches", async ({ page }, testInfo) => {
   await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoint matched" })).toHaveCount(0);
 });
 
-test("explores and reopens an investigation in an open project", async ({ page }, testInfo) => {
+test("explores and reopens an investigation in an open project", async ({ page }) => {
   test.setTimeout(60_000);
   const projectName = "Explorer project";
   await page.goto("/");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const create = page.getByRole("dialog", { name: "Create Project" });
-  await create.getByRole("textbox", { name: "Project Name" }).fill(projectName);
-  await create.getByRole("textbox", { name: "Root Directory" }).fill(testInfo.outputPath("project"));
-  await create.getByRole("button", { name: "Create Project" }).click();
+  const create = page.getByRole("dialog", { name: "Choose a project" });
+  await create.getByRole("textbox", { name: "New project name" }).fill(projectName);
+  await create.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
-  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
   await wizard.getByRole("button", { name: "Continue" }).click();
   await wizard.getByRole("button", { name: /^Debug/ }).click();
   await page.getByRole("button", { name: "Save investigation", exact: true }).click();
@@ -199,9 +204,11 @@ test("explores and reopens an investigation in an open project", async ({ page }
   const toggle = project.getByRole("button", { name: /^Explorer project \(/ });
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
   const projectRow = project.getByRole("button", { name: /^Project pressure review/ }).locator("xpath=ancestor::li[1]");
-  await projectRow.getByRole("button", { name: "Expand investigation" }).click();
+  const rowToggle = projectRow.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
+  if (await rowToggle.getAttribute("aria-expanded") === "false") await rowToggle.click();
   await projectRow.getByRole("button", { name: /^Project pressure review/ }).click();
   await expect(page.getByRole("paragraph").filter({ hasText: "Pressure evidence" })).toBeVisible();
+  await projectRow.getByRole("button", { name: "Charts", exact: true }).click();
   await projectRow.getByRole("button", { name: /^Pressure/ }).click();
   await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
 });

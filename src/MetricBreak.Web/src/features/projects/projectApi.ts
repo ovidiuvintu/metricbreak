@@ -11,6 +11,10 @@ export const projectApi = {
         return apiRequest<ProjectSummary[]>("/api/projects/open");
     },
 
+    getAvailableProjects(): Promise<ProjectSummary[]> {
+        return apiRequest<ProjectSummary[]>("/api/projects/available");
+    },
+
     createProject(request: CreateProjectRequest): Promise<ProjectSummary> {
         return apiRequest<ProjectSummary>("/api/projects", {
             method: "POST",

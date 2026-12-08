@@ -1,15 +1,6 @@
 
-import { useState } from "react";
-import {
-  Alert,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Stack,
-  TextField,
-} from "@mui/material";
+import { useEffect, useState } from "react";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Stack, Typography } from "@mui/material";
 import { projectApi } from "./projectApi";
 import type { ProjectSummary } from "./projectTypes";
 
@@ -19,72 +10,54 @@ interface Props {
   onOpened: (project: ProjectSummary) => void | Promise<void>;
 }
 
-export function OpenProjectDialog({
-  open,
-  onClose,
-  onOpened,
-}: Props) {
-  const [rootPath, setRootPath] = useState("");
+export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  function close() {
-    if (busy) return;
-    setError("");
-    onClose();
-  }
-
-  async function submit() {
-    if (!rootPath.trim()) {
-      setError("Enter an existing project directory.");
-      return;
-    }
-
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
     setBusy(true);
     setError("");
+    void projectApi.getAvailableProjects().then((items) => {
+      if (active) setProjects(items);
+    }).catch((failure: unknown) => {
+      if (active) {
+        setProjects([]);
+        setError(failure instanceof Error ? failure.message : "Unable to list projects.");
+      }
+    }).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [open]);
 
+  async function openProject(project: ProjectSummary) {
+    setBusy(true);
+    setError("");
     try {
-      const project = await projectApi.openProject({ rootPath: rootPath.trim() });
-      setRootPath("");
-      await onOpened(project);
+      const opened = await projectApi.openProject({ rootPath: project.rootPath });
+      await onOpened(opened);
       onClose();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to open project.",
-      );
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to open project.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={() => !busy && onClose()} fullWidth maxWidth="sm">
       <DialogTitle>Open Existing Project</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
-          <TextField
-            label="Project Root Directory"
-            placeholder="C:\MetricBreak\Projects\MyProject"
-            value={rootPath}
-            onChange={(e) => setRootPath(e.target.value)}
-            helperText="Enter the existing project directory on the API host."
-            disabled={busy}
-            fullWidth
-            autoFocus
-          />
+          {!busy && !error && projects.length === 0 && <Typography>No projects found in the projects folder. Change the folder in Settings to open projects elsewhere.</Typography>}
+          <List>{projects.map((project) => <ListItemButton key={project.rootPath} disabled={busy} onClick={() => void openProject(project)}>
+            <ListItemText primary={project.projectName} secondary={project.rootPath} />
+          </ListItemButton>)}</List>
         </Stack>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={close} disabled={busy}>Cancel</Button>
-        <Button
-          variant="contained"
-          onClick={submit}
-          disabled={busy}
-        >
-          {busy ? "Opening..." : "Open Project"}
-        </Button>
-      </DialogActions>
+      <DialogActions><Button onClick={onClose} disabled={busy}>Cancel</Button></DialogActions>
     </Dialog>
   );
 }

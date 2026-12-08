@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InvestigationExplorer } from "./InvestigationExplorer";
 import { investigationApi } from "./investigationApi";
 import { projectApi } from "../projects/projectApi";
+import { apiRequest } from "../../shared/api/httpClient";
 
+vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
 vi.mock("../projects/projectApi", () => ({ projectApi: { getOpenProjects: vi.fn() } }));
 vi.mock("./investigationApi", () => ({ investigationApi: {
   listProjectInvestigations: vi.fn(),
@@ -18,6 +20,7 @@ const projectItem = { ...workspaceItem, investigationId: "p1", investigationName
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [] });
   vi.mocked(projectApi.getOpenProjects).mockResolvedValue([{ projectId: "p", projectName: "Pump tests", rootPath: "C:\\Pump", investigationCount: 1 }]);
   vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [projectItem] });
   vi.mocked(investigationApi.getInvestigation).mockResolvedValue({ schemaVersion: 1, investigationId: "p1", metadata: { description: "Flow dropped" }, session: { sequenceNumber: 12 } });
@@ -40,6 +43,24 @@ describe("investigation explorer", () => {
     renderExplorer();
     expect(await screen.findByRole("region", { name: "Pump tests" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Workspace — no project" })).not.toBeInTheDocument();
+  });
+
+  it("expands the active investigation into folders and shows the source", async () => {
+    const user = userEvent.setup();
+    const { onOpen } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    expect(within(project).getByRole("button", { name: "Collapse investigation" })).toBeVisible();
+    for (const name of ["Analysis", "Breakpoints", "Charts", "Source"]) {
+      expect(within(project).getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+    }
+    await user.click(within(project).getByRole("button", { name: "Source" }));
+    await user.click(within(project).getByRole("button", { name: "flow.csv" }));
+    expect(screen.getByRole("heading", { name: "Source recording" })).toBeVisible();
+    expect(screen.getByText("Size: 1 bytes")).toBeVisible();
+    expect(onOpen).not.toHaveBeenCalled();
+    await user.click(within(project).getByRole("button", { name: "Analysis" }));
+    await user.click(within(project).getByRole("button", { name: "Investigation details" }));
+    expect(await screen.findByText("Flow dropped")).toBeVisible();
   });
 
   it("previews an open-project investigation without opening it and preserves the draft editor", async () => {

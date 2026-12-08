@@ -117,10 +117,10 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 ### Investigations and projects
 
 - Create or open a project before opening a recording; a new CSV becomes an investigation in the active project.
-- Local project manifests under `.metricbreak`. Current project and investigation schema versions are required; older formats are not migrated.
+- Local project manifests under `.metricbreak`. New projects are created under the projects folder configured in **Settings → Projects**; changing it does not move existing projects. Open lists projects immediately inside the selected folder; change the setting to find projects elsewhere. The Windows default is `C:\metricbreak\workspace`. Current project and investigation schema versions are required; older formats are not migrated.
 - Each saved investigation uses its project recording archive. If that archive is missing, restore the project archive before reopening the investigation.
 - Named investigations retain bookmarks, notes, findings, replay position, selected channels, and chart layout.
-- The Investigations explorer lists open projects and their investigations. Expand an investigation and its **Charts** node to select one chart per selected channel or the combined chart. The chart appears in the right pane and covers the full recording; non-numeric channels are labeled rather than plotted.
+- The Investigations explorer lists open projects and their investigations, with **Analysis**, **Breakpoints**, **Charts**, and **Source** folders under each investigation. Expand **Charts** to select one chart per selected channel or the combined chart. The chart appears in the right pane and covers the full recording; non-numeric channels are labeled rather than plotted.
 - Closed projects must first be opened under Projects.
 - **Excel**, beside the bookmark list, downloads a workbook of the bookmarks. A draft is saved with the investigation as part of that download. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and the range visible on the chart. A zoom that leaves the bookmark sample outside that range keeps a short span, 40 samples before the bookmark and 10 after. Bookmarks without a saved view use the investigation's channels and that same short span. The original CSV stays the full recording.
 - **HTML report**, beside Excel, saves any unsaved investigation changes and downloads a standalone file with the breakpoint hit and its saved rule, or the replay position, along with charts and notes. The saved rule includes its comparison, threshold or expected value, and any hold, rate-of-change, or flatline settings. Composite rules show the AND or OR operator and list each condition. Open the file in a browser, including offline.
@@ -133,10 +133,10 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 
 In MetricBreak, a **project** organizes your work. An **investigation** is what you save inside it, including the replay position, breakpoints, bookmarks, and notes.
 
-1. **Create or open a project.** Go to **Projects → New Project** and enter a name and root folder. If you already have a project, choose **Open**.
+1. **Create or open a project.** Go to **Projects → New Project** and enter a name. To reopen a project, choose **Open** and select it from the projects folder. You can also choose an existing project or create one when you open a CSV without an active project.
 2. **Import the CSV.** Go to **Dashboard → Open CSV** and select your file. If the import wizard asks, confirm the timestamp column and format so replay uses the correct timing.
-3. **Select the channels to inspect.** In **Recordings → Channels**, choose the signals you want on the chart. For a pump trip, start with pressure, flow rate, and pump count if those columns are available.
-4. **Add a breakpoint.** Choose **Add breakpoint** and set a rule for what you’re looking for. For example, use **Rate of Change** to catch a sharp pressure drop, **Flatline** for one stuck sensor, or **Type → Frozen Row** to detect when every channel stops changing.
+3. **Select the channels to inspect.** In the CSV wizard, choose the signals you want, then select **Open investigation** to save them and open the Investigations explorer. You can also choose **Configure breakpoints** to set up a breakpoint before opening the recording. For a pump trip, start with pressure, flow rate, and pump count if those columns are available.
+4. **Add a breakpoint.** Open **Recordings**, choose **Add breakpoint**, and set a rule for what you’re looking for. For example, use **Rate of Change** to catch a sharp pressure drop, **Flatline** for one stuck sensor, or **Type → Frozen Row** to detect when every channel stops changing.
 5. **Run and inspect the hit.** Click **Find next hit** to jump to the next match. Use **Step backward** to inspect the samples leading up to it. Use **Previous hit** in the Breakpoints panel to jump to the earlier occurrence of the same rule.
 6. **Bookmark the evidence.** Zoom to the relevant chart window, then bookmark the hit or a nearby sample. Give it a short title and write down what you observed. The bookmark preserves the chart window and selected channels for that finding.
 7. **Save it to the project.** Click **Save as investigation**, choose your project in the **Project** dropdown, enter an **Investigation name**, and save. You can also choose **New project…** from that dropdown if you skipped step 1.
@@ -392,7 +392,7 @@ This starts two services:
 - Web client at <http://127.0.0.1:5069>. It serves the built UI and forwards `/api` to the API.
 - API at <http://127.0.0.1:5070>. The Scalar reference is at <http://127.0.0.1:5070/scalar>. Imported recordings, investigations, and triage scan manifests are stored in the `metricbreak-data` volume.
 
-Neither service calls external hosts while running. A project path entered in the UI is a path inside the API container. Mount a host folder on `/recordings` in `compose.yaml` when that project should stay on the host. CSV files chosen in the browser are uploaded and do not need that mount.
+Neither service calls external hosts while running. Projects default to `/var/lib/metricbreak/workspace` inside the API container, persisted in the `metricbreak-data` volume. Settings paths refer to the API container, not the browser host. To access project files on the host, bind-mount a writable host directory at `/var/lib/metricbreak/workspace`; ensure the container's `app` user can write to it. CSV files chosen in the browser are uploaded and do not need that mount.
 
 If the build reports a certificate chain error because antivirus or a proxy replaces HTTPS certificates, export that CA in PEM form and build each image with it:
 

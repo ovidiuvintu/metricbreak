@@ -9,14 +9,12 @@ interface SaveInvestigationDialogProps {
   projectId: string;
   newProjectDestination: string;
   newProjectName: string;
-  newProjectRoot: string;
   name: string;
   description: string;
   recordingName?: string | null;
   error: string | null;
   onProjectIdChange: (value: string) => void;
   onNewProjectNameChange: (value: string) => void;
-  onNewProjectRootChange: (value: string) => void;
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onClose: () => void;
@@ -25,8 +23,8 @@ interface SaveInvestigationDialogProps {
 
 export function SaveInvestigationDialog({
   open, updating, busy, projects, projectId, newProjectDestination,
-  newProjectName, newProjectRoot, name, description, recordingName, error,
-  onProjectIdChange, onNewProjectNameChange, onNewProjectRootChange,
+  newProjectName, name, description, recordingName, error,
+  onProjectIdChange, onNewProjectNameChange,
   onNameChange, onDescriptionChange, onClose, onSave,
 }: SaveInvestigationDialogProps) {
   const title = updating ? "Save investigation" : "Save as investigation";
@@ -56,10 +54,6 @@ export function SaveInvestigationDialog({
             <>
               <TextField size="small" label="Project name" value={newProjectName}
                 onChange={(event) => onNewProjectNameChange(event.target.value)} disabled={busy} fullWidth />
-              <TextField size="small" label="Root directory" value={newProjectRoot}
-                onChange={(event) => onNewProjectRootChange(event.target.value)}
-                placeholder="C:\MetricBreak\Projects\MyProject"
-                helperText="Folder on the machine running the MetricBreak API." disabled={busy} fullWidth />
             </>
           )}
           <TextField size="small" label="Investigation name" value={name}

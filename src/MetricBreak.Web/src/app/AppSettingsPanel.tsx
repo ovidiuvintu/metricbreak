@@ -30,7 +30,7 @@ export function AppSettingsPanel({
       <Box>
         <Typography variant="h6">Settings</Typography>
         <Typography variant="body2" color="text.secondary">
-          Application preferences for this browser.
+          Application preferences and the project storage location.
         </Typography>
       </Box>
 

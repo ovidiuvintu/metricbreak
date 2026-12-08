@@ -52,6 +52,10 @@ public class MetricBreakApiFactory
         {
             // Replace the production workspace store
             // with a test-specific instance.
+            services.RemoveAll<ProjectLocationSettings>();
+            services.AddSingleton(new ProjectLocationSettings(
+                Path.Combine(Path.GetDirectoryName(_catalogPath)!, "project-location.json"),
+                Path.Combine(Path.GetDirectoryName(_catalogPath)!, "workspace")));
             services.RemoveAll<ProjectWorkspaceStore>();
 
             services.AddSingleton(

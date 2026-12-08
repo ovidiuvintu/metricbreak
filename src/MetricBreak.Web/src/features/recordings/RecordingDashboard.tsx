@@ -59,10 +59,9 @@ import {
 import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashboard";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
-import { useProjectLocation } from "../projects/useProjectLocation";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
-import { CreateProjectDialog } from "../projects/CreateProjectDialog";
+import { ChooseProjectDialog } from "../projects/ChooseProjectDialog";
 import { projectApi } from "../projects/projectApi";
 import { FirstInvestigationGuide } from "./FirstInvestigationGuide";
 import { HitChangePanel } from "./HitChangePanel";
@@ -269,13 +268,7 @@ export function RecordingDashboard({
   const [saveInvestigationDescription, setSaveInvestigationDescription] = useState("");
   const [saveInvestigationProjectId, setSaveInvestigationProjectId] = useState("");
   const [saveInvestigationProjects, setSaveInvestigationProjects] = useState<ProjectSummary[]>([]);
-  const {
-    name: saveNewProjectName,
-    setName: setSaveNewProjectName,
-    rootPath: saveNewProjectRoot,
-    setRootPath: setSaveNewProjectRoot,
-    reset: resetNewProjectLocation,
-  } = useProjectLocation();
+  const [saveNewProjectName, setSaveNewProjectName] = useState("");
   const [firstInvestigationGuide, setFirstInvestigationGuide] = useState(false);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
@@ -1682,10 +1675,10 @@ export function RecordingDashboard({
     return exported;
   };
 
-  const saveRecordingAsProject = async (projectName: string, rootPath: string) => {
+  const saveRecordingAsProject = async (projectName: string) => {
     if (!session) throw new Error("No recording is loaded.");
 
-    const project = await projectApi.createProject({ projectName, rootPath });
+    const project = await projectApi.createProject({ projectName });
     setActiveProject(project, { keepSession: true });
     await persistInvestigation({
       name: projectName,
@@ -1735,7 +1728,7 @@ export function RecordingDashboard({
     const suggestedName = suggestedInvestigationName(session.recordingName);
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
-    resetNewProjectLocation();
+    setSaveNewProjectName("");
     setSaveInvestigationProjectId(updating ? (savedProjectId ?? activeProject?.projectId ?? "") : (activeProject?.projectId ?? ""));
     setSaveInvestigationName(
       updating ? (context.investigationName?.trim() || suggestedName) : suggestedName,
@@ -1749,7 +1742,7 @@ export function RecordingDashboard({
     }
 
     setSaveInvestigationOpen(true);
-  }, [activeProject, context.investigationId, context.investigationName, investigationNotes, resetNewProjectLocation, savedProjectId, session]);
+  }, [activeProject, context.investigationId, context.investigationName, investigationNotes, savedProjectId, session]);
 
   const handleSaveInvestigation = async () => {
     if (!session) return;
@@ -1772,12 +1765,11 @@ export function RecordingDashboard({
       let projectId = saveInvestigationProjectId.trim() || null;
       if (saveInvestigationProjectId === NEW_PROJECT_DESTINATION) {
         const projectName = saveNewProjectName.trim();
-        const rootPath = saveNewProjectRoot.trim();
-        if (!projectName || !rootPath) {
-          setSaveInvestigationError("Enter a project name and root directory.");
+        if (!projectName) {
+          setSaveInvestigationError("Enter a project name.");
           return;
         }
-        const project = await projectApi.createProject({ projectName, rootPath });
+        const project = await projectApi.createProject({ projectName });
         setActiveProject(project, { keepSession: true });
         projectId = project.projectId;
       }
@@ -1973,18 +1965,15 @@ export function RecordingDashboard({
   };
 
   const completeCsvWizard = async (mode: CsvWizardFinish) => {
-    try {
-      await registerSessionInActiveProject();
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Unable to save this recording in the active project.");
-    }
+    if (!activeProject || !session) throw new Error("An active project and recording are required.");
+    await registerSessionInActiveProject();
     const breakpointCount = breakpoints.length + compositeBreakpoints.length;
     setWizardOpen(false);
     setWizardFile(null);
     setBreakpointDialogOpen(false);
     setBreakpointDraft(null);
     setCompositeDialogOpen(false);
-    onSelectSection("recordings");
+    onSelectSection(mode === "investigate" ? "investigations" : "recordings");
     setReplayCursorVisible(true);
     setInspectorTab(breakpointCount > 0 ? 1 : 0);
     if (mode !== "run") return;
@@ -2683,14 +2672,14 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
-      <CreateProjectDialog
+      <ChooseProjectDialog
         open={projectPromptOpen}
         onClose={() => {
           setProjectPromptOpen(false);
           pendingProjectAction.current?.cancel?.();
           pendingProjectAction.current = null;
         }}
-        onCreated={(project) => {
+        onSelected={(project) => {
           const pending = pendingProjectAction.current;
           pendingProjectAction.current = null;
           setActiveProject(project, { keepSession: true });
@@ -2723,7 +2712,7 @@ export function RecordingDashboard({
         onDeleteBreakpoint={handleDeleteBreakpoint}
         onImported={handleWizardImported}
         onClose={closeCsvWizard}
-        onFinish={(mode) => void completeCsvWizard(mode)}
+        onFinish={completeCsvWizard}
       />
 
       <BreakpointDialog
@@ -2767,14 +2756,12 @@ export function RecordingDashboard({
         projectId={saveInvestigationProjectId}
         newProjectDestination={NEW_PROJECT_DESTINATION}
         newProjectName={saveNewProjectName}
-        newProjectRoot={saveNewProjectRoot}
         name={saveInvestigationName}
         description={saveInvestigationDescription}
         recordingName={session?.recordingName}
         error={saveInvestigationError}
         onProjectIdChange={setSaveInvestigationProjectId}
         onNewProjectNameChange={setSaveNewProjectName}
-        onNewProjectRootChange={setSaveNewProjectRoot}
         onNameChange={setSaveInvestigationName}
         onDescriptionChange={setSaveInvestigationDescription}
         onClose={() => {

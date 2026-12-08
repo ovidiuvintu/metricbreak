@@ -8,7 +8,6 @@ export interface ProjectSummary {
 
 export interface CreateProjectRequest {
     projectName: string;
-    rootPath: string;
 }
 
 export interface OpenProjectRequest {

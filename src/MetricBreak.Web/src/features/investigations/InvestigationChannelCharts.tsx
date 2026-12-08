@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, CircularProgress, Collapse, Stack, Typography } from "@mui/material";
+import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { apiRequest } from "../../shared/api/httpClient";
 
 export interface Overview {
@@ -25,7 +28,7 @@ export function InvestigationChannelCharts({ sessionId, selectedChannelIds, inve
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const ids = (selectedChannelIds ?? []).join(",");
   const url = sessionId
     ? `/api/sessions/${encodeURIComponent(sessionId)}/channel-overview?channelIds=${encodeURIComponent(ids)}`
@@ -45,15 +48,19 @@ export function InvestigationChannelCharts({ sessionId, selectedChannelIds, inve
     return () => { current = false; controller.abort(); };
   }, [url]);
 
-  if (loading) return <CircularProgress size={18} aria-label="Loading charts" />;
-  if (error) return <Alert severity="error">{error}</Alert>;
-  if (!overview?.channels.length) return <Typography variant="caption">No selected channels.</Typography>;
-  return <Stack spacing={0.5} sx={{ pl: 2 }}>
-    <Button aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} sx={{ justifyContent: "start", textTransform: "none" }}>Charts</Button>
-    <Collapse in={expanded}><Stack sx={{ pl: 2 }}>
-      <Button disabled={disabled} onClick={() => onSelect({ url, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
-      {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} onClick={() => onSelect({ url, channelName: channel.name })}
-        sx={{ justifyContent: "start", textTransform: "none" }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>)}
+  return <Stack sx={{ pl: 2 }}>
+    <Button aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}
+      startIcon={expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+      sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
+      <FolderOutlinedIcon color="warning" fontSize="small" sx={{ mr: 1 }} />Charts
+    </Button>
+    <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>
+      {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
+        !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
+          <Button disabled={disabled} onClick={() => onSelect({ url, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
+          {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} onClick={() => onSelect({ url, channelName: channel.name })}
+            sx={{ justifyContent: "start", textTransform: "none" }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>)}
+        </>}
     </Stack></Collapse>
   </Stack>;
 }

@@ -8,6 +8,9 @@ import { InvestigationChannelCharts, type ChartSelection } from "./Investigation
 import { InvestigationChartView } from "./InvestigationChartView";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
+import FolderOpenOutlinedIcon from "@mui/icons-material/FolderOpenOutlined";
 import { projectApi } from "../projects/projectApi";
 import type { ProjectSummary } from "../projects/projectTypes";
 import { investigationApi } from "./investigationApi";
@@ -34,6 +37,18 @@ interface InvestigationExplorerProps {
 const displayName = (item: InvestigationSummary) => item.investigationName || item.recordingName;
 const messageFor = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
+function InvestigationFolder({ name, children }: { name: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <Box sx={{ pl: 2 }}>
+    <Button aria-expanded={open} onClick={() => setOpen((value) => !value)}
+      startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+      sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
+      <FolderOutlinedIcon color="warning" fontSize="small" sx={{ mr: 1 }} />{name}
+    </Button>
+    <Collapse in={open} unmountOnExit><Box sx={{ pl: 4 }}>{children}</Box></Collapse>
+  </Box>;
+}
+
 export function InvestigationExplorer({
   children, hasSession, activeInvestigationId, activeProjectId, busy, revision,
   sessionId, selectedChannelIds,
@@ -45,6 +60,7 @@ export function InvestigationExplorer({
   const [draftExpanded, setDraftExpanded] = useState(true);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [selectionView, setSelectionView] = useState<"details" | "source">("details");
   const [chartSelection, setChartSelection] = useState<ChartSelection | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -165,27 +181,39 @@ export function InvestigationExplorer({
   function entries(items: Selection[], allowExpansion = false) {
     return <List dense disablePadding>{items.map((entry) => {
       const key = `${entry.projectId}:${entry.item.investigationId}`;
-      const open = Boolean(expandedInvestigations[key]);
       const isCurrent = Boolean(sessionId && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId);
+      const open = expandedInvestigations[key] ?? isCurrent;
       return <li key={key}>
         <Box sx={{ display: "flex", alignItems: "center" }}>
           {allowExpansion && <IconButton size="small" aria-label={`${open ? "Collapse" : "Expand"} investigation`}
             aria-describedby={`investigation-${key}`} title={`${open ? "Collapse" : "Expand"} ${displayName(entry.item)}`}
             aria-expanded={open} onClick={() => setExpandedInvestigations((previous) => ({ ...previous, [key]: !open }))}>
-            {open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
           </IconButton>}
           <ListItemButton
             selected={selection?.projectId === entry.projectId && selection.item.investigationId === entry.item.investigationId}
             aria-current={selection?.projectId === entry.projectId && selection.item.investigationId === entry.item.investigationId ? "true" : undefined}
-            onClick={() => { setChartSelection(null); setSelection(entry); }}
+            onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}
           >
-            <ListItemText primary={displayName(entry.item)} secondary={`${entry.item.recordingName} · ${entry.projectName}`}
-              slotProps={{ primary: { noWrap: true, id: allowExpansion ? `investigation-${key}` : undefined }, secondary: { noWrap: true } }} />
+            <FolderOpenOutlinedIcon color="warning" fontSize="small" sx={{ mr: 1 }} />
+            <ListItemText primary={displayName(entry.item)}
+              slotProps={{ primary: { noWrap: true, id: allowExpansion ? `investigation-${key}` : undefined } }} />
           </ListItemButton>
         </Box>
-        {allowExpansion && open && <InvestigationChannelCharts key={`${key}:${revision}:${refresh}`}
-          sessionId={isCurrent ? sessionId ?? undefined : undefined} selectedChannelIds={isCurrent ? selectedChannelIds : undefined}
-          investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy} onSelect={setChartSelection} />}
+        {allowExpansion && open && <>
+          <InvestigationFolder name="Analysis">
+            <Button sx={{ textTransform: "none" }} onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>Investigation details</Button>
+          </InvestigationFolder>
+          <InvestigationFolder name="Breakpoints">
+            <Button sx={{ textTransform: "none" }} disabled={busy} onClick={() => void onOpen(entry.item.investigationId, entry.projectId)}>Open investigation</Button>
+          </InvestigationFolder>
+          <InvestigationChannelCharts key={`${key}:${revision}:${refresh}`}
+            sessionId={isCurrent ? sessionId ?? undefined : undefined} selectedChannelIds={isCurrent ? selectedChannelIds : undefined}
+            investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy} onSelect={setChartSelection} />
+          <InvestigationFolder name="Source">
+            <Button sx={{ textTransform: "none", overflowWrap: "anywhere" }} onClick={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>{entry.item.recordingName}</Button>
+          </InvestigationFolder>
+        </>}
       </li>;
     })}</List>;
   }
@@ -218,7 +246,9 @@ export function InvestigationExplorer({
             const open = expanded[expansionKey] ?? (Boolean(filtered) || group.projectId === activeProjectId);
             return <Box component="section" aria-label={group.name} key={group.projectId}>
               <Button fullWidth onClick={() => setExpanded((previous) => ({ ...previous, [expansionKey]: !open }))}
-                aria-expanded={open} endIcon={open ? <ExpandLessIcon /> : <ExpandMoreIcon />} sx={{ justifyContent: "space-between" }}>
+                aria-expanded={open} startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+                sx={{ justifyContent: "flex-start", textTransform: "none" }}>
+                <FolderOpenOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
                 {group.name}{group.error ? " (unavailable)" : ` (${group.items.length})`}
               </Button>
               {group.error && <Alert severity="error">{group.error}</Alert>}
@@ -236,7 +266,14 @@ export function InvestigationExplorer({
           {hasSession ? children : <Typography color="text.secondary" sx={{ p: 2 }}>Select an investigation to preview it, or open a recording to start a draft.</Typography>}
         </Box>
         {chartSelection && <InvestigationChartView selection={chartSelection} />}
-        {selection && !chartSelection && <Stack spacing={1.5} sx={{ p: 1 }}>
+        {selection && !chartSelection && selectionView === "source" && <Stack spacing={1} sx={{ p: 1 }}>
+          <Typography variant="h6">Source recording</Typography>
+          <Typography>{selection.item.recordingName}</Typography>
+          <Typography variant="body2" color="text.secondary">Project: {selection.projectName}</Typography>
+          <Typography variant="body2" color="text.secondary">Size: {selection.item.sourceSizeInBytes.toLocaleString()} bytes</Typography>
+          <Typography variant="body2" color="text.secondary">The investigation uses its project recording copy.</Typography>
+        </Stack>}
+        {selection && !chartSelection && selectionView === "details" && <Stack spacing={1.5} sx={{ p: 1 }}>
           <Typography variant="h6">{displayName(selection.item)}</Typography>
           <Typography variant="body2" color="text.secondary">{selection.projectName} · {selection.item.recordingName}</Typography>
           <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>

@@ -227,7 +227,7 @@ export function RecordingDebuggerDashboard({
                     Recording Dashboard
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                    Try the sample or drop a CSV here. If no project is open, create one to organize your investigation.
+                    Try the sample or drop a CSV here. If no project is active, choose an existing project or create one.
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
                     {onTrySample && (

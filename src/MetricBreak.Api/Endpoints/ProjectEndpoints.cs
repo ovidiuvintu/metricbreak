@@ -9,18 +9,59 @@ internal static class ProjectEndpoints
     public static WebApplication MapProjectEndpoints(
         this WebApplication app)
     {
+        app.MapGet("/api/projects/location", (ProjectLocationSettings settings) =>
+            WithProjectStorageErrors(() => Results.Ok(settings.Get()), app.Logger, "Unable to read the project folder setting."))
+            .WithName("GetProjectLocation")
+            .WithTags(_projectTag)
+            .Produces<ProjectLocation>();
+
+        app.MapPut("/api/projects/location", (UpdateProjectLocationRequest request, ProjectLocationSettings settings) =>
+            WithProjectStorageErrors(() =>
+            {
+                try
+                {
+                    return Results.Ok(settings.Save(request.Folder));
+                }
+                catch (ArgumentException exception)
+                {
+                    return Results.BadRequest(new { ErrorCode = "InvalidProjectLocation", Error = exception.Message });
+                }
+            }, app.Logger, "Unable to save the project folder setting."))
+            .WithName("UpdateProjectLocation")
+            .WithTags(_projectTag)
+            .Produces<ProjectLocation>()
+            .Produces(StatusCodes.Status400BadRequest);
+
         app.MapPost(
             "/api/projects",
             (
                 CreateProjectRequest request,
-                ProjectWorkspaceStore projectStore) =>
+                ProjectWorkspaceStore projectStore,
+                ProjectLocationSettings settings) =>
+            WithProjectStorageErrors(() =>
             {
-                if (!projectStore.TryCreateProject(
-                        request.ProjectName,
-                        request.RootPath,
-                        out var project,
-                        out var error)
-                    || project is null)
+                var name = request.ProjectName?.Trim();
+                if (string.IsNullOrEmpty(name))
+                    return Results.BadRequest(new { ErrorCode = "InvalidProjectName", Error = "Project name is required." });
+                var rootPath = request.RootPath;
+                ProjectSummaryResponse? project;
+                ProjectStoreError? error;
+                bool created;
+                if (string.IsNullOrWhiteSpace(rootPath))
+                {
+                    if (name is "." or ".."
+                        || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                        || name.Any(char.IsControl)
+                        || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0
+                        || System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                        return Results.BadRequest(new { ErrorCode = "InvalidProjectName", Error = "Enter a project name that can be used as a folder name." });
+                    created = projectStore.TryCreateProjectInFolder(name, settings.Get().Folder, out project, out error);
+                }
+                else
+                {
+                    created = projectStore.TryCreateProject(name, rootPath, out project, out error);
+                }
+                if (!created || project is null)
                 {
                     return Results.BadRequest(ToErrorBody(
                         error ?? new ProjectStoreError(
@@ -31,12 +72,19 @@ internal static class ProjectEndpoints
                 return Results.Created(
                     $"/api/projects/{project.ProjectId}",
                     project);
-            })
+            }, app.Logger, "Unable to create the project. Check the projects folder and its permissions."))
             .WithName("CreateProject")
             .WithTags(_projectTag)
             .Produces<ProjectSummaryResponse>(
                 StatusCodes.Status201Created)
             .Produces(StatusCodes.Status400BadRequest);
+
+        app.MapGet("/api/projects/available", (ProjectWorkspaceStore store, ProjectLocationSettings settings) =>
+            WithProjectStorageErrors(() => Results.Ok(store.GetAvailableProjects(settings.Get().Folder)), app.Logger,
+                "Unable to list projects. Check the projects folder, its permissions, and project files."))
+            .WithName("GetAvailableProjects")
+            .WithTags(_projectTag)
+            .Produces<IReadOnlyList<ProjectSummaryResponse>>();
 
         app.MapPost(
             "/api/projects/open",
@@ -128,6 +176,19 @@ internal static class ProjectEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         return app;
+    }
+
+    private static IResult WithProjectStorageErrors(Func<IResult> action, ILogger logger, string message)
+    {
+        try
+        {
+            return action();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            logger.LogError(exception, "{Message}", message);
+            return Results.Json(new { ErrorCode = "ProjectStorageError", Error = message }, statusCode: StatusCodes.Status500InternalServerError);
+        }
     }
 
     private static object ToErrorBody(ProjectStoreError error)

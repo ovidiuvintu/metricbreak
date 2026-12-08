@@ -25,6 +25,7 @@ describe("investigation channel previews", () => {
     vi.mocked(apiRequest).mockResolvedValue(overview);
     const onSelect = vi.fn();
     render(<InvestigationChannelCharts sessionId="session" selectedChannelIds={["pressure", "mode"]} disabled={false} onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole("button", { name: "Charts" }));
     expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Mode" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "All selected channels" }));
@@ -38,6 +39,7 @@ describe("investigation channel previews", () => {
     vi.mocked(apiRequest).mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
       .mockRejectedValueOnce(new Error("Recording archive is missing."));
     const { rerender } = render(<InvestigationChannelCharts investigationId="old" projectId="project" disabled={false} onSelect={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Charts" }));
     rerender(<InvestigationChannelCharts investigationId="new" projectId="project" disabled={false} onSelect={vi.fn()} />);
     expect(await screen.findByText("Recording archive is missing.")).toBeVisible();
     await act(async () => resolveOld(overview));

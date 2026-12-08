@@ -38,7 +38,7 @@ const steps = ["Channels", "Breakpoints", "Debug or run"] as const;
 
 type Phase = "pick" | "reading" | "timestamp" | "importing" | "setup" | "failed";
 
-export type CsvWizardFinish = "debug" | "run";
+export type CsvWizardFinish = "investigate" | "debug" | "run";
 
 interface CsvOpenWizardProps {
   open: boolean;
@@ -61,7 +61,7 @@ interface CsvOpenWizardProps {
   onDeleteBreakpoint: (breakpointId: string) => void;
   onImported: (session: CreateSessionResponse) => Promise<boolean>;
   onClose: (imported: boolean) => void;
-  onFinish: (mode: CsvWizardFinish) => void;
+  onFinish: (mode: CsvWizardFinish) => Promise<void>;
 }
 
 export function CsvOpenWizard({
@@ -93,6 +93,7 @@ export function CsvOpenWizard({
   const [format, setFormat] = useState("");
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [finishing, setFinishing] = useState(false);
   const [created, setCreated] = useState<CreateSessionResponse | null>(null);
   const [seenOpen, setSeenOpen] = useState(open);
   const [launchId, setLaunchId] = useState(0);
@@ -215,7 +216,7 @@ export function CsvOpenWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialFile, launchId, confirmTimestamp]);
 
-  const busy = phase === "reading" || phase === "importing";
+  const busy = phase === "reading" || phase === "importing" || finishing;
   const imported = phase === "setup" || created !== null;
   const breakpointCount = breakpoints.length + compositeBreakpoints.length;
   const canContinueChannels = channels.length === 0 || selectedChannelIds.length > 0;
@@ -224,6 +225,19 @@ export function CsvOpenWizard({
     if (busy) return;
     requestRef.current += 1;
     onClose(imported);
+  }
+
+  async function finish(mode: CsvWizardFinish) {
+    if (finishing) return;
+    setFinishing(true);
+    setError("");
+    try {
+      await onFinish(mode);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to save the investigation.");
+    } finally {
+      setFinishing(false);
+    }
   }
 
   function chooseFile(selected: File | null) {
@@ -261,7 +275,7 @@ export function CsvOpenWizard({
           {title}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Set up the recording, then debug it or run it.
+          Select channels to start an investigation, or configure breakpoints before opening it.
         </Typography>
       </DialogTitle>
 
@@ -294,7 +308,7 @@ export function CsvOpenWizard({
         {phase === "pick" && (
           <Stack spacing={1.5} sx={{ alignItems: "flex-start", pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Choose a CSV. You will pick channels, add breakpoints, then debug or run.
+              Choose a CSV, then select the channels for your investigation.
             </Typography>
             <Button component="label" variant="contained" startIcon={<UploadFileIcon />}>
               Choose CSV
@@ -493,8 +507,8 @@ export function CsvOpenWizard({
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
               <Button
                 variant="outlined"
-                onClick={() => onFinish("debug")}
-                disabled={breakpointBusy}
+                onClick={() => void finish("debug")}
+                disabled={breakpointBusy || finishing}
                 sx={{
                   flex: 1,
                   justifyContent: "flex-start",
@@ -518,8 +532,8 @@ export function CsvOpenWizard({
               </Button>
               <Button
                 variant="outlined"
-                onClick={() => onFinish("run")}
-                disabled={breakpointBusy}
+                onClick={() => void finish("run")}
+                disabled={breakpointBusy || finishing}
                 sx={{
                   flex: 1,
                   justifyContent: "flex-start",
@@ -565,18 +579,20 @@ export function CsvOpenWizard({
           </Button>
         )}
         {phase === "setup" && sessionReady && step > 0 && (
-          <Button onClick={() => setStep((current) => current - 1)} disabled={breakpointBusy}>
+          <Button onClick={() => setStep((current) => current - 1)} disabled={breakpointBusy || finishing}>
             Back
           </Button>
         )}
-        {phase === "setup" && sessionReady && step < 2 && (
-          <Button
-            variant="contained"
-            disabled={step === 0 && !canContinueChannels}
-            onClick={() => setStep((current) => current + 1)}
-          >
-            Continue
-          </Button>
+        {phase === "setup" && sessionReady && step === 0 && (
+          <>
+            <Button disabled={!canContinueChannels || finishing} onClick={() => setStep(1)}>Configure breakpoints</Button>
+            <Button variant="contained" disabled={!canContinueChannels || finishing} onClick={() => void finish("investigate")}>
+              {finishing ? "Saving…" : "Open investigation"}
+            </Button>
+          </>
+        )}
+        {phase === "setup" && sessionReady && step === 1 && (
+          <Button variant="contained" disabled={breakpointBusy || finishing} onClick={() => setStep(2)}>Continue</Button>
         )}
       </DialogActions>
     </Dialog>
