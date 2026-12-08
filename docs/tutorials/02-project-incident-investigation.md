@@ -10,8 +10,7 @@
 
 1. Open **Projects** and select **New Project**.
 2. Enter a **Project Name**, for example `Pump acceptance tests`.
-3. Enter a **Root Directory**, for example `C:\MetricBreak\Projects\PumpTests`, and select **Create Project**.
-4. Confirm the project card appears. The path is on the API machine, which may be different from the computer running the browser. For Docker, use a path inside the API container and an appropriate host mount if you want the folder on the host.
+3. Select **Create Project** and confirm the project card appears. The project is created in the projects folder configured under **Settings → Projects**. The path is on the API machine; for Docker, it is inside the API container.
 
 The project is an organizational container; an investigation is the saved work for a recording. You can create several investigations for different questions. Creating a project does not modify the source CSV.
 
@@ -19,7 +18,7 @@ The project is an organizational container; an investigation is the saved work f
 
 1. Open **Dashboard**, choose **Open CSV**, and select your recording.
 2. Check the **Timestamp column**, **Timestamp format**, and normalized preview if prompted. Select **Continue**.
-3. In **Channels**, select the pressure and flow-rate signals. Select **Continue**.
+3. In **Channels**, select the pressure and flow-rate signals. Select **Configure breakpoints**. Alternatively, select **Open investigation** to go directly to the project tree and add breakpoints later.
 4. In **Breakpoints**, choose **Add**. Use **Value comparison**, select your pressure channel, choose **>**, and enter a meaningful threshold in the channel's units. For illustration, use `9000` only if that value is appropriate to your data. Select **Create Breakpoint**, then **Continue**.
 5. Choose **Run** to go to the first hit, or choose **Debug** to open paused and use **Find next hit** when ready.
 
@@ -43,11 +42,11 @@ Choose the channels and zoom window you want before bookmarking: the bookmark ke
 4. Select **Save as investigation**. Wait for confirmation.
 5. After making further changes, select **Save investigation** again. If you navigate away with unsaved changes, review the save/discard prompt rather than assuming the draft was saved.
 
-You can also select **New project…** in the save dialog if you began investigating before creating the project. Provide a name and a root directory on the API machine.
+You can also select **New project…** in the save dialog if you began investigating before creating the project. Provide a name; the configured projects folder is used automatically.
 
 ## 5. Reopen and share
 
-1. Open **Projects** and find the project card. Select **Open** on the investigation. If the project is not open, choose **Open** on the Projects page, enter its root directory, and open it first.
+1. Open **Projects** and find the project card. Select **Open** on the investigation. If the project is not open, choose **Open** on the Projects page and select it from the projects folder. To find projects in another folder, change the projects folder in Settings.
 2. Verify that the recording, breakpoint, bookmarks, and notes are available. Select each bookmark and check the corresponding sample.
 3. On **Investigations**, select **HTML report** to download a standalone report with the saved evidence, charts, and notes. Select **Excel** for a workbook charting bookmark windows. Export can prompt you to save a draft or changes first.
 4. Review the report before sharing. Send the original recording or other source material separately when the recipient needs independent verification; the report is not a replacement for the source CSV.

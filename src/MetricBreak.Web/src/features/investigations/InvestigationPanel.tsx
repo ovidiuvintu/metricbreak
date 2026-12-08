@@ -237,11 +237,14 @@ export function InvestigationPanel({
         setError(null);
 
         try {
-            const response = projectId
-                ? await investigationApi.listProjectInvestigations(projectId)
-                : await investigationApi.listWorkspaceInvestigations(recordingName);
+            if (!projectId) {
+                setInvestigations([]);
+                setInvestigationId("");
+                return;
+            }
+            const response = await investigationApi.listProjectInvestigations(projectId);
 
-            const items = projectId && recordingName
+            const items = recordingName
                 ? response.investigations.filter(
                     (item) => item.recordingName === recordingName,
                 )
@@ -639,7 +642,7 @@ export function InvestigationPanel({
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
-                Job downloads one workbook with a sheet for each channel on the chart. Project is optional.
+                Job downloads one workbook with a sheet for each channel on the chart. Investigations belong to projects.
             </Alert>
 
             {setupHint && (
@@ -656,13 +659,13 @@ export function InvestigationPanel({
                     labelId="investigation-project-label"
                     label="Project"
                     displayEmpty
-                    value={projectId}
+                    value={projects.some((project) => project.projectId === projectId) ? projectId : ""}
                     onChange={(event) => {
                         setProjectId(event.target.value);
                         setInvestigationId("");
                     }}
                 >
-                    <MenuItem value="">No project</MenuItem>
+                    <MenuItem value="" disabled>Select a project</MenuItem>
                     {projects.map((project) => (
                         <MenuItem key={project.projectId} value={project.projectId}>
                             {project.projectName}
@@ -673,8 +676,7 @@ export function InvestigationPanel({
 
             {projects.length === 0 && (
                 <Typography variant="caption" color="text.secondary">
-                    Investigations can be saved without a project. Use Projects → New Project
-                    to create or open a project folder when you want investigations filed on disk.
+                    Use Projects → New Project to create a project folder for investigations.
                 </Typography>
             )}
 

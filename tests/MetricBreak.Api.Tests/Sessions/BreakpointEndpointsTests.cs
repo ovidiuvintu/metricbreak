@@ -107,25 +107,6 @@ public sealed class BreakpointEndpointsTests
     }
 
     [Fact]
-    public void LegacyInvestigationBreakpoint_DeserializesWithoutStatefulOptions()
-    {
-        const string json = """
-            {"breakpointId":"c6d95745-5431-4f79-b14a-2c264f489a34","channelName":"Pressure",
-             "operator":"GreaterThan","threshold":500,"isEnabled":true}
-            """;
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var breakpoint = JsonSerializer.Deserialize<MetricBreak.Api.Investigations.BreakpointExportSnapshot>(json, options);
-
-        Assert.NotNull(breakpoint);
-        Assert.Null(breakpoint.Stateful);
-        Assert.Equal(500, breakpoint.Threshold);
-
-        var withStateful = breakpoint with { Stateful = new(MinHoldSeconds: 3) };
-        Assert.Equal(withStateful, JsonSerializer.Deserialize<MetricBreak.Api.Investigations.BreakpointExportSnapshot>(
-            JsonSerializer.Serialize(withStateful, options), options));
-    }
-
-    [Fact]
     public async Task CreateBreakpoint_ValidRequest_Returns201()
     {
         using var factory = new MetricBreakApiFactory();

@@ -25,6 +25,7 @@ public sealed class SessionExportImportEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var (sessionId, pressureChannelId) = await CreateSessionAsync(client);
 
@@ -77,7 +78,7 @@ public sealed class SessionExportImportEndpointTests
         Guid investigationId;
 
         using (var exportResponse = await client.PostAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    content: null))
         {
             Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
@@ -93,7 +94,7 @@ public sealed class SessionExportImportEndpointTests
 
         using (var importResponse = await client.PostAsync(
                    "/api/sessions/import",
-                   CreateImportContent(investigationId, _csvContent, "recording.csv")))
+                   CreateImportContent(project.Id, investigationId, _csvContent, "recording.csv")))
         {
             Assert.Equal(HttpStatusCode.Created, importResponse.StatusCode);
 
@@ -155,13 +156,14 @@ public sealed class SessionExportImportEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var (sessionId, _) = await CreateSessionAsync(client);
 
         Guid investigationId;
 
         using (var exportResponse = await client.PostAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    content: null))
         {
             Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
@@ -176,6 +178,7 @@ public sealed class SessionExportImportEndpointTests
         using var importResponse = await client.PostAsync(
             "/api/sessions/import",
             CreateImportContent(
+                project.Id,
                 investigationId,
                 _differentCsvContent,
                 "different.csv"));
@@ -184,11 +187,13 @@ public sealed class SessionExportImportEndpointTests
     }
 
     private static MultipartFormDataContent CreateImportContent(
+        Guid projectId,
         Guid investigationId,
         string csv,
         string fileName)
     {
         var content = new MultipartFormDataContent();
+        content.Add(new StringContent(projectId.ToString()), "projectId");
 
         content.Add(
             new StringContent(investigationId.ToString()),

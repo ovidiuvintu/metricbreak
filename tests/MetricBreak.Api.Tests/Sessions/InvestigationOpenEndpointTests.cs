@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using MetricBreak.Api.Recordings;
 
 namespace MetricBreak.Api.Tests.Sessions;
 
@@ -16,10 +15,115 @@ public sealed class InvestigationOpenEndpointTests
         "2026-11-08T10:00:02Z,9500,45\n";
 
     [Fact]
+    public async Task ProjectIsRequiredForInvestigationOperations()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var id = Guid.NewGuid();
+        var sessionId = await CreateSessionAsync(client);
+
+        using var export = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/export", new { name = "No project" });
+        Assert.Equal(HttpStatusCode.BadRequest, export.StatusCode);
+        Assert.Contains("ProjectRequired", await export.Content.ReadAsStringAsync());
+
+        foreach (var path in new[]
+        {
+            $"/api/investigations/{id}",
+            $"/api/investigations/{id}/channel-overview",
+            $"/api/investigations/{id}/bookmarks",
+            $"/api/investigations/{id}/report.html",
+            $"/api/investigations/{id}/bookmarks.xlsx",
+            $"/api/investigations/{id}/channels.xlsx",
+        })
+        {
+            using var response = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("ProjectRequired", await response.Content.ReadAsStringAsync());
+        }
+
+        using var open = await client.PostAsync($"/api/investigations/{id}/open", null);
+        using var delete = await client.DeleteAsync($"/api/investigations/{id}");
+        using var bookmark = await client.PostAsJsonAsync($"/api/investigations/{id}/bookmarks", new { sampleSequence = 0, timestampNanoseconds = 0 });
+        using var updateBookmark = await client.PutAsJsonAsync($"/api/investigations/{id}/bookmarks/{Guid.NewGuid()}", new { title = "test" });
+        using var deleteBookmark = await client.DeleteAsync($"/api/investigations/{id}/bookmarks/{Guid.NewGuid()}");
+        using var importContent = CreateCsvUploadContent(_csvContent, "recording.csv");
+        importContent.Add(new StringContent(id.ToString()), "investigationId");
+        using var import = await client.PostAsync("/api/sessions/import", importContent);
+        using var list = await client.GetAsync("/api/investigations");
+        using var move = await client.PostAsync($"/api/investigations/{id}/move-to-project?projectId={Guid.NewGuid()}", null);
+        foreach (var response in new[] { open, delete, bookmark, updateBookmark, deleteBookmark, import })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("ProjectRequired", await response.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(HttpStatusCode.NotFound, list.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, move.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProjectChannelOverview_UsesArchivedRecording()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var root = Path.Combine(Path.GetTempPath(), "metricbreak-preview-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var create = await client.PostAsJsonAsync("/api/projects", new { projectName = "Preview test", rootPath = root });
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+            using var project = await ReadJsonAsync(create);
+            var projectId = project.RootElement.GetProperty("projectId").GetGuid();
+            var sessionId = await CreateSessionAsync(client);
+            using var export = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/export?projectId={projectId}", new { name = "Preview" });
+            Assert.Equal(HttpStatusCode.Created, export.StatusCode);
+            using var document = await ReadJsonAsync(export);
+            var id = document.RootElement.GetProperty("investigationId").GetGuid();
+            factory.ClearRecordingCatalog();
+            using var preview = await client.GetAsync($"/api/investigations/{id}/channel-overview?projectId={projectId}&includeSamples=true");
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            using var json = await ReadJsonAsync(preview);
+            Assert.Equal(3, json.RootElement.GetProperty("channels")[0].GetProperty("values").GetArrayLength());
+            using var opened = await client.PostAsync($"/api/investigations/{id}/open?projectId={projectId}", null);
+            Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
+            using var openedJson = await ReadJsonAsync(opened);
+            var reopenedSessionId = openedJson.RootElement.GetProperty("sessionId").GetGuid();
+            using var resave = await client.PostAsJsonAsync($"/api/sessions/{reopenedSessionId}/export?projectId={projectId}", new { investigationId = id });
+            Assert.Equal(HttpStatusCode.Created, resave.StatusCode);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ChannelOverview_DoesNotOpenOrTouchSavedInvestigation()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
+        var sessionId = await CreateSessionAsync(client);
+        using var export = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/export?projectId={project.Id}", new { name = "Preview" });
+        Assert.Equal(HttpStatusCode.Created, export.StatusCode);
+        using var exported = await ReadJsonAsync(export);
+        var investigationId = exported.RootElement.GetProperty("investigationId").GetGuid();
+        var before = await client.GetStringAsync($"/api/investigations/{investigationId}?projectId={project.Id}");
+
+        using var preview = await client.GetAsync($"/api/investigations/{investigationId}/channel-overview?projectId={project.Id}");
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        using var json = await ReadJsonAsync(preview);
+        Assert.Equal(3, json.RootElement.GetProperty("totalSamples").GetInt64());
+        Assert.Equal(2, json.RootElement.GetProperty("channels").GetArrayLength());
+        Assert.Equal(before, await client.GetStringAsync($"/api/investigations/{investigationId}?projectId={project.Id}"));
+        using var session = await client.GetAsync($"/api/sessions/{sessionId}");
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+    }
+
+    [Fact]
     public async Task OpenInvestigation_RestoresSequenceFromCatalog()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var sessionId = await CreateSessionAsync(client);
 
@@ -33,7 +137,7 @@ public sealed class InvestigationOpenEndpointTests
         Guid investigationId;
 
         using (var exportResponse = await client.PostAsJsonAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    new { name = "Pressure sweep" }))
         {
             Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
@@ -43,7 +147,7 @@ public sealed class InvestigationOpenEndpointTests
         }
 
         using var openResponse = await client.PostAsync(
-            $"/api/investigations/{investigationId}/open?closeSessionId={sessionId}",
+            $"/api/investigations/{investigationId}/open?projectId={project.Id}&closeSessionId={sessionId}",
             content: null);
 
         var openBody = await openResponse.Content.ReadAsStringAsync();
@@ -67,52 +171,33 @@ public sealed class InvestigationOpenEndpointTests
     }
 
     [Fact]
-    public async Task OpenInvestigation_UpdatesLastOpenedInWorkspaceList()
+    public async Task OpenInvestigation_UpdatesLastOpenedInProject()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var sessionId = await CreateSessionAsync(client);
-
-        Guid investigationId;
-
-        using (var exportResponse = await client.PostAsJsonAsync(
-                   $"/api/sessions/{sessionId}/export",
-                   new { name = "Last-opened probe" }))
-        {
-            Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
-            using var json = await ReadJsonAsync(exportResponse);
-            investigationId = json.RootElement.GetProperty("investigationId").GetGuid();
-        }
-
-        using (var listBeforeOpen = await client.GetAsync("/api/investigations"))
-        {
-            using var json = await ReadJsonAsync(listBeforeOpen);
-            var item = json.RootElement.GetProperty("investigations")
-                .EnumerateArray()
-                .Single(element =>
-                    element.GetProperty("investigationId").GetGuid() == investigationId);
-
-            var exportedAt = item.GetProperty("exportedAtUtc").GetDateTimeOffset();
-            var lastOpened = item.GetProperty("lastOpenedAtUtc").GetDateTimeOffset();
-            Assert.Equal(exportedAt, lastOpened, TimeSpan.FromMilliseconds(1));
-        }
+        using var export = await client.PostAsJsonAsync(
+            $"/api/sessions/{sessionId}/export?projectId={project.Id}",
+            new { name = "Last-opened probe" });
+        Assert.Equal(HttpStatusCode.Created, export.StatusCode);
+        using var exported = await ReadJsonAsync(export);
+        var investigationId = exported.RootElement.GetProperty("investigationId").GetGuid();
+        var documentPath = $"/api/investigations/{investigationId}?projectId={project.Id}";
+        using var before = await client.GetAsync(documentPath);
+        using var beforeJson = await ReadJsonAsync(before);
+        var lastOpenedBefore = beforeJson.RootElement.GetProperty("metadata").GetProperty("lastOpenedAtUtc").GetDateTimeOffset();
 
         using var openResponse = await client.PostAsync(
-            $"/api/investigations/{investigationId}/open?closeSessionId={sessionId}",
+            $"/api/investigations/{investigationId}/open?projectId={project.Id}&closeSessionId={sessionId}",
             content: null);
         Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
 
-        using var listAfterOpen = await client.GetAsync("/api/investigations");
-        using var afterJson = await ReadJsonAsync(listAfterOpen);
-        var afterItem = afterJson.RootElement.GetProperty("investigations")
-            .EnumerateArray()
-            .Single(element =>
-                element.GetProperty("investigationId").GetGuid() == investigationId);
-
-        Assert.True(
-            afterItem.GetProperty("lastOpenedAtUtc").GetDateTimeOffset()
-            >= afterItem.GetProperty("exportedAtUtc").GetDateTimeOffset());
+        using var after = await client.GetAsync(documentPath);
+        using var afterJson = await ReadJsonAsync(after);
+        var lastOpenedAfter = afterJson.RootElement.GetProperty("metadata").GetProperty("lastOpenedAtUtc").GetDateTimeOffset();
+        Assert.True(lastOpenedAfter >= lastOpenedBefore);
     }
 
     [Fact]
@@ -120,6 +205,7 @@ public sealed class InvestigationOpenEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var sessionId = await CreateSessionAsync(client);
 
@@ -147,7 +233,7 @@ public sealed class InvestigationOpenEndpointTests
         Guid investigationId;
 
         using (var exportResponse = await client.PostAsJsonAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    new { name = "Breakpoint carryover" }))
         {
             Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
@@ -156,7 +242,7 @@ public sealed class InvestigationOpenEndpointTests
         }
 
         using var openResponse = await client.PostAsync(
-            $"/api/investigations/{investigationId}/open?closeSessionId={sessionId}",
+            $"/api/investigations/{investigationId}/open?projectId={project.Id}&closeSessionId={sessionId}",
             content: null);
         Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
 
@@ -179,6 +265,7 @@ public sealed class InvestigationOpenEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         const string csv =
             "time,Pressure\n" +
@@ -205,7 +292,7 @@ public sealed class InvestigationOpenEndpointTests
 
         Guid investigationId;
         using (var exportResponse = await client.PostAsJsonAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    new { name = "Elapsed mapping" }))
         {
             Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
@@ -213,7 +300,7 @@ public sealed class InvestigationOpenEndpointTests
             investigationId = exported.RootElement.GetProperty("investigationId").GetGuid();
         }
 
-        using (var saved = await client.GetAsync($"/api/investigations/{investigationId}"))
+        using (var saved = await client.GetAsync($"/api/investigations/{investigationId}?projectId={project.Id}"))
         {
             using var json = await ReadJsonAsync(saved);
             var mapping = json.RootElement
@@ -224,7 +311,7 @@ public sealed class InvestigationOpenEndpointTests
         }
 
         using var reopen = await client.PostAsync(
-            $"/api/investigations/{investigationId}/open?closeSessionId={sessionId}",
+            $"/api/investigations/{investigationId}/open?projectId={project.Id}&closeSessionId={sessionId}",
             content: null);
         var reopenBody = await reopen.Content.ReadAsStringAsync();
         Assert.True(reopen.StatusCode == HttpStatusCode.Created, reopenBody);
@@ -245,46 +332,6 @@ public sealed class InvestigationOpenEndpointTests
         using var catalogState = await client.GetAsync($"/api/sessions/{catalogSessionId}");
         using var catalogStateJson = await ReadJsonAsync(catalogState);
         Assert.Equal("Elapsed", catalogStateJson.RootElement.GetProperty("timestampOrigin").GetString());
-    }
-
-    [Fact]
-    public void Catalog_WithoutAStoredMapping_StillLoads()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "metricbreak-catalog-" + Guid.NewGuid().ToString("N"));
-        var recordingId = Guid.NewGuid();
-        Directory.CreateDirectory(root);
-        try
-        {
-            var catalogPath = Path.Combine(root, "recordings-catalog.json");
-            File.WriteAllText(
-                catalogPath,
-                $$"""
-                {
-                  "SchemaVersion": 1,
-                  "Recordings": [
-                    {
-                      "RecordingId": "{{recordingId}}",
-                      "Name": "legacy",
-                      "SourceName": "legacy.csv",
-                      "SourceContentHash": "abc",
-                      "SourceSizeInBytes": 3,
-                      "SampleCount": 1,
-                      "ArchiveFileName": "legacy.csv",
-                      "ImportedAtUtc": "2026-01-01T00:00:00Z"
-                    }
-                  ]
-                }
-                """);
-
-            var store = new RecordingCatalogStore(catalogPath, Path.Combine(root, "archive"));
-            Assert.True(store.TryGet(recordingId, out var entry));
-            Assert.NotNull(entry);
-            Assert.Null(entry!.ReadTimestampMapping());
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
     }
 
     private static async Task<Guid> CreateSessionAsync(HttpClient client)

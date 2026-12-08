@@ -15,24 +15,10 @@ internal static class InvestigationEndpoints
         this IEndpointRouteBuilder app)
     {
         app.MapGet(
-            "/api/investigations",
-            (
-                [FromQuery] string? recordingName,
-                SessionInvestigationStore store) =>
-            {
-                var investigations = store.List(recordingName);
-                return Results.Ok(new InvestigationsListResponse(investigations));
-            })
-            .WithName("ListWorkspaceInvestigations")
-            .WithTags(_investigationTag)
-            .Produces<InvestigationsListResponse>(StatusCodes.Status200OK);
-
-        app.MapGet(
             "/api/investigations/{investigationId:guid}",
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
-                SessionInvestigationStore store,
                 ProjectWorkspaceStore projectStore) =>
             {
                 ExportedInvestigation? investigation;
@@ -53,9 +39,9 @@ internal static class InvestigationEndpoints
                                     "Unable to load investigation.")));
                     }
                 }
-                else if (!store.TryLoad(investigationId, out investigation))
+                else
                 {
-                    return Results.NotFound();
+                    return ProjectRequired();
                 }
 
                 return Results.Ok(InvestigationDocumentNormalizer.Normalize(investigation!));
@@ -65,13 +51,63 @@ internal static class InvestigationEndpoints
             .Produces<ExportedInvestigation>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
+        app.MapGet("/api/investigations/{investigationId:guid}/channel-overview", (
+            Guid investigationId, [FromQuery] Guid? projectId, [FromQuery] bool? includeSamples,
+            ProjectWorkspaceStore projectStore,
+            InvestigationOpenService investigationOpen, ReplaySessionManager sessions) =>
+        {
+            ExportedInvestigation? investigation;
+            if (projectId is Guid selectedProjectId)
+            {
+                if (!projectStore.TryLoadInvestigation(selectedProjectId, investigationId,
+                    out investigation, out var error))
+                    return error?.Code == "InvestigationNotFound"
+                        ? Results.NotFound(ToErrorBody(error))
+                        : Results.BadRequest(ToErrorBody(error ?? new ProjectStoreError(
+                            "InvestigationLoadFailed", "Unable to load investigation.")));
+            }
+            else
+                return ProjectRequired();
+
+            if (!investigationOpen.TryOpen(investigation!, projectId, out var opened, out var openError)
+                || opened is null)
+                return Results.BadRequest(new { Error = openError });
+
+            try
+            {
+                if (!sessions.TryGetChannels(opened.SessionId, out var channels) || channels is null)
+                    return Results.BadRequest(new { Error = "Unable to read investigation channels." });
+
+                var uiState = investigation!.UiState;
+                var names = uiState?.SelectedChannelNames ?? Array.Empty<string>();
+                var ids = uiState?.SelectedChannelIds ?? Array.Empty<string>();
+                var selected = uiState is null
+                    ? channels.Take(3).ToArray()
+                    : names.Select(name => channels.LastOrDefault(channel => channel.Name == name))
+                        .Where(channel => channel is not null).Select(channel => channel!).ToArray();
+                if (uiState is not null && selected.Length == 0)
+                    selected = ids.Select(id => channels.FirstOrDefault(channel =>
+                            string.Equals(channel.ChannelId.ToString(), id, StringComparison.OrdinalIgnoreCase)))
+                        .Where(channel => channel is not null).Select(channel => channel!).ToArray();
+                if (uiState is not null && selected.Length == 0 && (names.Count > 0 || ids.Count > 0))
+                    return Results.BadRequest(new { Error = "The saved selected channels are not available in this recording." });
+                var overview = ChannelOverview.Build(sessions, opened.SessionId, selected, includeSamples == true);
+                return overview is null
+                    ? Results.BadRequest(new { Error = "Unable to read investigation samples." })
+                    : Results.Ok(overview);
+            }
+            finally
+            {
+                sessions.Remove(opened.SessionId);
+            }
+        });
+
         app.MapPost(
             "/api/investigations/{investigationId:guid}/open",
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
                 [FromQuery] Guid? closeSessionId,
-                SessionInvestigationStore store,
                 ProjectWorkspaceStore projectStore,
                 InvestigationOpenService investigationOpen,
                 ReplaySessionManager sessionManager) =>
@@ -94,9 +130,9 @@ internal static class InvestigationEndpoints
                                     "Unable to load investigation.")));
                     }
                 }
-                else if (!store.TryLoad(investigationId, out investigation))
+                else
                 {
-                    return Results.NotFound();
+                    return ProjectRequired();
                 }
 
                 if (!investigationOpen.TryOpen(
@@ -120,7 +156,6 @@ internal static class InvestigationEndpoints
                 if (!InvestigationPersistence.TrySave(
                         touched,
                         projectId,
-                        store,
                         projectStore,
                         out var persistError))
                 {
@@ -148,7 +183,6 @@ internal static class InvestigationEndpoints
                 [FromQuery] Guid? projectId,
                 [FromBody] ExportInvestigationRequest? request,
                 ReplaySessionManager manager,
-                SessionInvestigationStore store,
                 ProjectWorkspaceStore projectStore,
                 RecordingCatalogStore catalog) =>
             {
@@ -157,6 +191,9 @@ internal static class InvestigationEndpoints
                 {
                     exportRequest = exportRequest with { ProjectId = queryProjectId };
                 }
+
+                if (exportRequest.ProjectId is not Guid || exportRequest.ProjectId == Guid.Empty)
+                    return ProjectRequired();
 
                 if (!manager.TryExportInvestigation(
                         sessionId,
@@ -170,8 +207,7 @@ internal static class InvestigationEndpoints
                 var prior = LoadPriorInvestigation(
                     investigation.InvestigationId,
                     exportRequest.ProjectId ?? projectId,
-                    projectStore,
-                    store);
+                    projectStore);
 
                 investigation = MergeExistingBookmarks(investigation, prior);
                 investigation = MergeExistingTimeline(investigation, prior);
@@ -206,6 +242,40 @@ internal static class InvestigationEndpoints
                 var selectedProjectId = exportRequest.ProjectId ?? projectId;
                 if (selectedProjectId is Guid resolvedProjectId)
                 {
+                    if (!projectStore.TryGetRecordingArchivePath(
+                            resolvedProjectId,
+                            investigation,
+                            out _,
+                            out _))
+                    {
+                        if (!TryResolveCatalogArchivePath(
+                                catalog,
+                                investigation,
+                                out var workspaceArchivePath)
+                            || workspaceArchivePath is null)
+                        {
+                            return Results.BadRequest(ToErrorBody(
+                                new ProjectStoreError(
+                                    "RecordingArchiveMissing",
+                                    "Recording must be available in the project or workspace catalog before saving.")));
+                        }
+
+                        if (!projectStore.TryEnsureRecordingArchive(
+                                resolvedProjectId,
+                                investigation.Recording.RecordingId,
+                                investigation.Recording.SourceContentHash,
+                                investigation.Recording.SourceSizeInBytes,
+                                investigation.Recording.SourceName,
+                                workspaceArchivePath,
+                                out var archiveError))
+                        {
+                            return Results.BadRequest(ToErrorBody(
+                                archiveError ?? new ProjectStoreError(
+                                    "RecordingArchiveFailed",
+                                    "Unable to archive recording in the project.")));
+                        }
+                    }
+
                     if (!projectStore.TrySaveInvestigation(
                             resolvedProjectId,
                             investigation,
@@ -219,38 +289,11 @@ internal static class InvestigationEndpoints
                                 "Unable to save investigation to project.")));
                     }
 
-                    if (!TryResolveCatalogArchivePath(
-                            catalog,
-                            investigation,
-                            out var workspaceArchivePath)
-                        || workspaceArchivePath is null)
-                    {
-                        return Results.BadRequest(ToErrorBody(
-                            new ProjectStoreError(
-                                "RecordingArchiveMissing",
-                                "Recording must be in the workspace catalog before saving to a project.")));
-                    }
-
-                    if (!projectStore.TryEnsureRecordingArchive(
-                            resolvedProjectId,
-                            investigation.Recording.RecordingId,
-                            investigation.Recording.SourceContentHash,
-                            investigation.Recording.SourceSizeInBytes,
-                            investigation.Recording.SourceName,
-                            workspaceArchivePath,
-                            out var archiveError))
-                    {
-                        return Results.BadRequest(ToErrorBody(
-                            archiveError ?? new ProjectStoreError(
-                                "RecordingArchiveFailed",
-                                "Unable to archive recording in the project.")));
-                    }
-
                     filePath = projectPath;
                 }
                 else
                 {
-                    filePath = store.Save(investigation);
+                    return ProjectRequired();
                 }
 
                 return Results.Created(
@@ -274,7 +317,6 @@ internal static class InvestigationEndpoints
                 [FromForm] Guid investigationId,
                 IFormFile file,
                 ReplaySessionManager manager,
-                SessionInvestigationStore store,
                 ProjectWorkspaceStore projectStore,
                 CsvSessionImportService importService,
                 CancellationToken cancellationToken) =>
@@ -296,12 +338,9 @@ internal static class InvestigationEndpoints
                                 "Investigation not found in project.")));
                     }
                 }
-                else if (!store.TryLoad(
-                             investigationId,
-                             out investigation)
-                         || investigation is null)
+                else
                 {
-                    return Results.NotFound();
+                    return ProjectRequired();
                 }
 
                 try
@@ -562,7 +601,6 @@ internal static class InvestigationEndpoints
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
-                SessionInvestigationStore store,
                 ProjectWorkspaceStore projectStore) =>
             {
                 if (projectId is Guid selectedProjectId)
@@ -583,12 +621,9 @@ internal static class InvestigationEndpoints
                     return Results.NoContent();
                 }
 
-                if (!store.TryDelete(investigationId))
-                    return Results.NotFound();
-
-                return Results.NoContent();
+                return ProjectRequired();
             })
-            .WithName("DeleteWorkspaceInvestigation")
+            .WithName("DeleteInvestigation")
             .WithTags(_investigationTag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status404NotFound)
@@ -596,6 +631,9 @@ internal static class InvestigationEndpoints
 
         return app;
     }
+
+    private static IResult ProjectRequired() =>
+        Results.BadRequest(ToErrorBody(new ProjectStoreError("ProjectRequired", "A project is required for investigations.")));
 
     private static IResult ToBookmarkErrorResult(ProjectStoreError? error)
     {
@@ -651,8 +689,7 @@ internal static class InvestigationEndpoints
     private static ExportedInvestigation? LoadPriorInvestigation(
         Guid investigationId,
         Guid? projectId,
-        ProjectWorkspaceStore projectStore,
-        SessionInvestigationStore sessionStore)
+        ProjectWorkspaceStore projectStore)
     {
         if (projectId is Guid selectedProjectId)
         {
@@ -664,8 +701,7 @@ internal static class InvestigationEndpoints
             return previous;
         }
 
-        sessionStore.TryLoad(investigationId, out var workspace);
-        return workspace;
+        return null;
     }
 
     private static ExportedInvestigation MergeExistingBookmarks(

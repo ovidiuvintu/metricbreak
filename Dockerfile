@@ -59,7 +59,8 @@ RUN mkdir -p /var/lib/metricbreak \
     && chown app:app /var/lib/metricbreak
 
 ENV ASPNETCORE_ENVIRONMENT=Production \
-    XDG_DATA_HOME=/var/lib/metricbreak
+    XDG_DATA_HOME=/var/lib/metricbreak \
+    METRICBREAK_WORKSPACE_DIR=/var/lib/metricbreak/workspace
 
 EXPOSE 8080
 

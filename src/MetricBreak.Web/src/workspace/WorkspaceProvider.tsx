@@ -28,7 +28,7 @@ interface SetActiveProjectOptions {
   keepSession?: boolean;
 }
 
-type SaveRecordingAsProject = (projectName: string, rootPath: string) => Promise<void>;
+type SaveRecordingAsProject = (projectName: string) => Promise<void>;
 
 interface WorkspaceContextValue {
   context: WorkspaceContextState;
@@ -201,13 +201,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     saveRecordingAsProjectRef.current = handler;
   }, []);
 
-  const saveRecordingAsProject = useCallback(async (projectName: string, rootPath: string) => {
+  const saveRecordingAsProject = useCallback(async (projectName: string) => {
     const handler = saveRecordingAsProjectRef.current;
     if (!handler) {
       throw new Error("Open a recording before saving it as a project.");
     }
 
-    await handler(projectName, rootPath);
+    await handler(projectName);
   }, []);
 
   const setMode = useCallback(

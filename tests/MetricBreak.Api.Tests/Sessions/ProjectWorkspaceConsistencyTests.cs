@@ -448,7 +448,7 @@ public sealed class ProjectWorkspaceConsistencyTests
         string recordingName)
     {
         return new ExportedInvestigation(
-            SchemaVersion: 1,
+            SchemaVersion: InvestigationSchema.CurrentVersion,
             InvestigationId: investigationId,
             ExportedAtUtc: DateTimeOffset.UtcNow,
             Recording: new RecordingExportSnapshot(
@@ -456,7 +456,8 @@ public sealed class ProjectWorkspaceConsistencyTests
                 SourceContentHash: "test-content-hash",
                 SourceSizeInBytes: 1024,
                 RecordingName: recordingName,
-                SampleCount: 100),
+                SampleCount: 100,
+                RecordingId: Guid.NewGuid()),
             Session: new SessionExportSnapshot(
                 SequenceNumber: 1,
                 ExecutionState: "Paused",

@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Triage;
 using MetricBreak.Api.Workspaces;
@@ -39,8 +38,6 @@ public sealed class WorkspaceResetEndpointTests
             using var session = await client.PostAsync("/api/sessions", upload);
             session.EnsureSuccessStatusCode();
             var sessionId = await ReadId(session, "sessionId");
-            using var local = await client.PostAsync($"/api/sessions/{sessionId}/export", null);
-            local.EnsureSuccessStatusCode();
             using var project = await client.PostAsync($"/api/sessions/{sessionId}/export?projectId={openProject}", null);
             project.EnsureSuccessStatusCode();
 
@@ -51,24 +48,20 @@ public sealed class WorkspaceResetEndpointTests
             var triage = factory.Services.GetRequiredService<TriageScanManifestStore>();
             Assert.True(triage.TryGetUpload(scanId, "triage.csv", out var triageArchive));
 
-            var investigations = factory.Services.GetRequiredService<SessionInvestigationStore>();
             var catalog = factory.Services.GetRequiredService<RecordingCatalogStore>();
             var workspace = factory.Services.GetRequiredService<ProjectWorkspaceStore>();
             var recording = Assert.Single(catalog.List());
             Assert.True(catalog.TryGet(recording.RecordingId, out var catalogEntry));
             var recordingArchive = catalog.GetArchiveFilePath(catalogEntry!);
-            Assert.Single(investigations.List());
             Assert.Single(workspace.GetOpenProjects());
 
             using var rejected = await client.PostAsJsonAsync("/api/workspace/reset", new { confirmation = "delete" });
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
             Assert.True(File.Exists(recordingArchive));
-            Assert.Single(investigations.List());
             Assert.Single(workspace.GetOpenProjects());
 
             using var reset = await client.PostAsJsonAsync("/api/workspace/reset", new { confirmation = "DELETE" });
             Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
-            Assert.Empty(investigations.List());
             Assert.Empty(catalog.List());
             Assert.Empty(workspace.GetOpenProjects());
             Assert.False(File.Exists(recordingArchive));

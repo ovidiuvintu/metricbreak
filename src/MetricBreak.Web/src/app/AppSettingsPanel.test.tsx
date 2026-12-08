@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AppSettingsPanel } from "./AppSettingsPanel";
 import { productBuildInfo } from "./productBuildInfo";
+
+vi.mock("../features/projects/projectLocationApi", () => ({
+  projectLocationApi: { get: vi.fn().mockResolvedValue({ folder: "C:\\workspace", defaultFolder: "C:\\workspace" }) },
+}));
 
 describe("AppSettingsPanel", () => {
   it("toggles the theme and saves the triage pin preference", async () => {

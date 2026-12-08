@@ -11,9 +11,8 @@ services:
       - "127.0.0.1:5070:8080"
     volumes:
       - metricbreak-data:/var/lib/metricbreak
-      # Project paths typed in the UI are paths inside the API container.
-      # Uncomment to keep a project on the host:
-      # - ./recordings:/recordings
+      # Projects default to /var/lib/metricbreak/workspace in this persistent volume.
+      # For host access, bind-mount a writable folder at that path instead.
 
   client:
     build:

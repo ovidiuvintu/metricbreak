@@ -33,6 +33,7 @@ export default defineConfig({
         ASPNETCORE_URLS: `http://localhost:${apiPort}`,
         ASPNETCORE_ENVIRONMENT: "Development",
         METRICBREAK_DATA_DIR: dataRoot,
+        METRICBREAK_WORKSPACE_DIR: join(dataRoot, "workspace"),
       },
       reuseExistingServer: false,
       timeout: 120_000,

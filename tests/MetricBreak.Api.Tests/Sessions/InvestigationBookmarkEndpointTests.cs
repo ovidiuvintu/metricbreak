@@ -7,6 +7,7 @@ using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using MetricBreak.Api.Investigations;
+using MetricBreak.Api.Workspaces;
 using MetricBreak.Domain.Breakpoints;
 using MetricBreak.Domain.Recordings;
 using Microsoft.Extensions.DependencyInjection;
@@ -276,125 +277,6 @@ public sealed class InvestigationBookmarkEndpointTests
         finally
         {
             DeleteRoot(rootPath);
-        }
-    }
-
-    [Fact]
-    public async Task LegacyInvestigationWithoutBookmarks_LoadsEmptyList()
-    {
-        using var factory = new MetricBreakApiFactory();
-        using var client = factory.CreateClient();
-
-        var rootPath = Path.Combine(
-            Path.GetTempPath(),
-            "metricbreak-bookmark-tests",
-            Guid.NewGuid().ToString("N"));
-
-        Directory.CreateDirectory(rootPath);
-
-        try
-        {
-            Guid projectId;
-            Guid investigationId = Guid.NewGuid();
-
-            using (var createProjectResponse = await client.PostAsJsonAsync(
-                       "/api/projects",
-                       new
-                       {
-                           projectName = "Legacy Bookmarks",
-                           rootPath,
-                       }))
-            {
-                using var json = await ReadJsonAsync(createProjectResponse);
-                projectId = json.RootElement.GetProperty("projectId").GetGuid();
-            }
-
-            var investigationDirectory = Path.Combine(
-                rootPath,
-                ".metricbreak",
-                "investigations");
-
-            Directory.CreateDirectory(investigationDirectory);
-
-            var revisionId = Guid.NewGuid();
-            var relativePath = $"investigations/{investigationId:N}-{revisionId:N}.json";
-            var revisionPath = Path.Combine(
-                rootPath,
-                ".metricbreak",
-                relativePath.Replace('/', Path.DirectorySeparatorChar));
-
-            await File.WriteAllTextAsync(
-                revisionPath,
-                $$"""
-                {
-                  "SchemaVersion": 1,
-                  "InvestigationId": "{{investigationId}}",
-                  "ExportedAtUtc": "2026-01-01T00:00:00+00:00",
-                  "Recording": {
-                    "SourceName": "recording.csv",
-                    "SourceContentHash": "legacy-hash",
-                    "SourceSizeInBytes": 64,
-                    "RecordingName": "recording.csv",
-                    "SampleCount": 3
-                  },
-                  "Session": {
-                    "SequenceNumber": 0,
-                    "ExecutionState": "Paused",
-                    "PauseReason": "None"
-                  },
-                  "Breakpoints": []
-                }
-                """);
-
-            var manifestPath = Path.Combine(
-                rootPath,
-                ".metricbreak",
-                "project.mbproj.json");
-
-            await File.WriteAllTextAsync(
-                manifestPath,
-                $$"""
-                {
-                  "SchemaVersion": 1,
-                  "ProjectId": "{{projectId}}",
-                  "ProjectName": "Legacy Bookmarks",
-                  "CreatedAtUtc": "2026-01-01T00:00:00+00:00",
-                  "UpdatedAtUtc": "2026-01-01T00:00:00+00:00",
-                  "Investigations": [
-                    {
-                      "InvestigationId": "{{investigationId}}",
-                      "RelativePath": "{{relativePath.Replace("\\", "/")}}",
-                      "RecordingName": "recording.csv",
-                      "SourceContentHash": "legacy-hash",
-                      "SourceSizeInBytes": 64,
-                      "ExportedAtUtc": "2026-01-01T00:00:00+00:00"
-                    }
-                  ]
-                }
-                """);
-
-            using (var openResponse = await client.PostAsJsonAsync(
-                       "/api/projects/open",
-                       new { rootPath }))
-            {
-                Assert.Equal(HttpStatusCode.OK, openResponse.StatusCode);
-            }
-
-            using var listResponse = await client.GetAsync(
-                $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}");
-
-            Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
-
-            using var listJson = await ReadJsonAsync(listResponse);
-            Assert.Empty(
-                listJson.RootElement.GetProperty("bookmarks").EnumerateArray().ToArray());
-        }
-        finally
-        {
-            if (Directory.Exists(rootPath))
-            {
-                Directory.Delete(rootPath, recursive: true);
-            }
         }
     }
 
@@ -784,6 +666,10 @@ public sealed class InvestigationBookmarkEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+        var (projectId, _) = await ExportInvestigationAsync(client, rootPath, _csvContent);
         var sessionId = await CreateSessionAsync(client);
         Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
         Assert.NotNull(investigation);
@@ -801,14 +687,14 @@ public sealed class InvestigationBookmarkEndpointTests
                 new("Mode", "NotEqual", 0, Value: "<idle>"),
             ]);
         var unrelated = new BreakpointExportSnapshot(Guid.NewGuid(), "Unrelated", "LessThan", 290, true);
-        var store = factory.Services.GetRequiredService<SessionInvestigationStore>();
-        store.Save(investigation with
+        var store = factory.Services.GetRequiredService<ProjectWorkspaceStore>();
+        Assert.True(store.TrySaveInvestigation(projectId, investigation with
         {
             Breakpoints = [unrelated, pinned],
             Session = investigation.Session with { BreakpointHit = new(2, pinned.BreakpointId, null) },
-        });
+        }, out _, out var saveError), saveError?.Message);
 
-        using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html");
+        using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html?projectId={projectId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("<h3>Saved breakpoint definition</h3>", html);
@@ -830,6 +716,11 @@ public sealed class InvestigationBookmarkEndpointTests
             Assert.Contains("Mode != &lt;idle&gt;", html);
             Assert.DoesNotContain("<idle>", html);
         }
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
     }
 
     [Fact]
@@ -837,19 +728,23 @@ public sealed class InvestigationBookmarkEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
-        var sessionId = await CreateSessionAsync(client);
-        using var export = await client.PostAsync($"/api/sessions/{sessionId}/export", null);
-        Assert.True(export.IsSuccessStatusCode);
-        using var exported = await ReadJsonAsync(export);
-        var reportId = exported.RootElement.GetProperty("investigationId").GetGuid();
+        var rootPath = CreateRootPath();
+        try
+        {
+        var (projectId, reportId) = await ExportInvestigationAsync(client, rootPath, _csvContent);
 
-        using var response = await client.GetAsync($"/api/investigations/{reportId}/report.html");
+        using var response = await client.GetAsync($"/api/investigations/{reportId}/report.html?projectId={projectId}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("<h2>Replay position</h2>", html);
         Assert.Contains("Sample 0", html);
         Assert.Contains("<svg", html);
         Assert.DoesNotContain("<h2>Breakpoint hit</h2>", html);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
     }
 
     private static IReadOnlyList<string> ChartFormulas(

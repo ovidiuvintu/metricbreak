@@ -20,7 +20,7 @@ export function useActiveInvestigationBookmarks(
         const investigationId = workspaceInvestigationId?.trim() || null;
         const projectId = workspaceProjectId?.trim() || null;
 
-        if (!investigationId) {
+        if (!investigationId || !projectId) {
             setBookmarks([]);
             return;
         }

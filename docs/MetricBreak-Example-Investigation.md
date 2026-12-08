@@ -44,18 +44,15 @@ A project is a folder on the machine running the API. It groups investigations a
 1. In the sidebar, open **Projects**.
 2. Select **New Project**.
 3. Set **Project Name** to **Hydraulic fracturing treatment**.
-4. Set **Root Directory** to a folder on the API machine, such as `C:\MetricBreak\Projects\HydraulicFracturing`.
-5. Select **Create Project**.
+4. Select **Create Project**.
 
-MetricBreak creates that folder and writes the project to `.metricbreak\project.mbproj.json` inside it. The **Project Workspace** page then shows a card with the project name, the root path, and an investigation count.
+MetricBreak creates a folder under the projects folder configured in **Settings → Projects** and writes the project to `.metricbreak\project.mbproj.json` inside it. The **Project Workspace** page then shows a card with the project name, the root path, and an investigation count.
 
 **Use the project.** Leave the card open while you work. When you save an investigation, choose **Hydraulic fracturing treatment** in the **Project** list so the investigation is filed in this folder. The card lists those investigations under **Investigations in Hydraulic fracturing treatment**. **Open** on a row loads that investigation and its recording copy. **Close Project** takes the card off the open list. The folder stays on disk.
 
-**Open a project.** On **Projects**, select **Open**. Enter the same root directory in **Project Root Directory** and select **Open Project**. The card returns with its investigations. After the API restarts, MetricBreak opens the last project that was still open, so a restart of this example should show the card without using **Open** again.
+**Open a project.** On **Projects**, select **Open** and select the project from the list. The card returns with its investigations. After the API restarts, MetricBreak opens the last project that was still open, so a restart of this example should show the card without using **Open** again.
 
 **Save a project.** **Create Project** writes the folder immediately. Each later **Save as investigation** or **Save investigation**, with this project selected, writes that investigation into `.metricbreak` and copies the recording there. The original CSV stays where you imported it from. Bookmark changes are written into the investigation when you save each bookmark.
-
-Choose **No project** in the **Project** list when an investigation should stay in the workspace list on the **Investigations** page.
 
 ### 4. Turn a chart observation into a breakpoint
 
@@ -119,7 +116,7 @@ All timestamps below are UTC on November 8, 2026. Sample sequences start at zero
    > Slurry rate fell during the three samples immediately before Breakdown, then rose slightly as treating pressure crossed 7,000 psi. At the Pad crossing, slurry rate was already rising and continued to rise through the crossing. The preceding slurry-rate decline occurred at Breakdown only among the two crossings examined. The recording establishes the order of the measured changes. The cause of the pressure rise remains open.
 
 2. Select **Save investigation**. Close the browser tab. For a full restart check, stop and restart the local API and web app, then open MetricBreak again at the web address from step 1. The API restores **Hydraulic fracturing treatment**, and reopening uses the recording copy stored in that project.
-3. Open **Projects**. The project card should list this investigation under **Investigations in Hydraulic fracturing treatment**. If the page says **No open projects**, select **Open**, enter the same root directory, and select **Open Project**.
+3. Open **Projects**. The project card should list this investigation under **Investigations in Hydraulic fracturing treatment**. If the page says **No open projects**, select **Open** and choose the project.
 4. Select **Open** for **Treating pressure crossings at Breakdown and Pad**.
 5. Check that the rule, notes, selected channels, and bookmarks are available. Select **Breakdown crossing** and verify that the replay cursor returns to sequence **2280**. Select **Pad crossing** and verify that it returns to **2704**.
 

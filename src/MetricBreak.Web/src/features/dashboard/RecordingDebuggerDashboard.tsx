@@ -145,19 +145,18 @@ export function RecordingDebuggerDashboard({
         }
 
         const selection = loadInvestigationSelection(session.recordingName);
-        if (!selection) {
+        if (!selection?.projectId) {
             setBookmarks([]);
             setActiveInvestigationName(null);
             return;
         }
 
         let cancelled = false;
+        const projectId = selection.projectId;
 
         void (async () => {
             try {
-                const investigationsPromise = selection.projectId
-                    ? investigationApi.listProjectInvestigations(selection.projectId)
-                    : investigationApi.listWorkspaceInvestigations(session.recordingName);
+                const investigationsPromise = investigationApi.listProjectInvestigations(projectId);
 
                 const [investigations, bookmarkResponse] = await Promise.all([
                     investigationsPromise,
@@ -228,7 +227,7 @@ export function RecordingDebuggerDashboard({
                     Recording Dashboard
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                    Try the sample to open a guided recording. No project and no CSV file are required. Or drop your own CSV here.
+                    Try the sample or drop a CSV here. If no project is active, choose an existing project or create one.
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
                     {onTrySample && (

@@ -32,7 +32,7 @@ builder.Services.AddSingleton<CsvRecordingImporter>();
 builder.Services.AddSingleton<CsvCatalogScanner>();
 builder.Services.AddSingleton<TriageScanManifestStore>();
 builder.Services.AddSingleton<InvestigationOpenService>();
-builder.Services.AddSingleton<SessionInvestigationStore>();
+builder.Services.AddSingleton<ProjectLocationSettings>();
 builder.Services.AddSingleton<ProjectWorkspaceStore>();
 builder.Services.AddSingleton<InvestigationBookmarkService>();
 builder.Services.AddSingleton<InvestigationExportData>();

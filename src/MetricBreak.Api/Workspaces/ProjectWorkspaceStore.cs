@@ -7,7 +7,6 @@ namespace MetricBreak.Api.Workspaces;
 public sealed class ProjectWorkspaceStore
 {
     private const int _manifestSchemaVersion = 2;
-    private const int _minimumManifestSchemaVersion = 1;
 
     private static readonly JsonSerializerOptions _jsonOptions =
         new()
@@ -16,6 +15,7 @@ public sealed class ProjectWorkspaceStore
         };
 
     private readonly ConcurrentDictionary<Guid, string> _projectRoots = new();
+    private readonly object _projectCreationGate = new();
 
     private readonly string _workspaceStatePath;
     private readonly Action? _beforeManifestCommit;
@@ -57,6 +57,31 @@ public sealed class ProjectWorkspaceStore
         {
             return false;
         }
+    }
+
+    public IReadOnlyList<ProjectSummaryResponse> GetAvailableProjects(string folder)
+    {
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(folder);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return [];
+        }
+
+        if ((attributes & FileAttributes.Directory) == 0)
+            throw new IOException("The projects folder is not a directory.");
+        var projects = new List<ProjectSummaryResponse>();
+        foreach (var root in Directory.EnumerateDirectories(folder))
+        {
+            if (!File.Exists(GetManifestPath(root))) continue;
+            if (!TryLoadManifest(root, out var manifest, out var error) || manifest is null)
+                throw new InvalidDataException($"Unable to read project at {root}: {error?.Message}");
+            projects.Add(new ProjectSummaryResponse(manifest.ProjectId, manifest.ProjectName, root, manifest.Investigations.Count));
+        }
+        return projects.OrderBy(project => project.ProjectName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public IReadOnlyList<ProjectSummaryResponse> GetOpenProjects()
@@ -150,6 +175,28 @@ public sealed class ProjectWorkspaceStore
         }
 
         return true;
+    }
+
+    public bool TryCreateProjectInFolder(
+        string projectName,
+        string folder,
+        out ProjectSummaryResponse? project,
+        out ProjectStoreError? error)
+    {
+        var rootPath = Path.Combine(folder, projectName);
+        lock (_projectCreationGate)
+        {
+            if (Directory.Exists(rootPath) || File.Exists(rootPath))
+            {
+                project = null;
+                error = new ProjectStoreError(
+                    "ProjectAlreadyExists",
+                    "The project folder already exists. Choose another project name.");
+                return false;
+            }
+
+            return TryCreateProject(projectName, rootPath, out project, out error);
+        }
     }
 
     public bool TryCreateProject(
@@ -271,6 +318,14 @@ public sealed class ProjectWorkspaceStore
         error = null;
 
         ArgumentNullException.ThrowIfNull(investigation);
+
+        if (investigation.SchemaVersion != InvestigationSchema.CurrentVersion)
+        {
+            error = new ProjectStoreError(
+                "UnsupportedInvestigationSchema",
+                $"Investigation schema version '{investigation.SchemaVersion}' is not supported.");
+            return false;
+        }
 
         if (!_projectRoots.TryGetValue(projectId, out var rootPath))
         {
@@ -447,6 +502,15 @@ public sealed class ProjectWorkspaceStore
                 return false;
             }
 
+            if (investigation.SchemaVersion != InvestigationSchema.CurrentVersion)
+            {
+                error = new ProjectStoreError(
+                    "UnsupportedInvestigationSchema",
+                    $"Investigation schema version '{investigation.SchemaVersion}' is not supported.");
+                investigation = null;
+                return false;
+            }
+
             investigation = InvestigationDocumentNormalizer.Normalize(investigation);
             return true;
         }
@@ -620,20 +684,23 @@ public sealed class ProjectWorkspaceStore
 
         var recording = investigation.Recording;
         var indexItem = manifest.Recordings.FirstOrDefault(item =>
-                item.RecordingId == recording.RecordingId
-                && recording.RecordingId != Guid.Empty)
-            ?? manifest.Recordings.FirstOrDefault(item =>
-                string.Equals(
-                    item.SourceContentHash,
-                    recording.SourceContentHash,
-                    StringComparison.OrdinalIgnoreCase)
-                && item.SourceSizeInBytes == recording.SourceSizeInBytes);
+            item.RecordingId == recording.RecordingId
+            && recording.RecordingId != Guid.Empty);
 
         if (indexItem is null)
         {
             error = new ProjectStoreError(
                 "ProjectRecordingNotFound",
                 "Recording is not archived in this project.");
+            return false;
+        }
+
+        if (!string.Equals(indexItem.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+            || indexItem.SourceSizeInBytes != recording.SourceSizeInBytes)
+        {
+            error = new ProjectStoreError(
+                "ProjectRecordingMismatch",
+                "Project recording does not match the saved investigation.");
             return false;
         }
 
@@ -850,8 +917,7 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        if (manifest.SchemaVersion < _minimumManifestSchemaVersion
-            || manifest.SchemaVersion > _manifestSchemaVersion)
+        if (manifest.SchemaVersion != _manifestSchemaVersion)
         {
             error = new ProjectStoreError(
                 "UnsupportedManifestSchema",
