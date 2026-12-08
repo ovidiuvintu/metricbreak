@@ -11,7 +11,7 @@
 1. On **Dashboard**, select **Try the sample**. The sample opens in **Recordings**, with an on-screen guide.
 2. In the **Channels** tab, check that **Pressure** and **Rate** are selected for the chart.
 3. In the **Breakpoints** tab, check for **Pressure > 150**. The sample normally creates this breakpoint for you. If it is absent, choose **Add**, select **Value comparison**, choose **Pressure**, set the operator to **>** and the threshold to **150**, then select **Create Breakpoint**.
-4. Select **Continue replay**. With the breakpoint enabled, replay jumps to the first match.
+4. Select **Find next hit**. With the breakpoint enabled, replay jumps to the first match.
 
 **Expected result:** The run stops at sample sequence **15**. Pressure changes from 100 at sequence 14 to 200 at sequence 15; Rate remains 10. Sequences are zero-based. This is sample data, so 150 is a tutorial threshold, not an operating limit.
 
@@ -19,7 +19,7 @@
 
 1. On the breakpoint-hit notice, select **Bookmark hit**. You can bookmark before you name or save an investigation.
 2. Select **Step backward** in the replay controls. In the **Values** tab, inspect Pressure and Rate at sequence 14.
-3. Return to the hit using the breakpoint's **Next occurrence** control in the **Breakpoints** tab, or step forward one sample. Check that the cursor is back at sequence 15.
+3. Return to the hit using the breakpoint's **Next hit** control in the **Breakpoints** tab, or step forward one sample. Check that the cursor is back at sequence 15.
 4. To mark another point, move the cursor to it and right-click the chart or the **Current sample** label, then choose **Bookmark this sample**. You can also use **Quick bookmark** on the **Investigations** page.
 5. In **Investigations**, use the bookmark's edit control to add a useful title or annotation. For a new annotated bookmark at the current cursor, choose **Add with note…**, enter a title and annotation, and select **Save**.
 

@@ -78,10 +78,10 @@ The initial product is deliberately offline-first and does not require cloud ser
 - Numeric threshold and edge conditions.
 - Boolean and categorical equality, inequality, and change conditions.
 - Missing-data conditions for recording gaps and prolonged empty channels.
-- **Frozen Row** in **Add breakpoint → Type** checks every channel in the recording, even when only some are plotted. Set **Longer than (seconds)** and use **Continue** to stop at the first sample that exceeds the duration. Each unchanged run produces one hit.
+- **Frozen Row** in **Add breakpoint → Type** checks every channel in the recording, even when only some are plotted. Set **Longer than (seconds)** and use **Find next hit** to stop at the first sample that exceeds the duration. Each unchanged run produces one hit.
 - Event and stage breakpoints at imported timeline markers.
 - Composite `AND` and `OR` breakpoints. The API also accepts stateful options on individual clauses. Qualified stateful clauses remain satisfied while their conditions continue, so `AND` combines overlapping qualifying periods rather than requiring simultaneous one-shot hits.
-- **Next hit** and **Previous hit** in the Breakpoints panel navigate hits for that rule. Replay step controls move one sample at a time.
+- **Find next hit** searches forward across enabled breakpoints; **Play** advances in recorded time and also stops at enabled breakpoints. The **Next hit** and **Previous hit** controls in the Breakpoints panel navigate hits for that specific rule. Replay step controls move one sample at a time.
 - Coverage information for supported threshold and composite comparisons. Breakpoint evaluation continues when chart rendering is throttled.
 
 #### Stateful breakpoints
@@ -138,7 +138,7 @@ In MetricBreak, a **project** organizes your work. An **investigation** is what 
 2. **Import the CSV.** Go to **Dashboard → Open CSV** and select your file. If the import wizard asks, confirm the timestamp column and format so replay uses the correct timing.
 3. **Select the channels to inspect.** In **Recordings → Channels**, choose the signals you want on the chart. For a pump trip, start with pressure, flow rate, and pump count if those columns are available.
 4. **Add a breakpoint.** Choose **Add breakpoint** and set a rule for what you’re looking for. For example, use **Rate of Change** to catch a sharp pressure drop, **Flatline** for one stuck sensor, or **Type → Frozen Row** to detect when every channel stops changing.
-5. **Run and inspect the hit.** Click **Continue** to jump to the next match. Use **Step backward** to inspect the samples leading up to it. Use **Previous hit** in the Breakpoints panel to jump to the earlier occurrence of the same rule.
+5. **Run and inspect the hit.** Click **Find next hit** to jump to the next match. Use **Step backward** to inspect the samples leading up to it. Use **Previous hit** in the Breakpoints panel to jump to the earlier occurrence of the same rule.
 6. **Bookmark the evidence.** Zoom to the relevant chart window, then bookmark the hit or a nearby sample. Give it a short title and write down what you observed. The bookmark preserves the chart window and selected channels for that finding.
 7. **Save it to the project.** Click **Save as investigation**, choose your project in the **Project** dropdown, enter an **Investigation name**, and save. You can also choose **New project…** from that dropdown if you skipped step 1.
 8. **Resume or share.** Reopen the investigation from its project card in **Projects**. In **Investigations**, choose **HTML report** to share the hit, charts, and notes as a file someone can open in their browser.

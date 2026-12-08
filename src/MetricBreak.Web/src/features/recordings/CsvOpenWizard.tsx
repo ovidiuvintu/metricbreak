@@ -480,7 +480,7 @@ export function CsvOpenWizard({
             )}
             {guide && breakpointCount === 0 && (
               <Typography variant="body2" color="text.secondary">
-                Go back and add Pressure &gt; 150, or add it later with Add breakpoint. Then use Continue replay to find the hit.
+                Go back and add Pressure &gt; 150, or add it later with Add breakpoint. Then use Find next hit to find the hit.
               </Typography>
             )}
             <Typography variant="body2" color="text.secondary">

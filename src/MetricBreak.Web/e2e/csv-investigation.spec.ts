@@ -38,8 +38,14 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(wizard.getByText("> 150")).toBeVisible();
   await wizard.getByRole("button", { name: "Continue" }).click();
 
-  // Run to the first hit.
+  // Run from the wizard, then reset and find the same hit using the replay controls.
   await wizard.getByRole("button", { name: /^Run/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 10" })).toBeVisible();
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Reset replay" }).click();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await page.getByRole("button", { name: "Find next hit" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 10" })).toBeVisible();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
 
@@ -111,4 +117,37 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(unsavedDialog).toBeVisible();
   await unsavedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(unsavedDialog).toHaveCount(0);
+});
+
+test("explains unsuccessful next-hit searches", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await wizard.getByRole("checkbox", { name: "Pressure" }).check();
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: /^Debug/ }).click();
+
+  await page.getByRole("button", { name: "Find next hit" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoints" })).toBeVisible();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add breakpoint", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add Breakpoint" });
+  await dialog.getByRole("combobox").nth(1).click();
+  await page.getByRole("option", { name: "Pressure" }).click();
+  await dialog.getByRole("spinbutton", { name: "Threshold" }).fill("9999");
+  await dialog.getByRole("button", { name: "Create Breakpoint" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoints" })).toHaveCount(0);
+  const breakpointSwitch = page.getByRole("switch", { name: /Toggle Pressure > 9,?999/ });
+  await breakpointSwitch.click();
+  await page.getByRole("button", { name: "Find next hit" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoints" })).toBeVisible();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await breakpointSwitch.click();
+  await page.getByRole("button", { name: "Find next hit" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoint matched after sample 0" })).toBeVisible();
+  await expect(page.getByText("Current sample: 19")).toBeVisible();
+  await page.getByRole("button", { name: "Step backward" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoint matched" })).toHaveCount(0);
 });

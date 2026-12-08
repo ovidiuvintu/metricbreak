@@ -1,6 +1,7 @@
 
 import {
   Box,
+  Button,
   IconButton,
   Tooltip,
   Typography,
@@ -54,9 +55,11 @@ export function ReplayControls({
         justifyContent: "space-between",
         gap: 1,
         minHeight: 40,
+        flexWrap: "wrap",
       }}
     >
-      <Box sx={{ display: "flex", gap: 0.5 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
+        <Typography variant="caption" color="text.secondary">Step</Typography>
         <Tooltip title="Reset to beginning">
           <span>
             <IconButton
@@ -96,28 +99,16 @@ export function ReplayControls({
           </span>
         </Tooltip>
 
-        <Tooltip title="Continue to next breakpoint">
+        <Tooltip title="Play samples in recorded time; stops at enabled breakpoints">
           <span>
-            <IconButton
-              size="small"
-              disabled={busy || playbackState === "playing" || atEnd}
-              onClick={onContinue}
-              aria-label="Continue replay"
-            >
-                <FastForwardIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title={playbackState === "playing" ? "Pause playback" : "Play recording"}>
-          <span>
-            <IconButton
+            <Button
               size="small"
               disabled={busy || (playbackState !== "playing" && atEnd)}
               onClick={playbackState === "playing" ? onPause : onPlay}
-              aria-label={playbackState === "playing" ? "Pause playback" : "Play recording"}
+              startIcon={playbackState === "playing" ? <PauseIcon /> : <PlayArrowIcon />}
             >
-              {playbackState === "playing" ? <PauseIcon /> : <PlayArrowIcon />}
-            </IconButton>
+              {playbackState === "playing" ? "Pause" : "Play"}
+            </Button>
           </span>
         </Tooltip>
 
@@ -131,6 +122,19 @@ export function ReplayControls({
             >
               <StopIcon />
             </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Search forward for the next hit across enabled breakpoints">
+          <span>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={busy || playbackState === "playing" || atEnd}
+              onClick={onContinue}
+              startIcon={<FastForwardIcon />}
+            >
+              Find next hit
+            </Button>
           </span>
         </Tooltip>
       </Box>

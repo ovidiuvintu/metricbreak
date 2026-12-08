@@ -239,6 +239,7 @@ export function RecordingDashboard({
   const [breakpointError, setBreakpointError] = useState<
     string | null
   >(null);
+  const [replaySearchNotice, setReplaySearchNotice] = useState<{ sessionId: string; message: string } | null>(null);
 
   const [importSuccess, setImportSuccess] = useState<
     string | null
@@ -743,6 +744,7 @@ export function RecordingDashboard({
     seekInProgressRef.current = true;
     setSeeking(true);
     setLoadError(null);
+    setReplaySearchNotice(null);
 
     try {
       const updatedSession = await operation(sessionId);
@@ -839,25 +841,26 @@ export function RecordingDashboard({
 
   const handleContinue = async () => {
     setReplayCursorVisible(true);
+    const startSequence = session?.currentSample?.sequence ?? 0;
     await executeReplay(async (sessionId) => {
       const response = await replayApi.continue(sessionId);
+      if (activeSessionIdRef.current !== sessionId) return response.session;
 
       if (!response.executed) {
-        console.debug(
-          "Continue did not execute: no active breakpoints.",
-        );
+        setReplaySearchNotice({ sessionId, message: "No enabled breakpoints. Add or enable a breakpoint to find a hit." });
       } else if (response.hitBreakpoint) {
         rememberBreakpointStop(response.stop);
-        console.debug(
-          "Replay stopped at breakpoint:",
-          response.stop,
-        );
       } else if (response.reachedEndOfRecording) {
-        console.debug("Replay reached end of recording.");
+        setReplaySearchNotice({
+          sessionId,
+          message: `No enabled breakpoint matched after sample ${startSequence.toLocaleString()}. Reached the end of the recording.`,
+        });
+      } else {
+        setReplaySearchNotice({ sessionId, message: "The search stopped without a breakpoint hit." });
       }
 
       return response.session;
-    }, "Unable to continue replay.");
+    }, "Unable to find the next breakpoint hit.");
   };
 
   const handleChangeNavigation = async (
@@ -894,6 +897,7 @@ export function RecordingDashboard({
     playbackBusyRef.current = true;
     setPlaybackBusy(true);
     setLoadError(null);
+    setReplaySearchNotice(null);
 
     try {
       const { generation } = await replayApi.startPlayback(sessionId);
@@ -1087,6 +1091,7 @@ export function RecordingDashboard({
     cancelLocalPlayback();
     playbackBusyRef.current = true;
     setPlaybackBusy(true);
+    setReplaySearchNotice(null);
     try {
       const updated = await replayApi.stopPlayback(sessionId);
       if (activeSessionIdRef.current === sessionId) {
@@ -1109,6 +1114,7 @@ export function RecordingDashboard({
     if (!session || scrubRef.current) return;
     const sessionId = session.sessionId;
     const wasPlaying = playbackRunningRef.current;
+    setReplaySearchNotice(null);
     cancelLocalPlayback();
     if (wasPlaying) {
       playbackStateRef.current = "paused";
@@ -1191,6 +1197,7 @@ export function RecordingDashboard({
     breakpointInProgressRef.current = true;
     setBreakpointBusy(true);
     setBreakpointError(null);
+    setReplaySearchNotice(null);
 
     try {
       await mutation(sessionId);
@@ -2577,6 +2584,12 @@ export function RecordingDashboard({
               })}
             />
           </Stack>
+        )}
+
+        {section === "recordings" && replaySearchNotice && replaySearchNotice.sessionId === session?.sessionId && (
+          <Alert severity="info" onClose={() => setReplaySearchNotice(null)} sx={{ flexShrink: 0, mb: 0.5 }}>
+            {replaySearchNotice.message}
+          </Alert>
         )}
 
         {(loadError || importSuccess) && (
