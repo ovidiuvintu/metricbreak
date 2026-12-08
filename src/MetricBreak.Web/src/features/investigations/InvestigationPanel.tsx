@@ -239,6 +239,7 @@ export function InvestigationPanel({
     }, [projectId]);
 
     const loadInvestigations = useCallback(async () => {
+        if (view !== "all") return;
         setLoading(true);
         setError(null);
 
@@ -270,7 +271,7 @@ export function InvestigationPanel({
         } finally {
             setLoading(false);
         }
-    }, [projectId, recordingName, investigationId, isolateDraft]);
+    }, [view, projectId, recordingName, investigationId, isolateDraft]);
 
     const loadBookmarks = useCallback(async () => {
         if (!investigationId) {
@@ -317,13 +318,13 @@ export function InvestigationPanel({
     }, [context.investigationId, context.investigationName, linkedProjectId]);
 
     useEffect(() => {
-        if (!recordingName || isolateDraft) return;
+        if (view !== "all" || !recordingName || isolateDraft) return;
         const saved = loadInvestigationSelection(recordingName);
         if (saved) {
             setProjectId(saved.projectId);
             setInvestigationId(saved.investigationId);
         }
-    }, [recordingName, isolateDraft]);
+    }, [view, recordingName, isolateDraft]);
 
     useEffect(() => {
         void loadInvestigations();
