@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../shared/api/httpClient";
@@ -28,6 +28,9 @@ describe("investigation channel previews", () => {
     await userEvent.click(screen.getByRole("button", { name: "Charts" }));
     expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Mode" })).toBeVisible();
+    for (const name of ["All selected channels", "Pressure (bar)", "Mode"]) {
+      expect(within(screen.getByRole("button", { name })).getByTestId("ShowChartIcon")).toHaveAttribute("aria-hidden", "true");
+    }
     await userEvent.click(screen.getByRole("button", { name: "All selected channels" }));
     expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
     await userEvent.click(screen.getByRole("button", { name: "Pressure (bar)" }));

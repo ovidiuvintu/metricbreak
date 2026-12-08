@@ -30,13 +30,14 @@ beforeEach(() => {
 function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplorer>[0]> = {}) {
   const onOpen = vi.fn().mockResolvedValue(undefined);
   const onOpenBreakpoints = vi.fn();
+  const onOpenBookmarks = vi.fn();
   const onListChanged = vi.fn();
   render(<InvestigationExplorer hasSession activeInvestigationId={null} activeProjectId={null} busy={false} revision={0}
-    breakpointPanel={<div>Breakpoint editor</div>} onOpenBreakpoints={onOpenBreakpoints}
+    breakpointPanel={<div>Breakpoint editor</div>} onOpenBreakpoints={onOpenBreakpoints} onOpenBookmarks={onOpenBookmarks}
     onOpen={onOpen} onListChanged={onListChanged} {...overrides}>
     <div>Active editor draft</div>
   </InvestigationExplorer>);
-  return { onOpen, onOpenBreakpoints, onListChanged };
+  return { onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged };
 }
 
 describe("investigation explorer", () => {
@@ -94,6 +95,40 @@ describe("investigation explorer", () => {
     await user.click(within(project).getByRole("button", { name: "Analysis" }));
     await user.click(within(project).getByRole("button", { name: "Investigation details" }));
     expect(await screen.findByText("Flow dropped")).toBeVisible();
+  });
+
+  it("shows saved bookmarks and opens their investigation for editing", async () => {
+    const user = userEvent.setup();
+    const { onOpenBookmarks } = renderExplorer({ activeProjectId: "p" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
+    await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
+    expect(await screen.findByText("Before drop")).toBeVisible();
+    expect(screen.getByText("Sample 10 · Check flow")).toBeVisible();
+    expect(screen.getByText("Active editor draft")).not.toBeVisible();
+    expect(investigationApi.listBookmarks).toHaveBeenCalledWith("p1", "p");
+    await user.click(screen.getByRole("button", { name: "Open investigation to add or edit bookmarks" }));
+    expect(onOpenBookmarks).toHaveBeenCalledWith("p1", "p");
+  });
+
+  it("shows the existing bookmark controls for the active investigation", async () => {
+    const user = userEvent.setup();
+    const { onOpenBookmarks } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
+    expect(screen.getByText("Active editor draft")).toBeVisible();
+    expect(onOpenBookmarks).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("reports empty bookmarks or loading errors (failure: %s)", async failure => {
+    if (failure) vi.mocked(investigationApi.listBookmarks).mockRejectedValue(new Error("Bookmarks unavailable"));
+    else vi.mocked(investigationApi.listBookmarks).mockResolvedValue({ bookmarks: [] });
+    const user = userEvent.setup();
+    renderExplorer({ activeProjectId: "p" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
+    await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
+    expect(await screen.findByText(failure ? "Bookmarks unavailable" : "No bookmarks yet.")).toBeVisible();
   });
 
   it("shows the live breakpoint editor without reopening the active investigation", async () => {

@@ -2430,6 +2430,9 @@ export function RecordingDashboard({
       onOpenBreakpoints={(investigationId, projectId) => requestSessionNavigation({
         kind: "open", investigationId, projectId, destination: "investigations",
       })}
+      onOpenBookmarks={(investigationId, projectId) => requestSessionNavigation({
+        kind: "open", investigationId, projectId, destination: "investigations",
+      })}
       onOpen={handleOpenInvestigation}
       onListChanged={() => setBookmarkRevision((value) => value + 1)}
     >
