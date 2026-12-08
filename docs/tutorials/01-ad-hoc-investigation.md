@@ -36,9 +36,9 @@ The project-free investigation is stored in the local workspace. It is not autom
 
 ## 4. Reopen and verify
 
-1. Open **Investigations** from the sidebar and find the saved investigation in the workspace list.
-2. Select **Open**. If prompted about unsaved work in the current recording, choose the appropriate save, discard, or cancel option.
-3. Select the saved bookmark and verify the replay cursor returns to the marked sample. Check the breakpoint and annotation too.
+1. Open **Investigations** from the sidebar and select the saved investigation under **Workspace — no project**.
+2. Review the saved preview, then select **Open investigation**. If prompted about unsaved work in the current recording, choose the appropriate save, discard, or cancel option.
+3. Return to **Investigations**, select **Current investigation / draft**, and select the saved bookmark to verify the replay cursor returns to the marked sample. Check the breakpoint and annotation too.
 
 **You have finished when:** You can reopen the investigation and use the bookmark to return to the pressure change.
 
