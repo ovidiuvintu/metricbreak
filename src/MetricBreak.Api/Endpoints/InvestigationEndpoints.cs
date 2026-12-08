@@ -102,6 +102,44 @@ internal static class InvestigationEndpoints
             }
         });
 
+        app.MapGet("/api/investigations/{investigationId:guid}/samples", (
+            Guid investigationId, [FromQuery] Guid? projectId,
+            [FromQuery] long start, [FromQuery] int count,
+            ProjectWorkspaceStore projectStore,
+            InvestigationOpenService investigationOpen, ReplaySessionManager sessions) =>
+        {
+            if (projectId is not Guid selectedProjectId)
+                return ProjectRequired();
+            if (start < 0 || count < 1 || count > 5000)
+                return Results.BadRequest(new { Error = "Start must be non-negative and count must be between 1 and 5000." });
+            if (!projectStore.TryLoadInvestigation(selectedProjectId, investigationId, out var investigation, out var error))
+                return error?.Code == "InvestigationNotFound"
+                    ? Results.NotFound(ToErrorBody(error))
+                    : Results.BadRequest(ToErrorBody(error ?? new ProjectStoreError(
+                        "InvestigationLoadFailed", "Unable to load investigation.")));
+            if (!investigationOpen.TryOpen(investigation!, projectId, out var opened, out var openError) || opened is null)
+                return Results.BadRequest(new { Error = openError });
+            try
+            {
+                if (!sessions.TryGetChannels(opened.SessionId, out var channels) || channels is null ||
+                    !sessions.TryGetSampleRange(opened.SessionId, start, count, out var samples) || samples is null)
+                    return Results.BadRequest(new { Error = "Unable to read investigation samples." });
+                return Results.Ok(new RecordingSampleWindowResponse(
+                    opened.RecordingId, samples.Start, samples.Count, samples.TotalSamples,
+                    channels.Select(channel => new RecordingSampleChannelResponse(channel.ChannelId, channel.Name, channel.Unit)).ToArray(),
+                    samples.Samples));
+            }
+            finally
+            {
+                sessions.Remove(opened.SessionId);
+            }
+        })
+            .WithName("GetInvestigationSamples")
+            .WithTags(_investigationTag)
+            .Produces<RecordingSampleWindowResponse>()
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
         app.MapPost(
             "/api/investigations/{investigationId:guid}/open",
             (

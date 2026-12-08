@@ -117,7 +117,7 @@ interface PinnedBreakpointHit {
 type PlaybackState = "stopped" | "playing" | "paused";
 
 type SessionNavigationAction =
-  | { kind: "open"; investigationId: string; projectId: string }
+  | { kind: "open"; investigationId: string; projectId: string; destination?: "recordings" | "investigations" }
   | {
       kind: "import";
       result: CreateSessionResponse;
@@ -679,7 +679,7 @@ export function RecordingDashboard({
     }
     setReturnToTriage(action.kind === "import" && action.fromTriage === true);
     if (action.kind === "open") {
-      await executeOpenInvestigation(action.investigationId, action.projectId);
+      await executeOpenInvestigation(action.investigationId, action.projectId, action.destination);
       return;
     }
     await executeImportSuccess(
@@ -2116,6 +2116,42 @@ export function RecordingDashboard({
   // Inspector: Channels | Breakpoints | Values
   // --------------------------------------------------
 
+  const breakpointPanel = session && (
+    <BreakpointPanel
+      breakpoints={breakpoints}
+      compositeBreakpoints={compositeBreakpoints}
+      channels={channels}
+      loading={loading}
+      busy={breakpointBusy || seeking || playbackRunningRef.current || playbackBusy}
+      error={breakpointError}
+      onAdd={() => {
+        setBreakpointDraft(null);
+        setBreakpointDialogOpen(true);
+      }}
+      onEdit={(breakpoint) => {
+        if (breakpoint.operator === "FrozenRow" || breakpoint.operator === "MissingLongerThan" || breakpoint.operator === "TimelineEvent" ||
+          breakpoint.operator === "TimelineStage") return;
+        setBreakpointDraft({
+          breakpointId: breakpoint.breakpointId,
+          channelId: breakpoint.channelId,
+          operator: breakpoint.operator,
+          threshold: breakpoint.threshold,
+          value: breakpoint.value,
+          stateful: breakpoint.stateful,
+        });
+        setBreakpointDialogOpen(true);
+      }}
+      onRunTo={(breakpointId, direction) => {
+        void handleRunToBreakpoint(breakpointId, direction);
+      }}
+      focusedBreakpointId={focusedBreakpointId}
+      coverage={breakpointCoverage}
+      onAddComposite={() => setCompositeDialogOpen(true)}
+      onSetEnabled={handleSetBreakpointEnabled}
+      onDelete={handleDeleteBreakpoint}
+    />
+  );
+
   const channelPanel = (
     <RecordingInspector
       activeTab={inspectorTab}
@@ -2131,41 +2167,7 @@ export function RecordingDashboard({
           onClearAllAxisPins={clearAllAxisPins}
         />
       }
-      breakpoints={session && (
-          <BreakpointPanel
-            breakpoints={breakpoints}
-            compositeBreakpoints={compositeBreakpoints}
-            channels={channels}
-            loading={loading}
-            busy={breakpointBusy || seeking || playbackRunningRef.current || playbackBusy}
-            error={breakpointError}
-            onAdd={() => {
-              setBreakpointDraft(null);
-              setBreakpointDialogOpen(true);
-            }}
-            onEdit={(breakpoint) => {
-              if (breakpoint.operator === "FrozenRow" || breakpoint.operator === "MissingLongerThan" || breakpoint.operator === "TimelineEvent" ||
-                breakpoint.operator === "TimelineStage") return;
-              setBreakpointDraft({
-                breakpointId: breakpoint.breakpointId,
-                channelId: breakpoint.channelId,
-                operator: breakpoint.operator,
-                threshold: breakpoint.threshold,
-                value: breakpoint.value,
-                stateful: breakpoint.stateful,
-              });
-              setBreakpointDialogOpen(true);
-            }}
-            onRunTo={(breakpointId, direction) => {
-              void handleRunToBreakpoint(breakpointId, direction);
-            }}
-            focusedBreakpointId={focusedBreakpointId}
-            coverage={breakpointCoverage}
-            onAddComposite={() => setCompositeDialogOpen(true)}
-            onSetEnabled={handleSetBreakpointEnabled}
-            onDelete={handleDeleteBreakpoint}
-          />
-      )}
+      breakpoints={breakpointPanel}
       values={session?.currentSample ? (
           <ChannelList
             sample={session.currentSample}
@@ -2239,6 +2241,7 @@ export function RecordingDashboard({
   const executeOpenInvestigation = async (
     investigationId: string,
     projectId: string,
+    destination: "recordings" | "investigations" = "recordings",
   ) => {
     if (!projectId) {
       setLoadError("A project is required to open an investigation.");
@@ -2320,7 +2323,7 @@ export function RecordingDashboard({
       setBookmarkRevision((value) => value + 1);
       deepLinkStartedRef.current = `${investigationId}:${projectId}`;
       onInvestigationOpened?.(investigationId, projectId);
-      onSelectSection("recordings");
+      onSelectSection(destination);
     } catch (error) {
       if (
         error instanceof ApiError
@@ -2423,6 +2426,10 @@ export function RecordingDashboard({
       revision={bookmarkRevision}
       sessionId={session?.sessionId}
       selectedChannelIds={selectedChannelIds}
+      breakpointPanel={breakpointPanel}
+      onOpenBreakpoints={(investigationId, projectId) => requestSessionNavigation({
+        kind: "open", investigationId, projectId, destination: "investigations",
+      })}
       onOpen={handleOpenInvestigation}
       onListChanged={() => setBookmarkRevision((value) => value + 1)}
     >
