@@ -73,9 +73,11 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   const reopened = await returning.newPage();
   await reopened.goto("/");
   await reopened.getByRole("button", { name: "Investigations" }).click();
-  const saved = reopened.getByRole("button", { name: new RegExp(`^${investigationName}`) });
+  const saved = reopened.getByRole("region", { name: "Workspace — no project" }).getByRole("button", { name: new RegExp(`^${investigationName}`) });
   await expect(saved).toBeVisible();
-  await saved.getByRole("button", { name: "Open", exact: true }).click();
+  await saved.click();
+  await expect(reopened.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
+  await reopened.getByRole("button", { name: "Open investigation", exact: true }).click();
 
   await expect(reopened.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
   await expect(reopened.getByText(/1 bookmark/)).toBeVisible();
@@ -91,8 +93,8 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await page.reload();
   await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
   await page.getByRole("button", { name: "Investigations" }).click();
-  await page.getByRole("button", { name: new RegExp(`^${investigationName}`) })
-    .getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("region", { name: "Workspace — no project" }).getByRole("button", { name: new RegExp(`^${investigationName}`) }).click();
+  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
   await expect(page.getByText(/1 bookmark/)).toBeVisible();
@@ -111,8 +113,9 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   // A genuine zoom change still requires confirmation before reopening.
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   await page.getByRole("button", { name: "Investigations" }).click();
-  await page.getByRole("button", { name: new RegExp(`^${investigationName}`) })
-    .getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("region", { name: "Workspace — no project" }).getByRole("button", { name: new RegExp(`^${investigationName}`) }).click();
+  await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   const unsavedDialog = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
   await expect(unsavedDialog).toBeVisible();
   await unsavedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -150,4 +153,35 @@ test("explains unsuccessful next-hit searches", async ({ page }) => {
   await expect(page.getByText("Current sample: 19")).toBeVisible();
   await page.getByRole("button", { name: "Step backward" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoint matched" })).toHaveCount(0);
+});
+
+test("explores and reopens an investigation in an open project", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  const projectName = "Explorer project";
+  const created = await page.request.post("/api/projects", {
+    data: { projectName, rootPath: testInfo.outputPath("project") },
+  });
+  expect(created.ok()).toBeTruthy();
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await wizard.getByRole("checkbox", { name: "Pressure" }).check();
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  await wizard.getByRole("button", { name: /^Debug/ }).click();
+  await page.getByRole("button", { name: "Save as investigation" }).click();
+  const save = page.getByRole("dialog", { name: "Save as investigation" });
+  await save.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: projectName }).click();
+  await save.getByRole("textbox", { name: "Investigation name" }).fill("Project pressure review");
+  await save.getByRole("textbox", { name: "Description (optional)" }).fill("Pressure evidence");
+  await save.getByRole("button", { name: "Save as investigation" }).click();
+  await expect(page.getByText("Saved investigation Project pressure review.")).toBeVisible();
+  await page.getByRole("button", { name: "Investigations" }).click();
+  const project = page.getByRole("region", { name: projectName });
+  await project.getByRole("button", { name: /^Explorer project \(/ }).click();
+  await project.getByRole("button", { name: /^Project pressure review/ }).click();
+  await expect(page.getByRole("paragraph").filter({ hasText: "Pressure evidence" })).toBeVisible();
+  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Investigation: Project pressure review" })).toBeVisible();
 });

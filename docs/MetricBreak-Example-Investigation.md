@@ -75,7 +75,7 @@ An investigation is the saved debugging session for one recording. It keeps the 
 
 The button label changes to **Save investigation**. Use that after you change the notes, the cursor, the breakpoints, or the chart. It updates this same investigation. If the chart layout changed and you switch to another investigation, MetricBreak asks whether to discard that unsaved layout.
 
-The **Investigation** list shows saved investigations for the recording that is loaded, in the project you selected. **Open investigation** reloads the saved cursor, breakpoints, notes, channels, and bookmarks. On the project card, **Open** does the same when you are starting from **Projects**. The **Workspace investigations** list on the **Investigations** page shows investigations saved with **No project**. The delete control on a row removes that investigation from the project or from the workspace list.
+The **Investigations** explorer groups saved investigations under **Workspace — no project** and open projects. Select one to preview its saved notes and bookmarks, then choose **Open investigation** to reload the cursor, breakpoints, notes, channels, and bookmarks. **Current investigation / draft** returns to the active editor. On the project card, **Open** does the same when you are starting from **Projects**. The preview can delete a saved investigation after confirmation; the active investigation cannot be deleted there.
 
 ### 6. Bookmark the samples you need to revisit
 

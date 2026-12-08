@@ -40,8 +40,8 @@ import type { RecordingTimeline } from "./recordingTimelineTypes";
 import { BreakpointDialog, type BreakpointDialogDraft } from "./BreakpointDialog";
 import { CompositeBreakpointDialog } from "./CompositeBreakpointDialog";
 import { InvestigationPanel } from "../investigations/InvestigationPanel";
+import { InvestigationExplorer } from "../investigations/InvestigationExplorer";
 import { InvestigationsResumeList } from "../investigations/InvestigationsResumeList";
-import { InvestigationsHomePanel } from "../investigations/InvestigationsHomePanel";
 import { saveInvestigationSelection } from "../investigations/investigationSelectionStorage";
 import { useActiveInvestigationBookmarks } from "../investigations/useActiveInvestigationBookmarks";
 import {
@@ -2377,42 +2377,16 @@ export function RecordingDashboard({
   );
 
   const investigationsView = (
-    <Box
-      sx={{
-        flex: 1,
-        minHeight: 0,
-        overflow: "hidden",
-        display: "flex",
-        flexDirection: { xs: "column", md: "row" },
-        gap: 2,
-        p: { xs: 0.5, md: 1 },
-      }}
+    <InvestigationExplorer
+      hasSession={Boolean(session)}
+      activeInvestigationId={context.investigationId ?? null}
+      activeProjectId={savedProjectId}
+      busy={navigationBusy}
+      revision={bookmarkRevision}
+      onOpen={handleOpenInvestigation}
+      onOpenProjects={() => onSelectSection("projects")}
+      onListChanged={() => setBookmarkRevision((value) => value + 1)}
     >
-      <Box
-        sx={{
-          flex: { xs: "0 0 auto", md: "0 0 360px" },
-          minHeight: 0,
-          maxHeight: { xs: 280, md: "100%" },
-          overflowY: "auto",
-        }}
-      >
-        <InvestigationsHomePanel
-          title="Investigations"
-                    pageTitle
-          showDelete
-          onOpen={handleOpenInvestigation}
-          busy={loading || navigationBusy}
-          onListChanged={() => setBookmarkRevision((value) => value + 1)}
-        />
-      </Box>
-      <Box
-        sx={{
-          flex: 1,
-          minHeight: 0,
-          minWidth: 0,
-          overflowY: "auto",
-        }}
-      >
       <InvestigationPanel
         sessionId={session?.sessionId ?? null}
         recordingName={session?.recordingName ?? null}
@@ -2468,8 +2442,7 @@ export function RecordingDashboard({
           return exported.investigationId;
         }}
       />
-      </Box>
-    </Box>
+    </InvestigationExplorer>
   );
 
   const dashboardView = (
