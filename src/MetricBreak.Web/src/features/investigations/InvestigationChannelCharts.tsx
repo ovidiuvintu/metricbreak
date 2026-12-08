@@ -50,7 +50,10 @@ export function InvestigationChannelCharts({ sessionId, selectedChannelIds, inve
   }, [url]);
 
   return <Stack sx={{ pl: 2 }}>
-    <Button aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}
+    <Button disabled={disabled} aria-expanded={expanded} onClick={() => {
+      setExpanded((value) => !value);
+      onSelect({ url, channelId: null, channelName: null });
+    }}
       startIcon={expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
       <ShowChartIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Charts

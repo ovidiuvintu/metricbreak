@@ -88,7 +88,7 @@ test("opens a CSV in a project and displays selected charts in the explorer", as
   await expect(page.getByRole("navigation", { name: "Investigation explorer" })).toBeVisible();
   const project = page.getByRole("region", { name: "Chart project" });
   await expect(project).toBeVisible();
-  const row = project.getByRole("button", { name: /^pressure$/i }).locator("xpath=ancestor::li[1]");
+  const row = project.getByRole("button", { name: /^pressure Editing/i }).locator("xpath=ancestor::li[1]");
   await expect(row.getByRole("button", { name: "Collapse investigation" })).toBeVisible();
   for (const folder of ["Analysis", "Breakpoints", "Charts", "Source"]) {
     await expect(row.getByRole("button", { name: folder, exact: true })).toBeVisible();
@@ -176,6 +176,9 @@ test("manages breakpoints from the investigation tree for active and saved inves
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     await savedProject.getByRole("button", { name: "Expand investigation", exact: true }).click();
     await savedProject.getByRole("button", { name: "Breakpoints", exact: true }).click();
+    await expect(reopened.getByRole("status")).toContainText("Preview · Tree breakpoint review (read only)");
+    await expect(reopened.getByText("Pressure · Greater Than · 150")).toBeVisible();
+    await reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" }).click();
     await expect(reopened.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeVisible();
     await expect(reopened.getByRole("navigation", { name: "Investigation explorer" })).toBeVisible();
     await reopened.getByRole("button", { name: "Add", exact: true }).click();
@@ -183,6 +186,94 @@ test("manages breakpoints from the investigation tree for active and saved inves
   } finally {
     await returning.close();
   }
+});
+
+test("protects unsaved investigation work while navigating previews", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const chooser = page.getByRole("dialog", { name: "Choose a project" });
+  await chooser.getByRole("textbox", { name: "New project name" }).fill("Navigation project");
+  await chooser.getByRole("button", { name: "Create project" }).click();
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await wizard.getByRole("checkbox", { name: "Pressure" }).check();
+  const exported = page.waitForResponse(response => response.request().method() === "POST" && /\/api\/sessions\/[^/]+\/export\?/.test(response.url()));
+  await wizard.getByRole("button", { name: "Open investigation" }).click();
+  const initialExport = await exported;
+  expect(initialExport.ok()).toBe(true);
+  const first: { investigationId: string } = await initialExport.json();
+  const otherExport = await page.request.post(initialExport.url(), {
+    data: { name: "Other review", description: "Other saved notes" },
+  });
+  expect(otherExport.status()).toBe(201);
+  const other: { investigationId: string } = await otherExport.json();
+  const projectId = new URL(initialExport.url()).searchParams.get("projectId");
+  expect(projectId).toBeTruthy();
+  await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  const project = page.getByRole("region", { name: "Navigation project", exact: true });
+  const activeRow = project.getByRole("button", { name: /^pressure Editing/i }).locator("xpath=ancestor::li[1]");
+  await activeRow.getByRole("button", { name: "Analysis", exact: true }).click();
+  await page.getByRole("textbox", { name: "Investigation name", exact: true }).fill("Edited pressure");
+  await expect(page.getByText("Unsaved changes · Edited pressure", { exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Description / notes" }).fill("Keep these notes");
+  await activeRow.getByRole("button", { name: "Bookmarks", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bookmarks", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Quick bookmark", exact: true }).click();
+  await activeRow.getByRole("button", { name: "Breakpoints", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+  await activeRow.getByRole("button", { name: "Charts", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "All selected channels" })).toBeVisible();
+  await activeRow.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Source recording data" })).toBeVisible();
+  await expect(page.getByText("Unsaved changes · Edited pressure", { exact: true })).toBeVisible();
+
+  const otherRow = project.getByRole("button", { name: "Other review", exact: true }).locator("xpath=ancestor::li[1]");
+  await otherRow.getByRole("button", { name: "Expand investigation", exact: true }).click();
+  await otherRow.getByRole("button", { name: "Analysis", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Preview · Other review (read only)");
+  await expect(page.getByText("Other saved notes", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save investigation", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
+  const guard = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Return to active investigation" }).click();
+  await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue("Edited pressure");
+  await expect(page.getByRole("textbox", { name: "Description / notes" })).toHaveValue("Keep these notes");
+
+  await otherRow.getByRole("button", { name: "Analysis", exact: true }).click();
+  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
+  await guard.getByRole("button", { name: "Save and continue" }).click();
+  const save = page.getByRole("dialog", { name: "Save investigation", exact: true });
+  await expect(save.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue("Edited pressure");
+  await expect(save.getByRole("textbox", { name: "Description (optional)" })).toHaveValue("Keep these notes");
+  await page.route(/\/api\/sessions\/[^/]+\/export(?:\?.*)?$/, route => route.fulfill({
+    status: 500, contentType: "application/json", body: JSON.stringify({ error: "Save failed" }),
+  }), { times: 1 });
+  await save.getByRole("button", { name: "Save investigation", exact: true }).click();
+  await expect(save.getByRole("alert")).toContainText("Save failed");
+  await expect(page.getByRole("status", { includeHidden: true })).toContainText("Preview · Other review");
+  await save.getByRole("button", { name: "Save investigation", exact: true }).click();
+  await expect(save).toBeHidden();
+  await expect(page.getByRole("status")).toHaveText("Editing · Other review");
+  await expect(page.getByRole("textbox", { name: "Description / notes" })).toHaveValue("Other saved notes");
+  const savedFirst = await page.request.get(`/api/investigations/${first.investigationId}?projectId=${projectId}`);
+  expect(savedFirst.ok()).toBe(true);
+  const document = await savedFirst.json();
+  expect(document.metadata).toMatchObject({ name: "Edited pressure", description: "Keep these notes" });
+  expect(document.bookmarks).toHaveLength(1);
+
+  await page.getByRole("textbox", { name: "Description / notes" }).fill("Discard this change");
+  await project.getByRole("button", { name: "Edited pressure", exact: true }).click();
+  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
+  await guard.getByRole("button", { name: "Discard and continue" }).click();
+  await expect(page.getByRole("status")).toHaveText("Editing · Edited pressure");
+  await expect(page.getByRole("textbox", { name: "Description / notes" })).toHaveValue("Keep these notes");
+  const savedOther = await page.request.get(`/api/investigations/${other.investigationId}?projectId=${projectId}`);
+  expect(savedOther.ok()).toBe(true);
+  expect((await savedOther.json()).metadata.description).toBe("Other saved notes");
 });
 
 test("creates a project before opening the sample", async ({ page }) => {

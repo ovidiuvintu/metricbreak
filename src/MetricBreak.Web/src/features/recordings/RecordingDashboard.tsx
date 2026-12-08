@@ -276,6 +276,8 @@ export function RecordingDashboard({
   const [bookmarkEdits, setBookmarkEdits] = useState<Record<string, BookmarkEdit>>({});
   const [deletedBookmarkIds, setDeletedBookmarkIds] = useState<string[]>([]);
   const [investigationNotes, setInvestigationNotes] = useState("");
+  const [investigationNameDraft, setInvestigationNameDraft] = useState<string | null>(null);
+  const investigationName = investigationNameDraft ?? context.investigationName ?? suggestedInvestigationName(session?.recordingName ?? null);
   const [savedProjectId, setSavedProjectId] = useState<string | null>(null);
   const savedNotesRef = useRef("");
   const breakpointBaselineRef = useRef<string | null>(null);
@@ -557,6 +559,7 @@ export function RecordingDashboard({
         setBookmarkEdits({});
         setDeletedBookmarkIds([]);
         setInvestigationNotes("");
+        setInvestigationNameDraft(null);
         setSavedProjectId(null);
         savedNotesRef.current = "";
         breakpointBaselineRef.current = snapshotBreakpoints(
@@ -1654,6 +1657,7 @@ export function RecordingDashboard({
     setDeletedBookmarkIds([]);
     setDraftMode(false);
     setSavedProjectId(input.projectId);
+    setInvestigationNameDraft(null);
     savedNotesRef.current = input.description ?? "";
     setInvestigationNotes(input.description ?? "");
     breakpointBaselineRef.current = snapshotBreakpoints(breakpoints, compositeBreakpoints);
@@ -1708,9 +1712,10 @@ export function RecordingDashboard({
   const hasUnsavedInvestigationWork = useCallback(() => {
     return pendingBookmarkWork
       || notesDirty
+      || (investigationNameDraft !== null && investigationNameDraft !== context.investigationName)
       || breakpointsDirty
       || isInvestigationUiDirty();
-  }, [pendingBookmarkWork, notesDirty, breakpointsDirty, isInvestigationUiDirty]);
+  }, [pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -1725,14 +1730,11 @@ export function RecordingDashboard({
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
-    const suggestedName = suggestedInvestigationName(session.recordingName);
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
     setSaveNewProjectName("");
     setSaveInvestigationProjectId(updating ? (savedProjectId ?? activeProject?.projectId ?? "") : (activeProject?.projectId ?? ""));
-    setSaveInvestigationName(
-      updating ? (context.investigationName?.trim() || suggestedName) : suggestedName,
-    );
+    setSaveInvestigationName(investigationName);
 
     try {
       const projects = await projectApi.getOpenProjects();
@@ -1742,7 +1744,7 @@ export function RecordingDashboard({
     }
 
     setSaveInvestigationOpen(true);
-  }, [activeProject, context.investigationId, context.investigationName, investigationNotes, savedProjectId, session]);
+  }, [activeProject, context.investigationId, investigationName, investigationNotes, savedProjectId, session]);
 
   const handleSaveInvestigation = async () => {
     if (!session) return;
@@ -2301,6 +2303,7 @@ export function RecordingDashboard({
       const description = document.metadata?.description?.trim() ?? "";
       savedNotesRef.current = description;
       setInvestigationNotes(description);
+      setInvestigationNameDraft(null);
       setSavedProjectId(projectId || null);
       persistedInvestigationIdRef.current = investigationId;
       setDraftMode(false);
@@ -2424,6 +2427,10 @@ export function RecordingDashboard({
       activeProjectId={savedProjectId}
       busy={navigationBusy}
       revision={bookmarkRevision}
+      activeInvestigationName={investigationName || DRAFT_INVESTIGATION_LABEL}
+      unsavedChanges={hasUnsavedInvestigationWork()}
+      saveBusy={saveInvestigationBusy}
+      onSave={() => void openSaveInvestigationDialog()}
       sessionId={session?.sessionId}
       selectedChannelIds={selectedChannelIds}
       breakpointPanel={breakpointPanel}
@@ -2433,10 +2440,13 @@ export function RecordingDashboard({
       onOpenBookmarks={(investigationId, projectId) => requestSessionNavigation({
         kind: "open", investigationId, projectId, destination: "investigations",
       })}
-      onOpen={handleOpenInvestigation}
+      onOpen={async (investigationId, projectId) => requestSessionNavigation({
+        kind: "open", investigationId, projectId, destination: "investigations",
+      })}
       onListChanged={() => setBookmarkRevision((value) => value + 1)}
     >
-      <InvestigationPanel
+      {(view) => <InvestigationPanel
+        view={view}
         sessionId={session?.sessionId ?? null}
         recordingName={session?.recordingName ?? null}
         currentSequence={session?.currentSample?.sequence ?? null}
@@ -2461,6 +2471,8 @@ export function RecordingDashboard({
         pendingBookmarks={pendingBookmarks}
         isolateDraft={draftMode && !context.investigationId}
         linkedProjectId={savedProjectId}
+        name={investigationName}
+        onNameChange={setInvestigationNameDraft}
         notes={investigationNotes}
         onNotesChange={setInvestigationNotes}
         onNotesBaseline={(value) => {
@@ -2475,6 +2487,7 @@ export function RecordingDashboard({
           setBookmarkEdits({});
           setDeletedBookmarkIds([]);
           setInvestigationNotes(savedNotesRef.current);
+          setInvestigationNameDraft(null);
           if (!context.investigationId) {
             setDraftMode(false);
             persistedInvestigationIdRef.current = null;
@@ -2490,7 +2503,7 @@ export function RecordingDashboard({
           });
           return exported.investigationId;
         }}
-      />
+      />}
     </InvestigationExplorer>
   );
 
@@ -2797,7 +2810,7 @@ export function RecordingDashboard({
         <DialogTitle>Save investigation before leaving this recording?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Bookmarks, notes, breakpoints, or the chart layout are not saved yet.
+            The investigation name, bookmarks, notes, breakpoints, or chart layout have unsaved changes.
             Save, discard, or stay on this recording.
           </DialogContentText>
         </DialogContent>
@@ -2834,6 +2847,7 @@ export function RecordingDashboard({
               setDeletedBookmarkIds([]);
               setDraftMode(false);
               setInvestigationNotes(savedNotesRef.current);
+              setInvestigationNameDraft(null);
               persistedInvestigationIdRef.current = null;
               if (pending) {
                 void runSessionNavigation(pending);
