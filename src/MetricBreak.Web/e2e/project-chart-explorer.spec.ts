@@ -102,6 +102,17 @@ test("opens a CSV in a project and displays selected charts in the explorer", as
   await expect(page.locator("canvas").first()).toBeVisible();
   await row.getByRole("button", { name: "All selected channels" }).click();
   await expect(page.getByRole("heading", { name: "All selected channels" })).toBeVisible();
+  await row.getByRole("button", { name: "Source", exact: true }).click();
+  const source = page.getByRole("table", { name: "Source recording data" });
+  await expect(source).toBeVisible();
+  await expect(page.getByText("pressure · Read only")).toBeVisible();
+  await expect(source.getByRole("columnheader")).toHaveText(["Sample", "Timestamp", "Pressure", "Rate"]);
+  await expect(source.getByRole("row")).toHaveCount(21);
+  await expect(source.getByRole("row").nth(1)).toContainText("100");
+  await expect(source.locator('input, textarea, [contenteditable="true"]')).toHaveCount(0);
+  const bounds = await page.getByLabel("Source recording spreadsheet", { exact: true }).boundingBox();
+  expect(bounds?.width).toBeGreaterThan(100);
+  expect(bounds?.height).toBeGreaterThan(100);
 
   const projectsResponse = await page.request.get("/api/projects/open");
   const projects: { projectId: string; projectName: string }[] = await projectsResponse.json();
@@ -116,6 +127,62 @@ test("opens a CSV in a project and displays selected charts in the explorer", as
   const overview: { channels: { name: string }[] } = await overviewResponse.json();
   expect(overview.channels.map((channel) => channel.name)).toEqual(expect.arrayContaining(["Pressure", "Rate"]));
   expect(overview.channels).toHaveLength(2);
+});
+
+test("manages breakpoints from the investigation tree for active and saved investigations", async ({ page, browser, baseURL }) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const chooser = page.getByRole("dialog", { name: "Choose a project" });
+  await chooser.getByRole("textbox", { name: "New project name" }).fill("Breakpoint tree project");
+  await chooser.getByRole("button", { name: "Create project" }).click();
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await wizard.getByRole("checkbox", { name: "Pressure" }).check();
+  await wizard.getByRole("button", { name: "Open investigation" }).click();
+  const project = page.getByRole("region", { name: "Breakpoint tree project", exact: true });
+  await project.getByRole("button", { name: "Breakpoints", exact: true }).click();
+  await expect(page.getByText(/No breakpoints configured/)).toBeVisible();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add Breakpoint" });
+  await dialog.getByRole("combobox").nth(1).click();
+  await page.getByRole("option", { name: /^Pressure\b/ }).click();
+  await dialog.getByRole("spinbutton", { name: "Threshold" }).fill("150");
+  const created = page.waitForResponse(response => response.request().method() === "POST" && /\/api\/sessions\/[^/]+\/breakpoints$/.test(response.url()));
+  await dialog.getByRole("button", { name: "Create Breakpoint" }).click();
+  const response = await created;
+  expect(response.ok()).toBe(true);
+  await expect(page.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Investigation explorer" })).toBeVisible();
+  const sessionUrl = response.url().replace(/\/breakpoints$/, "");
+  const projectsResponse = await page.request.get("/api/projects/open");
+  const projects: { projectId: string; projectName: string }[] = await projectsResponse.json();
+  const savedProjectId = projects.find(item => item.projectName === "Breakpoint tree project")?.projectId;
+  if (!savedProjectId) throw new Error("Breakpoint project was not created.");
+  const investigationsResponse = await page.request.get(`/api/projects/${savedProjectId}/investigations`);
+  const list: { investigations: { investigationId: string }[] } = await investigationsResponse.json();
+  expect(list.investigations).toHaveLength(1);
+  const saved = await page.request.post(`${sessionUrl}/export?projectId=${savedProjectId}`, {
+    data: { name: "Tree breakpoint review", investigationId: list.investigations[0].investigationId },
+  });
+  expect(saved.status()).toBe(201);
+
+  const returning = await browser.newContext({ baseURL });
+  try {
+    const reopened = await returning.newPage();
+    await reopened.goto("/");
+    await reopened.getByRole("button", { name: "Investigations", exact: true }).click();
+    const savedProject = reopened.getByRole("region", { name: "Breakpoint tree project", exact: true });
+    const toggle = savedProject.getByRole("button", { name: /^Breakpoint tree project \(/ });
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    await savedProject.getByRole("button", { name: "Expand investigation", exact: true }).click();
+    await savedProject.getByRole("button", { name: "Breakpoints", exact: true }).click();
+    await expect(reopened.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeVisible();
+    await expect(reopened.getByRole("navigation", { name: "Investigation explorer" })).toBeVisible();
+    await reopened.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(reopened.getByRole("dialog", { name: "Add Breakpoint" })).toBeVisible();
+  } finally {
+    await returning.close();
+  }
 });
 
 test("creates a project before opening the sample", async ({ page }) => {

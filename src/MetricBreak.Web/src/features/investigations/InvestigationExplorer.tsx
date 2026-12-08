@@ -6,6 +6,7 @@ import {
 } from "@mui/material";
 import { InvestigationChannelCharts, type ChartSelection } from "./InvestigationChannelCharts";
 import { InvestigationChartView } from "./InvestigationChartView";
+import { InvestigationSourceView } from "./InvestigationSourceView";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
@@ -14,6 +15,7 @@ import FindInPageOutlinedIcon from "@mui/icons-material/FindInPageOutlined";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import AdjustIcon from "@mui/icons-material/Adjust";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import { projectApi } from "../projects/projectApi";
 import type { ProjectSummary } from "../projects/projectTypes";
 import { investigationApi } from "./investigationApi";
@@ -32,6 +34,8 @@ interface InvestigationExplorerProps {
   revision: number;
   sessionId?: string | null;
   selectedChannelIds?: string[];
+  breakpointPanel: ReactNode;
+  onOpenBreakpoints: (investigationId: string, projectId: string) => void;
   onOpen: (investigationId: string, projectId: string) => Promise<void>;
   onListChanged: () => void;
 }
@@ -39,10 +43,10 @@ interface InvestigationExplorerProps {
 const displayName = (item: InvestigationSummary) => item.investigationName || item.recordingName;
 const messageFor = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-function InvestigationFolder({ name, icon, children }: { name: string; icon: ReactNode; children: ReactNode }) {
+function InvestigationFolder({ name, icon, children, onSelect }: { name: string; icon: ReactNode; children: ReactNode; onSelect?: () => void }) {
   const [open, setOpen] = useState(false);
   return <Box sx={{ pl: 2 }}>
-    <Button aria-expanded={open} onClick={() => setOpen((value) => !value)}
+    <Button aria-expanded={open} onClick={() => { setOpen((value) => !value); onSelect?.(); }}
       startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
       <Box component="span" sx={{ display: "inline-flex", mr: 1 }}>{icon}</Box>{name}
@@ -53,8 +57,8 @@ function InvestigationFolder({ name, icon, children }: { name: string; icon: Rea
 
 export function InvestigationExplorer({
   children, hasSession, activeInvestigationId, activeProjectId, busy, revision,
-  sessionId, selectedChannelIds,
-  onOpen, onListChanged,
+  sessionId, selectedChannelIds, breakpointPanel,
+  onOpen, onOpenBreakpoints, onListChanged,
 }: InvestigationExplorerProps) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ "": true });
@@ -62,14 +66,15 @@ export function InvestigationExplorer({
   const [draftExpanded, setDraftExpanded] = useState(true);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [selectionView, setSelectionView] = useState<"details" | "source">("details");
+  const [selectionView, setSelectionView] = useState<"details" | "source" | "breakpoints">("details");
   const [chartSelection, setChartSelection] = useState<ChartSelection | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Selection | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
@@ -118,7 +123,7 @@ export function InvestigationExplorer({
   }, [revision, refresh]);
 
   useEffect(() => {
-    if (!selection) return;
+    if (!selection || selectionView !== "details") return;
     let current = true;
     setDetail(null);
     setDetailError(null);
@@ -137,7 +142,7 @@ export function InvestigationExplorer({
       if (current) setDetailError(messageFor(err, "Unable to load investigation details."));
     }).finally(() => { if (current) setDetailLoading(false); });
     return () => { current = false; };
-  }, [selection, revision, refresh]);
+  }, [selection, selectionView, revision, refresh]);
 
   const filtered = query.trim().toLowerCase();
   const matches = (entry: Selection) => !filtered ||
@@ -146,18 +151,20 @@ export function InvestigationExplorer({
     selection.projectId === (activeProjectId ?? "");
 
   async function deleteSelected() {
-    if (!selection || isActive) return;
+    if (!deleteTarget || busy || actionBusy || (hasSession &&
+      deleteTarget.item.investigationId === activeInvestigationId && deleteTarget.projectId === activeProjectId)) return;
     setActionBusy(true);
-    setDetailError(null);
+    setDeleteError(null);
     try {
-      await investigationApi.deleteProjectInvestigation(selection.item.investigationId, selection.projectId);
-      setDeleteOpen(false);
-      setSelection(null);
+      await investigationApi.deleteProjectInvestigation(deleteTarget.item.investigationId, deleteTarget.projectId);
+      setDeleteTarget(null);
+      if (selection?.item.investigationId === deleteTarget.item.investigationId && selection.projectId === deleteTarget.projectId)
+        setSelection(null);
+      setChartSelection(null);
       setRefresh((value) => value + 1);
       onListChanged();
     } catch (err) {
-      setDetailError(messageFor(err, "Unable to delete investigation."));
-      setDeleteOpen(false);
+      setDeleteError(messageFor(err, "Unable to delete investigation."));
     } finally {
       setActionBusy(false);
     }
@@ -201,18 +208,35 @@ export function InvestigationExplorer({
             <ListItemText primary={displayName(entry.item)}
               slotProps={{ primary: { noWrap: true, id: allowExpansion ? `investigation-${key}` : undefined } }} />
           </ListItemButton>
+          <IconButton size="small" color="error" aria-label="Delete investigation from tree"
+            aria-describedby={`investigation-${key}`}
+            title={hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId
+              ? "The active investigation cannot be deleted here." : "Delete investigation"}
+            disabled={busy || actionBusy || (hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId)}
+            onClick={() => { setDeleteError(null); setDeleteTarget(entry); }}>
+            <DeleteOutlineIcon fontSize="small" />
+          </IconButton>
         </Box>
         {allowExpansion && open && <>
           <InvestigationFolder name="Analysis" icon={<AnalyticsOutlinedIcon color="primary" fontSize="small" />}>
             <Button sx={{ textTransform: "none" }} onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>Investigation details</Button>
           </InvestigationFolder>
-          <InvestigationFolder name="Breakpoints" icon={<AdjustIcon color="error" fontSize="small" />}>
-            <Button sx={{ textTransform: "none" }} disabled={busy} onClick={() => void onOpen(entry.item.investigationId, entry.projectId)}>Open investigation</Button>
-          </InvestigationFolder>
+          <Box sx={{ pl: 2 }}>
+            <Button disabled={busy} sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
+              onClick={() => {
+                setChartSelection(null);
+                setSelectionView("breakpoints");
+                setSelection(entry);
+                if (!isCurrent) onOpenBreakpoints(entry.item.investigationId, entry.projectId);
+              }}>
+              <AdjustIcon color="error" fontSize="small" sx={{ mr: 1 }} />Breakpoints
+            </Button>
+          </Box>
           <InvestigationChannelCharts key={`${key}:${revision}:${refresh}`}
             sessionId={isCurrent ? sessionId ?? undefined : undefined} selectedChannelIds={isCurrent ? selectedChannelIds : undefined}
             investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy} onSelect={setChartSelection} />
-          <InvestigationFolder name="Source" icon={<DescriptionOutlinedIcon color="action" fontSize="small" />}>
+          <InvestigationFolder name="Source" icon={<DescriptionOutlinedIcon color="action" fontSize="small" />}
+            onSelect={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>
             <Button sx={{ textTransform: "none", overflowWrap: "anywhere" }} onClick={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>{entry.item.recordingName}</Button>
           </InvestigationFolder>
         </>}
@@ -267,13 +291,16 @@ export function InvestigationExplorer({
           {hasSession ? children : <Typography color="text.secondary" sx={{ p: 2 }}>Select an investigation to preview it, or open a recording to start a draft.</Typography>}
         </Box>
         {chartSelection && <InvestigationChartView selection={chartSelection} />}
-        {selection && !chartSelection && selectionView === "source" && <Stack spacing={1} sx={{ p: 1 }}>
-          <Typography variant="h6">Source recording</Typography>
-          <Typography>{selection.item.recordingName}</Typography>
-          <Typography variant="body2" color="text.secondary">Project: {selection.projectName}</Typography>
-          <Typography variant="body2" color="text.secondary">Size: {selection.item.sourceSizeInBytes.toLocaleString()} bytes</Typography>
-          <Typography variant="body2" color="text.secondary">The investigation uses its project recording copy.</Typography>
-        </Stack>}
+        {selection && !chartSelection && selectionView === "breakpoints" && <Box sx={{ p: 1 }}>
+          <Typography variant="h6">{displayName(selection.item)}</Typography>
+          {isActive ? breakpointPanel : busy ? <CircularProgress aria-label="Loading investigation breakpoints" /> : <Stack spacing={1}>
+            <Alert severity="info">Open this investigation to view and edit its breakpoints.</Alert>
+            <Button variant="contained" onClick={() => onOpenBreakpoints(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
+          </Stack>}
+        </Box>}
+        {selection && !chartSelection && selectionView === "source" && <InvestigationSourceView
+          key={`${selection.projectId}:${selection.item.investigationId}`}
+          investigationId={selection.item.investigationId} projectId={selection.projectId} recordingName={selection.item.recordingName} />}
         {selection && !chartSelection && selectionView === "details" && <Stack spacing={1.5} sx={{ p: 1 }}>
           <Typography variant="h6">{displayName(selection.item)}</Typography>
           <Typography variant="body2" color="text.secondary">{selection.projectName} · {selection.item.recordingName}</Typography>
@@ -284,7 +311,7 @@ export function InvestigationExplorer({
             <Button disabled={busy || actionBusy} onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
             <Button disabled={busy || actionBusy} onClick={() => void download("job")}>Job</Button>
-            <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => setDeleteOpen(true)}>Delete investigation</Button>
+            <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>
           </Stack>
           {isActive && <Typography variant="caption" color="text.secondary">The active investigation cannot be deleted here.</Typography>}
           {detailError && <Alert severity="error">{detailError}</Alert>}
@@ -299,13 +326,16 @@ export function InvestigationExplorer({
                   secondary={`Sample ${bookmark.sampleSequence.toLocaleString()}${bookmark.annotation ? ` · ${bookmark.annotation}` : ""}`} />
               </li>)}</List>}
           </>}
-          <Dialog open={deleteOpen} onClose={() => !actionBusy && setDeleteOpen(false)}>
-            <DialogTitle>Delete investigation?</DialogTitle>
-            <DialogContent><DialogContentText>Remove "{displayName(selection.item)}" from {selection.projectName}. This cannot be undone.</DialogContentText></DialogContent>
-            <DialogActions><Button disabled={actionBusy} onClick={() => setDeleteOpen(false)}>Cancel</Button><Button color="error" disabled={actionBusy} onClick={() => void deleteSelected()}>Delete</Button></DialogActions>
-          </Dialog>
-        </Stack>}
-      </Box>
-    </Box>
+              </Stack>}
+            </Box>
+            <Dialog open={deleteTarget !== null} onClose={() => !actionBusy && setDeleteTarget(null)}>
+              <DialogTitle>Delete investigation?</DialogTitle>
+              <DialogContent>
+                <DialogContentText>{deleteTarget && <>Remove "{displayName(deleteTarget.item)}" from {deleteTarget.projectName}. This cannot be undone.</>}</DialogContentText>
+                {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
+              </DialogContent>
+              <DialogActions><Button disabled={actionBusy} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button color="error" disabled={busy || actionBusy} onClick={() => void deleteSelected()}>Delete</Button></DialogActions>
+            </Dialog>
+          </Box>
   );
 }

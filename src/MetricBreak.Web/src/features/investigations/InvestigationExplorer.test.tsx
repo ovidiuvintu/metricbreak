@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InvestigationExplorer } from "./InvestigationExplorer";
@@ -20,7 +20,7 @@ const projectItem = { ...workspaceItem, investigationId: "p1", investigationName
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [] });
+  vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [], samples: [] });
   vi.mocked(projectApi.getOpenProjects).mockResolvedValue([{ projectId: "p", projectName: "Pump tests", rootPath: "C:\\Pump", investigationCount: 1 }]);
   vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [projectItem] });
   vi.mocked(investigationApi.getInvestigation).mockResolvedValue({ schemaVersion: 1, investigationId: "p1", metadata: { description: "Flow dropped" }, session: { sequenceNumber: 12 } });
@@ -29,12 +29,14 @@ beforeEach(() => {
 
 function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplorer>[0]> = {}) {
   const onOpen = vi.fn().mockResolvedValue(undefined);
+  const onOpenBreakpoints = vi.fn();
   const onListChanged = vi.fn();
   render(<InvestigationExplorer hasSession activeInvestigationId={null} activeProjectId={null} busy={false} revision={0}
+    breakpointPanel={<div>Breakpoint editor</div>} onOpenBreakpoints={onOpenBreakpoints}
     onOpen={onOpen} onListChanged={onListChanged} {...overrides}>
     <div>Active editor draft</div>
   </InvestigationExplorer>);
-  return { onOpen, onListChanged };
+  return { onOpen, onOpenBreakpoints, onListChanged };
 }
 
 describe("investigation explorer", () => {
@@ -80,17 +82,48 @@ describe("investigation explorer", () => {
     const { onOpen } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session" });
     const project = await screen.findByRole("region", { name: "Pump tests" });
     expect(within(project).getByRole("button", { name: "Collapse investigation" })).toBeVisible();
-    for (const name of ["Analysis", "Breakpoints", "Charts", "Source"]) {
+    for (const name of ["Analysis", "Charts", "Source"]) {
       expect(within(project).getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
     }
     await user.click(within(project).getByRole("button", { name: "Source" }));
+    expect(await screen.findByRole("table", { name: "Source recording data" })).toBeVisible();
     await user.click(within(project).getByRole("button", { name: "flow.csv" }));
     expect(screen.getByRole("heading", { name: "Source recording" })).toBeVisible();
-    expect(screen.getByText("Size: 1 bytes")).toBeVisible();
+    expect(screen.getByText("flow.csv · Read only")).toBeVisible();
     expect(onOpen).not.toHaveBeenCalled();
     await user.click(within(project).getByRole("button", { name: "Analysis" }));
     await user.click(within(project).getByRole("button", { name: "Investigation details" }));
     expect(await screen.findByText("Flow dropped")).toBeVisible();
+  });
+
+  it("shows the live breakpoint editor without reopening the active investigation", async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn();
+    const { onOpen, onOpenBreakpoints } = renderExplorer({
+      activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session",
+      breakpointPanel: <><div>Pressure &gt; 150</div><button onClick={onAdd}>Add breakpoint</button></>,
+    });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
+    expect(screen.getByText("Pressure > 150")).toBeVisible();
+    expect(screen.getByText("Active editor draft")).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Add breakpoint" }));
+    expect(onAdd).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onOpenBreakpoints).not.toHaveBeenCalled();
+  });
+
+  it("opens inactive investigation breakpoints without exposing another investigation's editor", async () => {
+    const user = userEvent.setup();
+    const { onOpenBreakpoints } = renderExplorer({ activeInvestigationId: "other", activeProjectId: "p", sessionId: "session" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
+    await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
+    expect(onOpenBreakpoints).toHaveBeenCalledWith("p1", "p");
+    expect(screen.queryByText("Breakpoint editor")).not.toBeInTheDocument();
+    expect(screen.getByText("Open this investigation to view and edit its breakpoints.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Open investigation" }));
+    expect(onOpenBreakpoints).toHaveBeenCalledTimes(2);
   });
 
   it("previews an open-project investigation without opening it and preserves the draft editor", async () => {
@@ -137,10 +170,47 @@ describe("investigation explorer", () => {
     expect(onListChanged).toHaveBeenCalledOnce();
   });
 
+  it("deletes from the tree after confirmation without selecting the investigation", async () => {
+    const user = userEvent.setup();
+    const { onListChanged } = renderExplorer();
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
+    const remove = within(project).getByRole("button", { name: "Delete investigation from tree" });
+    await user.click(remove);
+    expect(screen.getByRole("dialog")).toHaveTextContent('Remove "Flow review" from Pump tests.');
+    expect(investigationApi.deleteProjectInvestigation).not.toHaveBeenCalled();
+    expect(screen.queryByText("Flow dropped")).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(investigationApi.deleteProjectInvestigation).not.toHaveBeenCalled();
+    await user.click(remove);
+    vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [] });
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(investigationApi.deleteProjectInvestigation).toHaveBeenCalledWith("p1", "p");
+    expect(onListChanged).toHaveBeenCalledOnce();
+    expect(await within(project).findByText("No saved investigations.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows tree deletion failures in the confirmation dialog and allows retry", async () => {
+    const user = userEvent.setup();
+    vi.mocked(investigationApi.deleteProjectInvestigation).mockRejectedValueOnce(new Error("Delete failed"))
+      .mockResolvedValueOnce(undefined);
+    const { onListChanged } = renderExplorer();
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
+    await user.click(within(project).getByRole("button", { name: "Delete investigation from tree" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent("Delete failed");
+    expect(onListChanged).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(onListChanged).toHaveBeenCalledOnce();
+  });
+
   it("blocks deleting the active investigation", async () => {
     const user = userEvent.setup();
     renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p" });
     const project = await screen.findByRole("region", { name: "Pump tests" });
+    expect(within(project).getByRole("button", { name: "Delete investigation from tree" })).toBeDisabled();
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
     expect(screen.getByRole("button", { name: "Delete investigation" })).toBeDisabled();
   });

@@ -30,6 +30,7 @@ public sealed class InvestigationOpenEndpointTests
         {
             $"/api/investigations/{id}",
             $"/api/investigations/{id}/channel-overview",
+            $"/api/investigations/{id}/samples?start=0&count=100",
             $"/api/investigations/{id}/bookmarks",
             $"/api/investigations/{id}/report.html",
             $"/api/investigations/{id}/bookmarks.xlsx",
@@ -93,6 +94,45 @@ public sealed class InvestigationOpenEndpointTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task SourceSamples_ReadProjectArchiveWithoutChangingInvestigationOrActiveSession()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
+        var sessionId = await CreateSessionAsync(client);
+        using var export = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/export?projectId={project.Id}", new { name = "Source" });
+        Assert.Equal(HttpStatusCode.Created, export.StatusCode);
+        using var exported = await ReadJsonAsync(export);
+        var id = exported.RootElement.GetProperty("investigationId").GetGuid();
+        var before = await client.GetStringAsync($"/api/investigations/{id}?projectId={project.Id}");
+        var sessionBefore = await client.GetStringAsync($"/api/sessions/{sessionId}");
+        factory.ClearRecordingCatalog();
+        var url = $"/api/investigations/{id}/samples?projectId={project.Id}";
+        using var response = await client.GetAsync($"{url}&start=1&count=1");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await ReadJsonAsync(response);
+        Assert.Equal(3, json.RootElement.GetProperty("totalSamples").GetInt64());
+        Assert.Equal(1, json.RootElement.GetProperty("start").GetInt64());
+        var channels = json.RootElement.GetProperty("channels");
+        Assert.Equal(new[] { "Pressure", "Rate" }, channels.EnumerateArray().Select(c => c.GetProperty("name").GetString()).ToArray());
+        var sample = Assert.Single(json.RootElement.GetProperty("samples").EnumerateArray());
+        Assert.Equal(1, sample.GetProperty("sequence").GetInt64());
+        var pressureId = channels[0].GetProperty("channelId").GetString()!;
+        Assert.Equal(8700, sample.GetProperty("channels").GetProperty(pressureId).GetDouble());
+        Assert.Equal(before, await client.GetStringAsync($"/api/investigations/{id}?projectId={project.Id}"));
+        Assert.Equal(sessionBefore, await client.GetStringAsync($"/api/sessions/{sessionId}"));
+        foreach (var query in new[] { "start=-1&count=1", "start=0&count=0", "start=0&count=5001" })
+        {
+            using var invalid = await client.GetAsync($"{url}&{query}");
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+        using var beyond = await client.GetAsync($"{url}&start=3&count=100");
+        Assert.Equal(HttpStatusCode.OK, beyond.StatusCode);
+        using var empty = await ReadJsonAsync(beyond);
+        Assert.Empty(empty.RootElement.GetProperty("samples").EnumerateArray());
     }
 
     [Fact]
