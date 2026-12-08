@@ -1,6 +1,7 @@
 import { formatSampleValue, formatTimestamp } from "./recordingChartFormatting";
 import { RecordingChartToolbar } from "./RecordingChartToolbar";
-import { alignedPageStarts, PAGE_SIZE, pageStartForSequence, slidingWindowStart } from "./chartPaging";
+import { PAGE_SIZE, pageStartForSequence, slidingWindowStart } from "./chartPaging";
+import { useChartSampleLoading } from "./useChartSampleLoading";
 import { CURSOR_LABEL_PAGE_HOLD, useChartCursorSync, type PendingChartViewport } from "./useChartCursorSync";
 import { buildFirstSeriesMarkLine, buildRecordingChartOption, formatChannelSeriesLabel } from "./recordingChartOptions";
 import {
@@ -32,7 +33,6 @@ import {
 
 import { useTheme } from "@mui/material/styles";
 
-import { recordingApi } from "./recordingApi";
 import {
   applyViewportPercents,
   readSequenceViewport,
@@ -286,53 +286,6 @@ export function RecordingChart({
     onEffectiveRightAxisChange?.(effectiveRightIds);
   }, [effectiveRightIds, onEffectiveRightAxisChange]);
 
-  // Keep the current page and its immediate neighbors ready for instant navigation.
-  // The cache is session-scoped and bounded to avoid retaining entire recordings.
-  const pageCacheRef = useRef(new Map<string, SampleRangeItem[]>());
-  const pendingPagesRef = useRef(new Map<string, Promise<SampleRangeItem[]>>());
-  const cacheSessionRef = useRef(sessionId);
-  if (cacheSessionRef.current !== sessionId) {
-    cacheSessionRef.current = sessionId;
-    pageCacheRef.current.clear();
-    pendingPagesRef.current.clear();
-  }
-  const pageKey = (start: number) => `${sessionId}:${sampleCount}:${start}`;
-  const requestPage = (start: number): Promise<SampleRangeItem[]> => {
-    const key = pageKey(start);
-    const cached = pageCacheRef.current.get(key);
-    if (cached) return Promise.resolve(cached);
-    const existing = pendingPagesRef.current.get(key);
-    if (existing) return existing;
-    const promise = recordingApi.getSamples(sessionId, start, Math.min(PAGE_SIZE, sampleCount - start))
-      .then((result) => {
-        // A previous session's request must never repopulate the current cache.
-        if (cacheSessionRef.current === sessionId) {
-          pageCacheRef.current.set(key, result.samples);
-          // Only retain a small sliding window around the active page.
-          if (pageCacheRef.current.size > 5) {
-            const oldest = pageCacheRef.current.keys().next().value;
-            if (oldest !== undefined) pageCacheRef.current.delete(oldest);
-          }
-        }
-        return result.samples;
-      })
-      .finally(() => { pendingPagesRef.current.delete(key); });
-    pendingPagesRef.current.set(key, promise);
-    return promise;
-  };
-  const stitchWindow = (start: number, end: number): SampleRangeItem[] | null => {
-    if (end <= start) return [];
-    const parts: SampleRangeItem[] = [];
-    for (const aligned of alignedPageStarts(start, end)) {
-      const page = pageCacheRef.current.get(pageKey(aligned));
-      if (!page) return null;
-      parts.push(...page);
-    }
-    const sliced = parts.filter(
-      (sample) => sample.sequence >= start && sample.sequence < end,
-    );
-    return sliced.length > 0 ? sliced : null;
-  };
   const [pageStart, setPageStart] = useState(0);
   const pageCount = Math.ceil(sampleCount / PAGE_SIZE);
   const maxPageStart = sampleCount <= 0 ? 0 : Math.floor((sampleCount - 1) / PAGE_SIZE) * PAGE_SIZE;
@@ -802,7 +755,6 @@ export function RecordingChart({
   }
   const activePageRef = useRef(activePage);
   activePageRef.current = activePage;
-  const pageLoadGenerationRef = useRef(0);
   const lastReplayPositionRef = useRef<{
     sessionId: string;
     sequence: number | null;
@@ -911,82 +863,17 @@ export function RecordingChart({
     setPageStart(aligned);
   }, [slidingWindow, currentSequence, sampleCount, pageStart]);
 
-  // Layout effect applies prefetched data before the browser paints a new page.
-  // Keep the current traces up until the overlapping window is ready.
-  useLayoutEffect(() => {
-    const loadId = ++pageLoadGenerationRef.current;
-    // Playback pans the window on each sample. Clearing the hover and cursor
-    // on that pan makes the chart flicker.
-    if (!dragRef.current && playbackState !== "playing") {
-      setHover(null);
-      setInspectedSample(null);
-      setCursorLabelX(null);
-    }
-
-    if (sampleCount <= 0 || pageStart >= sampleCount) {
-      setSamples([]);
-      setLoading(false);
-      setError("");
-      return;
-    }
-
-    if (selectedChannelIds.length === 0) {
-      setSamples([]);
-      setLoading(false);
-      setError("");
-      return;
-    }
-
-    const windowEnd = Math.min(sampleCount, pageStart + PAGE_SIZE);
-    const applySamples = (loaded: SampleRangeItem[]) => {
-      if (pageLoadGenerationRef.current !== loadId) return;
-      setSamples(loaded);
-      setLoading(false);
-      setError("");
-    };
-
-    const publish = () => {
-      const stitched = stitchWindow(pageStart, windowEnd);
-      if (!stitched) return false;
-      applySamples(stitched);
-      return true;
-    };
-
-    if (!publish()) {
-      if (samplesRef.current.length === 0) {
-        setLoading(true);
-        setError("");
+  useChartSampleLoading({
+    sessionId, sampleCount, pageStart, selectedChannelCount: selectedChannelIds.length,
+    playbackState, samplesRef, setSamples, setLoading, setError,
+    onWindowChange: () => {
+      if (!dragRef.current && playbackState !== "playing") {
+        setHover(null);
+        setInspectedSample(null);
+        setCursorLabelX(null);
       }
-      void Promise.all(alignedPageStarts(pageStart, windowEnd).map((start) => requestPage(start)))
-        .then(() => {
-          if (!publish()) {
-            if (pageLoadGenerationRef.current !== loadId) return;
-            setError("Unable to load recording samples.");
-            setLoading(false);
-          }
-        })
-        .catch((caught) => {
-          if (pageLoadGenerationRef.current !== loadId) return;
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : "Unable to load recording samples.",
-          );
-          setLoading(false);
-        });
-    }
-
-    const covered = alignedPageStarts(pageStart, windowEnd);
-    const neighbors = [
-      (covered[0] ?? pageStart) - PAGE_SIZE,
-      (covered[covered.length - 1] ?? pageStart) + PAGE_SIZE,
-    ];
-    for (const neighbor of neighbors) {
-      if (neighbor >= 0 && neighbor < sampleCount) {
-        void requestPage(neighbor).catch(() => { /* Retry on actual navigation. */ });
-      }
-    }
-  }, [sessionId, pageStart, sampleCount, selectedChannelIds.length, playbackState]);
+    },
+  });
 
   useEffect(() => {
     if (selectedChannelIds.length === 0) {
