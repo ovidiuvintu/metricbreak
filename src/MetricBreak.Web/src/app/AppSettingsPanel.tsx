@@ -26,15 +26,16 @@ export function AppSettingsPanel({
   onSlidingWindowChange,
 }: AppSettingsPanelProps) {
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1000, p: { xs: 1, md: 2 } }}>
-      <Box>
+    <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, maxWidth: 1000 }}>
+      <Box sx={{ flexShrink: 0, px: { xs: 1, md: 2 }, pt: { xs: 1, md: 2 }, pb: 1 }}>
         <Typography variant="h6">Settings</Typography>
         <Typography variant="body2" color="text.secondary">
           Application preferences and the project storage location.
         </Typography>
       </Box>
-
-      <Typography variant="overline" color="text.secondary">General</Typography>
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: { xs: 1, md: 2 }, pb: { xs: 1, md: 2 } }}>
+        <Stack spacing={2}>
+          <Typography variant="overline" color="text.secondary">General</Typography>
       <Box
         sx={{
           display: "grid",
@@ -78,8 +79,10 @@ export function AppSettingsPanel({
         )}
       </SettingsCard>
 
-      <Typography variant="overline" color="error">Danger zone</Typography>
-      <WorkspaceResetPanel />
-    </Stack>
-  );
-}
+                <Typography variant="overline" color="error">Danger zone</Typography>
+                <WorkspaceResetPanel />
+              </Stack>
+            </Box>
+          </Box>
+        );
+      }

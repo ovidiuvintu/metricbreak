@@ -37,7 +37,7 @@ export function WorkspaceResetPanel() {
       <SettingsCard
         danger
         title="Workspace data"
-        description="Delete local investigations, open projects, imported recording copies, and saved Triage scans."
+        description="Permanently delete all known project folders and their files, imported recording copies, saved Triage scans, and MetricBreak browser data."
       >
         <Box>
           <Button
@@ -54,13 +54,12 @@ export function WorkspaceResetPanel() {
         </Box>
       </SettingsCard>
       <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Delete workspace data?</DialogTitle>
+        <DialogTitle>Delete all workspace data?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            This permanently deletes open projects and their investigations,
-            MetricBreak’s imported recording copies, and saved Triage scans. It closes active recordings
-            and discards their unsaved changes. Your original CSVs and project folders are kept.
-            Open any other projects you want included before proceeding.
+            This permanently deletes every known project folder, including original CSVs and other files inside those folders,
+            along with MetricBreak’s imported recording copies, saved Triage scans, and browser data. It closes active recordings
+            and discards their unsaved changes. This cannot be undone.
           </DialogContentText>
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
           <TextField

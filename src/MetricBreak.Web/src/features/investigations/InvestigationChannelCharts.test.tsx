@@ -29,9 +29,9 @@ describe("investigation channel previews", () => {
     expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Mode" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "All selected channels" }));
-    expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelName: null });
+    expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
     await userEvent.click(screen.getByRole("button", { name: "Pressure (bar)" }));
-    expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelName: "Pressure" });
+    expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: "pressure", channelName: "Pressure" });
   });
 
   it("ignores a late response from a previous investigation and shows errors", async () => {

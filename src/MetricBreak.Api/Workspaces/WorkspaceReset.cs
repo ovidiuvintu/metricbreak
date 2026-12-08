@@ -9,7 +9,8 @@ internal sealed class WorkspaceReset(
     RecordingCatalogStore recordings,
     RecordingSampleWindowService samples,
     ReplaySessionManager sessions,
-    TriageScanManifestStore triage)
+    TriageScanManifestStore triage,
+    ProjectLocationSettings projectLocation)
 {
     internal const string Route = "/api/workspace/reset";
     internal const string Confirmation = "DELETE";
@@ -20,7 +21,7 @@ internal sealed class WorkspaceReset(
         samples.ClearCache();
 
         var failures = new List<string>();
-        Delete("Projects", () => failures.AddRange(projects.DeleteOpenProjects()));
+        Delete("Projects", () => failures.AddRange(projects.DeleteAllProjectDirectories(projectLocation.Get().Folder)));
         Delete("Imported recordings", recordings.DeleteAll);
         Delete("Saved Triage scans", triage.DeleteAll);
         return failures;

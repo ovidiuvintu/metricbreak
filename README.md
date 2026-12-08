@@ -127,7 +127,7 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 - **Job**, beside Excel, downloads one sheet per channel on the chart. Each sheet is that channel for every sample in the recording, with a line chart. A draft is saved first so the sheets match the channels on screen.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
-- **Settings → Delete workspace data** clears open projects and their investigations, imported recording copies, and saved Triage scans after confirmation. Open any other projects you want included first. MetricBreak keeps the original CSVs and project folders.
+- **Settings → Delete workspace data** permanently removes open and tracked project folders, projects in the configured projects folder, imported recording copies, saved Triage scans, and MetricBreak browser data after confirmation. Files inside deleted project folders, including original CSVs, are removed; original files elsewhere are not deleted. Empty project folder structures left by an earlier reset are also removed, and their names can be reused. Unrecognized folders containing data are left untouched.
 
 #### Analyze a CSV using a project
 

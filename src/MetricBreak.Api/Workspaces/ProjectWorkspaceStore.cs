@@ -16,8 +16,10 @@ public sealed class ProjectWorkspaceStore
 
     private readonly ConcurrentDictionary<Guid, string> _projectRoots = new();
     private readonly object _projectCreationGate = new();
+    private readonly object _knownProjectRootsGate = new();
 
     private readonly string _workspaceStatePath;
+    private readonly string _knownProjectRootsPath;
     private readonly Action? _beforeManifestCommit;
 
     public ProjectWorkspaceStore(
@@ -28,6 +30,9 @@ public sealed class ProjectWorkspaceStore
             workspaceStatePath ?? Path.Combine(
                 LocalDataDirectory.Root(),
                 "workspace-state.json"));
+        _knownProjectRootsPath = Path.Combine(
+            Path.GetDirectoryName(_workspaceStatePath)!,
+            "known-project-roots.json");
 
         _beforeManifestCommit = beforeManifestCommit;
     }
@@ -109,42 +114,172 @@ public sealed class ProjectWorkspaceStore
         return projects;
     }
 
-    internal IReadOnlyList<string> DeleteOpenProjects()
+    internal IReadOnlyList<string> DeleteAllProjectDirectories(string projectsFolder)
     {
-        var failed = new List<string>();
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var roots = new Dictionary<string, Guid?>(comparer);
+        var failures = new List<string>();
+
         foreach (var (projectId, root) in _projectRoots.ToArray())
+            roots[Path.GetFullPath(root)] = projectId;
+
+        try
         {
+            foreach (var root in LoadKnownProjectRoots())
+                roots.TryAdd(Path.GetFullPath(root), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            failures.Add($"Known project roots: {exception.Message}");
+        }
+
+        try
+        {
+            ManagedWorkspaceFiles.EnsureLocalDirectories(projectsFolder);
+            if (Directory.Exists(projectsFolder))
+            {
+                foreach (var root in Directory.EnumerateDirectories(projectsFolder, "*", SearchOption.TopDirectoryOnly))
+                {
+                    ManagedWorkspaceFiles.EnsureLocalDirectories(root);
+                    if (File.Exists(GetManifestPath(root)) || IsEmptyProjectSkeleton(root))
+                        roots.TryAdd(Path.GetFullPath(root), null);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            failures.Add($"Projects folder at {projectsFolder}: {exception.Message}");
+        }
+
+        foreach (var (root, expectedProjectId) in roots)
+        {
+            if (!Directory.Exists(root))
+                continue;
+
             try
             {
-                ManagedWorkspaceFiles.EnsureLocalDirectories(GetProjectDirectory(root));
-                if (!TryLoadManifest(root, out var manifest, out _) || manifest?.ProjectId != projectId)
+                var fullRoot = Path.GetFullPath(root);
+                if (string.Equals(fullRoot, Path.GetPathRoot(fullRoot), comparison))
+                    throw new IOException("Refusing to delete a filesystem root as a project folder.");
+                if (ContainsPath(fullRoot, _workspaceStatePath) ||
+                    ContainsPath(fullRoot, _knownProjectRootsPath) ||
+                    ContainsPath(fullRoot, Path.GetFullPath(projectsFolder)))
+                    throw new IOException("Refusing to delete a project folder that contains workspace state or the configured projects folder.");
+
+                ManagedWorkspaceFiles.EnsureLocalDirectories(GetProjectDirectory(fullRoot));
+                if (!IsEmptyProjectSkeleton(fullRoot))
                 {
-                    failed.Add($"Project at {root}: its manifest could not be verified.");
-                    continue;
+                    var manifestPath = GetManifestPath(fullRoot);
+                    if (!TryLoadManifest(fullRoot, out var manifest, out _) || manifest is null ||
+                        (expectedProjectId.HasValue && manifest.ProjectId != expectedProjectId.Value))
+                    {
+                        failures.Add($"Project at {fullRoot}: its manifest could not be verified.");
+                        continue;
+                    }
+                    if ((File.GetAttributes(manifestPath) & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("Project manifest is a symbolic link.");
                 }
 
-                foreach (var path in ManagedWorkspaceFiles.List(GetInvestigationsDirectory(root), "*.json", name =>
-                    ManagedWorkspaceFiles.IsId(name) ||
-                    name.Length == 65 && name[32] == '-' &&
-                    ManagedWorkspaceFiles.IsId(name[..32]) && ManagedWorkspaceFiles.IsId(name[33..])))
-                    ManagedWorkspaceFiles.Delete(path);
-
-                foreach (var path in ManagedWorkspaceFiles.List(GetRecordingsDirectory(root), "*.csv", ManagedWorkspaceFiles.IsId))
-                    ManagedWorkspaceFiles.Delete(path);
-
-                ManagedWorkspaceFiles.Delete(GetManifestPath(root));
-                _projectRoots.TryRemove(projectId, out _);
+                DeleteDirectoryTree(fullRoot);
+                foreach (var (projectId, openRoot) in _projectRoots.ToArray())
+                {
+                    if (string.Equals(Path.GetFullPath(openRoot), fullRoot, comparison))
+                        _projectRoots.TryRemove(projectId, out _);
+                }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                failed.Add($"Project at {root}: {exception.Message}");
+                failures.Add($"Project at {root}: {exception.Message}");
             }
         }
 
-        if (_projectRoots.IsEmpty)
+        try
+        {
             ManagedWorkspaceFiles.Delete(_workspaceStatePath);
+            if (failures.Count == 0)
+                ManagedWorkspaceFiles.Delete(_knownProjectRootsPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            failures.Add($"Workspace state: {exception.Message}");
+        }
 
-        return failed;
+        return failures;
+    }
+
+    private void RememberProjectRoot(string rootPath)
+    {
+        lock (_knownProjectRootsGate)
+        {
+            var roots = LoadKnownProjectRoots().ToList();
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            if (roots.Any(root => comparer.Equals(Path.GetFullPath(root), rootPath)))
+                return;
+
+            roots.Add(rootPath);
+            AtomicJsonFile.Write(
+                _knownProjectRootsPath,
+                JsonSerializer.Serialize(new KnownProjectRoots(roots), _jsonOptions));
+        }
+    }
+
+    private string[] LoadKnownProjectRoots()
+    {
+        if (!File.Exists(_knownProjectRootsPath))
+            return [];
+
+        var known = JsonSerializer.Deserialize<KnownProjectRoots>(
+            File.ReadAllText(_knownProjectRootsPath), _jsonOptions);
+        return known?.RootPaths?.Where(path => !string.IsNullOrWhiteSpace(path)).ToArray()
+            ?? throw new InvalidDataException("Known project roots could not be read.");
+    }
+
+    private static bool ContainsPath(string parentPath, string childPath)
+    {
+        var relativePath = Path.GetRelativePath(parentPath, childPath);
+        return !Path.IsPathRooted(relativePath) && relativePath != ".." &&
+            !relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
+    }
+
+    private static bool IsEmptyProjectSkeleton(string root)
+    {
+        if (!Directory.Exists(root))
+            return false;
+
+        ManagedWorkspaceFiles.EnsureLocalDirectories(root);
+        var projectDirectory = GetProjectDirectory(root);
+        if (Directory.GetFileSystemEntries(root).Length != 1 || !Directory.Exists(projectDirectory))
+            return false;
+
+        ManagedWorkspaceFiles.EnsureLocalDirectories(projectDirectory);
+        var investigations = GetInvestigationsDirectory(root);
+        var recordings = GetRecordingsDirectory(root);
+        if (Directory.GetFileSystemEntries(projectDirectory).Length != 2 ||
+            !Directory.Exists(investigations) || !Directory.Exists(recordings))
+            return false;
+
+        ManagedWorkspaceFiles.EnsureLocalDirectories(investigations);
+        ManagedWorkspaceFiles.EnsureLocalDirectories(recordings);
+        return !Directory.EnumerateFileSystemEntries(investigations).Any() &&
+            !Directory.EnumerateFileSystemEntries(recordings).Any();
+    }
+
+    private static void DeleteDirectoryTree(string directory)
+    {
+        var attributes = File.GetAttributes(directory);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            Directory.Delete(directory);
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+            File.Delete(file);
+        foreach (var child in Directory.EnumerateDirectories(directory, "*", SearchOption.TopDirectoryOnly))
+            DeleteDirectoryTree(child);
+
+        Directory.Delete(directory);
     }
 
     public bool TryCloseProject(
@@ -186,7 +321,7 @@ public sealed class ProjectWorkspaceStore
         var rootPath = Path.Combine(folder, projectName);
         lock (_projectCreationGate)
         {
-            if (Directory.Exists(rootPath) || File.Exists(rootPath))
+            if (File.Exists(rootPath) || (Directory.Exists(rootPath) && !IsEmptyProjectSkeleton(rootPath)))
             {
                 project = null;
                 error = new ProjectStoreError(
@@ -251,6 +386,7 @@ public sealed class ProjectWorkspaceStore
             Recordings: Array.Empty<ProjectRecordingIndexItem>());
 
         SaveManifest(fullRootPath, manifest);
+        RememberProjectRoot(fullRootPath);
 
         _projectRoots[manifest.ProjectId] = fullRootPath;
         PersistLastOpenedProject(fullRootPath);
@@ -295,6 +431,7 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
+        RememberProjectRoot(fullRootPath);
         _projectRoots[manifest.ProjectId] = fullRootPath;
         PersistLastOpenedProject(fullRootPath);
 
@@ -1003,4 +1140,5 @@ public sealed class ProjectWorkspaceStore
         IReadOnlyList<ProjectRecordingIndexItem>? Recordings);
 
     private sealed record WorkspaceState(string LastProjectRootPath);
+    private sealed record KnownProjectRoots(IReadOnlyList<string>? RootPaths);
 }
