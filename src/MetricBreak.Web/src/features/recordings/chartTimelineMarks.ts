@@ -30,6 +30,25 @@ export function resolveActiveStage(
   return active;
 }
 
+export function resolveStageRange(
+  stages: ChartTimelineEntry[],
+  sampleSequence: number | null,
+  sampleCount: number,
+): { stage: ChartTimelineEntry; start: number; end: number } | null {
+  if (sampleSequence === null || sampleSequence < 0 || sampleSequence >= sampleCount) return null;
+  const stage = resolveActiveStage(stages, sampleSequence);
+  if (!stage) return null;
+
+  const start = Math.max(0, stage.sampleSequence);
+  let end = sampleCount;
+  for (const candidate of stages) {
+    if (candidate.sampleSequence > stage.sampleSequence && candidate.sampleSequence < end) {
+      end = candidate.sampleSequence;
+    }
+  }
+  return { stage, start, end };
+}
+
 export function timelineEventsOnPage(
   events: ChartTimelineEntry[],
   pageStart: number,

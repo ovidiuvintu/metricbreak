@@ -30,6 +30,8 @@ interface RecordingChartToolbarProps {
   handleResetZoom: () => void;
   tooltipsEnabled: boolean;
   toggleTooltips: () => void;
+  stageView: boolean;
+  onStageViewChange: (enabled: boolean) => void;
 }
 
 export function RecordingChartToolbar({
@@ -37,6 +39,7 @@ export function RecordingChartToolbar({
   onCursorContextMenu, selectedChannelIds, hasRightAxis, axisPins, onClearAxisPins,
   onAxisPinChange, channels, samples, rightAxisSet, loading, handleZoomOut,
   handleZoomIn, handleZoomToReplay, handleResetZoom, tooltipsEnabled, toggleTooltips,
+  stageView, onStageViewChange,
 }: RecordingChartToolbarProps) {
   const [axisMenuAnchor, setAxisMenuAnchor] = useState<HTMLElement | null>(null);
 
@@ -81,6 +84,15 @@ export function RecordingChartToolbar({
           })()}
         </Typography>
       )}
+      <Button
+        size="small"
+        variant="outlined"
+        aria-pressed={stageView}
+        onClick={() => onStageViewChange(!stageView)}
+        sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
+      >
+        View: {stageView ? "Current stage" : "Full treatment"}
+      </Button>
       <Button
         size="small"
         variant="outlined"

@@ -14,15 +14,16 @@ function response(sessionId: string, start: number, count: number): SampleRangeR
     })),
   };
 }
-type Props = { sessionId: string; pageStart: number; selectedChannelCount: number; sampleCount: number };
+type Props = { sessionId: string; pageStart: number; selectedChannelCount: number; sampleCount: number; pageEnd?: number; stageKey?: string | null };
 function useTestLoader(props: Props) {
   const [samples, setSamples] = useState<SampleRangeItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const samplesRef = useRef(samples);
+  const samplesWindowRef = useRef<{ start: number; end: number } | null>(null);
   samplesRef.current = samples;
-  useChartSampleLoading({ ...props, playbackState: "paused", samplesRef, setSamples, setLoading, setError, onWindowChange: () => {} });
-  return { samples, loading, error };
+  useChartSampleLoading({ ...props, pageEnd: props.pageEnd ?? Math.min(props.sampleCount, props.pageStart + 5000), stageKey: props.stageKey ?? null, playbackState: "paused", samplesRef, samplesWindowRef, setSamples, setLoading, setError, onWindowChange: () => {} });
+  return { samples, loading, error, samplesWindowRef };
 }
 const initial: Props = { sessionId: "one", pageStart: 0, selectedChannelCount: 1, sampleCount: 10001 };
 
@@ -39,6 +40,19 @@ describe("useChartSampleLoading", () => {
     expect(result.current.samples.at(-1)?.sequence).toBe(5000);
     expect(vi.mocked(recordingApi.getSamples).mock.calls.filter((call) => call[1] === 5000)).toHaveLength(1);
     expect(result.current.error).toBe("");
+  });
+
+  it("clips the loaded samples to a stage boundary and updates the published window", async () => {
+    vi.mocked(recordingApi.getSamples).mockImplementation(async (id, start, count) => response(id, start, count));
+    const { result, rerender } = renderHook(useTestLoader, { initialProps: { ...initial, pageStart: 100, pageEnd: 120, stageKey: "stage" } });
+    await waitFor(() => expect(result.current.samples).toHaveLength(20));
+    expect(result.current.samples[0].sequence).toBe(100);
+    expect(result.current.samples.at(-1)?.sequence).toBe(119);
+    expect(result.current.samplesWindowRef.current).toEqual({ start: 100, end: 120 });
+    rerender({ ...initial, pageStart: 100, pageEnd: 110, stageKey: "stage" });
+    await waitFor(() => expect(result.current.samples).toHaveLength(10));
+    expect(result.current.samples.at(-1)?.sequence).toBe(109);
+    expect(result.current.samplesWindowRef.current).toEqual({ start: 100, end: 110 });
   });
 
   it("does not publish an older session's late response", async () => {

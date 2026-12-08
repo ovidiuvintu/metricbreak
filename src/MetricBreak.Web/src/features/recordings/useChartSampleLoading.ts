@@ -50,9 +50,12 @@ interface ChartSampleLoadingInput {
   sessionId: string;
   sampleCount: number;
   pageStart: number;
+  pageEnd: number;
+  stageKey: string | null;
   selectedChannelCount: number;
   playbackState: "stopped" | "playing" | "paused";
   samplesRef: RefObject<SampleRangeItem[]>;
+  samplesWindowRef: RefObject<{ start: number; end: number } | null>;
   setSamples: Dispatch<SetStateAction<SampleRangeItem[]>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
   setError: Dispatch<SetStateAction<string>>;
@@ -60,8 +63,8 @@ interface ChartSampleLoadingInput {
 }
 
 export function useChartSampleLoading({
-  sessionId, sampleCount, pageStart, selectedChannelCount, playbackState,
-  samplesRef, setSamples, setLoading, setError, onWindowChange,
+  sessionId, sampleCount, pageStart, pageEnd, stageKey, selectedChannelCount, playbackState,
+  samplesRef, samplesWindowRef, setSamples, setLoading, setError, onWindowChange,
 }: ChartSampleLoadingInput) {
   const cache = useMemo(() => new ChartPageCache(sessionId, sampleCount), [sessionId, sampleCount]);
   const onWindowChangeRef = useRef(onWindowChange);
@@ -77,11 +80,12 @@ export function useChartSampleLoading({
       return;
     }
 
-    const windowEnd = Math.min(sampleCount, pageStart + PAGE_SIZE);
+    const windowEnd = pageEnd;
     const publish = () => {
       const stitched = cache.stitch(pageStart, windowEnd);
       if (!stitched) return false;
       if (!cancelled) {
+        samplesWindowRef.current = { start: pageStart, end: windowEnd };
         setSamples(stitched);
         setLoading(false);
         setError("");
@@ -90,7 +94,7 @@ export function useChartSampleLoading({
     };
 
     if (!publish()) {
-      if (samplesRef.current.length === 0) {
+      if (samplesRef.current.length === 0 || stageKey) {
         setLoading(true);
         setError("");
       }
@@ -116,5 +120,5 @@ export function useChartSampleLoading({
       }
     }
     return () => { cancelled = true; };
-  }, [cache, pageStart, sampleCount, selectedChannelCount, playbackState, samplesRef, setSamples, setLoading, setError]);
+  }, [cache, pageStart, pageEnd, sampleCount, stageKey, selectedChannelCount, playbackState, samplesRef, samplesWindowRef, setSamples, setLoading, setError]);
 }
