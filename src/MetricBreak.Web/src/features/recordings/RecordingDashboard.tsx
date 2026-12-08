@@ -2424,7 +2424,6 @@ export function RecordingDashboard({
       sessionId={session?.sessionId}
       selectedChannelIds={selectedChannelIds}
       onOpen={handleOpenInvestigation}
-      onOpenProjects={() => onSelectSection("projects")}
       onListChanged={() => setBookmarkRevision((value) => value + 1)}
     >
       <InvestigationPanel

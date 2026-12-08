@@ -64,6 +64,66 @@ public sealed class ProjectLocationEndpointTests
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("root")]
+    [InlineData("metadata")]
+    [InlineData("investigations")]
+    [InlineData("recordings")]
+    [InlineData("extra-directory")]
+    public async Task Creation_ReusesOnlyEmptyLegacyProjectSkeletons(string? contentLocation)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var folder = Directory.CreateTempSubdirectory("metricbreak-location-legacy-").FullName;
+        try
+        {
+            using var saved = await client.PutAsJsonAsync("/api/projects/location", new { folder });
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            var root = Path.Combine(folder, "Condition");
+            var metadata = Path.Combine(root, ".metricbreak");
+            Directory.CreateDirectory(Path.Combine(metadata, "investigations"));
+            Directory.CreateDirectory(Path.Combine(metadata, "recordings"));
+            string? existingFile = null;
+            if (contentLocation == "extra-directory")
+                Directory.CreateDirectory(Path.Combine(metadata, "other"));
+            else if (contentLocation is not null)
+            {
+                var directory = contentLocation switch
+                {
+                    "root" => root,
+                    "metadata" => metadata,
+                    _ => Path.Combine(metadata, contentLocation)
+                };
+                existingFile = Path.Combine(directory, "keep.csv");
+                await File.WriteAllTextAsync(existingFile, "Do not overwrite.");
+            }
+
+            using var create = await client.PostAsJsonAsync("/api/projects", new { projectName = "Condition" });
+            var manifest = Path.Combine(metadata, "project.mbproj.json");
+            if (contentLocation is null)
+            {
+                Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+                Assert.True(File.Exists(manifest));
+                using var duplicate = await client.PostAsJsonAsync("/api/projects", new { projectName = "Condition" });
+                Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
+                Assert.False(File.Exists(manifest));
+                if (existingFile is not null)
+                    Assert.Equal("Do not overwrite.", await File.ReadAllTextAsync(existingFile));
+                else
+                    Assert.True(Directory.Exists(Path.Combine(metadata, "other")));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ConcurrentCreationOfSameProjectCreatesOnlyOne()
     {

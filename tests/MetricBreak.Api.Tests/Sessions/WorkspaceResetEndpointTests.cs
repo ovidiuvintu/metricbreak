@@ -15,17 +15,18 @@ public sealed class WorkspaceResetEndpointTests
     private const string _csv = "Timestamp,Pressure\n2026-11-08T10:00:00Z,100\n2026-11-08T10:00:01Z,120\n";
 
     [Fact]
-    public async Task Reset_RequiresConfirmationAndDeletesOnlyManagedWorkspaceData()
+    public async Task Reset_RequiresConfirmationAndDeletesAllKnownProjectData()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
         var root = Directory.CreateTempSubdirectory("metricbreak-reset-").FullName;
         try
         {
-            var original = Path.Combine(root, "original.csv");
-            await File.WriteAllTextAsync(original, _csv);
             var openRoot = Path.Combine(root, "open-project");
             var closedRoot = Path.Combine(root, "closed-project");
+            Directory.CreateDirectory(openRoot);
+            var original = Path.Combine(openRoot, "original.csv");
+            await File.WriteAllTextAsync(original, _csv);
             var openProject = await CreateProject(client, openRoot);
             var closedProject = await CreateProject(client, closedRoot);
             using var close = await client.PostAsync($"/api/projects/{closedProject}/close", null);
@@ -33,7 +34,7 @@ public sealed class WorkspaceResetEndpointTests
 
             var metadata = Path.Combine(openRoot, ".metricbreak");
             var userFile = Path.Combine(metadata, "investigations", "personal-notes.json");
-            await File.WriteAllTextAsync(userFile, "Keep these notes.");
+            await File.WriteAllTextAsync(userFile, "Project data to remove.");
             using var upload = CsvUpload("original.csv");
             using var session = await client.PostAsync("/api/sessions", upload);
             session.EnsureSuccessStatusCode();
@@ -66,17 +67,64 @@ public sealed class WorkspaceResetEndpointTests
             Assert.Empty(workspace.GetOpenProjects());
             Assert.False(File.Exists(recordingArchive));
             Assert.False(File.Exists(triageArchive));
-            Assert.False(File.Exists(Path.Combine(metadata, "project.mbproj.json")));
-            Assert.Equal(new[] { userFile }, Directory.GetFiles(Path.Combine(metadata, "investigations")));
-            Assert.Empty(Directory.GetFiles(Path.Combine(metadata, "recordings")));
-            Assert.True(File.Exists(Path.Combine(closedRoot, ".metricbreak", "project.mbproj.json")));
-            Assert.Equal(_csv, await File.ReadAllTextAsync(original));
-            Assert.Equal("Keep these notes.", await File.ReadAllTextAsync(userFile));
+            Assert.False(Directory.Exists(openRoot));
+            Assert.False(Directory.Exists(closedRoot));
+            Assert.False(File.Exists(original));
+            Assert.False(File.Exists(userFile));
 
             using var replay = await client.PostAsync($"/api/sessions/{sessionId}/step-forward", null);
             Assert.Equal(HttpStatusCode.NotFound, replay.StatusCode);
             using var repeat = await client.PostAsJsonAsync("/api/workspace/reset", new { confirmation = "DELETE" });
             Assert.Equal(HttpStatusCode.NoContent, repeat.StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reset_RemovesLegacyEmptyProjectFoldersAndAllowsRecreation(bool tracked)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var root = Directory.CreateTempSubdirectory("metricbreak-reset-legacy-").FullName;
+        try
+        {
+            using var location = await client.PutAsJsonAsync("/api/projects/location", new { folder = root });
+            Assert.Equal(HttpStatusCode.OK, location.StatusCode);
+            var legacyRoot = Path.Combine(root, "Condition");
+            if (tracked)
+            {
+                await CreateProject(client, legacyRoot);
+                File.Delete(Path.Combine(legacyRoot, ".metricbreak", "project.mbproj.json"));
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.Combine(legacyRoot, ".metricbreak", "investigations"));
+                Directory.CreateDirectory(Path.Combine(legacyRoot, ".metricbreak", "recordings"));
+            }
+            var unrelated = Directory.CreateDirectory(Path.Combine(root, "unrelated")).FullName;
+            var nonempty = Path.Combine(root, "nonempty");
+            Directory.CreateDirectory(Path.Combine(nonempty, ".metricbreak", "investigations"));
+            Directory.CreateDirectory(Path.Combine(nonempty, ".metricbreak", "recordings"));
+            var original = Path.Combine(nonempty, ".metricbreak", "recordings", "original.csv");
+            await File.WriteAllTextAsync(original, _csv);
+
+            using var reset = await client.PostAsJsonAsync("/api/workspace/reset", new { confirmation = "DELETE" });
+            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+            Assert.False(Directory.Exists(legacyRoot));
+            Assert.True(Directory.Exists(unrelated));
+            Assert.Equal(_csv, await File.ReadAllTextAsync(original));
+
+            using var recreate = await client.PostAsJsonAsync("/api/projects", new { projectName = "Condition" });
+            Assert.Equal(HttpStatusCode.Created, recreate.StatusCode);
+            Assert.True(File.Exists(Path.Combine(legacyRoot, ".metricbreak", "project.mbproj.json")));
+            using var repeat = await client.PostAsJsonAsync("/api/workspace/reset", new { confirmation = "DELETE" });
+            Assert.Equal(HttpStatusCode.NoContent, repeat.StatusCode);
+            Assert.False(Directory.Exists(legacyRoot));
         }
         finally
         {

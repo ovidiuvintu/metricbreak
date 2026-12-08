@@ -1,13 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { init, type EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../shared/api/httpClient";
 import { InvestigationChartView } from "./InvestigationChartView";
 
 vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
-vi.mock("echarts-for-react", () => ({ default: ({ option }: { option: unknown }) => <pre data-testid="chart">{JSON.stringify(option)}</pre> }));
+vi.mock("echarts-for-react", () => ({ default: ({ option, notMerge }: { option: unknown; notMerge?: boolean }) => <pre data-testid="chart" data-not-merge={notMerge}>{JSON.stringify(option)}</pre> }));
 
 const data = { totalSamples: 3, channels: [
   { channelId: "p", name: "Pressure", unit: "bar", valueType: "Numeric", values: [1, null, 3] },
+  { channelId: "p2", name: "Pressure", unit: "psi", valueType: "Numeric", values: [10, 20, 30] },
   { channelId: "r", name: "Rate", unit: null, valueType: "Numeric", values: [2, 4, 6] },
 ] };
 
@@ -16,15 +18,50 @@ beforeEach(() => vi.resetAllMocks());
 describe("investigation chart view", () => {
   it("renders the selected series with full sample values and preserves gaps", async () => {
     vi.mocked(apiRequest).mockResolvedValue(data);
-    const { rerender } = render(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelName: "Pressure" }} />);
+    const { rerender } = render(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: "p", channelName: "Pressure" }} />);
     expect(await screen.findByRole("heading", { name: "Pressure" })).toBeVisible();
     const single = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
     expect(single.series).toHaveLength(1);
     expect(single.series[0].data).toEqual([[0, 1], [1, null], [2, 3]]);
-    rerender(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelName: null }} />);
+    expect(single.xAxis).toMatchObject({ show: true, name: "Sample", axisLine: { show: true }, axisTick: { show: true }, axisLabel: { show: true } });
+    rerender(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: null, channelName: null }} />);
     await waitFor(() => expect(screen.getByRole("heading", { name: "All selected channels" })).toBeVisible());
     const combined = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
-    expect(combined.series.map((series: { name: string }) => series.name)).toEqual(["Pressure", "Rate"]);
+    expect(combined.series.map((series: { name: string }) => series.name)).toEqual(["Pressure", "Pressure", "Rate"]);
     expect(apiRequest).toHaveBeenCalledWith("/overview?projectId=p&includeSamples=true", expect.anything());
+  });
+
+  it("replaces rendered series when switching from all channels to individual channels", async () => {
+    vi.mocked(apiRequest).mockResolvedValue(data);
+    const url = "/overview?projectId=p";
+    const { rerender } = render(<InvestigationChartView selection={{ url, channelId: null, channelName: null }} />);
+    await screen.findByTestId("chart");
+    const canvasContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 420 });
+    const updateChart = () => {
+      const element = screen.getByTestId("chart");
+      const option: EChartsOption = JSON.parse(element.textContent ?? "{}");
+      chart.setOption(option, { notMerge: element.getAttribute("data-not-merge") === "true" });
+    };
+    try {
+      updateChart();
+      expect(chart.getOption().series).toHaveLength(3);
+      for (const channel of [data.channels[0], data.channels[2], data.channels[1]]) {
+        rerender(<InvestigationChartView selection={{ url, channelId: channel.channelId, channelName: channel.name }} />);
+        updateChart();
+        expect(chart.getOption().series).toMatchObject([{
+          name: channel.name,
+          data: channel.values.map((value, sample) => [sample, value]),
+        }]);
+        expect(chart.getOption().series).toHaveLength(1);
+      }
+      rerender(<InvestigationChartView selection={{ url, channelId: null, channelName: null }} />);
+      updateChart();
+      expect(chart.getOption().series).toHaveLength(3);
+      expect(apiRequest).toHaveBeenCalledTimes(1);
+    } finally {
+      chart.dispose();
+      canvasContext.mockRestore();
+    }
   });
 });

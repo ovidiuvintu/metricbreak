@@ -29,16 +29,46 @@ beforeEach(() => {
 
 function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplorer>[0]> = {}) {
   const onOpen = vi.fn().mockResolvedValue(undefined);
-  const onOpenProjects = vi.fn();
   const onListChanged = vi.fn();
   render(<InvestigationExplorer hasSession activeInvestigationId={null} activeProjectId={null} busy={false} revision={0}
-    onOpen={onOpen} onOpenProjects={onOpenProjects} onListChanged={onListChanged} {...overrides}>
+    onOpen={onOpen} onListChanged={onListChanged} {...overrides}>
     <div>Active editor draft</div>
   </InvestigationExplorer>);
-  return { onOpen, onOpenProjects, onListChanged };
+  return { onOpen, onListChanged };
 }
 
 describe("investigation explorer", () => {
+  it("keeps the header outside the scrollable tree items", async () => {
+    renderExplorer();
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    const navigation = screen.getByRole("navigation", { name: "Investigation explorer" });
+    const tree = within(navigation).getByRole("region", { name: "Investigation tree items" });
+    expect(navigation).toHaveStyle({ display: "flex", flexDirection: "column", overflow: "hidden" });
+    expect(tree).toHaveStyle({ minHeight: "0", overflowY: "auto" });
+    expect(tree).toContainElement(project);
+    expect(within(tree).getByRole("button", { name: "Current investigation / draft" })).toBeVisible();
+    const heading = within(navigation).getByRole("heading", { name: "Investigations" });
+    expect(heading.parentElement).toHaveStyle({ flexShrink: "0" });
+    for (const control of [
+      heading,
+      within(navigation).getByRole("textbox", { name: "Search investigations" }),
+    ]) {
+      expect(tree).not.toContainElement(control);
+    }
+    expect(within(navigation).queryByRole("button", { name: "Open or manage projects" })).not.toBeInTheDocument();
+    expect(within(navigation).queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+    expect(within(navigation).queryByText(/Only open projects are shown/)).not.toBeInTheDocument();
+  });
+
+  it("pins the project name above its scrolling investigation items", async () => {
+    renderExplorer();
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    const heading = within(project).getByRole("button", { name: /^Pump tests \(/ });
+    expect(project).toHaveStyle({ flexShrink: "0" });
+    expect(heading.parentElement).toHaveStyle({ position: "sticky", top: "0", zIndex: "1" });
+    expect(getComputedStyle(heading.parentElement!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
   it("shows only open projects", async () => {
     renderExplorer();
     expect(await screen.findByRole("region", { name: "Pump tests" })).toBeVisible();
@@ -115,16 +145,13 @@ describe("investigation explorer", () => {
     expect(screen.getByRole("button", { name: "Delete investigation" })).toBeDisabled();
   });
 
-  it("reports and retries a failed project listing", async () => {
+  it("reports a failed project listing", async () => {
     vi.mocked(investigationApi.listProjectInvestigations).mockRejectedValue(new Error("Project unavailable"));
     const user = userEvent.setup();
     renderExplorer();
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
     expect(await within(project).findByText("Project unavailable")).toBeVisible();
-    vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [projectItem] });
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(await within(project).findByRole("button", { name: /Flow review/ })).toBeVisible();
   });
 
   it("does not replace the current preview with a late response from another selection", async () => {

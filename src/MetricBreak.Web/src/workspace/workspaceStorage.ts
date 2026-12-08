@@ -21,19 +21,18 @@ export function saveWorkspaceContext(state: WorkspaceContextState): void {
 }
 export function clearWorkspaceBrowserData(): void {
   try {
-    sessionStorage.removeItem(STORAGE_KEY);
+    for (let index = sessionStorage.length - 1; index >= 0; index--) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith("metricbreak-")) sessionStorage.removeItem(key);
+    }
   } catch {
     // Storage may be unavailable.
   }
 
   try {
-    localStorage.removeItem("metricbreak-last-investigation");
-    localStorage.removeItem("metricbreak-investigation-selection");
-    localStorage.removeItem("metricbreak-triage-session");
     for (let index = localStorage.length - 1; index >= 0; index--) {
       const key = localStorage.key(index);
-      if (key?.startsWith("metricbreak-replay-resume:") || key?.startsWith("metricbreak-triage-reviews:"))
-        localStorage.removeItem(key);
+      if (key?.startsWith("metricbreak-")) localStorage.removeItem(key);
     }
   } catch {
     // Storage may be unavailable.

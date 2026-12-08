@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, CircularProgress, Collapse, Stack, Typography } from "@mui/material";
-import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
+import ShowChartIcon from "@mui/icons-material/ShowChart";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { apiRequest } from "../../shared/api/httpClient";
@@ -12,6 +12,7 @@ export interface Overview {
 
 export interface ChartSelection {
   url: string;
+  channelId: string | null;
   channelName: string | null;
 }
 
@@ -52,13 +53,13 @@ export function InvestigationChannelCharts({ sessionId, selectedChannelIds, inve
     <Button aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}
       startIcon={expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
-      <FolderOutlinedIcon color="warning" fontSize="small" sx={{ mr: 1 }} />Charts
+      <ShowChartIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Charts
     </Button>
     <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>
       {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
         !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
-          <Button disabled={disabled} onClick={() => onSelect({ url, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
-          {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} onClick={() => onSelect({ url, channelName: channel.name })}
+          <Button disabled={disabled} onClick={() => onSelect({ url, channelId: null, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
+          {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} onClick={() => onSelect({ url, channelId: channel.channelId, channelName: channel.name })}
             sx={{ justifyContent: "start", textTransform: "none" }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>)}
         </>}
     </Stack></Collapse>
