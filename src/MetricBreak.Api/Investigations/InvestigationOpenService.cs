@@ -1,4 +1,3 @@
-using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Workspaces;
 using MetricBreak.Ingestion.Csv;
@@ -7,18 +6,15 @@ namespace MetricBreak.Api.Investigations;
 
 public sealed class InvestigationOpenService
 {
-    private readonly RecordingCatalogStore _catalog;
     private readonly ProjectWorkspaceStore _projectStore;
     private readonly CsvRecordingImporter _importer;
     private readonly ReplaySessionManager _sessions;
 
     public InvestigationOpenService(
-        RecordingCatalogStore catalog,
         ProjectWorkspaceStore projectStore,
         CsvRecordingImporter importer,
         ReplaySessionManager sessions)
     {
-        _catalog = catalog;
         _projectStore = projectStore;
         _importer = importer;
         _sessions = sessions;
@@ -35,40 +31,24 @@ public sealed class InvestigationOpenService
 
         investigation = InvestigationDocumentNormalizer.Normalize(investigation);
 
-        string archivePath;
-        Guid importRecordingId;
-        TryResolveCatalogEntry(investigation, out var catalogEntry);
+        if (projectId is not Guid selectedProjectId)
+        {
+            error = "A project is required for investigations.";
+            return false;
+        }
 
-        if (projectId is Guid selectedProjectId
-            && _projectStore.TryGetRecordingArchivePath(
+        if (!_projectStore.TryGetRecordingArchivePath(
                 selectedProjectId,
                 investigation,
-                out var projectArchivePath,
-                out _))
+                out var archivePath,
+                out var archiveError) || archivePath is null)
         {
-            archivePath = projectArchivePath!;
-            importRecordingId = investigation.Recording.RecordingId;
-        }
-        else if (catalogEntry is not null)
-        {
-            archivePath = _catalog.GetArchiveFilePath(catalogEntry);
-            importRecordingId = catalogEntry.RecordingId;
-        }
-        else
-        {
-            error =
-                "Recording is not in the local catalog. Import the CSV once before opening this investigation.";
+            error = archiveError?.Message ?? "Project recording archive could not be found.";
             return false;
         }
 
-        if (!File.Exists(archivePath))
-        {
-            error = "Recording archive file is missing.";
-            return false;
-        }
-
-        var mapping = TimestampMappingSnapshots.ToMapping(investigation.Recording.TimestampMapping)
-            ?? catalogEntry?.ReadTimestampMapping();
+        var importRecordingId = investigation.Recording.RecordingId;
+        var mapping = TimestampMappingSnapshots.ToMapping(investigation.Recording.TimestampMapping);
 
         ImportedCsvRecording imported;
         try
@@ -94,7 +74,7 @@ public sealed class InvestigationOpenService
             || imported.Recording.Source.SizeInBytes !=
                 investigation.Recording.SourceSizeInBytes)
         {
-            error = "Catalog recording does not match the saved investigation.";
+            error = "Project recording does not match the saved investigation.";
             return false;
         }
 
@@ -111,6 +91,7 @@ public sealed class InvestigationOpenService
         if (!_sessions.TryGetSnapshot(sessionId, out var snapshot)
             || snapshot is null)
         {
+            _sessions.Remove(sessionId);
             error = "Session was created but could not be read.";
             return false;
         }
@@ -128,16 +109,4 @@ public sealed class InvestigationOpenService
         return true;
     }
 
-    private bool TryResolveCatalogEntry(
-        ExportedInvestigation investigation,
-        out RecordingCatalogStore.RecordingCatalogEntry? entry)
-    {
-        if (_catalog.TryGet(investigation.Recording.RecordingId, out entry))
-            return true;
-
-        return _catalog.TryFindBySource(
-            investigation.Recording.SourceContentHash,
-            investigation.Recording.SourceSizeInBytes,
-            out entry);
-    }
 }

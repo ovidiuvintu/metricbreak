@@ -169,6 +169,15 @@ public sealed class ProjectWorkspaceEndpointTests
 
             factory.ClearRecordingCatalog();
 
+            using var preview = await client.GetAsync(
+                $"/api/investigations/{investigationId}/channel-overview?projectId={projectId}");
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            using var previewJson = await ReadJsonAsync(preview);
+            Assert.Equal(3, previewJson.RootElement.GetProperty("totalSamples").GetInt64());
+            Assert.NotEmpty(previewJson.RootElement.GetProperty("channels").EnumerateArray());
+            using var currentSession = await client.GetAsync($"/api/sessions/{sessionId}");
+            Assert.Equal(HttpStatusCode.OK, currentSession.StatusCode);
+
             using var openInvestigation = await client.PostAsync(
                 $"/api/investigations/{investigationId}/open?projectId={projectId}&closeSessionId={sessionId}",
                 content: null);
@@ -552,8 +561,10 @@ public sealed class ProjectWorkspaceEndpointTests
         }
     }
 
-    [Fact]
-    public async Task OpenProject_UnsupportedSchema_ReturnsStructuredErrorCode()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(999)]
+    public async Task OpenProject_UnsupportedSchema_ReturnsStructuredErrorCode(int schemaVersion)
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
@@ -574,14 +585,15 @@ public sealed class ProjectWorkspaceEndpointTests
         {
             await File.WriteAllTextAsync(
                 manifestPath,
-                """
+                $$"""
                 {
-                  "schemaVersion": 999,
-                  "projectId": "00000000-0000-0000-0000-000000000001",
-                  "projectName": "Unsupported",
-                  "createdAtUtc": "2026-01-01T00:00:00+00:00",
-                  "updatedAtUtc": "2026-01-01T00:00:00+00:00",
-                  "investigations": []
+                  "SchemaVersion": {{schemaVersion}},
+                  "ProjectId": "00000000-0000-0000-0000-000000000001",
+                  "ProjectName": "Unsupported",
+                  "CreatedAtUtc": "2026-01-01T00:00:00+00:00",
+                  "UpdatedAtUtc": "2026-01-01T00:00:00+00:00",
+                  "Investigations": [],
+                  "Recordings": []
                 }
                 """);
 

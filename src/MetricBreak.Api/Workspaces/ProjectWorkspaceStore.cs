@@ -7,7 +7,6 @@ namespace MetricBreak.Api.Workspaces;
 public sealed class ProjectWorkspaceStore
 {
     private const int _manifestSchemaVersion = 2;
-    private const int _minimumManifestSchemaVersion = 1;
 
     private static readonly JsonSerializerOptions _jsonOptions =
         new()
@@ -272,6 +271,14 @@ public sealed class ProjectWorkspaceStore
 
         ArgumentNullException.ThrowIfNull(investigation);
 
+        if (investigation.SchemaVersion != InvestigationSchema.CurrentVersion)
+        {
+            error = new ProjectStoreError(
+                "UnsupportedInvestigationSchema",
+                $"Investigation schema version '{investigation.SchemaVersion}' is not supported.");
+            return false;
+        }
+
         if (!_projectRoots.TryGetValue(projectId, out var rootPath))
         {
             error = new ProjectStoreError(
@@ -444,6 +451,15 @@ public sealed class ProjectWorkspaceStore
                 error = new ProjectStoreError(
                     "InvestigationParseFailed",
                     "Investigation file could not be parsed.");
+                return false;
+            }
+
+            if (investigation.SchemaVersion != InvestigationSchema.CurrentVersion)
+            {
+                error = new ProjectStoreError(
+                    "UnsupportedInvestigationSchema",
+                    $"Investigation schema version '{investigation.SchemaVersion}' is not supported.");
+                investigation = null;
                 return false;
             }
 
@@ -620,20 +636,23 @@ public sealed class ProjectWorkspaceStore
 
         var recording = investigation.Recording;
         var indexItem = manifest.Recordings.FirstOrDefault(item =>
-                item.RecordingId == recording.RecordingId
-                && recording.RecordingId != Guid.Empty)
-            ?? manifest.Recordings.FirstOrDefault(item =>
-                string.Equals(
-                    item.SourceContentHash,
-                    recording.SourceContentHash,
-                    StringComparison.OrdinalIgnoreCase)
-                && item.SourceSizeInBytes == recording.SourceSizeInBytes);
+            item.RecordingId == recording.RecordingId
+            && recording.RecordingId != Guid.Empty);
 
         if (indexItem is null)
         {
             error = new ProjectStoreError(
                 "ProjectRecordingNotFound",
                 "Recording is not archived in this project.");
+            return false;
+        }
+
+        if (!string.Equals(indexItem.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+            || indexItem.SourceSizeInBytes != recording.SourceSizeInBytes)
+        {
+            error = new ProjectStoreError(
+                "ProjectRecordingMismatch",
+                "Project recording does not match the saved investigation.");
             return false;
         }
 
@@ -850,8 +869,7 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        if (manifest.SchemaVersion < _minimumManifestSchemaVersion
-            || manifest.SchemaVersion > _manifestSchemaVersion)
+        if (manifest.SchemaVersion != _manifestSchemaVersion)
         {
             error = new ProjectStoreError(
                 "UnsupportedManifestSchema",

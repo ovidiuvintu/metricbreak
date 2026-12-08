@@ -45,8 +45,8 @@ function formatChannelValue(
         return typed.value;
     }
   }
-  const legacy = sample?.channels?.[channelId];
-  return legacy == null || !Number.isFinite(legacy) ? "N/A" : legacy.toLocaleString();
+  const numeric = sample?.channels?.[channelId];
+  return numeric == null || !Number.isFinite(numeric) ? "N/A" : numeric.toLocaleString();
 }
 
 // Compare original typed values, not formatted strings (which can round numbers).

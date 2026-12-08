@@ -50,13 +50,14 @@ public sealed class Stage1WorkspaceEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var sessionId = await CreateSessionAsync(client);
 
         Guid investigationId;
 
         using (var exportResponse = await client.PostAsJsonAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    new { name = "Checkout drop" }))
         {
             Assert.Equal(HttpStatusCode.Created, exportResponse.StatusCode);
@@ -66,7 +67,7 @@ public sealed class Stage1WorkspaceEndpointTests
         }
 
         using (var createBookmark = await client.PostAsJsonAsync(
-                   $"/api/investigations/{investigationId}/bookmarks",
+                   $"/api/investigations/{investigationId}/bookmarks?projectId={project.Id}",
                    new
                    {
                        sampleSequence = 1,
@@ -78,7 +79,7 @@ public sealed class Stage1WorkspaceEndpointTests
         }
 
         using (var reExport = await client.PostAsJsonAsync(
-                   $"/api/sessions/{sessionId}/export",
+                   $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                    new
                    {
                        investigationId,
@@ -96,7 +97,7 @@ public sealed class Stage1WorkspaceEndpointTests
             Assert.Equal(investigationId, json.RootElement.GetProperty("investigationId").GetGuid());
         }
 
-        using var detail = await client.GetAsync($"/api/investigations/{investigationId}");
+        using var detail = await client.GetAsync($"/api/investigations/{investigationId}?projectId={project.Id}");
         using var detailJson = await ReadJsonAsync(detail);
 
         Assert.Equal(3, detailJson.RootElement.GetProperty("schemaVersion").GetInt32());
@@ -116,6 +117,7 @@ public sealed class Stage1WorkspaceEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var sessionId = await CreateSessionAsync(client);
         var investigationId = Guid.NewGuid();
@@ -161,7 +163,7 @@ public sealed class Stage1WorkspaceEndpointTests
         for (var attempt = 0; attempt < 2; attempt++)
         {
             using var exportResponse = await client.PostAsJsonAsync(
-                $"/api/sessions/{sessionId}/export",
+                $"/api/sessions/{sessionId}/export?projectId={project.Id}",
                 save);
             var body = await exportResponse.Content.ReadAsStringAsync();
             Assert.True(exportResponse.StatusCode == HttpStatusCode.Created, body);
@@ -172,7 +174,7 @@ public sealed class Stage1WorkspaceEndpointTests
                 exportJson.RootElement.GetProperty("investigationId").GetGuid());
         }
 
-        using var detail = await client.GetAsync($"/api/investigations/{investigationId}");
+        using var detail = await client.GetAsync($"/api/investigations/{investigationId}?projectId={project.Id}");
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
         using var detailJson = await ReadJsonAsync(detail);
         var root = detailJson.RootElement;
@@ -203,11 +205,12 @@ public sealed class Stage1WorkspaceEndpointTests
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
+        using var project = await TestProject.CreateAsync(client);
 
         var sessionId = await CreateSessionAsync(client);
 
         using var exportResponse = await client.PostAsJsonAsync(
-            $"/api/sessions/{sessionId}/export",
+            $"/api/sessions/{sessionId}/export?projectId={project.Id}",
             new
             {
                 name = "Viewport capture",
@@ -229,7 +232,7 @@ public sealed class Stage1WorkspaceEndpointTests
         using var exportJson = await ReadJsonAsync(exportResponse);
         var investigationId = exportJson.RootElement.GetProperty("investigationId").GetGuid();
 
-        using var detail = await client.GetAsync($"/api/investigations/{investigationId}");
+        using var detail = await client.GetAsync($"/api/investigations/{investigationId}?projectId={project.Id}");
         using var detailJson = await ReadJsonAsync(detail);
 
         var viewport = detailJson.RootElement

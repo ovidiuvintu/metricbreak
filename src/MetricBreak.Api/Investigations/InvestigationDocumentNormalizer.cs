@@ -7,27 +7,7 @@ internal static class InvestigationDocumentNormalizer
         ArgumentNullException.ThrowIfNull(investigation);
 
         investigation = InvestigationBookmarkMutations.Normalize(investigation);
-
-        if (investigation.SchemaVersion >= InvestigationSchema.CurrentVersion)
-            return EnsureTimeline(EnsureMetadata(investigation));
-
-        var name = investigation.Metadata?.Name
-            ?? investigation.Recording.RecordingName;
-
-        var metadata = new InvestigationMetadataSnapshot(
-            name,
-            investigation.Metadata?.Description,
-            investigation.Metadata?.ProjectId,
-            investigation.Metadata?.LastOpenedAtUtc == default
-                ? investigation.ExportedAtUtc
-                : investigation.Metadata!.LastOpenedAtUtc);
-
-        return EnsureTimeline(investigation with
-        {
-            SchemaVersion = InvestigationSchema.CurrentVersion,
-            Metadata = metadata,
-            UiState = investigation.UiState ?? EmptyUiState(),
-        });
+        return EnsureTimeline(EnsureMetadata(investigation));
     }
 
     private static ExportedInvestigation EnsureMetadata(ExportedInvestigation investigation)

@@ -37,6 +37,26 @@ internal static class SessionEndpoints
             .MapGroup("/api/sessions")
             .WithTags(_sessionTag);
 
+        group.MapGet("/{sessionId:guid}/channel-overview", (
+            Guid sessionId, [FromQuery] string? channelIds, [FromQuery] bool? includeSamples, ReplaySessionManager sessions) =>
+        {
+            if (!sessions.TryGetChannels(sessionId, out var channels) || channels is null)
+                return Results.NotFound(new { Error = "Replay session not found." });
+
+            var ids = new HashSet<Guid>();
+            foreach (var value in (channelIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!Guid.TryParse(value, out var id))
+                    return Results.BadRequest(new { Error = "Invalid channel ID." });
+                ids.Add(id);
+            }
+            var overview = ChannelOverview.Build(sessions, sessionId,
+                channels.Where(channel => ids.Contains(channel.ChannelId)).ToArray(), includeSamples == true);
+            return overview is null
+                ? Results.NotFound(new { Error = "Replay session not found." })
+                : Results.Ok(overview);
+        });
+
         // CREATE SESSION FROM CSV
         group.MapPost(
             "",

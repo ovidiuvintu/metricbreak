@@ -51,7 +51,6 @@ internal static class InvestigationPersistence
     public static bool TrySave(
         ExportedInvestigation investigation,
         Guid? projectId,
-        SessionInvestigationStore sessionStore,
         ProjectWorkspaceStore projectStore,
         out ProjectStoreError? error)
     {
@@ -66,7 +65,7 @@ internal static class InvestigationPersistence
                 out error);
         }
 
-        sessionStore.Save(investigation);
-        return true;
+        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
+        return false;
     }
 }

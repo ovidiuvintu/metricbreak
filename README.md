@@ -40,7 +40,7 @@ The sidebar has two groups:
 1. Dashboard, Projects, and Settings.
 2. The current workspace: Recordings, Triage, and Investigations.
 
-For step-by-step examples, see the [customer tutorials](docs/tutorials/README.md): a project-free investigation, a project-based incident review, and multi-file triage.
+For step-by-step examples, see the [customer tutorials](docs/tutorials/README.md): a sample investigation, a project-based incident review, and multi-file triage.
 
 ## Why MetricBreak?
 
@@ -61,7 +61,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Recording and ingestion
 
 - Typed CSV ingestion for numeric, Boolean, categorical, and missing values.
-- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation: reach the hit, bookmark it, and save. No project and no local CSV are required.
+- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation. Create a project when prompted; no local CSV is required.
 - After a recording is open, the dashboard keeps **Open CSV**, **Try the sample**, and the imported-recordings list beside the status cards, so another recording can be started from there.
 - Timestamp selection and format handling for ambiguous CSV files.
 - Preservation of source sample order, including duplicate timestamps.
@@ -116,19 +116,18 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 
 ### Investigations and projects
 
-- Open a CSV without creating a project.
-- Draft-first investigation flow: bookmark evidence from the recording workspace before naming the investigation.
-- Save investigation directly from the recording workspace (project assignment optional; project-free is supported).
-- Explicit Save as Project workflow for work that should be resumed as a project container.
-- Local project manifests under `.metricbreak`.
-- Named investigations with bookmarks, notes, findings, replay position, selected channels, and chart layout.
-- The Investigations explorer groups saved work under **Workspace — no project** and open projects. Search or choose a recent investigation to preview its saved notes and bookmarks, then choose **Open investigation** to edit or navigate it. **Current investigation / draft** returns to the active editor. Closed projects must first be opened under Projects.
-- **Excel**, beside the bookmark list, downloads a workbook of the bookmarks. A draft is saved with the investigation as part of that download. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and the range visible on the chart. A zoom that leaves the bookmark sample outside that range keeps a short span, 40 samples before the bookmark and 10 after. Older bookmarks, which have no saved view, use the investigation's channels and that same short span. The original CSV stays the full recording.
+- Create or open a project before opening a recording; a new CSV becomes an investigation in the active project.
+- Local project manifests under `.metricbreak`. Current project and investigation schema versions are required; older formats are not migrated.
+- Each saved investigation uses its project recording archive. If that archive is missing, restore the project archive before reopening the investigation.
+- Named investigations retain bookmarks, notes, findings, replay position, selected channels, and chart layout.
+- The Investigations explorer lists open projects and their investigations. Expand an investigation and its **Charts** node to select one chart per selected channel or the combined chart. The chart appears in the right pane and covers the full recording; non-numeric channels are labeled rather than plotted.
+- Closed projects must first be opened under Projects.
+- **Excel**, beside the bookmark list, downloads a workbook of the bookmarks. A draft is saved with the investigation as part of that download. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and the range visible on the chart. A zoom that leaves the bookmark sample outside that range keeps a short span, 40 samples before the bookmark and 10 after. Bookmarks without a saved view use the investigation's channels and that same short span. The original CSV stays the full recording.
 - **HTML report**, beside Excel, saves any unsaved investigation changes and downloads a standalone file with the breakpoint hit and its saved rule, or the replay position, along with charts and notes. The saved rule includes its comparison, threshold or expected value, and any hold, rate-of-change, or flatline settings. Composite rules show the AND or OR operator and list each condition. Open the file in a browser, including offline.
 - **Job**, beside Excel, downloads one sheet per channel on the chart. Each sheet is that channel for every sample in the recording, with a line chart. A draft is saved first so the sheets match the channels on screen.
 - Investigation restoration and URL deep links for the CSV workspace flow.
 - Local filesystem persistence with no required cloud account.
-- **Settings → Delete workspace data** clears local investigations, open projects, imported recording copies, and saved Triage scans after confirmation. Open any other projects you want included first. MetricBreak keeps the original CSVs and project folders.
+- **Settings → Delete workspace data** clears open projects and their investigations, imported recording copies, and saved Triage scans after confirmation. Open any other projects you want included first. MetricBreak keeps the original CSVs and project folders.
 
 #### Analyze a CSV using a project
 
@@ -198,7 +197,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Area | Current assessment |
 | --- | --- |
 | Replay and breakpoint engine | Implemented |
-| CSV investigation workflow | Implemented, including quick open without a project |
+| CSV investigation workflow | Implemented with project-based investigations |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. One Playwright test covers import, breakpoint, bookmark, save, and reopen in a browser and runs in CI. Triage is not yet covered end to end |
@@ -339,7 +338,7 @@ The web UI keeps replay and navigation orchestration in its feature containers, 
 3. **Typed data remains typed.** Numeric, Boolean, categorical, and missing values retain their semantics.
 4. **Breakpoint correctness over rendering speed.** UI batching must not skip breakpoint evaluation.
 5. **Offline-first.** Core workflows do not require cloud services or external inference APIs.
-6. **Projects are optional.** A one-off CSV can be opened without creating a project.
+6. **Project-based work.** Recordings and investigations are organized in projects.
 7. **Industry-neutral core, focused initial market.** The architecture is general, but the first user segment must be specific.
 8. **No LLM in the product.** Replay, breakpoints, and investigations are deterministic; shipped artifacts do not call language models or expose assistant chat.
 

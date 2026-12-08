@@ -5,14 +5,10 @@ namespace MetricBreak.Api.Investigations;
 public sealed class InvestigationBookmarkService
 {
     private readonly ProjectWorkspaceStore _projectStore;
-    private readonly SessionInvestigationStore _sessionStore;
 
-    public InvestigationBookmarkService(
-        ProjectWorkspaceStore projectStore,
-        SessionInvestigationStore sessionStore)
+    public InvestigationBookmarkService(ProjectWorkspaceStore projectStore)
     {
         _projectStore = projectStore;
-        _sessionStore = sessionStore;
     }
 
     public bool TryList(
@@ -201,17 +197,8 @@ public sealed class InvestigationBookmarkService
             return true;
         }
 
-        if (!_sessionStore.TryLoad(investigationId, out investigation)
-            || investigation is null)
-        {
-            error = new ProjectStoreError(
-                "InvestigationNotFound",
-                "Investigation was not found.");
-            return false;
-        }
-
-        investigation = InvestigationBookmarkMutations.Normalize(investigation);
-        return true;
+        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
+        return false;
     }
 
     private bool TrySave(
@@ -235,8 +222,8 @@ public sealed class InvestigationBookmarkService
             return true;
         }
 
-        _sessionStore.Save(investigation);
-        return true;
+        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
+        return false;
     }
 
     private static InvestigationBookmarkItemResponse ToResponse(

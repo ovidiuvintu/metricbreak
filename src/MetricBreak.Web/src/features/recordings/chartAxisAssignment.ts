@@ -256,7 +256,7 @@ export function resolveEffectiveRightAxisIds(
   return [...right];
 }
 
-export function axisPinsFromLegacyRightAxis(
+export function axisPinsFromRightAxis(
   rightAxisChannelIds: string[],
 ): AxisPins {
   const pins: AxisPins = {};

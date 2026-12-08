@@ -28,7 +28,7 @@ function props() {
 }
 
 describe("SaveInvestigationDialog", () => {
-  it("preserves optional project selection, naming and save/cancel callbacks", async () => {
+  it("supports project selection, naming and save/cancel callbacks", async () => {
     const handlers = props();
     const user = userEvent.setup();
     render(<SaveInvestigationDialog {...handlers} />);

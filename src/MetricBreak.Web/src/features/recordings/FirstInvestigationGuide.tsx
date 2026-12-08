@@ -20,7 +20,7 @@ const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = 
   },
   save: {
     title: "Save the investigation",
-    detail: "Project can stay on No project, or you can file this investigation in an existing project or a new folder.",
+    detail: "Save your changes to the investigation in its project.",
   },
   done: {
     title: "Investigation saved",

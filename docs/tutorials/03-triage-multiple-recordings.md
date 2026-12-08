@@ -30,13 +30,13 @@ A missing pressure channel, incompatible data, or other scan problem can prevent
 2. Inspect the relevant channels and the **Values** tab. Step backward to see what happened before the match. The match marks a condition, not a confirmed root cause.
 3. Right-click a relevant chart sample or **Current sample** and choose **Bookmark this sample**. On **Investigations**, edit the bookmark or use **Add with note…** to record what you observed.
 4. If you want replay navigation for the condition within this recording, add a corresponding breakpoint using **Add breakpoint**. A triage rule and a recording breakpoint are separate controls; verify the breakpoint before using **Find next hit**.
-5. Choose **Save as investigation**. Select **No project** for a one-off review, an existing project to group related work, or **New project…** to create a project while saving. Give the investigation a descriptive name and save it.
+5. If no project is open, create one when prompted before opening the recording. Use **Save investigation** to retain your bookmarks, notes, and changes.
 
 ## 4. Return to the other files
 
 1. Use **Back to triage**. If prompted about unsaved investigation work, save it before leaving if you want to keep it.
 2. Review the remaining cards and their rule details. Open another recording to investigate it; MetricBreak opens one recording at a time rather than replaying all the files together.
-3. Save a separate investigation when another file needs its own evidence. Reopen project-free investigations from **Investigations**, or project investigations from their project card.
+3. Save a separate investigation when another file needs its own evidence. Reopen investigations from their project in **Investigations**.
 
 **You have finished when:** You have distinguished matched, nonmatching, and unevaluated files, and can reopen at least one saved investigation with its bookmark and notes.
 

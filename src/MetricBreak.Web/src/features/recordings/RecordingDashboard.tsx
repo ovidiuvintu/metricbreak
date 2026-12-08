@@ -62,6 +62,7 @@ import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { useProjectLocation } from "../projects/useProjectLocation";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
+import { CreateProjectDialog } from "../projects/CreateProjectDialog";
 import { projectApi } from "../projects/projectApi";
 import { FirstInvestigationGuide } from "./FirstInvestigationGuide";
 import { HitChangePanel } from "./HitChangePanel";
@@ -83,7 +84,7 @@ import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { saveResumeSequence, getResumeSequence } from "../dashboard/replayResumeStorage";
 import type { InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
 import {
-  axisPinsFromLegacyRightAxis,
+  axisPinsFromRightAxis,
   type AxisPins,
 } from "./chartAxisAssignment";
 import type { AppSection } from "../../app/AppSidebar";
@@ -245,6 +246,9 @@ export function RecordingDashboard({
     string | null
   >(null);
 
+  const [projectPromptOpen, setProjectPromptOpen] = useState(false);
+  const pendingProjectAction = useRef<{ run: () => void; cancel?: () => void } | null>(null);
+  const [autoSaveProjectImport, setAutoSaveProjectImport] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardFile, setWizardFile] = useState<File | null>(null);
   const [wizardConfirmTimestamp, setWizardConfirmTimestamp] = useState(false);
@@ -665,12 +669,21 @@ export function RecordingDashboard({
         const seeked = await replayApi.seek(result.sessionId, options.initialSequence);
         setSession(seeked.session);
       }
+      setAutoSaveProjectImport(result.sessionId);
       setImportSuccess("Recording imported successfully.");
       onSelectSection(destination);
     }
   };
 
-  const runSessionNavigation = async (action: SessionNavigationAction) => {
+  const runSessionNavigation = async (action: SessionNavigationAction, projectReady = false) => {
+    if (action.kind === "import" && !activeProject && !projectReady) {
+      pendingProjectAction.current = {
+        run: () => { void runSessionNavigation(action, true); },
+        cancel: () => { void recordingApi.closeSession(action.result.sessionId).catch((error: unknown) => setLoadError(errorMessage(error, "Unable to close imported session."))); },
+      };
+      setProjectPromptOpen(true);
+      return;
+    }
     setReturnToTriage(action.kind === "import" && action.fromTriage === true);
     if (action.kind === "open") {
       await executeOpenInvestigation(action.investigationId, action.projectId);
@@ -1583,7 +1596,7 @@ export function RecordingDashboard({
     const savedPins = uiState.axisPins ?? {};
     const pinsStillValid = Object.keys(savedPins).length > 0
       && Object.keys(savedPins).every((id) => currentIds.has(id));
-    const pins = pinsStillValid ? savedPins as AxisPins : axisPinsFromLegacyRightAxis(right);
+    const pins = pinsStillValid ? savedPins as AxisPins : axisPinsFromRightAxis(right);
     setAxisPins(pins);
     const viewport = uiState.chartViewport ?? null;
     if (viewport) {
@@ -1619,6 +1632,7 @@ export function RecordingDashboard({
     investigationId: string | null;
   }) => {
     if (!session) throw new Error("No recording is loaded.");
+    if (!input.projectId) throw new Error("Choose a project for this investigation.");
     const name = input.name.trim();
     if (!name) throw new Error("Enter an investigation name.");
 
@@ -1722,7 +1736,7 @@ export function RecordingDashboard({
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
     resetNewProjectLocation();
-    setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : "");
+    setSaveInvestigationProjectId(updating ? (savedProjectId ?? activeProject?.projectId ?? "") : (activeProject?.projectId ?? ""));
     setSaveInvestigationName(
       updating ? (context.investigationName?.trim() || suggestedName) : suggestedName,
     );
@@ -1735,7 +1749,7 @@ export function RecordingDashboard({
     }
 
     setSaveInvestigationOpen(true);
-  }, [context.investigationId, context.investigationName, investigationNotes, resetNewProjectLocation, savedProjectId, session]);
+  }, [activeProject, context.investigationId, context.investigationName, investigationNotes, resetNewProjectLocation, savedProjectId, session]);
 
   const handleSaveInvestigation = async () => {
     if (!session) return;
@@ -1743,6 +1757,11 @@ export function RecordingDashboard({
     const name = saveInvestigationName.trim();
     if (!name) {
       setSaveInvestigationError("Enter an investigation name.");
+      return;
+    }
+
+    if (!saveInvestigationProjectId.trim()) {
+      setSaveInvestigationError("Choose a project for this investigation.");
       return;
     }
 
@@ -1755,7 +1774,7 @@ export function RecordingDashboard({
         const projectName = saveNewProjectName.trim();
         const rootPath = saveNewProjectRoot.trim();
         if (!projectName || !rootPath) {
-          setSaveInvestigationError("Enter a project name and root directory, or choose No project.");
+          setSaveInvestigationError("Enter a project name and root directory.");
           return;
         }
         const project = await projectApi.createProject({ projectName, rootPath });
@@ -1799,15 +1818,21 @@ export function RecordingDashboard({
   };
 
   const openCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
-    setLoadError(null);
-    setWizardSessionId(null);
-    setWizardFile(file);
-    setWizardConfirmTimestamp(confirmTimestamp);
-    setWizardOpen(true);
-    if (file?.name !== FIRST_INVESTIGATION_FILE) {
-      setFirstInvestigationGuide(false);
+    const start = () => {
+      setLoadError(null);
+      setWizardSessionId(null);
+      setWizardFile(file);
+      setWizardConfirmTimestamp(confirmTimestamp);
+      setWizardOpen(true);
+      if (file?.name !== FIRST_INVESTIGATION_FILE) setFirstInvestigationGuide(false);
+    };
+    if (!activeProject) {
+      pendingProjectAction.current = { run: start };
+      setProjectPromptOpen(true);
+      return;
     }
-  }, []);
+    start();
+  }, [activeProject]);
 
   const requestCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
     if (file && !isCsvFile(file)) {
@@ -1865,7 +1890,12 @@ export function RecordingDashboard({
     return loaded !== null;
   };
 
-  const launchSampleRecording = async () => {
+  const launchSampleRecording = async (projectReady = false) => {
+    if (!activeProject && !projectReady) {
+      pendingProjectAction.current = { run: () => { void launchSampleRecording(true); } };
+      setProjectPromptOpen(true);
+      return;
+    }
     if (sampleRecordingBusy) return;
     setSampleRecordingBusy(true);
     setLoadError(null);
@@ -1887,6 +1917,7 @@ export function RecordingDashboard({
       } catch {
         // The guide asks for the breakpoint when it could not be added.
       }
+      setAutoSaveProjectImport(created.sessionId);
       setFirstInvestigationGuide(true);
       onSelectSection("recordings");
     } catch (error) {
@@ -1916,6 +1947,16 @@ export function RecordingDashboard({
       investigationId: persistedInvestigationIdRef.current || context.investigationId || null,
     });
   };
+
+  const registerSessionRef = useRef(registerSessionInActiveProject);
+  registerSessionRef.current = registerSessionInActiveProject;
+  useEffect(() => {
+    if (!autoSaveProjectImport || !activeProject || !session || session.sessionId !== autoSaveProjectImport) return;
+    setAutoSaveProjectImport(null);
+    void registerSessionRef.current().catch((error: unknown) => {
+      setLoadError(errorMessage(error, "Unable to save this recording in the active project."));
+    });
+  }, [activeProject, session, autoSaveProjectImport]);
 
   const closeCsvWizard = (imported: boolean) => {
     setWizardOpen(false);
@@ -2210,11 +2251,18 @@ export function RecordingDashboard({
     investigationId: string,
     projectId: string,
   ) => {
+    if (!projectId) {
+      setLoadError("A project is required to open an investigation.");
+      onSelectSection("investigations");
+      return;
+    }
     cancelLocalPlayback();
     setLoadError(null);
     setLoading(true);
 
     try {
+      const project = (await projectApi.getOpenProjects()).find((item) => item.projectId === projectId);
+      if (!project) throw new Error("Open the investigation's project before opening the investigation.");
       const opened = await investigationApi.openInvestigation(investigationId, {
         projectId: projectId || null,
         closeSessionId: session?.sessionId ?? null,
@@ -2264,6 +2312,7 @@ export function RecordingDashboard({
       setSavedProjectId(projectId || null);
       persistedInvestigationIdRef.current = investigationId;
       setDraftMode(false);
+      setActiveProject(project, { keepSession: true });
 
       setActiveInvestigation({
         investigationId,
@@ -2383,6 +2432,8 @@ export function RecordingDashboard({
       activeProjectId={savedProjectId}
       busy={navigationBusy}
       revision={bookmarkRevision}
+      sessionId={session?.sessionId}
+      selectedChannelIds={selectedChannelIds}
       onOpen={handleOpenInvestigation}
       onOpenProjects={() => onSelectSection("projects")}
       onListChanged={() => setBookmarkRevision((value) => value + 1)}
@@ -2632,6 +2683,20 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
+      <CreateProjectDialog
+        open={projectPromptOpen}
+        onClose={() => {
+          setProjectPromptOpen(false);
+          pendingProjectAction.current?.cancel?.();
+          pendingProjectAction.current = null;
+        }}
+        onCreated={(project) => {
+          const pending = pendingProjectAction.current;
+          pendingProjectAction.current = null;
+          setActiveProject(project, { keepSession: true });
+          pending?.run();
+        }}
+      />
       <CsvOpenWizard
         open={wizardOpen}
         initialFile={wizardFile}

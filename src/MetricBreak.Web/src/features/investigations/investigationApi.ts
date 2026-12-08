@@ -18,13 +18,6 @@ export const investigationApi = {
         );
     },
 
-    deleteWorkspaceInvestigation(investigationId: string): Promise<void> {
-        return apiRequest<void>(
-            `/api/investigations/${encodeURIComponent(investigationId)}`,
-            { method: "DELETE" },
-        );
-    },
-
     deleteProjectInvestigation(
         investigationId: string,
         projectId: string,
@@ -33,18 +26,6 @@ export const investigationApi = {
         return apiRequest<void>(
             `/api/investigations/${encodeURIComponent(investigationId)}${query}`,
             { method: "DELETE" },
-        );
-    },
-
-    listWorkspaceInvestigations(
-        recordingName?: string | null,
-    ): Promise<{ investigations: InvestigationSummary[] }> {
-        const query = recordingName?.trim()
-            ? `?recordingName=${encodeURIComponent(recordingName.trim())}`
-            : "";
-
-        return apiRequest<{ investigations: InvestigationSummary[] }>(
-            `/api/investigations${query}`,
         );
     },
 

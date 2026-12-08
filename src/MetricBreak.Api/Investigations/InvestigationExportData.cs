@@ -7,7 +7,6 @@ using MetricBreak.Domain.Recordings;
 namespace MetricBreak.Api.Investigations;
 
 public sealed class InvestigationExportData(
-    SessionInvestigationStore sessionStore,
     ProjectWorkspaceStore projectStore,
     RecordingCatalogStore catalog)
 {
@@ -40,16 +39,8 @@ public sealed class InvestigationExportData(
             return true;
         }
 
-        if (!sessionStore.TryLoad(investigationId, out investigation) || investigation is null)
-        {
-            error = new ProjectStoreError(
-                "InvestigationNotFound",
-                "Investigation was not found.");
-            return false;
-        }
-
-        investigation = InvestigationBookmarkMutations.Normalize(investigation);
-        return true;
+        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
+        return false;
     }
 
     internal bool TryResolveRecording(

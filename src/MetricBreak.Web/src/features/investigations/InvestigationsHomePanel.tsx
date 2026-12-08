@@ -63,9 +63,11 @@ export function InvestigationsHomePanel({
         setLoading(true);
         setError(null);
         try {
-            const response = projectId
-                ? await investigationApi.listProjectInvestigations(projectId)
-                : await investigationApi.listWorkspaceInvestigations();
+            if (!projectId) {
+                setItems([]);
+                return;
+            }
+            const response = await investigationApi.listProjectInvestigations(projectId);
             const sorted = sortInvestigations(response.investigations);
             setItems(limit ? sorted.slice(0, limit) : sorted);
         } catch (err) {
@@ -89,19 +91,13 @@ export function InvestigationsHomePanel({
     };
 
     const handleDelete = async () => {
-        if (!deleteTarget) return;
+        if (!deleteTarget || !projectId) return;
         setDeleting(true);
         try {
-            if (projectId) {
-                await investigationApi.deleteProjectInvestigation(
-                    deleteTarget.investigationId,
-                    projectId,
-                );
-            } else {
-                await investigationApi.deleteWorkspaceInvestigation(
-                    deleteTarget.investigationId,
-                );
-            }
+            await investigationApi.deleteProjectInvestigation(
+                deleteTarget.investigationId,
+                projectId,
+            );
             setDeleteTarget(null);
             await load();
             onListChanged?.();
@@ -127,7 +123,7 @@ export function InvestigationsHomePanel({
 
             {items.length === 0 ? (
                 <Typography variant="caption" color="text.secondary">
-                    No saved investigations yet. Import a recording and use Save as investigation.
+                    {projectId ? "No saved investigations yet. Import a recording and use Save as investigation." : "Open a project to view its investigations."}
                 </Typography>
             ) : (
                 <List disablePadding dense>
@@ -184,9 +180,7 @@ export function InvestigationsHomePanel({
                 <DialogContent>
                     <DialogContentText>
                         {deleteTarget
-                            ? projectId
-                                ? `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from this project. This cannot be undone.`
-                                : `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from the workspace store. This cannot be undone.`
+                            ? `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from this project. This cannot be undone.`
                             : ""}
                     </DialogContentText>
                 </DialogContent>

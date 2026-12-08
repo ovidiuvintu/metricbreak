@@ -1,14 +1,14 @@
-# Tutorial 1: Investigate a sample without a project
+# Tutorial 1: Investigate a sample
 
-**Scenario:** You want to examine a one-off recording without first creating a project. You will find a pressure change, bookmark the hit, and save your work so you can return to it later.
+**Scenario:** You want to examine a recording in a project. You will find a pressure change, bookmark the hit, and save your work so you can return to it later.
 
-**You need:** A running MetricBreak instance. The built-in sample is included, so you do not need your own CSV or a project.
+**You need:** A running MetricBreak instance and a folder for a project. The built-in sample is included, so you do not need your own CSV.
 
 **Question:** At what sample does pressure first exceed 150, and what was the pressure immediately before it?
 
 ## 1. Open the sample
 
-1. On **Dashboard**, select **Try the sample**. The sample opens in **Recordings**, with an on-screen guide.
+1. On **Dashboard**, select **Try the sample**. If no project is open, enter a project name and folder. The sample opens in **Recordings**, with an on-screen guide.
 2. In the **Channels** tab, check that **Pressure** and **Rate** are selected for the chart.
 3. In the **Breakpoints** tab, check for **Pressure > 150**. The sample normally creates this breakpoint for you. If it is absent, choose **Add**, select **Value comparison**, choose **Pressure**, set the operator to **>** and the threshold to **150**, then select **Create Breakpoint**.
 4. Select **Find next hit**. With the breakpoint enabled, replay jumps to the first match.
@@ -25,20 +25,15 @@
 
 For example, annotate the hit: `Pressure changed from 100 to 200; Rate remained at 10.` This states what you observed without assuming a cause. Zoom and channel choices at the time you bookmark help preserve the context for later review and Excel export.
 
-## 3. Save without a project
+## 3. Save the investigation
 
-1. Choose **Save as investigation** on the recording toolbar.
-2. In the save dialog, leave **Project** set to **No project**.
-3. Enter an **Investigation name**, such as `First pressure investigation`, and optionally add a description.
-4. Select **Save as investigation** and wait for confirmation.
-
-The project-free investigation is stored in the local workspace. It is not automatically a project, but it can still be reopened and shared. If you change bookmarks, notes, breakpoints, the cursor, or the chart afterward, use **Save investigation** to retain the updated work.
+The sample is added to the active project. Choose **Save investigation** on the recording toolbar after adding bookmarks, notes, breakpoints, or chart changes. Give the investigation a descriptive name and wait for confirmation.
 
 ## 4. Reopen and verify
 
-1. Open **Investigations** from the sidebar and select the saved investigation under **Workspace — no project**.
-2. Review the saved preview, then select **Open investigation**. If prompted about unsaved work in the current recording, choose the appropriate save, discard, or cancel option.
-3. Return to **Investigations**, select **Current investigation / draft**, and select the saved bookmark to verify the replay cursor returns to the marked sample. Check the breakpoint and annotation too.
+1. Open **Investigations** from the sidebar and expand the project and investigation.
+2. Expand **Charts** and select **Pressure** or **All selected channels**. The chart appears in the right pane.
+3. Select the investigation to return to its details and verify the saved bookmark, breakpoint, and annotation. When opening a different investigation, choose whether to save, discard, or cancel any unsaved changes.
 
 **You have finished when:** You can reopen the investigation and use the bookmark to return to the pressure change.
 

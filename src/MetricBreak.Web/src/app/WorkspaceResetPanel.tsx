@@ -57,7 +57,7 @@ export function WorkspaceResetPanel() {
         <DialogTitle>Delete workspace data?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            This permanently deletes all workspace investigations, open projects and their investigations,
+            This permanently deletes open projects and their investigations,
             MetricBreak’s imported recording copies, and saved Triage scans. It closes active recordings
             and discards their unsaved changes. Your original CSVs and project folders are kept.
             Open any other projects you want included before proceeding.

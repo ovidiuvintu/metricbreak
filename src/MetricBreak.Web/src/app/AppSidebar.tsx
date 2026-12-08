@@ -75,7 +75,7 @@ export function AppSidebar({
   const [openOpen, setOpenOpen] = useState(false);
   const { activeProject, setActiveProject } = useWorkspace();
   const showLabels = !collapsed || mobile;
-  const workspaceLabel = activeProject?.projectName ?? "Quick session";
+  const workspaceLabel = activeProject?.projectName ?? "No project";
 
   const width = collapsed ? 72 : 240;
 
@@ -157,7 +157,7 @@ export function AppSidebar({
         ) : undefined}
       >
         {!activeProject && (
-          <Tooltip title={showLabels ? "" : "Open a project or use quick CSV analysis"} placement="right">
+          <Tooltip title={showLabels ? "" : "Create or open a project"} placement="right">
             <ListItemButton
               onClick={() => setPromptOpen(true)}
               sx={{ minHeight: 44, borderRadius: 1, justifyContent: showLabels ? "flex-start" : "center", px: 1.5, mb: 0.5 }}
@@ -168,7 +168,7 @@ export function AppSidebar({
               {showLabels && (
                 <ListItemText
                   primary="Select a project"
-                  secondary="Optional for quick CSV analysis"
+                  secondary="Create or open a project"
                   slotProps={{ primary: { sx: { fontSize: 14 } }, secondary: { sx: { fontSize: 12 } } }}
                 />
               )}
@@ -219,7 +219,7 @@ export function AppSidebar({
         <DialogTitle>Select a project</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            Quick CSV analysis works without a project. Create or open a project when you want to save and organize ongoing work.
+            Create or open a project to organize recordings and investigations.
           </Typography>
         </DialogContent>
         <DialogActions>

@@ -7,9 +7,9 @@ import { projectApi } from "../projects/projectApi";
 
 vi.mock("../projects/projectApi", () => ({ projectApi: { getOpenProjects: vi.fn() } }));
 vi.mock("./investigationApi", () => ({ investigationApi: {
-  listWorkspaceInvestigations: vi.fn(), listProjectInvestigations: vi.fn(),
+  listProjectInvestigations: vi.fn(),
   getInvestigation: vi.fn(), listBookmarks: vi.fn(),
-  deleteWorkspaceInvestigation: vi.fn(), deleteProjectInvestigation: vi.fn(),
+  deleteProjectInvestigation: vi.fn(),
   downloadHtmlReport: vi.fn(), downloadBookmarkWorkbook: vi.fn(), downloadChannelWorkbook: vi.fn(),
 } }));
 
@@ -19,7 +19,6 @@ const projectItem = { ...workspaceItem, investigationId: "p1", investigationName
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(projectApi.getOpenProjects).mockResolvedValue([{ projectId: "p", projectName: "Pump tests", rootPath: "C:\\Pump", investigationCount: 1 }]);
-  vi.mocked(investigationApi.listWorkspaceInvestigations).mockResolvedValue({ investigations: [workspaceItem] });
   vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [projectItem] });
   vi.mocked(investigationApi.getInvestigation).mockResolvedValue({ schemaVersion: 1, investigationId: "p1", metadata: { description: "Flow dropped" }, session: { sequenceNumber: 12 } });
   vi.mocked(investigationApi.listBookmarks).mockResolvedValue({ bookmarks: [{ bookmarkId: "b", investigationId: "p1", sampleSequence: 10, timestampNanoseconds: 0, title: "Before drop", annotation: "Check flow", createdAtUtc: "", modifiedAtUtc: "" }] });
@@ -37,6 +36,12 @@ function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplor
 }
 
 describe("investigation explorer", () => {
+  it("shows only open projects", async () => {
+    renderExplorer();
+    expect(await screen.findByRole("region", { name: "Pump tests" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Workspace — no project" })).not.toBeInTheDocument();
+  });
+
   it("previews an open-project investigation without opening it and preserves the draft editor", async () => {
     const user = userEvent.setup();
     const { onOpen } = renderExplorer();
@@ -53,13 +58,11 @@ describe("investigation explorer", () => {
     expect(screen.getByText("Active editor draft")).toBeVisible();
   });
 
-  it("searches workspace and project entries and exports the selected saved version", async () => {
+  it("searches project entries and exports the selected saved version", async () => {
     const user = userEvent.setup();
     renderExplorer();
     await screen.findByRole("region", { name: "Pump tests" });
     await user.type(screen.getByRole("textbox", { name: "Search investigations" }), "flow");
-    const workspace = screen.getByRole("region", { name: "Workspace — no project" });
-    expect(within(workspace).getByText("No matching investigations.")).toBeVisible();
     const project = screen.getByRole("region", { name: "Pump tests" });
     const groupButton = within(project).getByRole("button", { name: /^Pump tests \(/ });
     await user.click(groupButton);
@@ -71,13 +74,10 @@ describe("investigation explorer", () => {
     expect(investigationApi.downloadBookmarkWorkbook).toHaveBeenCalledWith("p1", "p");
   });
 
-  it("confirms deletion in the correct project and blocks deleting the active investigation", async () => {
+  it("confirms deletion in the correct project", async () => {
     const user = userEvent.setup();
-    const { onListChanged } = renderExplorer({ activeInvestigationId: "w1" });
-    const workspace = await screen.findByRole("region", { name: "Workspace — no project" });
-    await user.click(within(workspace).getByRole("button", { name: /Pressure review/ }));
-    expect(screen.getByRole("button", { name: "Delete investigation" })).toBeDisabled();
-    const project = screen.getByRole("region", { name: "Pump tests" });
+    const { onListChanged } = renderExplorer();
+    const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
     await user.click(screen.getByRole("button", { name: "Delete investigation" }));
@@ -86,14 +86,21 @@ describe("investigation explorer", () => {
     expect(onListChanged).toHaveBeenCalledOnce();
   });
 
-  it("reports a failed project listing while leaving workspace investigations available", async () => {
+  it("blocks deleting the active investigation", async () => {
+    const user = userEvent.setup();
+    renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /Flow review/ }));
+    expect(screen.getByRole("button", { name: "Delete investigation" })).toBeDisabled();
+  });
+
+  it("reports and retries a failed project listing", async () => {
     vi.mocked(investigationApi.listProjectInvestigations).mockRejectedValue(new Error("Project unavailable"));
     const user = userEvent.setup();
     renderExplorer();
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
     expect(await within(project).findByText("Project unavailable")).toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Workspace — no project" })).getByRole("button", { name: /Pressure review/ })).toBeVisible();
     vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [projectItem] });
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await within(project).findByRole("button", { name: /Flow review/ })).toBeVisible();
@@ -105,11 +112,11 @@ describe("investigation explorer", () => {
     vi.mocked(investigationApi.getInvestigation).mockImplementation((id) => id === "w1"
       ? new Promise((resolve) => { resolveFirst = resolve; })
       : Promise.resolve({ schemaVersion: 1, investigationId: id, metadata: { description: "Current selection" }, session: { sequenceNumber: 12 } }));
+    vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [workspaceItem, projectItem] });
     renderExplorer();
-    const workspace = await screen.findByRole("region", { name: "Workspace — no project" });
-    await user.click(within(workspace).getByRole("button", { name: /Pressure review/ }));
-    const project = screen.getByRole("region", { name: "Pump tests" });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
+    await user.click(within(project).getByRole("button", { name: /Pressure review/ }));
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
     expect(await screen.findByText("Current selection")).toBeVisible();
     await act(async () => resolveFirst({ schemaVersion: 1, investigationId: "w1", metadata: { description: "Old selection" }, session: { sequenceNumber: 1 } }));
