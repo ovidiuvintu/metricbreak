@@ -5,6 +5,8 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { apiRequest } from "../../shared/api/httpClient";
 
+const chartUnderlineColor = "#38BDF8";
+
 export interface Overview {
   totalSamples: number;
   channels: { channelId: string; name: string; unit: string | null; valueType: string; values?: (number | null)[] }[];
@@ -82,7 +84,7 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
             aria-current={currentChartSelection?.channelId === null ? "true" : undefined}
             sx={{
               justifyContent: "start", textTransform: "none", borderRadius: 0,
-              borderBottom: currentChartSelection?.channelId === null ? 2 : 0, borderColor: "secondary.main",
+              borderBottom: currentChartSelection?.channelId === null ? 2 : 0, borderColor: chartUnderlineColor,
               fontWeight: currentChartSelection?.channelId === null ? 600 : 400,
             }}>All selected channels</Button>
           {overview.channels.map((channel) => {
@@ -95,7 +97,7 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
               aria-current={isSelected ? "true" : undefined}
               sx={{
                 justifyContent: "start", textTransform: "none", borderRadius: 0,
-                borderBottom: isSelected ? 2 : 0, borderColor: "secondary.main",
+                borderBottom: isSelected ? 2 : 0, borderColor: chartUnderlineColor,
                 fontWeight: isSelected ? 600 : 400,
               }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>;
           })}

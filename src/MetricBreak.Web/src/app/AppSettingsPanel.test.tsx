@@ -33,4 +33,14 @@ describe("AppSettingsPanel", () => {
     expect(screen.getByText(`MetricBreak v${productBuildInfo.version}`)).toBeInTheDocument();
     expect(screen.getByText(`Build: ${productBuildInfo.buildIdentifier}`)).toBeInTheDocument();
   });
+
+  it("scrolls the header and settings content together", () => {
+    render(<AppSettingsPanel themeMode="light" onToggleTheme={vi.fn()} slidingWindow onSlidingWindowChange={vi.fn()} />);
+
+    const scrollContainer = screen.getByRole("heading", { name: "Settings" }).parentElement?.parentElement;
+    expect(scrollContainer).toHaveStyle({ overflowY: "auto" });
+    expect(scrollContainer).toContainElement(screen.getByText("Application preferences and the project storage location."));
+    expect(scrollContainer).toContainElement(screen.getByText("General"));
+    expect(scrollContainer).toContainElement(screen.getByText("Danger zone"));
+  });
 });

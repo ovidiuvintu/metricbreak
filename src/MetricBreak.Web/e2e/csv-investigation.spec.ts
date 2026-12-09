@@ -26,15 +26,16 @@ test("About shows the same version and build as the API", async ({ page }) => {
   await expect(page.getByText(`Build: ${about.buildIdentifier}`, { exact: true })).toBeVisible();
 });
 
-test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }) => {
+test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
+  const projectName = `Pressure project ${testInfo.retry}`;
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recording Dashboard" })).toBeVisible();
 
   // Import: choose the CSV, then pick the channel to chart.
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
   const projectDialog = page.getByRole("dialog", { name: "Choose a project" });
-  await projectDialog.getByRole("textbox", { name: "New project name" }).fill("Pressure project");
+  await projectDialog.getByRole("textbox", { name: "New project name" }).fill(projectName);
   await expect(projectDialog.getByRole("textbox", { name: "Root Directory" })).toHaveCount(0);
   await projectDialog.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
@@ -87,8 +88,8 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   const reopened = await returning.newPage();
   await reopened.goto("/");
   await reopened.getByRole("button", { name: "Investigations" }).click();
-  const savedProject = reopened.getByRole("region", { name: "Pressure project" });
-  const projectToggle = savedProject.getByRole("button", { name: /^Pressure project \(/ });
+  const savedProject = reopened.getByRole("region", { name: projectName, exact: true });
+  const projectToggle = savedProject.getByRole("button", { name: `${projectName} (1)` });
   if (await projectToggle.getAttribute("aria-expanded") === "false") await projectToggle.click();
   const saved = savedProject.getByRole("button", { name: new RegExp(`^${investigationName}`) });
   await expect(saved).toBeVisible();
@@ -96,7 +97,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(reopened.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
   await reopened.getByRole("button", { name: "Open investigation", exact: true }).click();
 
-  await expect(reopened.getByRole("status").filter({ hasText: /^Investigation -/ })).toHaveText(`Investigation - ${investigationName}`);
+  await expect(reopened.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await expect(reopened.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(investigationName);
   await savedProject.getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(reopened.getByRole("heading", { name: "Bookmarks (1)", exact: true })).toBeVisible();
@@ -114,12 +115,12 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await page.reload();
   await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
   await page.getByRole("button", { name: "Investigations" }).click();
-  await page.getByRole("region", { name: "Pressure project" }).getByRole("button", { name: new RegExp(`^${investigationName}`) }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^Investigation -/ })).toHaveText(`Investigation - ${investigationName}`);
+  await page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: new RegExp(`^${investigationName}`) }).click();
+  await expect(page.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(investigationName);
-  await expect(page.getByRole("region", { name: "Pressure project" }).getByRole("button", { name: `${investigationName} Editing`, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: `${investigationName} Editing`, exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
-  await page.getByRole("region", { name: "Pressure project" }).getByRole("button", { name: "Bookmarks", exact: true }).click();
+  await page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bookmarks (1)", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Recordings", exact: true }).click();
 
@@ -142,7 +143,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   expect(alternate.status()).toBe(201);
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   await page.getByRole("button", { name: "Investigations" }).click();
-  const project = page.getByRole("region", { name: "Pressure project" });
+  const project = page.getByRole("region", { name: projectName, exact: true });
   const savedRow = project.getByRole("button", { name: new RegExp(`^${investigationName} Editing`) }).locator("xpath=ancestor::li[1]");
   const savedExpand = savedRow.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
   if (await savedExpand.getAttribute("aria-expanded") === "false") await savedExpand.click();
@@ -153,6 +154,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await project.getByRole("button", { name: alternateName, exact: true }).click();
   await expect(page.getByRole("heading", { name: alternateName, exact: true })).toBeVisible();
   await expect(page.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   const unsavedDialog = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
   await expect(unsavedDialog).toBeVisible();
@@ -160,7 +162,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(unsavedDialog).toHaveCount(0);
   await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   await unsavedDialog.getByRole("button", { name: "Discard and continue" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^Investigation -/ })).toHaveText(`Investigation - ${alternateName}`);
+  await expect(page.getByRole("status")).toHaveText(`Investigation - ${alternateName}`);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(alternateName);
 });
 
@@ -227,7 +229,7 @@ test("explores and reopens an investigation in an open project", async ({ page }
   const rowToggle = projectRow.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
   if (await rowToggle.getAttribute("aria-expanded") === "false") await rowToggle.click();
   await projectRow.getByRole("button", { name: "Analysis", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^Investigation -/ })).toHaveText("Investigation - Project pressure review");
+  await expect(page.getByRole("status")).toHaveText("Investigation - Project pressure review");
   await expect(page.getByRole("textbox", { name: "Description / notes" })).toHaveValue("Pressure evidence");
   await projectRow.getByRole("button", { name: "Charts", exact: true }).click();
   await projectRow.getByRole("button", { name: /^Pressure/ }).click();

@@ -1,11 +1,21 @@
 import { useEffect, useState } from "react";
 import {
+  Alert,
   AppBar,
+  Box,
   Breadcrumbs,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Divider,
   IconButton,
+  ListItemText,
   Menu,
   MenuItem,
+  Stack,
   Toolbar,
   Tooltip,
   Typography,
@@ -38,33 +48,60 @@ export function AppToolbar({
     context,
     activeProject,
     projectInvestigations,
+    projectListRevision,
+    notifyProjectsChanged,
     setActiveProject,
   } = useWorkspace();
   const [projectMenuAnchor, setProjectMenuAnchor] = useState<HTMLElement | null>(null);
   const [openProjects, setOpenProjects] = useState<ProjectSummary[]>([]);
+  const [projectError, setProjectError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
+  const [closeListOpen, setCloseListOpen] = useState(false);
+  const [closeTarget, setCloseTarget] = useState<ProjectSummary | null>(null);
+  const [closeBusy, setCloseBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void projectApi.getOpenProjects()
       .then((projects) => {
-        if (!cancelled) setOpenProjects(projects);
+        if (!cancelled) {
+          setOpenProjects(projects);
+          setProjectError(null);
+        }
       })
-      .catch(() => {
-        if (!cancelled) setOpenProjects(activeProject ? [activeProject] : []);
+      .catch((error: unknown) => {
+        if (!cancelled) setProjectError(error instanceof Error ? error.message : "Unable to load open projects.");
       });
     return () => {
       cancelled = true;
     };
-  }, [activeProject]);
+  }, [projectListRevision]);
 
   const openProjectMenu = async (anchor: HTMLElement) => {
     setProjectMenuAnchor(anchor);
     try {
       setOpenProjects(await projectApi.getOpenProjects());
-    } catch {
-      setOpenProjects(activeProject ? [activeProject] : []);
+      setProjectError(null);
+    } catch (error: unknown) {
+      setProjectError(error instanceof Error ? error.message : "Unable to load open projects.");
+    }
+  };
+
+  const closeProject = async () => {
+    if (!closeTarget || closeBusy) return;
+    setCloseBusy(true);
+    setProjectError(null);
+    try {
+      await projectApi.closeProject(closeTarget.projectId);
+      setOpenProjects((projects) => projects.filter((project) => project.projectId !== closeTarget.projectId));
+      if (activeProject?.projectId === closeTarget.projectId) setActiveProject(null);
+      else notifyProjectsChanged();
+      setCloseTarget(null);
+    } catch (error: unknown) {
+      setProjectError(error instanceof Error ? error.message : "Unable to close project.");
+    } finally {
+      setCloseBusy(false);
     }
   };
 
@@ -113,7 +150,8 @@ export function AppToolbar({
           </Typography>
           <Typography
             component="button"
-            role="status"
+            aria-haspopup="menu"
+            aria-expanded={Boolean(projectMenuAnchor)}
             onClick={(event) => void openProjectMenu(event.currentTarget)}
             aria-label={`Project - ${projectLabel ?? "Select project"}${investigationLabel ? `, Investigation - ${investigationLabel}` : ""}`}
             sx={{
@@ -151,7 +189,8 @@ export function AppToolbar({
         open={Boolean(projectMenuAnchor)}
         onClose={() => setProjectMenuAnchor(null)}
       >
-        {openProjects.length === 0 && (
+        {projectError && <Box sx={{ px: 2, py: 1 }}><Alert severity="error">{projectError}</Alert></Box>}
+        {!projectError && openProjects.length === 0 && (
           <MenuItem disabled>No open projects</MenuItem>
         )}
         {openProjects.map((project) => (
@@ -165,10 +204,13 @@ export function AppToolbar({
               }
             }}
           >
-            {project.projectName}
+            <ListItemText primary={project.projectName} secondary={project.rootPath} sx={{ overflowWrap: "anywhere" }} />
           </MenuItem>
         ))}
         <Divider />
+        <MenuItem disabled={openProjects.length === 0 || Boolean(projectError)} onClick={() => { setProjectMenuAnchor(null); setCloseListOpen(true); }}>
+          Close project…
+        </MenuItem>
         <MenuItem onClick={() => { setProjectMenuAnchor(null); setOpenOpen(true); }}>
           Open project…
         </MenuItem>
@@ -176,6 +218,30 @@ export function AppToolbar({
           New project…
         </MenuItem>
       </Menu>
+
+      <Dialog open={closeListOpen} onClose={() => { if (!closeBusy) { setCloseListOpen(false); setCloseTarget(null); setProjectError(null); } }} fullWidth maxWidth="sm">
+        <DialogTitle>{closeTarget ? "Close project?" : "Close a project"}</DialogTitle>
+        <DialogContent>
+          {projectError && <Alert severity="error" sx={{ mb: 2 }}>{projectError}</Alert>}
+          {closeTarget ? <DialogContentText>
+            Close {closeTarget.projectName}?{closeTarget.projectId === context.projectId && context.sessionId
+              ? " The current recording will be closed and any unsaved investigation changes will be lost."
+              : " The project files will not be deleted."}
+          </DialogContentText> : <Stack spacing={1}>
+            {openProjects.map((project) => <Box key={project.projectId} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <ListItemText primary={project.projectName} secondary={project.rootPath} sx={{ overflowWrap: "anywhere" }} />
+              <Button color="error" aria-label={`Close ${project.projectName}`} onClick={() => setCloseTarget(project)}>Close</Button>
+            </Box>)}
+            {openProjects.length === 0 && <Typography>No open projects.</Typography>}
+          </Stack>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={closeBusy} onClick={() => { if (closeTarget) { setCloseTarget(null); setProjectError(null); } else setCloseListOpen(false); }}>
+            {closeTarget ? "Back" : "Done"}
+          </Button>
+          {closeTarget && <Button color="error" disabled={closeBusy} onClick={() => void closeProject()}>{closeBusy ? "Closing..." : "Close project"}</Button>}
+        </DialogActions>
+      </Dialog>
 
       <OpenProjectDialog
         open={openOpen}
