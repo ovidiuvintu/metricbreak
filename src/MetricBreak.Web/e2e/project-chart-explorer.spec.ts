@@ -23,7 +23,7 @@ test("creates and reopens a project in the folder configured in settings", async
   await page.getByRole("button", { name: "Save folder" }).click();
   await expect(page.getByText("Project location saved. Existing projects are not moved.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Project - Select project" }).click();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button").click();
   await page.getByRole("menuitem", { name: "New project…" }).click();
   const create = page.getByRole("dialog", { name: "Create Project" });
   await expect(create.getByRole("textbox")).toHaveCount(1);
@@ -38,7 +38,7 @@ test("creates and reopens a project in the folder configured in settings", async
   await close.getByRole("button", { name: "Close Workspace test" }).click();
   await page.getByRole("dialog", { name: "Close project?" }).getByRole("button", { name: "Close project", exact: true }).click();
   await close.getByRole("button", { name: "Done" }).click();
-  await page.getByRole("button", { name: "Project - Select project" }).click();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button").click();
   await page.getByRole("menuitem", { name: "Open project…" }).click();
   const open = page.getByRole("dialog", { name: "Open Existing Project" });
   await open.getByRole("button", { name: /Workspace test/ }).click();
@@ -188,6 +188,7 @@ test("manages breakpoints from the investigation tree for active and saved inves
     await savedProject.getByRole("button", { name: "Expand investigation", exact: true }).click();
     await savedProject.getByRole("button", { name: "Breakpoints", exact: true }).click();
     await expect(reopened.getByRole("status")).toHaveCount(0);
+    await expect(reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" })).toBeVisible();
     await expect(reopened.getByText("Pressure · Greater Than · 150")).toBeVisible();
     await reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" }).click();
     await expect(reopened.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeVisible();
@@ -227,7 +228,7 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await activeRow.getByRole("button", { name: "Analysis", exact: true }).click();
   await page.getByRole("textbox", { name: "Investigation name", exact: true }).fill("Edited pressure");
   await expect(page.getByRole("status")).toHaveText("Investigation - Edited pressure");
-  await expect(activeRow).toContainText("Editing · Unsaved changes");
+  await expect(activeRow.getByText("Editing · Unsaved changes", { exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Description / notes" }).fill("Keep these notes");
   await activeRow.getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bookmarks", exact: true })).toBeVisible();
@@ -240,7 +241,7 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await activeRow.getByRole("button", { name: "Source", exact: true }).click();
   await expect(page.getByRole("table", { name: "Source recording data" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Investigation - Edited pressure");
-  await expect(activeRow).toContainText("Editing · Unsaved changes");
+  await expect(activeRow.getByText("Editing · Unsaved changes", { exact: true })).toBeVisible();
 
   const otherRow = project.getByRole("button", { name: "Other review", exact: true }).locator("xpath=ancestor::li[1]");
   await otherRow.getByRole("button", { name: "Expand investigation", exact: true }).click();
