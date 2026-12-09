@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@mui/material/styles";
+import { getContrastRatio, ThemeProvider } from "@mui/material/styles";
 import { render, screen, waitFor } from "@testing-library/react";
 import { init, type EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,6 +43,7 @@ describe("investigation chart view", () => {
 
     const option = JSON.parse((await screen.findByTestId("chart")).textContent ?? "{}");
     expect(option.yAxis).toMatchObject({ type: "value", scale: true, axisLabel: { color: theme.palette.text.primary } });
+    expect(getContrastRatio(option.yAxis.axisLabel.color, theme.palette.background.default)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("replaces rendered series when switching from all channels to individual channels", async () => {
