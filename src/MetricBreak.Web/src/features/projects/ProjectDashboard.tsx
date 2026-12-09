@@ -33,7 +33,7 @@ export function ProjectDashboard({
   onOpenInvestigation,
   openInvestigationBusy = false,
 }: ProjectDashboardProps) {
-  const { activeProject, setActiveProject } = useWorkspace();
+  const { activeProject, setActiveProject, notifyProjectsChanged } = useWorkspace();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -68,6 +68,7 @@ export function ProjectDashboard({
     try {
       await projectApi.closeProject(projectId);
       if (activeProject?.projectId === projectId) setActiveProject(null);
+      else notifyProjectsChanged();
       await refresh();
     } catch (err) {
       setError(

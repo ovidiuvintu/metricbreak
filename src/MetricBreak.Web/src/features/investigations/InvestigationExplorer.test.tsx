@@ -10,7 +10,7 @@ import type { ChartSelection } from "./InvestigationChannelCharts";
 vi.mock("./InvestigationChartView", () => ({ InvestigationChartView: ({ selection }: { selection: ChartSelection }) =>
   <div>Chart: {selection.channelName ?? "All selected channels"}</div> }));
 vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
-vi.mock("../projects/projectApi", () => ({ projectApi: { getOpenProjects: vi.fn() } }));
+vi.mock("../projects/projectApi", () => ({ projectApi: { getOpenProjects: vi.fn(), getAvailableProjects: vi.fn(), createProject: vi.fn(), openProject: vi.fn() } }));
 vi.mock("./investigationApi", () => ({ investigationApi: {
   listProjectInvestigations: vi.fn(),
   getInvestigation: vi.fn(), listBookmarks: vi.fn(),
@@ -35,12 +35,14 @@ function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplor
   const onOpenBreakpoints = vi.fn();
   const onOpenBookmarks = vi.fn();
   const onListChanged = vi.fn();
-  render(<InvestigationExplorer hasSession activeInvestigationId={null} activeProjectId={null} busy={false} revision={0}
+  const onProjectOpened = vi.fn();
+  const result = render(<InvestigationExplorer hasSession activeInvestigationId={null} activeProjectId={null} busy={false} revision={0}
+    projectListRevision={0} onProjectOpened={onProjectOpened}
     breakpointPanel={<div>Breakpoint editor</div>} onOpenBreakpoints={onOpenBreakpoints} onOpenBookmarks={onOpenBookmarks}
     onOpen={onOpen} onListChanged={onListChanged} {...overrides}>
     {overrides.children ?? <div>Active editor draft</div>}
   </InvestigationExplorer>);
-  return { onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged };
+  return { ...result, onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged, onProjectOpened };
 }
 
 describe("investigation explorer", () => {
@@ -77,6 +79,51 @@ describe("investigation explorer", () => {
     renderExplorer();
     expect(await screen.findByRole("region", { name: "Pump tests" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Workspace — no project" })).not.toBeInTheDocument();
+  });
+
+  it("offers project creation and opening when there are no open projects", async () => {
+    vi.mocked(projectApi.getOpenProjects).mockResolvedValue([]);
+    const project = { projectId: "new", projectName: "New project", rootPath: "C:\\New", investigationCount: 0 };
+    vi.mocked(projectApi.createProject).mockResolvedValue(project);
+    vi.mocked(projectApi.getAvailableProjects).mockResolvedValue([project]);
+    vi.mocked(projectApi.openProject).mockResolvedValue(project);
+    const user = userEvent.setup();
+    const { onProjectOpened } = renderExplorer();
+
+    expect(await screen.findByText("No open projects.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "New project" }));
+    await user.type(screen.getByRole("textbox", { name: "Project Name" }), "New project");
+    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await waitFor(() => expect(onProjectOpened).toHaveBeenCalledWith(project));
+    await user.click(await screen.findByRole("button", { name: "Open project" }));
+    await user.click(await screen.findByText("C:\\New"));
+    await waitFor(() => expect(projectApi.openProject).toHaveBeenCalledWith({ rootPath: "C:\\New" }));
+    expect(onProjectOpened).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not show an empty state when loading projects fails", async () => {
+    vi.mocked(projectApi.getOpenProjects).mockRejectedValue(new Error("Projects unavailable"));
+    renderExplorer();
+    expect(await screen.findByText("Projects unavailable")).toBeVisible();
+    expect(screen.queryByText("No open projects.")).not.toBeInTheDocument();
+  });
+
+  it("refreshes the tree and clears previews when a project closes", async () => {
+    const user = userEvent.setup();
+    const props = {
+      hasSession: false, activeInvestigationId: null, activeProjectId: null, busy: false, revision: 0,
+      onProjectOpened: vi.fn(), breakpointPanel: null, onOpenBreakpoints: vi.fn(), onOpenBookmarks: vi.fn(),
+      onOpen: vi.fn(), onListChanged: vi.fn(), children: <div>Editor</div>,
+    };
+    const { rerender } = render(<InvestigationExplorer {...props} projectListRevision={0} />);
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
+    await user.click(within(project).getByRole("button", { name: /Flow review/ }));
+    expect(await screen.findByText("Flow dropped")).toBeVisible();
+    vi.mocked(projectApi.getOpenProjects).mockResolvedValue([]);
+    rerender(<InvestigationExplorer {...props} projectListRevision={1} />);
+    expect(await screen.findByText("No open projects.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Flow dropped")).not.toBeInTheDocument());
   });
 
   it("expands the active investigation into folders and shows the source", async () => {

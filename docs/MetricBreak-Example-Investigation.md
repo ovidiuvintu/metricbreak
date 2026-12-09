@@ -41,16 +41,16 @@ A project is a folder on the machine running the API. It groups investigations a
 
 **Create a project**
 
-1. In the sidebar, open **Projects**.
-2. Select **New Project**.
+1. Select the project name in the toolbar.
+2. Select **New project…**.
 3. Set **Project Name** to **Hydraulic fracturing treatment**.
 4. Select **Create Project**.
 
-MetricBreak creates a folder under the projects folder configured in **Settings → Projects** and writes the project to `.metricbreak\project.mbproj.json` inside it. The **Project Workspace** page then shows a card with the project name, the root path, and an investigation count.
+MetricBreak creates a folder under the projects folder configured in **Settings → Projects** and writes the project to `.metricbreak\project.mbproj.json` inside it. The toolbar project menu displays the project name and root path.
 
-**Use the project.** Leave the card open while you work. When you save an investigation, choose **Hydraulic fracturing treatment** in the **Project** list so the investigation is filed in this folder. The card lists those investigations under **Investigations in Hydraulic fracturing treatment**. **Open** on a row loads that investigation and its recording copy. **Close Project** takes the card off the open list. The folder stays on disk.
+**Use the project.** When you save an investigation, choose **Hydraulic fracturing treatment** in the **Project** list so the investigation is filed in this folder. Its saved investigations appear under the project in **Investigations**. Select one and choose **Open investigation** to load it and its recording copy. To close the project, choose **Close project…** in the toolbar menu and confirm. The folder stays on disk.
 
-**Open a project.** On **Projects**, select **Open** and select the project from the list. The card returns with its investigations. After the API restarts, MetricBreak opens the last project that was still open, so a restart of this example should show the card without using **Open** again.
+**Open a project.** In the toolbar project menu, select **Open project…** and choose the project from the list. Its investigations return to the tree. After the API restarts, MetricBreak opens the last project that was still open, so a restart of this example should show it without using **Open project…** again.
 
 **Save a project.** **Create Project** writes the folder immediately. Each later **Save as investigation** or **Save investigation**, with this project selected, writes that investigation into `.metricbreak` and copies the recording there. The original CSV stays where you imported it from. Bookmark changes are written into the investigation when you save each bookmark.
 
@@ -72,7 +72,7 @@ An investigation is the saved debugging session for one recording. It keeps the 
 
 The button label changes to **Save investigation**. Use that after you change the notes, the cursor, the breakpoints, or the chart. It updates this same investigation. If the chart layout changed and you switch to another investigation, MetricBreak asks whether to discard that unsaved layout.
 
-The **Investigations** explorer groups saved investigations under **Workspace — no project** and open projects. Select one to preview its saved notes and bookmarks, then choose **Open investigation** to reload the cursor, breakpoints, notes, channels, and bookmarks. **Current investigation / draft** returns to the active editor. On the project card, **Open** does the same when you are starting from **Projects**. The preview can delete a saved investigation after confirmation; the active investigation cannot be deleted there.
+The **Investigations** explorer groups saved investigations under open projects. Select one to preview its saved notes and bookmarks, then choose **Open investigation** to reload the cursor, breakpoints, notes, channels, and bookmarks. **Current investigation / draft** returns to the active editor. The preview can delete a saved investigation after confirmation; the active investigation cannot be deleted there.
 
 ### 6. Bookmark the samples you need to revisit
 
@@ -116,8 +116,8 @@ All timestamps below are UTC on November 8, 2026. Sample sequences start at zero
    > Slurry rate fell during the three samples immediately before Breakdown, then rose slightly as treating pressure crossed 7,000 psi. At the Pad crossing, slurry rate was already rising and continued to rise through the crossing. The preceding slurry-rate decline occurred at Breakdown only among the two crossings examined. The recording establishes the order of the measured changes. The cause of the pressure rise remains open.
 
 2. Select **Save investigation**. Close the browser tab. For a full restart check, stop and restart the local API and web app, then open MetricBreak again at the web address from step 1. The API restores **Hydraulic fracturing treatment**, and reopening uses the recording copy stored in that project.
-3. Open **Projects**. The project card should list this investigation under **Investigations in Hydraulic fracturing treatment**. If the page says **No open projects**, select **Open** and choose the project.
-4. Select **Open** for **Treating pressure crossings at Breakdown and Pad**.
+3. Open **Investigations** and expand **Hydraulic fracturing treatment**. If the project is not open, use **Open project…** in the toolbar project menu to reopen it.
+4. Select **Treating pressure crossings at Breakdown and Pad**, then choose **Open investigation**.
 5. Check that the rule, notes, selected channels, and bookmarks are available. Select **Breakdown crossing** and verify that the replay cursor returns to sequence **2280**. Select **Pad crossing** and verify that it returns to **2704**.
 
 The investigation is complete when you can reopen the project and reproduce the finding from the saved bookmarks.

@@ -47,7 +47,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
         axisLabel: { show: true, color: theme.palette.text.secondary },
         nameTextStyle: { color: theme.palette.text.secondary },
       },
-      yAxis: { type: "value", scale: true },
+      yAxis: { type: "value", scale: true, axisLabel: { color: theme.palette.text.primary } },
       dataZoom: [{ type: "inside" }, { type: "slider", bottom: 10, height: 24, moveHandleIcon: "none" }],
       series: numeric.map((channel, index) => ({
         name: channel.name, type: "line", showSymbol: false, connectNulls: false,

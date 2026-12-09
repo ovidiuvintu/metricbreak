@@ -1,7 +1,9 @@
+import { ThemeProvider } from "@mui/material/styles";
 import { render, screen, waitFor } from "@testing-library/react";
 import { init, type EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../shared/api/httpClient";
+import { createMetricBreakTheme } from "../../theme/theme";
 import { InvestigationChartView } from "./InvestigationChartView";
 
 vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
@@ -32,6 +34,15 @@ describe("investigation chart view", () => {
     const combined = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
     expect(combined.series.map((series: { name: string }) => series.name)).toEqual(["Pressure", "Pressure", "Rate"]);
     expect(apiRequest).toHaveBeenCalledWith("/overview?projectId=p&includeSamples=true", expect.anything());
+  });
+
+  it.each(["light", "dark"] as const)("uses readable Y-axis labels in %s mode", async (mode) => {
+    vi.mocked(apiRequest).mockResolvedValue(data);
+    const theme = createMetricBreakTheme(mode);
+    render(<ThemeProvider theme={theme}><InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: "p", channelName: "Pressure" }} /></ThemeProvider>);
+
+    const option = JSON.parse((await screen.findByTestId("chart")).textContent ?? "{}");
+    expect(option.yAxis).toMatchObject({ type: "value", scale: true, axisLabel: { color: theme.palette.text.primary } });
   });
 
   it("replaces rendered series when switching from all channels to individual channels", async () => {

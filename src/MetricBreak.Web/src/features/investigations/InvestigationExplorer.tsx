@@ -22,6 +22,8 @@ import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import { projectApi } from "../projects/projectApi";
 import type { ProjectSummary } from "../projects/projectTypes";
+import { CreateProjectDialog } from "../projects/CreateProjectDialog";
+import { OpenProjectDialog } from "../projects/OpenProjectDialog";
 import { investigationApi, type SavedInvestigationBreakpoint } from "./investigationApi";
 import type { InvestigationBookmark, InvestigationSummary } from "./investigationTypes";
 
@@ -40,6 +42,8 @@ interface InvestigationExplorerProps {
   activeProjectId: string | null;
   busy: boolean;
   revision: number;
+  projectListRevision: number;
+  onProjectOpened: (project: ProjectSummary) => void;
   sessionId?: string | null;
   selectedChannelIds?: string[];
   breakpointPanel: ReactNode;
@@ -73,8 +77,8 @@ function InvestigationFolder({ name, icon, children, onSelect, selected = false 
 
 export function InvestigationExplorer({
   children, activeInvestigationName = "Current investigation / draft", unsavedChanges = false,
-  hasSession, activeInvestigationId, activeProjectId, busy, revision,
-  sessionId, selectedChannelIds, breakpointPanel,
+  hasSession, activeInvestigationId, activeProjectId, busy, revision, projectListRevision,
+  sessionId, selectedChannelIds, breakpointPanel, onProjectOpened,
   onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged,
 }: InvestigationExplorerProps) {
   const [groups, setGroups] = useState<Group[]>([]);
@@ -96,6 +100,8 @@ export function InvestigationExplorer({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [createProjectOpen, setCreateProjectOpen] = useState(false);
+  const [openProjectOpen, setOpenProjectOpen] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -139,7 +145,14 @@ export function InvestigationExplorer({
     }
     void load();
     return () => { current = false; };
-  }, [revision, refresh]);
+  }, [revision, refresh, projectListRevision]);
+
+  useEffect(() => {
+    if (!loading && !error && selection && !groups.some((group) => group.projectId === selection.projectId)) {
+      setSelection(null);
+      setChartSelection(null);
+    }
+  }, [loading, error, groups, selection]);
 
   useEffect(() => {
     if (activeProjectId) setSelectedProjectId(activeProjectId);
@@ -347,6 +360,14 @@ export function InvestigationExplorer({
           </>}
           {error && <Alert severity="error">{error}</Alert>}
           {loading && <CircularProgress size={24} aria-label="Loading investigations" />}
+          {!loading && !error && groups.length === 0 && <Stack spacing={1} sx={{ p: 1 }}>
+            <Typography>No open projects.</Typography>
+            <Typography variant="body2" color="text.secondary">Create a project or open an existing one to organize investigations.</Typography>
+            <Stack direction="row" spacing={1}>
+              <Button variant="contained" onClick={() => setCreateProjectOpen(true)}>New project</Button>
+              <Button variant="outlined" onClick={() => setOpenProjectOpen(true)}>Open project</Button>
+            </Stack>
+          </Stack>}
           {groups
             .filter((group) => group.name.toLowerCase().includes(projectQuery.trim().toLowerCase()))
             .map((group) => {
@@ -387,7 +408,7 @@ export function InvestigationExplorer({
               </Collapse>
             </Box>;
           })}
-          {!loading && projectQuery.trim() && groups.every((group) =>
+          {!loading && !error && groups.length > 0 && projectQuery.trim() && groups.every((group) =>
             !group.name.toLowerCase().includes(projectQuery.trim().toLowerCase())) && (
               <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>
                 No matching projects.
@@ -462,6 +483,8 @@ export function InvestigationExplorer({
               </Stack>}
         </Box>
       </Box>
+            <CreateProjectDialog open={createProjectOpen} onClose={() => setCreateProjectOpen(false)} onCreated={onProjectOpened} />
+            <OpenProjectDialog open={openProjectOpen} onClose={() => setOpenProjectOpen(false)} onOpened={onProjectOpened} />
             <Dialog open={deleteTarget !== null} onClose={() => !actionBusy && setDeleteTarget(null)}>
               <DialogTitle>Delete investigation?</DialogTitle>
               <DialogContent>

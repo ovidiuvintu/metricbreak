@@ -179,6 +179,7 @@ export function RecordingDashboard({
   const {
     context,
     activeProject,
+    projectListRevision,
     investigationRequest,
     setRecordingSession,
     setActiveInvestigation,
@@ -2417,6 +2418,8 @@ export function RecordingDashboard({
       activeProjectId={savedProjectId ?? activeProject?.projectId ?? null}
       busy={navigationBusy}
       revision={bookmarkRevision}
+      projectListRevision={projectListRevision}
+      onProjectOpened={(project) => setActiveProject(project, { keepSession: true })}
       activeInvestigationName={investigationName || DRAFT_INVESTIGATION_LABEL}
       unsavedChanges={hasUnsavedInvestigationWork()}
       saveBusy={saveInvestigationBusy}

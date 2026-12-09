@@ -37,8 +37,10 @@ Reverse traversal is not just reverse playback. Its purpose is to help answer **
 
 The sidebar has two groups:
 
-1. Dashboard, Projects, and Settings.
+1. Dashboard and Settings.
 2. The current workspace: Recordings, Triage, and Investigations.
+
+Use the project name in the toolbar to create, open, or close projects and see their storage paths.
 
 For step-by-step examples, see the [customer tutorials](docs/tutorials/README.md): a sample investigation, a project-based incident review, and multi-file triage.
 
@@ -124,7 +126,7 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 - The fixed right-pane header distinguishes **Editing** from **Preview (read only)** and keeps the active investigation's unsaved state and Save action visible even while previewing another investigation. Previewing never replaces the active session. **Return to active investigation** restores its editor. Opening another investigation with unsaved name, bookmark, note, breakpoint, or layout changes offers **Save and continue**, **Discard and continue**, or **Cancel**; canceled or failed saves do not switch investigations.
 - Select **Source** or its recording name to browse all channels in a read-only spreadsheet in the right pane, with sample numbers, timestamps, sticky column headings, and paged rows. This reads the project recording archive without replacing the active investigation.
 - Use the delete icon beside an investigation in the tree to remove it after confirmation. The active investigation cannot be deleted here.
-- Closed projects must first be opened under Projects.
+- Use the toolbar project menu to open or close projects and view their paths. Closing the active project ends the current session and warns that unsaved work will be lost. When no projects are open, the Investigations tree offers New and Open actions.
 - **Excel**, beside the bookmark list, downloads a workbook of the bookmarks. A draft is saved with the investigation as part of that download. Each bookmark is one sheet: title, note, sample, time, the channel values inside its window, and a line chart of those values. The chart uses the channels, axis pins, and the range visible on the chart. A zoom that leaves the bookmark sample outside that range keeps a short span, 40 samples before the bookmark and 10 after. Bookmarks without a saved view use the investigation's channels and that same short span. The original CSV stays the full recording.
 - **HTML report**, beside Excel, saves any unsaved investigation changes and downloads a standalone file with the breakpoint hit and its saved rule, or the replay position, along with charts and notes. The saved rule includes its comparison, threshold or expected value, and any hold, rate-of-change, or flatline settings. Composite rules show the AND or OR operator and list each condition. Open the file in a browser, including offline.
 - **Job**, beside Excel, downloads one sheet per channel on the chart. Each sheet is that channel for every sample in the recording, with a line chart. A draft is saved first so the sheets match the channels on screen.
@@ -136,14 +138,14 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 
 In MetricBreak, a **project** organizes your work. An **investigation** is what you save inside it, including the replay position, breakpoints, bookmarks, and notes.
 
-1. **Create or open a project.** Go to **Projects → New Project** and enter a name. To reopen a project, choose **Open** and select it from the projects folder. You can also choose an existing project or create one when you open a CSV without an active project.
+1. **Create or open a project.** Select the project name in the toolbar, choose **New project…**, and enter a name. To reopen a project, choose **Open project…** and select it from the projects folder. You can also choose an existing project or create one when you open a CSV without an active project.
 2. **Import the CSV.** Go to **Dashboard → Open CSV** and select your file. If the import wizard asks, confirm the timestamp column and format so replay uses the correct timing.
 3. **Select the channels to inspect.** In the CSV wizard, choose the signals you want, then select **Open investigation** to save them and open the Investigations explorer. You can also choose **Configure breakpoints** to set up a breakpoint before opening the recording. For a pump trip, start with pressure, flow rate, and pump count if those columns are available.
 4. **Add a breakpoint.** Open **Recordings**, choose **Add breakpoint**, and set a rule for what you’re looking for. For example, use **Rate of Change** to catch a sharp pressure drop, **Flatline** for one stuck sensor, or **Type → Frozen Row** to detect when every channel stops changing.
 5. **Run and inspect the hit.** Click **Find next hit** to jump to the next match. Use **Step backward** to inspect the samples leading up to it. Use **Previous hit** in the Breakpoints panel to jump to the earlier occurrence of the same rule.
 6. **Bookmark the evidence.** Zoom to the relevant chart window, then bookmark the hit or a nearby sample. Give it a short title and write down what you observed. The bookmark preserves the chart window and selected channels for that finding.
 7. **Save it to the project.** Click **Save as investigation**, choose your project in the **Project** dropdown, enter an **Investigation name**, and save. You can also choose **New project…** from that dropdown if you skipped step 1.
-8. **Resume or share.** Reopen the investigation from its project card in **Projects**. In **Investigations**, choose **HTML report** to share the hit, charts, and notes as a file someone can open in their browser.
+8. **Resume or share.** In **Investigations**, expand the project, select the investigation, and choose **Open investigation**. Choose **HTML report** to share the hit, charts, and notes as a file someone can open in their browser.
 
 ### Multi-file triage
 

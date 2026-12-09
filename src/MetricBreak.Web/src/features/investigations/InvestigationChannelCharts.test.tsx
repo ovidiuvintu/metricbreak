@@ -1,7 +1,9 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ThemeProvider } from "@mui/material/styles";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../shared/api/httpClient";
+import { createMetricBreakTheme } from "../../theme/theme";
 import { InvestigationChannelCharts } from "./InvestigationChannelCharts";
 
 vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
@@ -38,6 +40,21 @@ describe("investigation channel previews", () => {
     expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
     await userEvent.click(screen.getByRole("button", { name: "Pressure (bar)" }));
     expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: "pressure", channelName: "Pressure" });
+  });
+
+  it.each(["light", "dark"] as const)("uses electric cyan for selected chart underlines in %s mode", async (mode) => {
+    vi.mocked(apiRequest).mockResolvedValue(overview);
+    const theme = createMetricBreakTheme(mode);
+    render(<ThemeProvider theme={theme}><InvestigationChannelCharts sessionId="session" disabled={false} onSelect={vi.fn()} /></ThemeProvider>);
+
+    await userEvent.click(screen.getByRole("button", { name: "Charts" }));
+    const combined = await screen.findByRole("button", { name: "All selected channels" });
+    expect(combined).toHaveStyle({ borderBottomColor: "#38BDF8", borderBottomWidth: "2px" });
+
+    const channel = screen.getByRole("button", { name: "Pressure (bar)" });
+    await userEvent.click(channel);
+    expect(channel).toHaveStyle({ borderBottomColor: "#38BDF8", borderBottomWidth: "2px" });
+    expect(combined).toHaveStyle({ borderBottomWidth: "0px" });
   });
 
   it("ignores a late response from a previous investigation and shows errors", async () => {

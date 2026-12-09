@@ -35,6 +35,8 @@ interface WorkspaceContextValue {
   activeProject: ProjectSummary | null;
   projectInvestigations: InvestigationSummary[];
   projectInvestigationsLoading: boolean;
+  projectListRevision: number;
+  notifyProjectsChanged: () => void;
   investigationRequest: InvestigationOpenRequest | null;
   setRecordingSession: (
     sessionId: string,
@@ -79,6 +81,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [activeProject, setActiveProjectState] = useState<ProjectSummary | null>(null);
   const [projectInvestigations, setProjectInvestigations] = useState<InvestigationSummary[]>([]);
   const [projectInvestigationsLoading, setProjectInvestigationsLoading] = useState(false);
+  const [projectListRevision, setProjectListRevision] = useState(0);
+  const notifyProjectsChanged = useCallback(() => setProjectListRevision((value) => value + 1), []);
   const [investigationRequest, setInvestigationRequest] =
     useState<InvestigationOpenRequest | null>(null);
   const activeProjectRef = useRef<ProjectSummary | null>(null);
@@ -152,6 +156,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveProjectState(project);
       setProjectInvestigations([]);
       setProjectInvestigationsLoading(project !== null);
+      notifyProjectsChanged();
       commit((previous) => {
         const nextId = project?.projectId ?? null;
         const sameProject = (previous.projectId ?? null) === nextId;
@@ -162,7 +167,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return withProject(emptyWorkspaceContext(), project);
       });
     },
-    [commit],
+    [commit, notifyProjectsChanged],
   );
 
   const refreshProjectInvestigations = useCallback(async () => {
@@ -331,6 +336,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       activeProject,
       projectInvestigations,
       projectInvestigationsLoading,
+      projectListRevision,
+      notifyProjectsChanged,
       investigationRequest,
       setRecordingSession,
       setActiveInvestigation,
@@ -347,6 +354,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       activeProject,
       projectInvestigations,
       projectInvestigationsLoading,
+      projectListRevision,
+      notifyProjectsChanged,
       investigationRequest,
       setRecordingSession,
       setActiveInvestigation,

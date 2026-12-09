@@ -8,9 +8,9 @@
 
 ## 1. Create a project
 
-1. Open **Projects** and select **New Project**.
+1. Select the project name in the toolbar and choose **New project…**.
 2. Enter a **Project Name**, for example `Pump acceptance tests`.
-3. Select **Create Project** and confirm the project card appears. The project is created in the projects folder configured under **Settings → Projects**. The path is on the API machine; for Docker, it is inside the API container.
+3. Select **Create Project** and confirm the project appears in **Investigations**. The project is created in the projects folder configured under **Settings → Projects**. The path is on the API machine; for Docker, it is inside the API container.
 
 The project is an organizational container; an investigation is the saved work for a recording. You can create several investigations for different questions. Creating a project does not modify the source CSV.
 
@@ -46,7 +46,7 @@ You can also select **New project…** in the save dialog if you began investiga
 
 ## 5. Reopen and share
 
-1. Open **Projects** and find the project card. Select **Open** on the investigation. If the project is not open, choose **Open** on the Projects page and select it from the projects folder. To find projects in another folder, change the projects folder in Settings.
+1. Open **Investigations**, expand the project, select the investigation, and choose **Open investigation**. If the project is not open, choose **Open project…** from the toolbar project menu and select it from the projects folder. To find projects in another folder, change the projects folder in Settings.
 2. Verify that the recording, breakpoint, bookmarks, and notes are available. Select each bookmark and check the corresponding sample.
 3. On **Investigations**, select **HTML report** to download a standalone report with the saved evidence, charts, and notes. Select **Excel** for a workbook charting bookmark windows. Export can prompt you to save a draft or changes first.
 4. Review the report before sharing. Send the original recording or other source material separately when the recipient needs independent verification; the report is not a replacement for the source CSV.
