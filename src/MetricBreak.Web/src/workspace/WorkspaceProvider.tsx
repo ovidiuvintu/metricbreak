@@ -128,6 +128,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           investigationId: params.investigationId,
           investigationName: params.investigationName,
           projectId,
+          projectName: activeProjectRef.current?.projectName
+            ?? previous.projectName
+            ?? null,
         };
       });
     },
@@ -238,6 +241,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [activeProject?.projectId]);
+
+  useEffect(() => {
+    if (activeProjectRef.current || !context.projectId) return;
+
+    let cancelled = false;
+    void projectApi.getOpenProjects()
+      .then((projects) => {
+        if (cancelled) return;
+        const project = projects.find((item) => item.projectId === context.projectId) ?? null;
+        if (project) setActiveProject(project, { keepSession: true });
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [context.projectId, setActiveProject]);
 
   useEffect(() => {
     let cancelled = false;

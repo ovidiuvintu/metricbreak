@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Alert, Box, Button, CircularProgress, Collapse, Dialog, DialogActions,
-  DialogContent, DialogContentText, DialogTitle, IconButton, List, ListItemButton,
+  DialogContent,  DialogContentText, DialogTitle, IconButton, List, ListItemButton,
   ListItemText, Stack, TextField, Typography,
+
+
 } from "@mui/material";
 import { InvestigationChannelCharts, type ChartSelection } from "./InvestigationChannelCharts";
 import { InvestigationChartView } from "./InvestigationChartView";
@@ -11,6 +13,7 @@ import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
+import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import FindInPageOutlinedIcon from "@mui/icons-material/FindInPageOutlined";
 import AnalyticsOutlinedIcon from "@mui/icons-material/AnalyticsOutlined";
 import BookmarksOutlinedIcon from "@mui/icons-material/BookmarksOutlined";
@@ -49,12 +52,19 @@ interface InvestigationExplorerProps {
 const displayName = (item: InvestigationSummary) => item.investigationName || item.recordingName;
 const messageFor = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-function InvestigationFolder({ name, icon, children, onSelect }: { name: string; icon: ReactNode; children: ReactNode; onSelect?: () => void }) {
+function InvestigationFolder({ name, icon, children, onSelect, selected = false }: { name: string; icon: ReactNode; children: ReactNode; onSelect?: () => void; selected?: boolean }) {
   const [open, setOpen] = useState(false);
   return <Box sx={{ pl: 2 }}>
-    <Button aria-expanded={open} onClick={() => { setOpen((value) => !value); onSelect?.(); }}
+    <Button aria-expanded={open} aria-current={selected ? "true" : undefined} onClick={() => { setOpen((value) => !value); onSelect?.(); }}
       startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-      sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
+      sx={{
+        justifyContent: "start", textTransform: "none", color: "text.primary", borderRadius: 0.5,
+        borderLeft: selected ? 3 : 0, borderColor: "primary.main",
+        bgcolor: selected ? "action.selected" : "transparent",
+        pl: selected ? 1 : 1.375,
+        fontWeight: selected ? 600 : 400,
+        "&:hover": { bgcolor: selected ? "action.selected" : "action.hover" },
+      }}>
       <Box component="span" sx={{ display: "inline-flex", mr: 1 }}>{icon}</Box>{name}
     </Button>
     <Collapse in={open} unmountOnExit><Box sx={{ pl: 4 }}>{children}</Box></Collapse>
@@ -62,7 +72,7 @@ function InvestigationFolder({ name, icon, children, onSelect }: { name: string;
 }
 
 export function InvestigationExplorer({
-  children, activeInvestigationName = "Current investigation / draft", unsavedChanges = false, saveBusy = false, onSave,
+  children, activeInvestigationName = "Current investigation / draft", unsavedChanges = false,
   hasSession, activeInvestigationId, activeProjectId, busy, revision,
   sessionId, selectedChannelIds, breakpointPanel,
   onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged,
@@ -71,9 +81,11 @@ export function InvestigationExplorer({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ "": true });
   const [expandedInvestigations, setExpandedInvestigations] = useState<Record<string, boolean>>({});
   const [draftExpanded, setDraftExpanded] = useState(true);
-  const [query, setQuery] = useState("");
+  const [offlineExpanded, setOfflineExpanded] = useState(true);
+  const [projectQuery, setProjectQuery] = useState("");
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(activeProjectId);
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [selectionView, setSelectionView] = useState<"details" | "source" | "breakpoints" | "bookmarks">("details");
+  const [selectionView, setSelectionView] = useState<"details" | "source" | "breakpoints" | "bookmarks" | "charts">("details");
   const [chartSelection, setChartSelection] = useState<ChartSelection | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,6 +142,10 @@ export function InvestigationExplorer({
   }, [revision, refresh]);
 
   useEffect(() => {
+    if (activeProjectId) setSelectedProjectId(activeProjectId);
+  }, [activeProjectId]);
+
+  useEffect(() => {
     if (!selection || (selectionView !== "details" && selectionView !== "bookmarks" && selectionView !== "breakpoints")) return;
     let current = true;
     setDetail(null);
@@ -152,9 +168,6 @@ export function InvestigationExplorer({
     return () => { current = false; };
   }, [selection, selectionView, revision, refresh]);
 
-  const filtered = query.trim().toLowerCase();
-  const matches = (entry: Selection) => !filtered ||
-    `${displayName(entry.item)} ${entry.item.recordingName} ${entry.projectName}`.toLowerCase().includes(filtered);
   const isActive = hasSession && selection && selection.item.investigationId === activeInvestigationId &&
     selection.projectId === (activeProjectId ?? "");
 
@@ -208,8 +221,6 @@ export function InvestigationExplorer({
             {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
           </IconButton>}
           <ListItemButton
-            selected={selection?.projectId === entry.projectId && selection.item.investigationId === entry.item.investigationId}
-            aria-current={selection?.projectId === entry.projectId && selection.item.investigationId === entry.item.investigationId ? "true" : undefined}
             onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}
           >
             <FindInPageOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
@@ -227,19 +238,47 @@ export function InvestigationExplorer({
         </Box>
         {allowExpansion && open && <>
           <Box sx={{ pl: 2 }}>
-            <Button sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
+            <Button
+              aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? "true" : undefined}
+              sx={{
+                justifyContent: "start", textTransform: "none", color: "text.primary",
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 3 : 0,
+                borderColor: "primary.main", borderRadius: 0.5,
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 600 : 400,
+              }}
               onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>
               <AnalyticsOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Analysis
             </Button>
           </Box>
           <Box sx={{ pl: 2 }}>
-            <Button sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
+            <Button
+              aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? "true" : undefined}
+              sx={{
+                justifyContent: "start", textTransform: "none", color: "text.primary",
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 3 : 0,
+                borderColor: "primary.main", borderRadius: 0.5,
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 600 : 400,
+              }}
               onClick={() => { setChartSelection(null); setSelectionView("bookmarks"); setSelection(entry); }}>
               <BookmarksOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Bookmarks
             </Button>
           </Box>
           <Box sx={{ pl: 2 }}>
-            <Button disabled={busy} sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}
+            <Button
+              disabled={busy}
+              aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? "true" : undefined}
+              sx={{
+                justifyContent: "start", textTransform: "none", color: "text.primary",
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 3 : 0,
+                borderColor: "primary.main", borderRadius: 0.5,
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 600 : 400,
+              }}
               onClick={() => {
                 setChartSelection(null);
                 setSelectionView("breakpoints");
@@ -249,12 +288,24 @@ export function InvestigationExplorer({
             </Button>
           </Box>
           <InvestigationChannelCharts key={`${key}:${revision}:${refresh}`}
+            selected={Boolean(chartSelection && selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId)}
+            activeChartSelection={chartSelection && selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId ? chartSelection : null}
             sessionId={isCurrent ? sessionId ?? undefined : undefined} selectedChannelIds={isCurrent ? selectedChannelIds : undefined}
             investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy}
-            onSelect={(chart) => { setSelection(entry); setChartSelection(chart); }} />
-          <InvestigationFolder name="Source" icon={<DescriptionOutlinedIcon color="action" fontSize="small" />}
+            onSelect={(chart) => { setSelection(entry); setSelectionView("charts"); setChartSelection(chart); }} />
+          <InvestigationFolder name="Source" selected={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source"} icon={<DescriptionOutlinedIcon color="action" fontSize="small" />}
             onSelect={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>
-            <Button sx={{ textTransform: "none", overflowWrap: "anywhere" }} onClick={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>{entry.item.recordingName}</Button>
+            <Button
+              aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? "true" : undefined}
+              sx={{
+                textTransform: "none", overflowWrap: "anywhere", borderRadius: 0.5,
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 3 : 0,
+                borderColor: "primary.main",
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 600 : 400,
+              }}
+              onClick={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>{entry.item.recordingName}</Button>
           </InvestigationFolder>
         </>}
       </li>;
@@ -265,10 +316,26 @@ export function InvestigationExplorer({
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 2, p: { xs: 0.5, md: 1 }, overflow: "hidden" }}>
       <Box component="nav" aria-label="Investigation explorer" sx={{ flex: { xs: "0 1 auto", md: "0 0 360px" }, minHeight: 0, maxHeight: { xs: 320, md: "100%" }, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <Stack spacing={1} sx={{ flexShrink: 0, pb: 1 }}>
-          <Typography variant="h6">Investigations</Typography>
-          <TextField size="small" label="Search investigations" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <Button
+            fullWidth
+            onClick={() => setOfflineExpanded((value) => !value)}
+            aria-expanded={offlineExpanded}
+            startIcon={offlineExpanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+            sx={{ justifyContent: "flex-start", textTransform: "none", px: 0.5 }}
+          >
+            <CloudOffOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
+            Offline
+          </Button>
+          <TextField
+            size="small"
+            label="Search Projects"
+            value={projectQuery}
+            onChange={(event) => setProjectQuery(event.target.value)}
+            fullWidth
+          />
         </Stack>
         <Stack role="region" aria-label="Investigation tree items" spacing={1} sx={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}>
+          <Collapse in={offlineExpanded} sx={{ flexShrink: 0 }}>
           {hasSession && !activeInvestigationId && <>
             <Box sx={{ display: "flex", alignItems: "center" }}>
               <IconButton size="small" aria-label={`${draftExpanded ? "Collapse" : "Expand"} channels for current investigation`} aria-expanded={draftExpanded}
@@ -280,15 +347,34 @@ export function InvestigationExplorer({
           </>}
           {error && <Alert severity="error">{error}</Alert>}
           {loading && <CircularProgress size={24} aria-label="Loading investigations" />}
-          {groups.map((group) => {
-            const groupEntries = group.items.map((item) => ({ projectId: group.projectId, projectName: group.name, item })).filter(matches);
-            const expansionKey = filtered ? `search:${group.projectId}` : group.projectId;
-            const open = expanded[expansionKey] ?? (Boolean(filtered) || group.projectId === activeProjectId);
+          {groups
+            .filter((group) => group.name.toLowerCase().includes(projectQuery.trim().toLowerCase()))
+            .map((group) => {
+            const groupEntries = group.items.map((item) => ({ projectId: group.projectId, projectName: group.name, item }));
+            const expansionKey = group.projectId;
+            const open = expanded[expansionKey] ?? group.projectId === activeProjectId;
+            const isSelectedProject = selectedProjectId === group.projectId;
             return <Box component="section" aria-label={group.name} key={group.projectId} sx={{ flexShrink: 0 }}>
               <Box sx={{ position: "sticky", top: 0, zIndex: 1, bgcolor: "background.default" }}>
-                <Button fullWidth onClick={() => setExpanded((previous) => ({ ...previous, [expansionKey]: !open }))}
-                  aria-expanded={open} startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-                  sx={{ justifyContent: "flex-start", textTransform: "none" }}>
+                <Button fullWidth
+                  onClick={() => {
+                    setSelectedProjectId(group.projectId);
+                    setExpanded((previous) => ({ ...previous, [expansionKey]: !open }));
+                  }}
+                  aria-expanded={open}
+                  aria-current={isSelectedProject ? "true" : undefined}
+                  startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+                  sx={{
+                    justifyContent: "flex-start",
+                    textTransform: "none",
+                    borderLeft: isSelectedProject ? 3 : 0,
+                    borderColor: "primary.main",
+                    borderRadius: 0.5,
+                    bgcolor: isSelectedProject ? "action.selected" : "transparent",
+                    pl: isSelectedProject ? 1 : 1.375,
+                    fontWeight: isSelectedProject ? 600 : 400,
+                    "&:hover": { bgcolor: isSelectedProject ? "action.selected" : "action.hover" },
+                  }}>
                   <AccountTreeOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
                   {group.name}{group.error ? " (unavailable)" : ` (${group.items.length})`}
                 </Button>
@@ -297,27 +383,27 @@ export function InvestigationExplorer({
               {group.warning && <Alert severity="warning">{group.warning}</Alert>}
               <Collapse in={open}>
                 {!group.error && (groupEntries.length > 0 ? entries(groupEntries, true) :
-                  <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>{filtered ? "No matching investigations." : "No saved investigations."}</Typography>)}
+                  <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>No saved investigations.</Typography>)}
               </Collapse>
             </Box>;
           })}
+          {!loading && projectQuery.trim() && groups.every((group) =>
+            !group.name.toLowerCase().includes(projectQuery.trim().toLowerCase())) && (
+              <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>
+                No matching projects.
+              </Typography>
+            )}
+          </Collapse>
         </Stack>
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <Stack spacing={1} sx={{ flexShrink: 0, p: 1, borderBottom: 1, borderColor: "divider" }}>
-          <Typography role="status" variant="subtitle2">
-            {selection && !isActive ? `Preview · ${displayName(selection.item)} (read only)` : hasSession ? `Editing · ${activeInvestigationName}` : "No active investigation"}
-          </Typography>
-          {selection && !isActive && <Typography variant="caption" color="text.secondary">Previewing saved data does not change the active investigation. Open it to edit.</Typography>}
-          {hasSession && <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-            <Typography variant="body2" color={unsavedChanges ? "warning.main" : "text.secondary"}>
-              {unsavedChanges ? `Unsaved changes · ${activeInvestigationName}` : `${activeInvestigationId ? "Saved" : "Draft"} · ${activeInvestigationName}`}
+        {hasSession ? (
+          <Stack spacing={1} sx={{ flexShrink: 0, p: 1, borderBottom: 1, borderColor: "divider" }}>
+            <Typography role="status" variant="subtitle2">
+              Investigation - {activeInvestigationName}
             </Typography>
-            {onSave && <Button size="small" disabled={busy || saveBusy || (!unsavedChanges && Boolean(activeInvestigationId))} onClick={onSave}>{saveBusy ? "Saving…" : "Save investigation"}</Button>}
-            {(selection || chartSelection) && <Button size="small" onClick={() => { setChartSelection(null); setSelection(null); setSelectionView("details"); }}>Return to active investigation</Button>}
-          </Stack>}
-          {chartSelection && <Typography variant="caption" color="text.secondary">Read-only chart · {chartSelection.channelName ?? "All selected channels"}</Typography>}
-        </Stack>
+          </Stack>
+        ) : null}
         <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
         <Box sx={{ display: !chartSelection && (!selection || ((selectionView === "bookmarks" || selectionView === "details") && isActive)) ? "block" : "none" }}>
           {hasSession ? typeof children === "function" ? children(selectionView === "bookmarks" && isActive ? "bookmarks" : "analysis") : children
@@ -336,7 +422,6 @@ export function InvestigationExplorer({
             </li>)}</List>)}
         </Stack>}
         {selection && !chartSelection && selectionView === "breakpoints" && <Box sx={{ p: 1 }}>
-          <Typography variant="h6">{displayName(selection.item)}</Typography>
           {isActive ? breakpointPanel : <Stack spacing={1}>
             <Button variant="contained" disabled={busy} onClick={() => onOpenBreakpoints(selection.item.investigationId, selection.projectId)}>Open investigation to add or edit breakpoints</Button>
             {detailError && <Alert severity="error">{detailError}</Alert>}

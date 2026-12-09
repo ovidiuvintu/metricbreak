@@ -53,12 +53,10 @@ describe("investigation explorer", () => {
     expect(tree).toHaveStyle({ minHeight: "0", overflowY: "auto" });
     expect(tree).toContainElement(project);
     expect(within(tree).getByRole("button", { name: "Current investigation / draft" })).toBeVisible();
-    const heading = within(navigation).getByRole("heading", { name: "Investigations" });
-    expect(heading.parentElement).toHaveStyle({ flexShrink: "0" });
-    for (const control of [
-      heading,
-      within(navigation).getByRole("textbox", { name: "Search investigations" }),
-    ]) {
+    const offline = within(navigation).getByRole("button", { name: "Offline" });
+    expect(offline).toHaveAttribute("aria-expanded", "true");
+    expect(within(navigation).getByRole("textbox", { name: "Search Projects" })).toBeVisible();
+    for (const control of [offline]) {
       expect(tree).not.toContainElement(control);
     }
     expect(within(navigation).queryByRole("button", { name: "Open or manage projects" })).not.toBeInTheDocument();
@@ -83,22 +81,27 @@ describe("investigation explorer", () => {
 
   it("expands the active investigation into folders and shows the source", async () => {
     const user = userEvent.setup();
-    const { onOpen } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", sessionId: "session" });
+    const { onOpen } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", activeInvestigationName: "Flow review", sessionId: "session" });
     const project = await screen.findByRole("region", { name: "Pump tests" });
     expect(within(project).getByRole("button", { name: "Collapse investigation" })).toBeVisible();
     for (const name of ["Charts", "Source"]) {
       expect(within(project).getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
     }
     await user.click(within(project).getByRole("button", { name: "Source" }));
+    expect(within(project).getByRole("button", { name: "Source" })).toHaveAttribute("aria-current", "true");
+    expect(within(project).getByRole("button", { name: "Source" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(await screen.findByRole("table", { name: "Source recording data" })).toBeVisible();
     await user.click(within(project).getByRole("button", { name: "flow.csv" }));
     expect(screen.getByRole("heading", { name: "Source recording" })).toBeVisible();
     expect(screen.getByText("flow.csv · Read only")).toBeVisible();
     expect(onOpen).not.toHaveBeenCalled();
     await user.click(within(project).getByRole("button", { name: "Analysis" }));
+    expect(within(project).getByRole("button", { name: "Analysis" })).toHaveAttribute("aria-current", "true");
+    expect(within(project).getByRole("button", { name: "Analysis" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(screen.getByText("Active editor draft")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Investigation details" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Editing");
+    expect(screen.queryByText(/^Preview ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Investigation - Flow review");
   });
 
   it("shows saved bookmarks and opens their investigation for editing", async () => {
@@ -107,6 +110,8 @@ describe("investigation explorer", () => {
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
+    expect(within(project).getByRole("button", { name: "Bookmarks" })).toHaveAttribute("aria-current", "true");
+    expect(within(project).getByRole("button", { name: "Bookmarks" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(await screen.findByText("Before drop")).toBeVisible();
     expect(screen.getByText("Sample 10 · Check flow")).toBeVisible();
     expect(screen.getByText("Active editor draft")).not.toBeVisible();
@@ -144,6 +149,7 @@ describe("investigation explorer", () => {
     });
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
+    expect(screen.queryByRole("heading", { name: "Flow review" })).not.toBeInTheDocument();
     expect(screen.getByText("Pressure > 150")).toBeVisible();
     expect(screen.getByText("Active editor draft")).not.toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add breakpoint" }));
@@ -158,10 +164,20 @@ describe("investigation explorer", () => {
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
+    expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveAttribute("aria-current", "true");
+    await user.click(within(project).getByRole("button", { name: "Charts" }));
+    expect(within(project).getByRole("button", { name: "Breakpoints" })).not.toHaveAttribute("aria-current");
+    expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveStyle({ borderLeftWidth: "0px" });
+    expect(within(project).getByRole("button", { name: "Charts" })).toHaveAttribute("aria-current", "true");
+    expect(within(project).getByRole("button", { name: "Charts" })).toHaveStyle({ borderLeftWidth: "3px" });
+    await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
+    expect(within(project).getByRole("button", { name: "Charts" })).not.toHaveAttribute("aria-current");
+    expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveAttribute("aria-current", "true");
     expect(onOpenBreakpoints).not.toHaveBeenCalled();
     expect(screen.queryByText("Breakpoint editor")).not.toBeInTheDocument();
     expect(await screen.findByText("No breakpoints configured.")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Preview · Flow review (read only)");
+    expect(screen.queryByRole("heading", { name: "Flow review" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Investigation - Current investigation / draft");
     await user.click(screen.getByRole("button", { name: "Open investigation to add or edit breakpoints" }));
     expect(onOpenBreakpoints).toHaveBeenCalledWith("p1", "p");
   });
@@ -182,16 +198,41 @@ describe("investigation explorer", () => {
     expect(screen.getByText("Active editor draft")).toBeVisible();
   });
 
-  it("searches project entries and exports the selected saved version", async () => {
+  it("always highlights the active project", async () => {
+    const user = userEvent.setup();
+    vi.mocked(projectApi.getOpenProjects).mockResolvedValue([
+      { projectId: "p", projectName: "Pump tests", rootPath: "C:\\Pump", investigationCount: 1 },
+      { projectId: "q", projectName: "Another project", rootPath: "C:\\Other", investigationCount: 0 },
+    ]);
+    vi.mocked(investigationApi.listProjectInvestigations).mockImplementation(async (projectId) =>
+      ({ investigations: projectId === "p" ? [projectItem] : [] }));
+
+    renderExplorer({ activeProjectId: "p" });
+    await screen.findByRole("region", { name: "Pump tests" });
+    const pumpButton = screen.getByRole("button", { name: /^Pump tests \(/ });
+    expect(pumpButton).toHaveAttribute("aria-current", "true");
+
+    await user.click(screen.getByRole("button", { name: /^Another project \(/ }));
+    const anotherButton = screen.getByRole("button", { name: /^Another project \(/ });
+    expect(anotherButton).toHaveAttribute("aria-current", "true");
+    expect(pumpButton).not.toHaveAttribute("aria-current");
+  });
+
+  it("filters projects by name", async () => {
     const user = userEvent.setup();
     renderExplorer();
     await screen.findByRole("region", { name: "Pump tests" });
-    await user.type(screen.getByRole("textbox", { name: "Search investigations" }), "flow");
+    await user.type(screen.getByRole("textbox", { name: "Search Projects" }), "missing");
+    expect(screen.queryByRole("region", { name: "Pump tests" })).not.toBeInTheDocument();
+    expect(screen.getByText("No matching projects.")).toBeVisible();
+  });
+
+  it("previews a project entry and exports the selected saved version", async () => {
+    const user = userEvent.setup();
+    renderExplorer();
+    await screen.findByRole("region", { name: "Pump tests" });
     const project = screen.getByRole("region", { name: "Pump tests" });
-    const groupButton = within(project).getByRole("button", { name: /^Pump tests \(/ });
-    await user.click(groupButton);
-    expect(groupButton).toHaveAttribute("aria-expanded", "false");
-    await user.click(groupButton);
+    await user.click(within(project).getByRole("button", { name: /^Pump tests \(/ }));
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
     await screen.findByText("Before drop");
     await user.click(screen.getByRole("button", { name: "Excel" }));
@@ -265,13 +306,12 @@ describe("investigation explorer", () => {
     await user.click(within(project).getByRole("button", { name: /Pump tests/ }));
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
     expect(await screen.findByText("Flow dropped")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Preview · Flow review (read only)");
-    expect(screen.getByText("Unsaved changes · Pressure draft")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Save investigation" }));
-    expect(onSave).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "Return to active investigation" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Investigation - Pressure draft");
+    expect(screen.queryByRole("button", { name: "Save investigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Return to active investigation" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Current investigation / draft" }));
     expect(screen.getByRole("textbox", { name: "Draft notes" })).toHaveValue("Keep my changes");
-    expect(screen.getByRole("status")).toHaveTextContent("Editing · Pressure draft");
+    expect(screen.getByRole("status")).toHaveTextContent("Investigation - Pressure draft");
   });
 
   it("switches the active editor directly between Analysis and Bookmarks", async () => {
@@ -295,8 +335,9 @@ describe("investigation explorer", () => {
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Charts" }));
     expect(await screen.findByText("Chart: All selected channels")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Preview · Flow review (read only)");
-    expect(screen.getByText("Unsaved changes · Pressure draft")).toBeVisible();
+    expect(screen.queryByText(/^Read-only chart ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Investigation - Pressure draft");
+    expect(screen.queryByText("Unsaved changes · Pressure draft")).not.toBeInTheDocument();
   });
 
   it("previews saved breakpoint rules without opening another investigation", async () => {
@@ -314,9 +355,9 @@ describe("investigation explorer", () => {
     expect(onOpenBreakpoints).not.toHaveBeenCalled();
   });
 
-  it("does not mark an unsaved draft as saved", () => {
+  it("does not show a secondary draft status toolbar", () => {
     renderExplorer();
-    expect(screen.getByText("Draft · Current investigation / draft")).toBeVisible();
+    expect(screen.queryByText("Draft · Current investigation / draft")).not.toBeInTheDocument();
     expect(screen.queryByText(/^Saved ·/)).not.toBeInTheDocument();
   });
 

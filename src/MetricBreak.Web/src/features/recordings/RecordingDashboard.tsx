@@ -1717,16 +1717,6 @@ export function RecordingDashboard({
       || isInvestigationUiDirty();
   }, [pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
 
-  useEffect(() => {
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasUnsavedInvestigationWork()) return;
-      event.preventDefault();
-      event.returnValue = "Evidence in this investigation is not saved yet.";
-    };
-    window.addEventListener("beforeunload", warnBeforeUnload);
-    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [hasUnsavedInvestigationWork]);
-
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
@@ -2424,7 +2414,7 @@ export function RecordingDashboard({
     <InvestigationExplorer
       hasSession={Boolean(session)}
       activeInvestigationId={context.investigationId ?? null}
-      activeProjectId={savedProjectId}
+      activeProjectId={savedProjectId ?? activeProject?.projectId ?? null}
       busy={navigationBusy}
       revision={bookmarkRevision}
       activeInvestigationName={investigationName || DRAFT_INVESTIGATION_LABEL}
