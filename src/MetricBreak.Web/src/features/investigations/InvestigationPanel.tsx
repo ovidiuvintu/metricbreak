@@ -646,7 +646,7 @@ export function InvestigationPanel({
 
     return (
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
-            <Typography variant="subtitle2">{view === "bookmarks" ? "Bookmarks" : "Investigation"}</Typography>
+            {view === "bookmarks" && <Typography variant="subtitle2">Bookmarks</Typography>}
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.

@@ -17,6 +17,7 @@ export interface ChartSelection {
 }
 
 interface Props {
+  selected?: boolean;
   sessionId?: string;
   selectedChannelIds?: string[];
   investigationId?: string;
@@ -25,7 +26,7 @@ interface Props {
   disabled: boolean;
 }
 
-export function InvestigationChannelCharts({ sessionId, selectedChannelIds, investigationId, projectId, onSelect, disabled }: Props) {
+export function InvestigationChannelCharts({ selected = false, sessionId, selectedChannelIds, investigationId, projectId, onSelect, disabled }: Props) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,12 +51,15 @@ export function InvestigationChannelCharts({ sessionId, selectedChannelIds, inve
   }, [url]);
 
   return <Stack sx={{ pl: 2 }}>
-    <Button disabled={disabled} aria-expanded={expanded} onClick={() => {
+    <Button disabled={disabled} aria-expanded={expanded} aria-current={selected ? "true" : undefined} onClick={() => {
       setExpanded((value) => !value);
       onSelect({ url, channelId: null, channelName: null });
     }}
       startIcon={expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-      sx={{ justifyContent: "start", textTransform: "none", color: "text.primary" }}>
+      sx={{
+        justifyContent: "start", textTransform: "none", color: "text.primary", borderRadius: 0,
+        borderBottom: selected ? 2 : 0, borderColor: "primary.main",
+      }}>
       <ShowChartIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Charts
     </Button>
     <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>

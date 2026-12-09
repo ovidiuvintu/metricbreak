@@ -2424,7 +2424,7 @@ export function RecordingDashboard({
     <InvestigationExplorer
       hasSession={Boolean(session)}
       activeInvestigationId={context.investigationId ?? null}
-      activeProjectId={savedProjectId}
+      activeProjectId={savedProjectId ?? activeProject?.projectId ?? null}
       busy={navigationBusy}
       revision={bookmarkRevision}
       activeInvestigationName={investigationName || DRAFT_INVESTIGATION_LABEL}
