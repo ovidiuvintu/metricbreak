@@ -4,6 +4,11 @@ import { fileURLToPath } from "node:url";
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 
 test.beforeEach(async ({ request }, testInfo) => {
+  const openProjects = await request.get("/api/projects/open");
+  expect(openProjects.ok()).toBe(true);
+  for (const project of await openProjects.json() as { projectId: string }[]) {
+    expect((await request.post(`/api/projects/${project.projectId}/close`)).ok()).toBe(true);
+  }
   const response = await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } });
   expect(response.ok()).toBe(true);
 });
@@ -183,6 +188,7 @@ test("manages breakpoints from the investigation tree for active and saved inves
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     await savedProject.getByRole("button", { name: "Expand investigation", exact: true }).click();
     await savedProject.getByRole("button", { name: "Breakpoints", exact: true }).click();
+    await expect(reopened.getByRole("status")).toHaveCount(0);
     await expect(reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" })).toBeVisible();
     await expect(reopened.getByText("Pressure · Greater Than · 150")).toBeVisible();
     await reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" }).click();
@@ -243,6 +249,7 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await otherRow.getByRole("button", { name: "Analysis", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Other review", exact: true })).toBeVisible();
   await expect(page.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Investigation - Edited pressure");
   await expect(page.getByText("Other saved notes", { exact: true })).toBeVisible();
   await expect(activeRow.getByText("Editing · Unsaved changes", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Open investigation", exact: true }).click();
@@ -265,6 +272,7 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await save.getByRole("button", { name: "Save investigation", exact: true }).click();
   await expect(save.getByRole("alert")).toContainText("Save failed");
   await expect(page.getByRole("heading", { name: "Other review", exact: true, includeHidden: true })).toHaveCount(1);
+  await expect(page.getByRole("status", { includeHidden: true })).toHaveText("Investigation - Edited pressure");
   await save.getByRole("button", { name: "Save investigation", exact: true }).click();
   await expect(save).toBeHidden();
   await expect(page.getByRole("status")).toHaveText("Investigation - Other review");

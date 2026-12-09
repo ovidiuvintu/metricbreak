@@ -7,6 +7,11 @@ const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta
 const investigationName = `E2E pressure investigation ${Date.now()}`;
 
 test.beforeEach(async ({ request }, testInfo) => {
+  const openProjects = await request.get("/api/projects/open");
+  expect(openProjects.ok()).toBe(true);
+  for (const project of await openProjects.json() as { projectId: string }[]) {
+    expect((await request.post(`/api/projects/${project.projectId}/close`)).ok()).toBe(true);
+  }
   const response = await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } });
   expect(response.ok()).toBe(true);
 });
@@ -149,6 +154,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await project.getByRole("button", { name: alternateName, exact: true }).click();
   await expect(page.getByRole("heading", { name: alternateName, exact: true })).toBeVisible();
   await expect(page.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   const unsavedDialog = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
   await expect(unsavedDialog).toBeVisible();
