@@ -91,7 +91,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(reopened.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
   await reopened.getByRole("button", { name: "Open investigation", exact: true }).click();
 
-  await expect(reopened.getByRole("status")).toHaveText(`Editing · ${investigationName}`);
+  await expect(reopened.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await expect(reopened.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(investigationName);
   await savedProject.getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(reopened.getByRole("heading", { name: "Bookmarks (1)", exact: true })).toBeVisible();
@@ -110,9 +110,9 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(page.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
   await page.getByRole("button", { name: "Investigations" }).click();
   await page.getByRole("region", { name: "Pressure project" }).getByRole("button", { name: new RegExp(`^${investigationName}`) }).click();
-  await expect(page.getByRole("status")).toHaveText(`Editing · ${investigationName}`);
+  await expect(page.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(investigationName);
-  await expect(page.getByRole("button", { name: "Save investigation", exact: true })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Pressure project" }).getByRole("button", { name: new RegExp(`^${investigationName} Editing`) })).not.toContainText("Unsaved changes");
   await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
   await page.getByRole("region", { name: "Pressure project" }).getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bookmarks (1)", exact: true })).toBeVisible();
@@ -146,7 +146,8 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
   await project.getByRole("button", { name: alternateName, exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText(`Preview · ${alternateName} (read only)`);
+  await expect(page.getByRole("heading", { name: alternateName, exact: true })).toBeVisible();
+  await expect(page.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   const unsavedDialog = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
   await expect(unsavedDialog).toBeVisible();
@@ -154,7 +155,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(unsavedDialog).toHaveCount(0);
   await page.getByRole("button", { name: "Open investigation", exact: true }).click();
   await unsavedDialog.getByRole("button", { name: "Discard and continue" }).click();
-  await expect(page.getByRole("status")).toHaveText(`Editing · ${alternateName}`);
+  await expect(page.getByRole("status")).toHaveText(`Investigation - ${alternateName}`);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(alternateName);
 });
 
@@ -221,7 +222,7 @@ test("explores and reopens an investigation in an open project", async ({ page }
   const rowToggle = projectRow.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
   if (await rowToggle.getAttribute("aria-expanded") === "false") await rowToggle.click();
   await projectRow.getByRole("button", { name: "Analysis", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Editing · Project pressure review");
+  await expect(page.getByRole("status")).toHaveText("Investigation - Project pressure review");
   await expect(page.getByRole("textbox", { name: "Description / notes" })).toHaveValue("Pressure evidence");
   await projectRow.getByRole("button", { name: "Charts", exact: true }).click();
   await projectRow.getByRole("button", { name: /^Pressure/ }).click();
