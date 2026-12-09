@@ -33,6 +33,8 @@ describe("investigation channel previews", () => {
       expect(within(screen.getByRole("button", { name })).getByTestId("ShowChartIcon")).toHaveAttribute("aria-hidden", "true");
     }
     await userEvent.click(screen.getByRole("button", { name: "All selected channels" }));
+    expect(screen.getByRole("button", { name: "All selected channels" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("button", { name: "All selected channels" })).toHaveStyle({ borderBottomWidth: "2px" });
     expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
     await userEvent.click(screen.getByRole("button", { name: "Pressure (bar)" }));
     expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: "pressure", channelName: "Pressure" });

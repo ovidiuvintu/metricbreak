@@ -18,6 +18,7 @@ export interface ChartSelection {
 
 interface Props {
   selected?: boolean;
+  activeChartSelection?: ChartSelection | null;
   sessionId?: string;
   selectedChannelIds?: string[];
   investigationId?: string;
@@ -26,11 +27,13 @@ interface Props {
   disabled: boolean;
 }
 
-export function InvestigationChannelCharts({ selected = false, sessionId, selectedChannelIds, investigationId, projectId, onSelect, disabled }: Props) {
+export function InvestigationChannelCharts({ selected = false, activeChartSelection = null, sessionId, selectedChannelIds, investigationId, projectId, onSelect, disabled }: Props) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [localChartSelection, setLocalChartSelection] = useState<ChartSelection | null>(null);
+  const currentChartSelection = activeChartSelection ?? localChartSelection;
   const ids = (selectedChannelIds ?? []).join(",");
   const url = sessionId
     ? `/api/sessions/${encodeURIComponent(sessionId)}/channel-overview?channelIds=${encodeURIComponent(ids)}`
@@ -53,21 +56,49 @@ export function InvestigationChannelCharts({ selected = false, sessionId, select
   return <Stack sx={{ pl: 2 }}>
     <Button disabled={disabled} aria-expanded={expanded} aria-current={selected ? "true" : undefined} onClick={() => {
       setExpanded((value) => !value);
-      onSelect({ url, channelId: null, channelName: null });
+      const chart = { url, channelId: null, channelName: null };
+      setLocalChartSelection(chart);
+      onSelect(chart);
     }}
       startIcon={expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{
-        justifyContent: "start", textTransform: "none", color: "text.primary", borderRadius: 0,
-        borderBottom: selected ? 2 : 0, borderColor: "primary.main",
+        justifyContent: "start", textTransform: "none", color: "text.primary", borderRadius: 0.5,
+        borderLeft: selected ? 3 : 0, borderColor: "primary.main",
+        bgcolor: selected ? "action.selected" : "transparent",
+        pl: selected ? 1 : 1.375,
+        fontWeight: selected ? 600 : 400,
+        "&:hover": { bgcolor: selected ? "action.selected" : "action.hover" },
       }}>
       <ShowChartIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Charts
     </Button>
     <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>
       {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
         !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
-          <Button disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => onSelect({ url, channelId: null, channelName: null })} sx={{ justifyContent: "start", textTransform: "none" }}>All selected channels</Button>
-          {overview.channels.map((channel) => <Button key={channel.channelId} disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => onSelect({ url, channelId: channel.channelId, channelName: channel.name })}
-            sx={{ justifyContent: "start", textTransform: "none" }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>)}
+          <Button disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => {
+              const chart = { url, channelId: null, channelName: null };
+              setLocalChartSelection(chart);
+              onSelect(chart);
+            }}
+            aria-current={currentChartSelection?.channelId === null ? "true" : undefined}
+            sx={{
+              justifyContent: "start", textTransform: "none", borderRadius: 0,
+              borderBottom: currentChartSelection?.channelId === null ? 2 : 0, borderColor: "secondary.main",
+              fontWeight: currentChartSelection?.channelId === null ? 600 : 400,
+            }}>All selected channels</Button>
+          {overview.channels.map((channel) => {
+            const isSelected = currentChartSelection?.channelId === channel.channelId;
+            return <Button key={channel.channelId} disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => {
+              const chart = { url, channelId: channel.channelId, channelName: channel.name };
+              setLocalChartSelection(chart);
+              onSelect(chart);
+            }}
+              aria-current={isSelected ? "true" : undefined}
+              sx={{
+                justifyContent: "start", textTransform: "none", borderRadius: 0,
+                borderBottom: isSelected ? 2 : 0, borderColor: "secondary.main",
+                fontWeight: isSelected ? 600 : 400,
+              }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>;
+          })}
         </>}
     </Stack></Collapse>
   </Stack>;

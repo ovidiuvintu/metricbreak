@@ -1717,16 +1717,6 @@ export function RecordingDashboard({
       || isInvestigationUiDirty();
   }, [pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
 
-  useEffect(() => {
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasUnsavedInvestigationWork()) return;
-      event.preventDefault();
-      event.returnValue = "Evidence in this investigation is not saved yet.";
-    };
-    window.addEventListener("beforeunload", warnBeforeUnload);
-    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [hasUnsavedInvestigationWork]);
-
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);

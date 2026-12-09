@@ -58,8 +58,12 @@ function InvestigationFolder({ name, icon, children, onSelect, selected = false 
     <Button aria-expanded={open} aria-current={selected ? "true" : undefined} onClick={() => { setOpen((value) => !value); onSelect?.(); }}
       startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{
-        justifyContent: "start", textTransform: "none", color: "text.primary", borderRadius: 0,
-        borderBottom: selected ? 2 : 0, borderColor: "primary.main",
+        justifyContent: "start", textTransform: "none", color: "text.primary", borderRadius: 0.5,
+        borderLeft: selected ? 3 : 0, borderColor: "primary.main",
+        bgcolor: selected ? "action.selected" : "transparent",
+        pl: selected ? 1 : 1.375,
+        fontWeight: selected ? 600 : 400,
+        "&:hover": { bgcolor: selected ? "action.selected" : "action.hover" },
       }}>
       <Box component="span" sx={{ display: "inline-flex", mr: 1 }}>{icon}</Box>{name}
     </Button>
@@ -238,8 +242,11 @@ export function InvestigationExplorer({
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? "true" : undefined}
               sx={{
                 justifyContent: "start", textTransform: "none", color: "text.primary",
-                borderBottom: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 2 : 0,
-                borderColor: "primary.main", borderRadius: 0,
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 3 : 0,
+                borderColor: "primary.main", borderRadius: 0.5,
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? 600 : 400,
               }}
               onClick={() => { setChartSelection(null); setSelectionView("details"); setSelection(entry); }}>
               <AnalyticsOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Analysis
@@ -250,8 +257,11 @@ export function InvestigationExplorer({
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? "true" : undefined}
               sx={{
                 justifyContent: "start", textTransform: "none", color: "text.primary",
-                borderBottom: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 2 : 0,
-                borderColor: "primary.main", borderRadius: 0,
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 3 : 0,
+                borderColor: "primary.main", borderRadius: 0.5,
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? 600 : 400,
               }}
               onClick={() => { setChartSelection(null); setSelectionView("bookmarks"); setSelection(entry); }}>
               <BookmarksOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Bookmarks
@@ -263,8 +273,11 @@ export function InvestigationExplorer({
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? "true" : undefined}
               sx={{
                 justifyContent: "start", textTransform: "none", color: "text.primary",
-                borderBottom: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 2 : 0,
-                borderColor: "primary.main", borderRadius: 0,
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 3 : 0,
+                borderColor: "primary.main", borderRadius: 0.5,
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? 600 : 400,
               }}
               onClick={() => {
                 setChartSelection(null);
@@ -276,6 +289,7 @@ export function InvestigationExplorer({
           </Box>
           <InvestigationChannelCharts key={`${key}:${revision}:${refresh}`}
             selected={Boolean(chartSelection && selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId)}
+            activeChartSelection={chartSelection && selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId ? chartSelection : null}
             sessionId={isCurrent ? sessionId ?? undefined : undefined} selectedChannelIds={isCurrent ? selectedChannelIds : undefined}
             investigationId={entry.item.investigationId} projectId={entry.projectId} disabled={busy}
             onSelect={(chart) => { setSelection(entry); setSelectionView("charts"); setChartSelection(chart); }} />
@@ -284,9 +298,12 @@ export function InvestigationExplorer({
             <Button
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? "true" : undefined}
               sx={{
-                textTransform: "none", overflowWrap: "anywhere", borderRadius: 0,
-                borderBottom: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 2 : 0,
+                textTransform: "none", overflowWrap: "anywhere", borderRadius: 0.5,
+                borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 3 : 0,
                 borderColor: "primary.main",
+                bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? "action.selected" : "transparent",
+                pl: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 1 : 1.375,
+                fontWeight: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 600 : 400,
               }}
               onClick={() => { setChartSelection(null); setSelectionView("source"); setSelection(entry); }}>{entry.item.recordingName}</Button>
           </InvestigationFolder>
@@ -350,7 +367,12 @@ export function InvestigationExplorer({
                   sx={{
                     justifyContent: "flex-start",
                     textTransform: "none",
+                    borderLeft: isSelectedProject ? 3 : 0,
+                    borderColor: "primary.main",
+                    borderRadius: 0.5,
                     bgcolor: isSelectedProject ? "action.selected" : "transparent",
+                    pl: isSelectedProject ? 1 : 1.375,
+                    fontWeight: isSelectedProject ? 600 : 400,
                     "&:hover": { bgcolor: isSelectedProject ? "action.selected" : "action.hover" },
                   }}>
                   <AccountTreeOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />

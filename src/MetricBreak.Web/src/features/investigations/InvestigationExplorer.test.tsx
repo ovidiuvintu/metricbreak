@@ -89,7 +89,7 @@ describe("investigation explorer", () => {
     }
     await user.click(within(project).getByRole("button", { name: "Source" }));
     expect(within(project).getByRole("button", { name: "Source" })).toHaveAttribute("aria-current", "true");
-    expect(within(project).getByRole("button", { name: "Source" })).toHaveStyle({ borderBottomWidth: "2px" });
+    expect(within(project).getByRole("button", { name: "Source" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(await screen.findByRole("table", { name: "Source recording data" })).toBeVisible();
     await user.click(within(project).getByRole("button", { name: "flow.csv" }));
     expect(screen.getByRole("heading", { name: "Source recording" })).toBeVisible();
@@ -97,7 +97,7 @@ describe("investigation explorer", () => {
     expect(onOpen).not.toHaveBeenCalled();
     await user.click(within(project).getByRole("button", { name: "Analysis" }));
     expect(within(project).getByRole("button", { name: "Analysis" })).toHaveAttribute("aria-current", "true");
-    expect(within(project).getByRole("button", { name: "Analysis" })).toHaveStyle({ borderBottomWidth: "2px" });
+    expect(within(project).getByRole("button", { name: "Analysis" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(screen.getByText("Active editor draft")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Investigation details" })).not.toBeInTheDocument();
     expect(screen.queryByText(/^Preview ·/)).not.toBeInTheDocument();
@@ -111,7 +111,7 @@ describe("investigation explorer", () => {
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
     expect(within(project).getByRole("button", { name: "Bookmarks" })).toHaveAttribute("aria-current", "true");
-    expect(within(project).getByRole("button", { name: "Bookmarks" })).toHaveStyle({ borderBottomWidth: "2px" });
+    expect(within(project).getByRole("button", { name: "Bookmarks" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(await screen.findByText("Before drop")).toBeVisible();
     expect(screen.getByText("Sample 10 · Check flow")).toBeVisible();
     expect(screen.getByText("Active editor draft")).not.toBeVisible();
@@ -167,8 +167,9 @@ describe("investigation explorer", () => {
     expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveAttribute("aria-current", "true");
     await user.click(within(project).getByRole("button", { name: "Charts" }));
     expect(within(project).getByRole("button", { name: "Breakpoints" })).not.toHaveAttribute("aria-current");
-    expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveStyle({ borderBottomWidth: "0px" });
+    expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveStyle({ borderLeftWidth: "0px" });
     expect(within(project).getByRole("button", { name: "Charts" })).toHaveAttribute("aria-current", "true");
+    expect(within(project).getByRole("button", { name: "Charts" })).toHaveStyle({ borderLeftWidth: "3px" });
     await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
     expect(within(project).getByRole("button", { name: "Charts" })).not.toHaveAttribute("aria-current");
     expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveAttribute("aria-current", "true");

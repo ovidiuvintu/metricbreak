@@ -1,9 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AppBar,
-  Box,
   Breadcrumbs,
-  Button,
   Divider,
   IconButton,
   Menu,
@@ -14,8 +12,6 @@ import {
 } from "@mui/material";
 
 import MenuIcon from "@mui/icons-material/Menu";
-import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
-
 import { useTheme } from "@mui/material/styles";
 
 import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
@@ -43,13 +39,25 @@ export function AppToolbar({
     activeProject,
     projectInvestigations,
     setActiveProject,
-    requestOpenInvestigation,
   } = useWorkspace();
   const [projectMenuAnchor, setProjectMenuAnchor] = useState<HTMLElement | null>(null);
-  const [investigationMenuAnchor, setInvestigationMenuAnchor] = useState<HTMLElement | null>(null);
   const [openProjects, setOpenProjects] = useState<ProjectSummary[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void projectApi.getOpenProjects()
+      .then((projects) => {
+        if (!cancelled) setOpenProjects(projects);
+      })
+      .catch(() => {
+        if (!cancelled) setOpenProjects(activeProject ? [activeProject] : []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProject]);
 
   const openProjectMenu = async (anchor: HTMLElement) => {
     setProjectMenuAnchor(anchor);
@@ -59,6 +67,16 @@ export function AppToolbar({
       setOpenProjects(activeProject ? [activeProject] : []);
     }
   };
+
+  const restoredProject = context.projectId
+    ? openProjects.find((project) => project.projectId === context.projectId)
+    : null;
+  const projectLabel =
+    activeProject?.projectName?.trim()
+    || context.projectName?.trim()
+    || restoredProject?.projectName?.trim()
+    || (openProjects.length === 1 ? openProjects[0].projectName?.trim() : null)
+    || null;
 
   const investigationLabel =
     context.investigationName?.trim()
@@ -93,39 +111,28 @@ export function AppToolbar({
           <Typography variant="h6" sx={{ fontWeight: 700, color: "primary.main" }}>
             MetricBreak
           </Typography>
-          <Button
-            color="inherit"
-            size="small"
-            endIcon={<ArrowDropDownIcon />}
+          <Typography
+            component="button"
+            role="status"
             onClick={(event) => void openProjectMenu(event.currentTarget)}
-            aria-haspopup="menu"
-            aria-label={activeProject ? `Active project ${activeProject.projectName}` : "Select a project"}
-            sx={{ textTransform: "none", maxWidth: { xs: 140, sm: 240 }, fontWeight: 600 }}
+            aria-label={`Project - ${projectLabel ?? "Select project"}${investigationLabel ? `, Investigation - ${investigationLabel}` : ""}`}
+            sx={{
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              fontSize: 14,
+              fontWeight: 600,
+              border: 0,
+              bgcolor: "transparent",
+              color: "inherit",
+              cursor: "pointer",
+              p: 0,
+            }}
           >
-            <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {activeProject?.projectName ?? "Select project"}
-            </Box>
-          </Button>
-          {investigationLabel && (
-            <Button
-              color="inherit"
-              size="small"
-              endIcon={<ArrowDropDownIcon />}
-              onClick={(event) => setInvestigationMenuAnchor(event.currentTarget)}
-              aria-haspopup="menu"
-              aria-label={`Active investigation ${investigationLabel}`}
-              sx={{
-                textTransform: "none",
-                maxWidth: { xs: 120, sm: 280 },
-                color: "text.secondary",
-                display: { xs: "none", sm: "inline-flex" },
-              }}
-            >
-              <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {investigationLabel}
-              </Box>
-            </Button>
-          )}
+            Project - {projectLabel ?? "Select project"}
+            {investigationLabel && ` / Investigation - ${investigationLabel}`}
+          </Typography>
         </Breadcrumbs>
 
         <Tooltip title={isDark ? "Switch to light mode" : "Switch to dark mode"}>
@@ -168,30 +175,6 @@ export function AppToolbar({
         <MenuItem onClick={() => { setProjectMenuAnchor(null); setCreateOpen(true); }}>
           New project…
         </MenuItem>
-      </Menu>
-
-      <Menu
-        anchorEl={investigationMenuAnchor}
-        open={Boolean(investigationMenuAnchor)}
-        onClose={() => setInvestigationMenuAnchor(null)}
-      >
-        {projectInvestigations.length === 0 && (
-          <MenuItem disabled>No investigations in this project</MenuItem>
-        )}
-        {projectInvestigations.map((investigation) => (
-          <MenuItem
-            key={investigation.investigationId}
-            selected={investigation.investigationId === context.investigationId}
-            onClick={() => {
-              setInvestigationMenuAnchor(null);
-              if (investigation.investigationId !== context.investigationId) {
-                requestOpenInvestigation(investigation.investigationId);
-              }
-            }}
-          >
-            {investigation.investigationName?.trim() || investigation.recordingName}
-          </MenuItem>
-        ))}
       </Menu>
 
       <OpenProjectDialog
