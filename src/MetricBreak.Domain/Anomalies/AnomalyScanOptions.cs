@@ -36,4 +36,8 @@ public sealed class AnomalyScanOptions
     public double SamplingGapMultiplier { get; }
     public int SpikeBaselineWindowSize { get; }
     public int SpikeMinimumBaselineSamplesPerSide { get; }
+
+    public int FlatlineVariabilityWindowSize => 32;
+    public int FlatlineMinimumChangedSamples => 6;
+    public double FlatlineToleranceFraction => 0.02;
 }
