@@ -5,6 +5,7 @@ using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
 using MetricBreak.Api.Workspaces;
+using MetricBreak.Domain.Anomalies;
 using MetricBreak.Ingestion.Csv;
 using Microsoft.AspNetCore.Http.Features;
 using Scalar.AspNetCore;
@@ -25,6 +26,7 @@ builder.Services.Configure<FormOptions>(options =>
 });
 
 builder.Services.AddSingleton<ReplaySessionManager>();
+builder.Services.AddSingleton<AnomalyScanner>();
 builder.Services.AddSingleton<WorkspaceReset>();
 builder.Services.AddSingleton<RecordingCatalogStore>();
 builder.Services.AddSingleton<RecordingSampleWindowService>();
