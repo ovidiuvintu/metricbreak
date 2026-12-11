@@ -10,8 +10,9 @@
 
 1. On **Dashboard**, select **Try the sample**. If no project is open, enter a project name and folder. The sample opens in **Recordings**, with an on-screen guide.
 2. In the **Channels** tab, check that **Pressure** and **Rate** are selected for the chart.
-3. In the **Breakpoints** tab, check for **Pressure > 150**. The sample normally creates this breakpoint for you. If it is absent, choose **Add**, select **Value comparison**, choose **Pressure**, set the operator to **>** and the threshold to **150**, then select **Create Breakpoint**.
-4. Select **Find next hit**. With the breakpoint enabled, replay jumps to the first match.
+3. Optionally open **Anomalies**, choose a sensitivity, and select **Scan recording**. Review any candidate's evidence and use **Jump to sample** to inspect its trigger in replay. Scans are suggestions, not diagnoses; no findings does not mean the sample is healthy. This sample is small and the scan is not needed to complete the breakpoint exercise.
+4. In the **Breakpoints** tab, check for **Pressure > 150**. The sample normally creates this breakpoint for you. If it is absent, choose **Add**, select **Value comparison**, choose **Pressure**, set the operator to **>** and the threshold to **150**, then select **Create Breakpoint**.
+5. Select **Find next hit**. With the breakpoint enabled, replay jumps to the first match.
 
 **Expected result:** The run stops at sample sequence **15**. Pressure changes from 100 at sequence 14 to 200 at sequence 15; Rate remains 10. Sequences are zero-based. This is sample data, so 150 is a tutorial threshold, not an operating limit.
 

@@ -109,7 +109,9 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 - Switch the chart between **Full treatment** and **Current stage**. The stage follows the replay cursor and runs from its marker up to the next stage; long stages remain paginated. If there is no active stage, the full treatment is shown.
 - Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.
 - Replay cursor and scrubber.
-- Values, channels, breakpoint, and timeline inspection tabs.
+- Values, channels, breakpoint, timeline, and **Anomalies** inspection tabs.
+- Run an on-demand statistical scan for spikes, flatlines, sustained step changes, channel dropouts, and recording timestamp gaps. Choose Conservative, Balanced, or Sensitive; inspect typed evidence and heuristic severity/confidence; jump directly to a finding's trigger sample.
+- Anomaly scans are not persisted, do not move replay until you choose a finding to inspect, and do not modify source telemetry. A missing finding is not evidence that the recording is healthy; scores are not fault probabilities.
 - Before/after value inspection around the current sample.
 - On a breakpoint hit, **What changed before this hit?** compares the previous sample on the watched channels and can bookmark that change.
 - Imported events and stages on the recording timeline.
@@ -205,7 +207,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | CSV investigation workflow | Implemented with project-based investigations |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
-| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow. One Playwright test covers import, breakpoint, bookmark, save, and reopen in a browser and runs in CI. Triage is not yet covered end to end |
+| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. Playwright covers the main CSV investigation workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage is not yet covered end to end |
 | Large-file and performance validation | The supported recording is 32,400 samples and 50 channels (9 hours at one sample per second). The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
@@ -276,8 +278,9 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 ### After the CSV MVP
 
 - [ ] Expose the implemented recording-comparison capability in the UI and align timelines.
+- [x] Add deterministic on-demand statistical anomaly candidates to the API and replay inspector, with typed evidence and trigger-sample navigation.
+- [ ] Calibrate anomaly thresholds and scoring against operationally labeled recordings; expand data-quality diagnostics and telemetry search.
 - [ ] Detect divergence from a known-good recording.
-- [ ] Expand data-quality diagnostics and telemetry search.
 - [ ] Evaluate Parquet, database, and other recording formats.
 - [ ] Evaluate streaming sources only after the recorded-data workflow is validated.
 - [ ] Add optional issue-tracker references and integrations.
@@ -323,20 +326,20 @@ Telemetry Reader / Replay Engine <---- Playback Controller
 Breakpoint Evaluation                Direction / Clock / Speed
     |
     v
-ASP.NET Core API
-    |
+ASP.NET Core API <----- Anomaly Scanner
+    |                    (deterministic domain)
     v
 React / TypeScript UI
-    |              |              |
-Recording     Investigations    Triage
-Dashboard
+     |              |              |             |
+Recording     Investigations    Triage     Anomalies
+Dashboard                                  Inspector
 ```
 
 The replay engine, recording model, and breakpoint evaluation are independent of projects. Projects organize references and saved investigation state; they do not own or silently delete the original recording source.
 
 The web UI keeps replay and navigation orchestration in its feature containers, with separate components for investigation saving, bookmark lists, and sampling health. Chart page loading and caching, previous-sample comparison, paging calculations, and analysis formatting live in independently testable modules. These boundaries simplify maintenance without changing replay behavior or implying a measured rendering-speed improvement.
 
-The domain-only [anomaly profiling foundation](docs/anomaly-profiling.md) provides deterministic statistics and identity primitives for future detection; it does not yet produce suggestions.
+The [anomaly detection reference](docs/anomaly-profiling.md) documents deterministic profiling and spike, flatline, step-change, and dropout candidates; the on-demand API and replay inspector carry typed evidence through to sample navigation. These are statistical candidates, not confirmed faults or calibrated health assessments.
 
 ## Design principles
 
@@ -427,7 +430,7 @@ npm run dev
 
 ### Tests
 
-The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark chart windows, and first-investigation helpers. A Playwright browser test covers the main CSV workflow. A broader end-to-end pass, including triage, remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark chart windows, and first-investigation helpers. Playwright covers the main CSV workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage remains a release-level end-to-end testing gap.
 
 ```powershell
 dotnet test MetricBreak.slnx
@@ -436,7 +439,7 @@ npm --prefix src/MetricBreak.Web run check
 
 `check` runs ESLint and then the Vitest suite. `npm run lint` and `npm run test:run` still run each half on its own.
 
-The browser test imports a CSV, hits a breakpoint, bookmarks the hit, saves the investigation, and reopens it from a fresh browser session. It also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. It starts its own API and web server on ports 5169 and 5273, and stores its data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run it:
+The browser tests cover the main investigation workflow (CSV import, breakpoint, bookmark, save, and reopen) and the anomaly workflow (scan a bundled regression recording, inspect typed step-change evidence, and jump to its trigger sample). The investigation test also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. The E2E runner starts its own API and web server on ports 5169 and 5273, and stores data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run the suite:
 
 ```powershell
 npm --prefix src/MetricBreak.Web run e2e:install

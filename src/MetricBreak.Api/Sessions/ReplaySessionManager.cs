@@ -1323,6 +1323,27 @@ public sealed class ReplaySessionManager
     }
 
 
+    public bool TryGetAnomalyScanInput(
+        Guid sessionId,
+        out ITelemetryReader? reader,
+        out IReadOnlyList<ChannelDefinition>? channels)
+    {
+        reader = null;
+        channels = null;
+        if (!_sessions.TryGetValue(sessionId, out var entry))
+            return false;
+
+        lock (entry.SyncRoot)
+        {
+            if (entry.IsClosed)
+                return false;
+
+            reader = entry.Imported.Reader;
+            channels = entry.Imported.Channels;
+            return true;
+        }
+    }
+
     public bool TryGetChannels(
         Guid sessionId,
         out IReadOnlyList<ChannelMetadataResponse>? channels)

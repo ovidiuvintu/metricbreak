@@ -9,6 +9,12 @@ if (args.Length == 1 && args[0] == "--anomaly-profiling")
     return 0;
 }
 
+if (args.Length == 1 && args[0] == "--anomaly-scan")
+{
+    AnomalyScannerBenchmark.Run();
+    return 0;
+}
+
 const int sampleCount = RecordingTargets.Samples;
 const int channelCount = RecordingTargets.Channels;
 

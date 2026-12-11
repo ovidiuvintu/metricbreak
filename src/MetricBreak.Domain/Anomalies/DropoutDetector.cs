@@ -13,7 +13,7 @@ public sealed record ChannelDropoutEvidence(
     long InvalidSampleCount,
     decimal? ObservedDurationNanoseconds,
     long? RecoverySequence,
-    TelemetryTimestamp? RecoveryTimestamp);
+    TelemetryTimestamp? RecoveryTimestamp) : IAnomalyEvidence;
 
 /// <summary>A gap between two observed samples, not a range of invented samples.</summary>
 public sealed record RecordingGapEvidence(
@@ -24,7 +24,7 @@ public sealed record RecordingGapEvidence(
     decimal ExpectedIntervalNanoseconds,
     decimal ObservedIntervalNanoseconds,
     long? EstimatedMissingSampleCount,
-    double CadenceRegularity);
+    double CadenceRegularity) : IAnomalyEvidence;
 
 /// <summary>
 /// Detects missing numeric values and unexpectedly long intervals. Findings are delivered

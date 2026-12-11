@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using MetricBreak.Api.Analysis;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
+using MetricBreak.Domain.Anomalies;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Endpoints;
@@ -10,6 +11,7 @@ namespace MetricBreak.Api.Endpoints;
 internal static class SessionEndpoints
 {
     private sealed record ChangeNavigationRequest(Guid ChannelId);
+    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions);
 
     private static IResult NavigateChange(
         Guid sessionId, ChangeNavigationRequest request, ReplaySessionManager manager, bool forward)
@@ -36,6 +38,42 @@ internal static class SessionEndpoints
         var group = app
             .MapGroup("/api/sessions")
             .WithTags(_sessionTag);
+
+        group.MapPost("/{sessionId:guid}/anomaly-scan", (
+            Guid sessionId,
+            AnomalyScanRequest request,
+            ReplaySessionManager sessions,
+            AnomalyScanner scanner,
+            CancellationToken cancellationToken) =>
+        {
+            var sensitivity = AnomalySensitivity.Balanced;
+            if (!string.IsNullOrWhiteSpace(request.Sensitivity) &&
+                (!Enum.TryParse(request.Sensitivity, ignoreCase: true, out sensitivity) || !Enum.IsDefined(sensitivity)))
+                return Results.BadRequest(new { Error = "Sensitivity must be Conservative, Balanced, or Sensitive." });
+
+            AnomalyScanOptions options;
+            try
+            {
+                options = request.MaximumSuggestions is int maximumSuggestions
+                    ? new AnomalyScanOptions(sensitivity, maximumSuggestions: maximumSuggestions)
+                    : new AnomalyScanOptions(sensitivity);
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                return Results.BadRequest(new { Error = exception.Message });
+            }
+
+            if (!sessions.TryGetAnomalyScanInput(sessionId, out var reader, out var channels) ||
+                reader is null || channels is null)
+                return Results.NotFound(new { Error = "Replay session not found." });
+
+            var result = scanner.Scan(reader, channels, options, cancellationToken: cancellationToken);
+            return Results.Ok(AnomalyScanResponseMapper.Map(result));
+        })
+            .WithName("ScanSessionAnomalies")
+            .Produces<AnomalyScanResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
 
         group.MapGet("/{sessionId:guid}/channel-overview", (
             Guid sessionId, [FromQuery] string? channelIds, [FromQuery] bool? includeSamples, ReplaySessionManager sessions) =>
