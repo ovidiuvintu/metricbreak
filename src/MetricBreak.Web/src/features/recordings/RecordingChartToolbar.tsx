@@ -32,6 +32,8 @@ interface RecordingChartToolbarProps {
   toggleTooltips: () => void;
   stageView: boolean;
   onStageViewChange: (enabled: boolean) => void;
+  stackedByUnit: boolean;
+  onStackedByUnitChange: (enabled: boolean) => void;
 }
 
 export function RecordingChartToolbar({
@@ -39,7 +41,7 @@ export function RecordingChartToolbar({
   onCursorContextMenu, selectedChannelIds, hasRightAxis, axisPins, onClearAxisPins,
   onAxisPinChange, channels, samples, rightAxisSet, loading, handleZoomOut,
   handleZoomIn, handleZoomToReplay, handleResetZoom, tooltipsEnabled, toggleTooltips,
-  stageView, onStageViewChange,
+  stageView, onStageViewChange, stackedByUnit, onStackedByUnitChange,
 }: RecordingChartToolbarProps) {
   const [axisMenuAnchor, setAxisMenuAnchor] = useState<HTMLElement | null>(null);
 
@@ -96,8 +98,18 @@ export function RecordingChartToolbar({
       <Button
         size="small"
         variant="outlined"
+        aria-pressed={stackedByUnit}
+        onClick={() => onStackedByUnitChange(!stackedByUnit)}
+        title="Switch between overlaid series and synchronized charts grouped by unit"
+        sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
+      >
+        Layout: {stackedByUnit ? "By unit" : "Overlay"}
+      </Button>
+      <Button
+        size="small"
+        variant="outlined"
         onClick={(event) => setAxisMenuAnchor(event.currentTarget)}
-        disabled={selectedChannelIds.length === 0}
+        disabled={stackedByUnit || selectedChannelIds.length === 0}
         aria-label="Configure Y axes"
         sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
       >

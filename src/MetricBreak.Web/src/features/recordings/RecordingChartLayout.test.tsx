@@ -1,0 +1,60 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { RecordingChart } from "./RecordingChart";
+import { recordingApi } from "./recordingApi";
+
+vi.mock("echarts-for-react", () => ({
+  default: ({ option }: { option: unknown }) => <pre data-testid="chart-option">{JSON.stringify(option)}</pre>,
+}));
+vi.mock("./BreakpointHitTimeline", () => ({ BreakpointHitTimeline: () => null }));
+vi.mock("./useChartCursorSync", () => ({ CURSOR_LABEL_PAGE_HOLD: 128, useChartCursorSync: () => {} }));
+vi.mock("./recordingApi", () => ({ recordingApi: { getSamples: vi.fn() } }));
+
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+});
+
+describe("recording chart layout", () => {
+  it("switches between overlay and grouped plots without changing axis pins", async () => {
+    vi.mocked(recordingApi.getSamples).mockResolvedValue({
+      sessionId: "recording", start: 0, count: 2, totalSamples: 2,
+      samples: [
+        { sequence: 0, timestampNanoseconds: "0", channels: { pressure: 1000, rate: 10, other: 12 } },
+        { sequence: 1, timestampNanoseconds: "1", channels: { pressure: 1100, rate: 11, other: 14 } },
+      ],
+    });
+    const onAxisPinChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RecordingChart
+      sessionId="recording"
+      sampleCount={2}
+      channels={[
+        { channelId: "pressure", name: "Pressure", unit: "psi" },
+        { channelId: "rate", name: "Rate", unit: "bpm" },
+        { channelId: "other", name: "Other rate", unit: "bpm" },
+      ]}
+      selectedChannelIds={["pressure", "rate", "other"]}
+      axisPins={{ pressure: "right" }}
+      onAxisPinChange={onAxisPinChange}
+      currentSequence={0}
+      onSeek={vi.fn()}
+      onScrubStart={vi.fn()}
+      onScrubEnd={vi.fn()}
+    />);
+
+    await screen.findByTestId("chart-option");
+    const readOption = () => JSON.parse(screen.getByTestId("chart-option").textContent ?? "{}");
+    expect(screen.getByRole("button", { name: "Layout: Overlay" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Configure Y axes" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Layout: Overlay" }));
+    expect(screen.getByRole("button", { name: "Layout: By unit" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Configure Y axes" })).toBeDisabled();
+    await waitFor(() => expect(readOption().grid).toHaveLength(2));
+    expect(readOption().dataZoom[0].xAxisIndex).toEqual([0, 1]);
+    await user.click(screen.getByRole("button", { name: "Layout: By unit" }));
+    expect(screen.getByRole("button", { name: "Configure Y axes" })).toBeEnabled();
+    expect(readOption().series.find((series: { id: string }) => series.id === "pressure").yAxisIndex).toBe(1);
+    expect(onAxisPinChange).not.toHaveBeenCalled();
+  });
+});
