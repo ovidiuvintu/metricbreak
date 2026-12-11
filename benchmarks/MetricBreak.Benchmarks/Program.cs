@@ -3,6 +3,12 @@ using System.Globalization;
 using System.Text;
 using MetricBreak.Benchmarks;
 
+if (args.Length == 1 && args[0] == "--anomaly-profiling")
+{
+    AnomalyProfilingBenchmark.Run();
+    return 0;
+}
+
 const int sampleCount = RecordingTargets.Samples;
 const int channelCount = RecordingTargets.Channels;
 
