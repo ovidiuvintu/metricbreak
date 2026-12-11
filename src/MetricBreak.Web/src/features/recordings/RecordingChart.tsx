@@ -181,6 +181,15 @@ type HoverDetails = {
 const CHART_TOOLTIP_WIDTH = 340;
 const EMPTY_PLOT_SAMPLES: SampleRangeItem[] = [];
 
+function plotGridAt(chart: EChartsType, x: number, y: number): number | null {
+  const grids = chart.getOption().grid;
+  const count = Array.isArray(grids) ? grids.length : 1;
+  for (let index = 0; index < count; index += 1) {
+    if (chart.containPixel({ gridIndex: index }, [x, y])) return index;
+  }
+  return null;
+}
+
 function keepPointerVisible(chart: EChartsType) {
   const zr = chart.getZr() as {
     painter?: { getViewportRoot?: () => HTMLElement };
@@ -290,6 +299,7 @@ export function RecordingChart({
   }, [effectiveRightIds, onEffectiveRightAxisChange]);
 
   const [stageView, setStageView] = useState(false);
+  const [stackedByUnit, setStackedByUnit] = useState(false);
   const [fullPageStart, setFullPageStart] = useState(0);
   const [stageWindow, setStageWindow] = useState<{ key: string; start: number } | null>(null);
   const stageRange = stageView ? resolveStageRange(timelineStages, currentSequence, sampleCount) : null;
@@ -331,7 +341,9 @@ export function RecordingChart({
     && Math.abs(cursorLabelPosition.pageStart - pageStart) <= CURSOR_LABEL_PAGE_HOLD
     ? cursorLabelPosition.x
     : null;
+  const stackedCursorLineRef = useRef<HTMLDivElement>(null);
   const setCursorLabelX = (x: number | null) => {
+    if (stackedCursorLineRef.current && x !== null) stackedCursorLineRef.current.style.left = `${x}px`;
     setCursorLabelPosition((current) => {
       if (x === null) return current === null ? current : null;
       if (current?.pageStart === pageStart && current.x === x) return current;
@@ -411,8 +423,9 @@ export function RecordingChart({
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
-    if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return;
-    const coordinates = chart.convertFromPixel({ gridIndex: 0 }, [x, y]) as number[];
+    const gridIndex = plotGridAt(chart, x, y);
+    if (gridIndex === null) return;
+    const coordinates = chart.convertFromPixel({ gridIndex }, [x, y]) as number[];
     if (!Number.isFinite(coordinates?.[0]) || samples.length === 0) return;
     const nearest = samples.reduce((best, item) =>
       Math.abs(item.sequence - coordinates[0]) < Math.abs(best.sequence - coordinates[0])
@@ -445,7 +458,7 @@ export function RecordingChart({
         name: formatChannelSeriesLabel(
           channel,
           rightAxisSet.has(channel.channelId),
-          hasRightAxis,
+          hasRightAxis && !stackedByUnit,
         ),
         value: formatSampleValue(sample, channel.channelId),
         color: seriesColorByChannelIdRef.current.get(channel.channelId),
@@ -546,10 +559,11 @@ export function RecordingChart({
     const rect = plot.getBoundingClientRect();
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
-    if (!chart.containPixel({ gridIndex: 0 }, [localX, localY])) return;
+    const gridIndex = plotGridAt(chart, localX, localY);
+    if (gridIndex === null) return;
 
     const coordinates = chart.convertFromPixel(
-      { gridIndex: 0 },
+      { gridIndex },
       [localX, localY],
     ) as number[];
     const loaded = samplesRef.current;
@@ -623,7 +637,7 @@ export function RecordingChart({
     const rect = plot.getBoundingClientRect();
     const localX = event.clientX - rect.left;
     const localY = event.clientY - rect.top;
-    if (!chart.containPixel({ gridIndex: 0 }, [localX, localY])) return;
+    if (plotGridAt(chart, localX, localY) === null) return;
 
     boxZoomRef.current = {
       pointerId: event.pointerId,
@@ -690,7 +704,7 @@ export function RecordingChart({
     const rect = plot.getBoundingClientRect();
     const localX = event.clientX - rect.left;
     const localY = event.clientY - rect.top;
-    if (!chart.containPixel({ gridIndex: 0 }, [localX, localY])) return;
+    if (plotGridAt(chart, localX, localY) === null) return;
 
     event.preventDefault();
     event.stopPropagation();
@@ -747,7 +761,7 @@ export function RecordingChart({
   channelsRef.current = channels;
   selectedIdsRef.current = selectedChannelIds;
   rightAxisSetRef.current = rightAxisSet;
-  hasRightAxisRef.current = hasRightAxis;
+  hasRightAxisRef.current = hasRightAxis && !stackedByUnit;
 
   // Track the last replay position independently of manual chart paging.
   // A page change must never be interpreted as a replay cursor movement.
@@ -1044,7 +1058,7 @@ export function RecordingChart({
       channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
       chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
-      investigationBookmarks, timelineEvents,
+      investigationBookmarks, timelineEvents, stackedByUnit,
     });
     seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
     eventMarkerRef.current = result.eventMarker;
@@ -1052,8 +1066,9 @@ export function RecordingChart({
   }, [
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
     chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
-    plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents,
+    plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit,
   ]);
+  const groupCount = Array.isArray(option.grid) ? option.grid.length : 1;
 
   const publishedSeriesColorKeyRef = useRef("");
   useEffect(() => {
@@ -1184,6 +1199,7 @@ export function RecordingChart({
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { sequence };
+    if (stackedCursorLineRef.current) stackedCursorLineRef.current.style.display = "none";
     suppressClickRef.current = true;
     setHover(null);
     setInspectedSample(null);
@@ -1309,6 +1325,7 @@ export function RecordingChart({
     dragRef.current = null;
     dragLineVisibleRef.current = false;
     if (dragLineRef.current) dragLineRef.current.style.display = "none";
+    if (stackedCursorLineRef.current) stackedCursorLineRef.current.style.display = "";
     // React now performs one authoritative chart update, rather than one per move.
     setPreviewSequence(sequence === currentSequence ? null : sequence);
     manualPageRef.current = false;
@@ -1393,7 +1410,8 @@ export function RecordingChart({
         const rect = chartDom.getBoundingClientRect();
         const localX = event.clientX - rect.left;
         const localY = event.clientY - rect.top;
-        if (!chart.containPixel({ gridIndex: 0 }, [localX, localY])) return;
+        const gridIndex = plotGridAt(chart, localX, localY);
+        if (gridIndex === null) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -1402,7 +1420,7 @@ export function RecordingChart({
         setEventTip(null);
 
         const coordinates = chart.convertFromPixel(
-          { gridIndex: 0 },
+          { gridIndex },
           [localX, localY],
         ) as number[];
         const loaded = samplesRef.current;
@@ -1458,8 +1476,9 @@ export function RecordingChart({
       const renderer = chart.getZr();
              const sequenceAt = (x: number, y: number): number | null => {
          const pixel: [number, number] = [x, y];
-         if (!chart.containPixel({ gridIndex: 0 }, pixel)) return null;
-         const coords = chart.convertFromPixel({ gridIndex: 0 }, pixel) as number[];
+         const gridIndex = plotGridAt(chart, x, y);
+         if (gridIndex === null) return null;
+         const coords = chart.convertFromPixel({ gridIndex }, pixel) as number[];
          const loaded = samplesRef.current;
          if (!loaded.length || !Number.isFinite(coords[0])) return null;
          return nearestLoadedSampleSequence(loaded, coords[0]);
@@ -1534,7 +1553,8 @@ const publishEventTip = (next: TimelineEventHit | null) => {
 
 const handleMove = (event: { offsetX: number; offsetY: number }) => {
         const pixel: [number, number] = [event.offsetX, event.offsetY];
-        if (!chart.containPixel({ gridIndex: 0 }, pixel)) {
+        const gridIndex = plotGridAt(chart, pixel[0], pixel[1]);
+        if (gridIndex === null) {
           setHover(null);
           publishEventTip(null);
           return;
@@ -1545,7 +1565,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           return;
         }
         const coordinates = chart.convertFromPixel(
-          { gridIndex: 0 }, pixel,
+          { gridIndex }, pixel,
         ) as number[];
         const rawSequence = coordinates[0];
         const loaded = samplesRef.current;
@@ -1671,6 +1691,13 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         tooltipsEnabled={tooltipsEnabled}
         toggleTooltips={toggleTooltips}
         stageView={stageView}
+        stackedByUnit={stackedByUnit}
+        onStackedByUnitChange={(enabled) => {
+          setHover(null);
+          setInspectedSample(null);
+          setEventTip(null);
+          setStackedByUnit(enabled);
+        }}
         onStageViewChange={(enabled) => {
           manualPageRef.current = false;
           pendingChartViewportRef.current = { kind: "reset" };
@@ -1686,8 +1713,13 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           {stageRange ? `Current stage: ${stageRange.stage.name}` : "No stage at the replay cursor; showing the full treatment."}
         </Typography>
       )}
+      {stackedByUnit && (
+        <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, flexShrink: 0 }}>
+          Grouped by unit · Left/right axis pins apply in overlay layout
+        </Typography>
+      )}
 
-      {hasRightAxis && sampleCount > 0 && (
+      {hasRightAxis && !stackedByUnit && sampleCount > 0 && (
         <Typography
           variant="caption"
           color="text.secondary"
@@ -1709,6 +1741,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           minHeight: 0,
           minWidth: 0,
           position: "relative",
+          overflowY: stackedByUnit ? "auto" : "hidden",
         }}
       >
         {loading && plotSamples.length === 0 && selectedChannelIds.length > 0 ? (
@@ -1729,6 +1762,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             data-chart-plot="true"
             sx={{
               height: "100%",
+              minHeight: stackedByUnit ? `${Math.max(1, groupCount) * 220}px` : 0,
               width: "100%",
               position: "relative",
               "& canvas": {
@@ -1797,6 +1831,15 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               cursor: "default",
             }}
           />
+          {stackedByUnit && showCursor && cursorLabelX !== null && dragRef.current === null && (
+            <Box
+              ref={stackedCursorLineRef}
+              aria-hidden="true"
+              sx={{ position: "absolute", top: 42, bottom: 48, left: cursorLabelX,
+                width: "2px", transform: "translateX(-50%)", bgcolor: "#F59E0B",
+                pointerEvents: "none", zIndex: 8 }}
+            />
+          )}
           <Box
             ref={dragLineRef}
             aria-hidden="true"
@@ -1857,7 +1900,6 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               {(dragRef.current?.sequence ?? previewSequence ?? currentSequence)?.toLocaleString()}
             </Box>
           )}
-          </Box>
           {eventTip && !inspectedSample && (
             <Box
               sx={{
@@ -1920,11 +1962,11 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                   8,
                   Math.min(
                     displayedSample.x + 14,
-                    (containerRef.current?.clientWidth ?? 450) -
+                    (plotAreaRef.current?.clientWidth ?? 450) -
                       (CHART_TOOLTIP_WIDTH + 16),
                   ),
                 ),
-                top: Math.max(8, Math.min(displayedSample.y + 14, (containerRef.current?.clientHeight ?? 400) - 180)),
+                top: Math.max(8, Math.min(displayedSample.y + 14, (plotAreaRef.current?.clientHeight ?? 400) - 180)),
                 width: CHART_TOOLTIP_WIDTH,
                 maxWidth: "min(92%, 420px)",
                 maxHeight: "70%",
@@ -2004,7 +2046,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                         : ""}
                     </Typography>
                   )}
-                  {showAxisRangeWarning && (
+                  {showAxisRangeWarning && !stackedByUnit && (
                     <Typography
                       variant="caption"
                       sx={{
@@ -2129,6 +2171,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               </Box>
             </Box>
           )}
+          </Box>
           </>
         ) : sampleCount > 0 ? (
           <Box

@@ -104,7 +104,7 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 
 ### Inspection and visualization
 
-- Numeric channel plotting with channel selection, series colors, and a left or right Y axis.
+- Numeric channel plotting with channel selection, series colors, and a left or right Y axis. Use **Layout: By unit** to stack synchronized plots by recorded unit. If unit metadata is absent, the chart recognizes `_bpm`, `_psi`, `_lbs`, and `_gpt` name suffixes and labels those units as inferred; other channels without a unit get separate plots. **Layout: Overlay** returns to the original axis assignments. The layout is a temporary view and is not saved with investigations or exported charts.
 - Paginated sample windows and chart zooming. During playback, a sliding window follows the replay cursor. Page buttons stay available when that window is turned off.
 - Switch the chart between **Full treatment** and **Current stage**. The stage follows the replay cursor and runs from its marker up to the next stage; long stages remain paginated. If there is no active stage, the full treatment is shown.
 - Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.

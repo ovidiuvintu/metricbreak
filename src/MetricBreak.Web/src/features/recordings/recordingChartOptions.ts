@@ -467,6 +467,25 @@ function getLineWidth(sampleCount: number): number {
   return 1.5;
 }
 
+function stackedUnitForChannel(channel: ChannelMetadata) {
+  const metadataUnit = channel.unit?.trim();
+  if (metadataUnit) {
+    return { key: `unit:${metadataUnit.toLowerCase()}`, label: metadataUnit, inferred: false };
+  }
+
+  const suffix = channel.name.match(/_(bpm|psi|lbs|gpt)$/i)?.[1];
+  if (suffix) {
+    const unit = suffix.toLowerCase();
+    return { key: `unit:${unit}`, label: `${unit} (from name)`, inferred: true };
+  }
+
+  return {
+    key: `channel:${channel.channelId}`,
+    label: channel.name,
+    inferred: false,
+  };
+}
+
 // Chrome on Windows hides the mouse pointer about two seconds after it
 // stops on a canvas, then shows it again on the next move. Hit-testing
 // stays on the viewport div under the canvas, and that div's cursor is
@@ -487,12 +506,14 @@ interface RecordingChartOptionInput {
   paletteMode: "light" | "dark";
   investigationBookmarks: InvestigationBookmark[];
   timelineEvents: ChartTimelineEntry[];
+  stackedByUnit?: boolean;
 }
 
 export function buildRecordingChartOption({
   channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
   chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
   plotPageStart, plotPageEnd, paletteMode, investigationBookmarks, timelineEvents,
+  stackedByUnit = false,
 }: RecordingChartOptionInput) {
   const pageStart = plotPageStart;
   const pageEnd = plotPageEnd;
@@ -509,6 +530,29 @@ export function buildRecordingChartOption({
       selectedIds.has(channel.channelId) && isNumericChartChannel(samples, channel.channelId),
     );
 
+  const unitGroups: Array<{ label: string; inferredUnit: boolean; index: number }> = [];
+  const groupByKey = new Map<string, (typeof unitGroups)[number]>();
+  const groupIndexByChannelId = new Map<string, number>();
+  if (stackedByUnit) {
+    for (const candidate of plotCandidates) {
+      const unit = stackedUnitForChannel(candidate.channel);
+      let group = groupByKey.get(unit.key);
+      if (!group) {
+        group = {
+          label: unit.label,
+          inferredUnit: unit.inferred,
+          index: unitGroups.length,
+        };
+        groupByKey.set(unit.key, group);
+        unitGroups.push(group);
+      } else if (unit.inferred && !group.inferredUnit) {
+        group.label = unit.label;
+        group.inferredUnit = true;
+      }
+      groupIndexByChannelId.set(candidate.channel.channelId, group.index);
+    }
+  }
+
   const seriesColorByChannelId = assignChartSeriesColors(
     paletteMode,
     plotCandidates.map(({ channel, channelIndex }) => ({
@@ -521,18 +565,21 @@ export function buildRecordingChartOption({
   );
 
   const builtSeries = plotCandidates.map(({ channel, channelIndex }) => {
-      const yAxisIndex = rightAxisSet.has(channel.channelId) ? 1 : 0;
+      const yAxisIndex = stackedByUnit
+        ? groupIndexByChannelId.get(channel.channelId) ?? 0
+        : rightAxisSet.has(channel.channelId) ? 1 : 0;
       const seriesColor =
         seriesColorByChannelId.get(channel.channelId) ??
         getSeriesColor(paletteMode, channelIndex);
       const axisLineStyle = seriesLineStyleForAxis(
-        yAxisIndex,
+        stackedByUnit ? 0 : yAxisIndex,
         lineWidth,
       );
       const legendName = formatChannelSeriesLabel(channel, yAxisIndex === 1, false);
 
       const config = {
         id: channel.channelId,
+        xAxisIndex: 0,
         yAxisIndex,
         name: legendName,
 
@@ -620,13 +667,22 @@ export function buildRecordingChartOption({
     style: ReturnType<typeof buildYAxisStyling>,
     position?: "right",
     axisMax?: number,
+    axisName?: string,
   ) => ({
     type: "value" as const,
     scale: true,
     position,
     show: position === "right" ? hasRightAxis : true,
     ...(axisMax !== undefined ? { max: axisMax } : {}),
-    name: "",
+    name: axisName ?? "",
+    ...(axisName !== undefined
+      ? {
+          nameLocation: "middle" as const,
+          nameRotate: 90,
+          nameGap: 44,
+          nameTextStyle: { color: chartTheme.axisTextColor },
+        }
+      : {}),
     axisLine: {
       show: true,
       lineStyle: {
@@ -740,6 +796,77 @@ export function buildRecordingChartOption({
     ? [...chartSeries, eventScatter]
     : chartSeries;
 
+  const baseGrid = {
+    left: hasRightAxis ? 12 : 16,
+    right: hasRightAxis ? 16 : 12,
+    top: 42,
+    bottom: 40,
+    containLabel: true,
+  };
+  const baseXAxis = {
+    type: "value" as const,
+    name: "Sequence",
+    min: pageStart,
+    max: Math.max(pageStart + 1, pageEnd - 1),
+    nameLocation: "middle" as const,
+    nameGap: 22,
+    minInterval: 1,
+    nameTextStyle: { color: chartTheme.axisTextColor },
+    axisLine: { lineStyle: { color: chartTheme.axisTextColor } },
+    axisTick: { lineStyle: { color: chartTheme.axisTextColor } },
+    axisLabel: {
+      color: chartTheme.axisTextColor,
+      hideOverlap: true,
+      formatter: formatSequenceTick,
+    },
+    splitLine: { show: true, lineStyle: { color: chartTheme.gridLineColor } },
+    axisPointer: {
+      show: true,
+      snap: false,
+      label: {
+        formatter: (params: { value: number | string }) =>
+          formatSequenceTick(Number(params.value)),
+      },
+      lineStyle: { color: chartTheme.cursorColor, type: "dashed" as const },
+    },
+  };
+  const stackedGrid = unitGroups.map((_, index) => {
+    const groupCount = Math.max(unitGroups.length, 1);
+    const topSpace = 19 / groupCount;
+    const bottomSpace = 18 / groupCount;
+    const gridStep = (100 - topSpace - bottomSpace) / groupCount;
+    return {
+      left: 88,
+      right: 20,
+      top: `${topSpace + index * gridStep}%`,
+      height: `${gridStep - 4 / groupCount}%`,
+      containLabel: false,
+    };
+  });
+  const stackedXAxis = unitGroups.map((_, index) => {
+    const last = index === unitGroups.length - 1;
+    return {
+      ...baseXAxis,
+      gridIndex: index,
+      name: last ? "Sequence" : "",
+      nameGap: last ? 22 : 0,
+      axisLabel: { ...baseXAxis.axisLabel, show: last },
+      axisTick: { ...baseXAxis.axisTick, show: last },
+    };
+  });
+  const stackedYAxis = unitGroups.map((group, index) => {
+    const groupMeta = builtSeries
+      .filter((item) => item.config.yAxisIndex === index)
+      .map((item) => item.meta);
+    const style = buildYAxisStyling(groupMeta, chartTheme.axisTextColor);
+    return { ...makeYAxis(style, undefined, undefined, group.label), gridIndex: index };
+  });
+  const stackedSeries = allSeries.map((item) => {
+    const axisIndex =
+      typeof item.id === "string" ? groupIndexByChannelId.get(item.id) ?? 0 : 0;
+    return { ...item, xAxisIndex: axisIndex, yAxisIndex: axisIndex };
+  });
+
   const option = {
     animation: false,
 
@@ -767,7 +894,7 @@ export function buildRecordingChartOption({
           width: 2.5,
         },
       })),
-      ...(hasRightAxis
+      ...(hasRightAxis && !stackedByUnit
         ? {
             tooltip: {
               show: true,
@@ -808,79 +935,23 @@ export function buildRecordingChartOption({
       selectedMode: false,
     },
 
-    grid: {
-      left: hasRightAxis ? 12 : 16,
-      right: hasRightAxis ? 16 : 12,
-      top: 42,
-      bottom: 40,
-      containLabel: true,
-    },
+    grid: stackedByUnit ? stackedGrid : baseGrid,
 
-    xAxis: {
-      type: "value" as const,
-      name: "Sequence",
+    xAxis: stackedByUnit ? stackedXAxis : baseXAxis,
 
-      min: pageStart,
-      max: Math.max(pageStart + 1, pageEnd - 1),
-
-      nameLocation: "middle" as const,
-      nameGap: 22,
-      minInterval: 1,
-
-      nameTextStyle: {
-        color: chartTheme.axisTextColor,
-      },
-
-      axisLine: {
-        lineStyle: {
-          color: chartTheme.axisTextColor,
-        },
-      },
-
-      axisTick: {
-        lineStyle: {
-          color: chartTheme.axisTextColor,
-        },
-      },
-
-      axisLabel: {
-        color: chartTheme.axisTextColor,
-        hideOverlap: true,
-        formatter: formatSequenceTick,
-      },
-
-      splitLine: {
-        show: true,
-        lineStyle: {
-          color: chartTheme.gridLineColor,
-        },
-      },
-
-      axisPointer: {
-        show: true,
-        snap: false,
-        label: {
-          formatter: (params: { value: number | string }) =>
-            formatSequenceTick(Number(params.value)),
-        },
-        lineStyle: {
-          color: chartTheme.cursorColor,
-          type: "dashed" as const,
-        },
-      },
-    },
-
-    yAxis: hasRightAxis
-      ? [
-          makeYAxis(leftAxisStyle),
-          makeYAxis(rightAxisStyle, "right", rightAxisMax),
-        ]
-      : makeYAxis(leftAxisStyle),
+    yAxis: stackedByUnit
+      ? stackedYAxis
+      : hasRightAxis
+        ? [
+            makeYAxis(leftAxisStyle),
+            makeYAxis(rightAxisStyle, "right", rightAxisMax),
+          ]
+        : makeYAxis(leftAxisStyle),
 
     dataZoom: [
       {
         type: "inside" as const,
-        xAxisIndex: 0,
+        xAxisIndex: stackedByUnit ? unitGroups.map((_, index) => index) : 0,
         filterMode: "none" as const,
         zoomOnMouseWheel: false,
         // Wheel zoom is handled on the plot (anchored to pointer). Shift+drag pans.
@@ -889,7 +960,12 @@ export function buildRecordingChartOption({
       },
     ],
 
-    series: allSeries,
+    series: stackedByUnit ? stackedSeries : allSeries,
   };
-  return { option, seriesColorByChannelId, eventMarker };
+  return {
+    option,
+    seriesColorByChannelId,
+    eventMarker,
+    groupCount: stackedByUnit ? unitGroups.length : 1,
+  };
 }
