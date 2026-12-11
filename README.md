@@ -207,7 +207,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | CSV investigation workflow | Implemented with project-based investigations |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
-| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. One Playwright test covers import, breakpoint, bookmark, save, and reopen in a browser and runs in CI. Triage and anomaly scanning are not yet covered end to end |
+| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. Playwright covers the main CSV investigation workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage is not yet covered end to end |
 | Large-file and performance validation | The supported recording is 32,400 samples and 50 channels (9 hours at one sample per second). The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
@@ -430,7 +430,7 @@ npm run dev
 
 ### Tests
 
-The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark chart windows, and first-investigation helpers. A Playwright browser test covers the main CSV workflow. A broader end-to-end pass, including triage, remains a release task.
+The .NET projects under `tests/` cover ingestion, replay, breakpoints, investigations, projects, and API workflows, including a sample window read from an archived recording and the bookmark workbook. The web app has Vitest coverage for triage charts, rules, restoration and storage, investigation drafts, bookmark chart windows, and first-investigation helpers. Playwright covers the main CSV workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage remains a release-level end-to-end testing gap.
 
 ```powershell
 dotnet test MetricBreak.slnx
@@ -439,7 +439,7 @@ npm --prefix src/MetricBreak.Web run check
 
 `check` runs ESLint and then the Vitest suite. `npm run lint` and `npm run test:run` still run each half on its own.
 
-The browser test imports a CSV, hits a breakpoint, bookmarks the hit, saves the investigation, and reopens it from a fresh browser session. It also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. It starts its own API and web server on ports 5169 and 5273, and stores its data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run it:
+The browser tests cover the main investigation workflow (CSV import, breakpoint, bookmark, save, and reopen) and the anomaly workflow (scan a bundled regression recording, inspect typed step-change evidence, and jump to its trigger sample). The investigation test also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. The E2E runner starts its own API and web server on ports 5169 and 5273, and stores data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run the suite:
 
 ```powershell
 npm --prefix src/MetricBreak.Web run e2e:install
