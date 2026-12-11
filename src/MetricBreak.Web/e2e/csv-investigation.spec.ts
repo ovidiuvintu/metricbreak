@@ -118,7 +118,9 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: new RegExp(`^${investigationName}`) }).click();
   await expect(page.getByRole("status")).toHaveText(`Investigation - ${investigationName}`);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(investigationName);
-  await expect(page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: `${investigationName} Editing`, exact: true })).toBeVisible();
+  const reloadedRow = page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: new RegExp(`^${investigationName} Editing`) });
+  await expect(reloadedRow).toBeVisible();
+  await expect(reloadedRow).not.toContainText("Unsaved changes");
   await expect(page.getByRole("dialog", { name: "Save investigation before leaving this recording?" })).toHaveCount(0);
   await page.getByRole("region", { name: projectName, exact: true }).getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bookmarks (1)", exact: true })).toBeVisible();

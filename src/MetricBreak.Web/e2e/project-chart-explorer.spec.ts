@@ -190,6 +190,7 @@ test("manages breakpoints from the investigation tree for active and saved inves
     await savedProject.getByRole("button", { name: "Breakpoints", exact: true }).click();
     await expect(reopened.getByRole("status")).toHaveCount(0);
     await expect(reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" })).toBeVisible();
+    await expect(savedProject.getByRole("button", { name: "Breakpoints", exact: true })).toHaveAttribute("aria-current", "true");
     await expect(reopened.getByText("Pressure · Greater Than · 150")).toBeVisible();
     await reopened.getByRole("button", { name: "Open investigation to add or edit breakpoints" }).click();
     await expect(reopened.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeVisible();
@@ -273,6 +274,8 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await expect(save.getByRole("alert")).toContainText("Save failed");
   await expect(page.getByRole("heading", { name: "Other review", exact: true, includeHidden: true })).toHaveCount(1);
   await expect(page.getByRole("status", { includeHidden: true })).toHaveText("Investigation - Edited pressure");
+  await expect(save.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue("Edited pressure");
+  await expect(save.getByRole("textbox", { name: "Description (optional)" })).toHaveValue("Keep these notes");
   await save.getByRole("button", { name: "Save investigation", exact: true }).click();
   await expect(save).toBeHidden();
   await expect(page.getByRole("status")).toHaveText("Investigation - Other review");
