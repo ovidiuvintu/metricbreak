@@ -1,6 +1,7 @@
 
 import { apiRequest } from "../../shared/api/httpClient";
 import type { SessionState } from "./sessionTypes";
+import type { AnomalyScanResult, AnomalySensitivity } from "./anomalyScanTypes";
 
 export interface SeekResponse {
   session: SessionState;
@@ -129,6 +130,26 @@ export const replayApi = {
     return apiRequest<SessionState>(
       `/api/sessions/${encodeURIComponent(sessionId)}/playback/pause`,
       { method: "POST" },
+    );
+  },
+
+  scanAnomalies(
+    sessionId: string,
+    sensitivity: AnomalySensitivity,
+    maximumSuggestions = 1000,
+    signal?: AbortSignal,
+  ): Promise<AnomalyScanResult> {
+    if (!Number.isInteger(maximumSuggestions) || maximumSuggestions < 1 || maximumSuggestions > 10_000) {
+      throw new Error("Maximum suggestions must be between 1 and 10,000.");
+    }
+    return apiRequest<AnomalyScanResult>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/anomaly-scan`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sensitivity, maximumSuggestions }),
+        signal,
+      },
     );
   },
 

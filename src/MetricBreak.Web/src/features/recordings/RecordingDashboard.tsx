@@ -34,6 +34,7 @@ import {
 import { CsvOpenWizard, type CsvWizardFinish } from "./CsvOpenWizard";
 import { ReplayControls } from "./ReplayControls";
 import { BreakpointPanel } from "./BreakpointPanel";
+import { AnomalyScanPanel } from "./AnomalyScanPanel";
 import { RecordingTimelinePanel } from "./RecordingTimelinePanel";
 import { recordingTimelineApi } from "./recordingTimelineApi";
 import type { RecordingTimeline } from "./recordingTimelineTypes";
@@ -2189,6 +2190,9 @@ export function RecordingDashboard({
           onSeek={(sequence) => void handleSeek(sequence)}
         />
       }
+      anomalies={session ? (
+        <AnomalyScanPanel key={session.sessionId} sessionId={session.sessionId} timestampOrigin={session.timestampOrigin} />
+      ) : null}
     />
   );
 
