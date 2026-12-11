@@ -12,7 +12,8 @@ public sealed class AnomalyScanOptions
 {
     public AnomalyScanOptions(AnomalySensitivity sensitivity = AnomalySensitivity.Balanced,
         int spikeBaselineWindowSize = 16, int spikeMinimumBaselineSamplesPerSide = 6,
-        int stepChangeWindowSize = 12, int stepChangePersistenceSamples = 8)
+        int stepChangeWindowSize = 12, int stepChangePersistenceSamples = 8,
+        int maximumSuggestions = 1000)
     {
         if (spikeBaselineWindowSize is < 2 or > 256)
             throw new ArgumentOutOfRangeException(nameof(spikeBaselineWindowSize));
@@ -22,6 +23,9 @@ public sealed class AnomalyScanOptions
             throw new ArgumentOutOfRangeException(nameof(stepChangeWindowSize));
         if (stepChangePersistenceSamples < 2 || stepChangePersistenceSamples > stepChangeWindowSize)
             throw new ArgumentOutOfRangeException(nameof(stepChangePersistenceSamples));
+        if (maximumSuggestions is < 1 or > 10_000)
+            throw new ArgumentOutOfRangeException(nameof(maximumSuggestions));
+        MaximumSuggestions = maximumSuggestions;
         StepChangeWindowSize = stepChangeWindowSize;
         StepChangePersistenceSamples = stepChangePersistenceSamples;
         SpikeBaselineWindowSize = spikeBaselineWindowSize;
@@ -49,4 +53,5 @@ public sealed class AnomalyScanOptions
     public double FlatlineToleranceFraction => 0.02;
     public int StepChangeWindowSize { get; }
     public int StepChangePersistenceSamples { get; }
+    public int MaximumSuggestions { get; }
 }

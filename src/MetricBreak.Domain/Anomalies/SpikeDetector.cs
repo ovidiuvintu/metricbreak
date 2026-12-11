@@ -28,7 +28,7 @@ public sealed record SpikeEvidence(
     int BaselineSampleCount,
     double DetectionThreshold,
     SpikeBaselineEvidence BeforeBaseline,
-    SpikeBaselineEvidence AfterBaseline);
+    SpikeBaselineEvidence AfterBaseline) : IAnomalyEvidence;
 
 /// <summary>Reports bounded, local spike candidates without producing anomaly suggestions.</summary>
 public static class SpikeDetector

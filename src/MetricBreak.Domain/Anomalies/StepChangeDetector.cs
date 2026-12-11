@@ -26,7 +26,7 @@ public sealed record StepChangeEvidence(
     int SamplesPerBaseline,
     int PersistenceSampleCount,
     decimal PersistenceNanoseconds,
-    double DetectionThreshold);
+    double DetectionThreshold) : IAnomalyEvidence;
 
 /// <summary>Detects abrupt changes sustained through a bounded confirmation window.</summary>
 public static class StepChangeDetector

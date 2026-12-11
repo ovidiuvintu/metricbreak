@@ -1,6 +1,6 @@
 # Anomaly profiling foundation
 
-This domain-only foundation does not provide a complete anomaly scanner or change replay, breakpoint, project, or investigation behavior. Preset thresholds are initial defaults, not calibrated detection thresholds. Confidence is heuristic evidence strength, not the probability of equipment failure. Suggested breakpoint definitions use the existing immutable `BreakpointCondition`; no breakpoint is promoted automatically.
+This domain-only foundation includes a deterministic anomaly scanner, but does not change replay, project, or investigation behavior. Preset thresholds and result scores are initial heuristics, not calibrated detection thresholds. Confidence is evidence strength, not the probability of equipment failure. Breakpoint proposals use existing breakpoint models and are never promoted automatically.
 
 ## Profiling contracts
 
@@ -13,7 +13,7 @@ This domain-only foundation does not provide a complete anomaly scanner or chang
 
 `DropoutDetector` emits evidence through a callback; it does not yet produce or rank anomaly suggestions. Channel detection groups adjacent missing, null, NaN and infinite numeric values, preserving observed sequence numbers and reporting a recovery sample when available. Duration is unavailable if timestamps move backwards during the episode. Recording-gap detection uses a previously computed cadence profile and requires at least eight positive intervals, with at least 80% within 20% of the median. It reports positive intervals strictly greater than the preset multiplier and avoids large jumps adjacent to a backwards timestamp, where ordering is ambiguous. Missing sample counts are estimates, not fabricated samples. Gaps near reordered timestamps and genuinely irregular recordings may be missed. The detector polls cancellation at least every 1,024 reads and assumes telemetry remains unchanged across its passes. A callback can have received partial evidence before cancellation or an error; callers must discard it if an operation does not complete.
 
-The bundled `synthetic_frac_job_log_3hr_anomalies.csv` regression test checks the documented 30-sample treating-pressure dropout and the 12-sample estimated recording gap; no other anomaly types are implemented by this detector. The complete Phase 2 scanner, scoring, coalescing, breakpoint proposals and performance benchmark are not yet implemented.
+The bundled `synthetic_frac_job_log_3hr_anomalies.csv` regression test checks the documented 30-sample treating-pressure dropout and the 12-sample estimated recording gap. Other standalone detectors are described below; the scanner combines their evidence without changing the source recording.
 
 ## Standalone spike evidence
 
@@ -45,12 +45,26 @@ Tests cover upward/downward and multiple transitions, sensitivity thresholds, cl
 
 A suggestion ID is uppercase SHA-256 over a versioned, length-prefixed UTF-8/binary encoding of recording ID, algorithm version, preset, scope, channel ID, anomaly type, and inclusive start/end/trigger sequences. Integer fields use fixed little-endian encoding and GUIDs use canonical `N` text. Enum numeric values are part of the identity format and must not be renumbered. Timestamps, localized text, scores, and execution time are not identity fields. Sequence identifiers distinguish samples that have identical timestamps. Results copy the suggestion collection and verify that each suggestion belongs to the scan. Truncated results require the maximum severity across all findings, including omitted ones; timing is not part of the result.
 
-## Reproducible benchmark
+## Combined anomaly scan
 
-From the repository root:
+`AnomalyScanner.Scan` profiles recording cadence once and each numeric channel once, then runs the dropout, spike, flatline and step-change detectors with those shared profiles. It includes recording-wide timestamp-gap evidence, preserves sample sequence boundaries (including duplicate timestamps), leaves the input reader untouched, and throws on cancellation rather than returning a partial result. Optional progress reports stages and channel completion; progress callbacks and reader errors are allowed to propagate.
+
+The scanner computes normalized heuristic severity and confidence for detector evidence and carries the immutable typed evidence on each suggestion. Scores are bounded to [0, 1], are used for deterministic ranking, and are not calibrated probabilities. Results retain at most `AnomalyScanOptions.MaximumSuggestions` (default 1,000; supported range 1–10,000), ordered by descending severity, descending confidence, ascending start sequence, then identity. `TotalSuggestionCount` and `MaximumSeverity` cover the full scan, including omitted suggestions. Coalescing removes only duplicate identities; it deliberately does not join nearby episodes or distinct operating events. Suggestion and breakpoint IDs are deterministic. Spike and step proposals use a midpoint threshold, flatline proposals use a stateful flatline condition, and missing-data proposals are offered only when a positive duration is measurable. These are optional starting points, not confirmed faults or automatic breakpoint changes. No findings do not imply a healthy recording.
+
+Severity and confidence formulas are intentionally detector-specific, monotonic summaries of evidence and preset thresholds. They have not been calibrated against an operationally labeled corpus. Review the structured evidence and underlying samples before acting on a suggestion. The profile-only benchmark is not evidence that the combined scanner meets a runtime target.
+
+## Reproducible benchmarks
+
+Profile-only baseline, from the repository root:
 
 ```powershell
 dotnet run --project benchmarks\MetricBreak.Benchmarks --configuration Release --no-restore -- --anomaly-profiling
+```
+
+Full scanner and individual detector timings on clean and synthetic anomaly-heavy telemetry:
+
+```powershell
+dotnet run --project benchmarks\MetricBreak.Benchmarks --configuration Release --no-restore -- --anomaly-scan
 ```
 
 The benchmark constructs 100,000 in-memory samples and 20 numeric channels before measurement, warms up once, then profiles all 20 channels and cadence three times. It reports process-wide allocated bytes and elapsed time separately for channel and cadence profiling. Input construction, validation, and CSV parsing are excluded; it does not measure a complete anomaly scanner. Remove `--no-restore` if dependencies have not yet been restored.
@@ -63,4 +77,4 @@ Example on an Intel i7-1165G7, Windows 10.0.26300, .NET SDK 11.0.100 targeting .
 | 2 | 312.45 ms | 26.26 ms | 338.71 ms | 7,484,744 bytes |
 | 3 | 320.40 ms | 16.04 ms | 336.43 ms | 7,484,264 bytes |
 
-These are local observations, not a performance guarantee or a claim that the future detector pipeline meets its 1.5-second target.
+These profiling-only measurements are local observations, not a performance guarantee. The separate `--anomaly-scan` mode reports full-scan and per-detector elapsed time, process-wide allocations and finding counts for clean and synthetic anomaly-heavy 5,000-sample, four-channel recordings. Individual detector measurements reuse precomputed cadence and channel profiles; complete-scan measurements include profiling and result construction. It also measures cancellation after the first completed channel. Those synthetic benchmark timings are not a performance guarantee or calibration study.

@@ -17,7 +17,7 @@ public sealed record FlatlineEvidence(
     double Tolerance,
     int PriorChangeCount,
     int PriorIntervalCount,
-    double MedianPriorChange);
+    double MedianPriorChange) : IAnomalyEvidence;
 
 /// <summary>Reports stable episodes only when recent channel history demonstrates variation.</summary>
 public static class FlatlineDetector
