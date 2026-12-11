@@ -10,8 +10,15 @@ public enum AnomalySensitivity
 /// <summary>Initial, centrally defined defaults; these require calibration against real recordings.</summary>
 public sealed class AnomalyScanOptions
 {
-    public AnomalyScanOptions(AnomalySensitivity sensitivity = AnomalySensitivity.Balanced)
+    public AnomalyScanOptions(AnomalySensitivity sensitivity = AnomalySensitivity.Balanced,
+        int spikeBaselineWindowSize = 16, int spikeMinimumBaselineSamplesPerSide = 6)
     {
+        if (spikeBaselineWindowSize is < 2 or > 256)
+            throw new ArgumentOutOfRangeException(nameof(spikeBaselineWindowSize));
+        if (spikeMinimumBaselineSamplesPerSide < 2 || spikeMinimumBaselineSamplesPerSide > spikeBaselineWindowSize)
+            throw new ArgumentOutOfRangeException(nameof(spikeMinimumBaselineSamplesPerSide));
+        SpikeBaselineWindowSize = spikeBaselineWindowSize;
+        SpikeMinimumBaselineSamplesPerSide = spikeMinimumBaselineSamplesPerSide;
         Sensitivity = sensitivity;
         (RobustZScoreThreshold, MinimumFlatlineSamples, StepChangeDeviationThreshold, SamplingGapMultiplier) = sensitivity switch
         {
@@ -27,4 +34,6 @@ public sealed class AnomalyScanOptions
     public int MinimumFlatlineSamples { get; }
     public double StepChangeDeviationThreshold { get; }
     public double SamplingGapMultiplier { get; }
+    public int SpikeBaselineWindowSize { get; }
+    public int SpikeMinimumBaselineSamplesPerSide { get; }
 }

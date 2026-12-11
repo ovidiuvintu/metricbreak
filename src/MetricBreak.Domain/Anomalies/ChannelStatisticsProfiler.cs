@@ -84,25 +84,14 @@ public static class ChannelStatisticsProfiler
             deviation *= 2;
 
         reservoir.Sort();
-        var median = Median(reservoir.Values, reservoir.Length);
+        var median = RobustStatistics.MedianSorted(reservoir.Values, reservoir.Length);
         for (var index = 0; index < reservoir.Length; index++)
             reservoir.Values[index] = Math.Abs(reservoir.Values[index] - median);
         reservoir.Sort();
-        var mad = Median(reservoir.Values, reservoir.Length);
+        var mad = RobustStatistics.MedianSorted(reservoir.Values, reservoir.Length);
         cancellationToken.ThrowIfCancellationRequested();
         return new ChannelStatistics(channel.Id, channel.Name, sampleCount, valid, sampleCount - valid,
             minimum, maximum, mean, deviation, median, mad, zeros, changes, minimum == maximum,
             valid > DeterministicSample<double>.Capacity);
-    }
-
-    private static double Median(double[] sorted, int count)
-    {
-        var middle = count / 2;
-        if ((count & 1) != 0)
-            return sorted[middle];
-        var left = sorted[middle - 1];
-        var right = sorted[middle];
-        var difference = right - left;
-        return double.IsFinite(difference) ? left + difference / 2 : left / 2 + right / 2;
     }
 }
