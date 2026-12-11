@@ -336,6 +336,8 @@ The replay engine, recording model, and breakpoint evaluation are independent of
 
 The web UI keeps replay and navigation orchestration in its feature containers, with separate components for investigation saving, bookmark lists, and sampling health. Chart page loading and caching, previous-sample comparison, paging calculations, and analysis formatting live in independently testable modules. These boundaries simplify maintenance without changing replay behavior or implying a measured rendering-speed improvement.
 
+The domain-only [anomaly profiling foundation](docs/anomaly-profiling.md) provides deterministic statistics and identity primitives for future detection; it does not yet produce suggestions.
+
 ## Design principles
 
 1. **Deterministic by default.** Identical recordings, rules, and sample positions produce identical evaluations regardless of navigation direction.
