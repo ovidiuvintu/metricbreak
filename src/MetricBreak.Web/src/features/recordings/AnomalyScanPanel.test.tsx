@@ -52,7 +52,8 @@ describe("AnomalyScanPanel", () => {
   it("scans with the selected sensitivity and displays findings, evidence and truncation", async () => {
     const user = userEvent.setup();
     scanAnomalies.mockResolvedValue(result);
-    render(<AnomalyScanPanel sessionId="session-1" timestampOrigin="Elapsed" />);
+    const onJumpToSample = vi.fn();
+    render(<AnomalyScanPanel sessionId="session-1" timestampOrigin="Elapsed" onJumpToSample={onJumpToSample} />);
 
     await user.click(screen.getByRole("combobox", { name: "Sensitivity" }));
     await user.click(screen.getByRole("option", { name: "Sensitive" }));
@@ -65,6 +66,9 @@ describe("AnomalyScanPanel", () => {
     expect(screen.getByText(/3 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText("Optional proposal: ConditionalBreakpoint")).toBeInTheDocument();
     expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal));
+
+    await user.click(screen.getByRole("button", { name: "Jump to sample 11" }));
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11);
 
     await user.click(screen.getByText("Evidence · SpikeEvidence"));
     expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
@@ -79,7 +83,7 @@ describe("AnomalyScanPanel", () => {
         requestSignal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
       });
     });
-    render(<AnomalyScanPanel sessionId="session-2" />);
+    render(<AnomalyScanPanel sessionId="session-2" onJumpToSample={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "Scan recording" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -91,7 +95,7 @@ describe("AnomalyScanPanel", () => {
 
   it("surfaces scan failures", async () => {
     scanAnomalies.mockRejectedValue(new Error("Replay session not found."));
-    render(<AnomalyScanPanel sessionId="missing" />);
+    render(<AnomalyScanPanel sessionId="missing" onJumpToSample={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Scan recording" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Replay session not found.");

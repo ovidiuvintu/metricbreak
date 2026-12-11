@@ -20,6 +20,7 @@ import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion } from ".
 interface AnomalyScanPanelProps {
   sessionId: string;
   timestampOrigin?: "Unix" | "Elapsed";
+  onJumpToSample: (sequence: number) => void;
 }
 
 const sensitivities: AnomalySensitivity[] = ["Conservative", "Balanced", "Sensitive"];
@@ -42,9 +43,11 @@ function formatEvidence(evidence: Record<string, unknown>): string {
 function SuggestionCard({
   suggestion,
   timestampOrigin,
+  onJumpToSample,
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
+  onJumpToSample: (sequence: number) => void;
 }) {
   return (
     <Card variant="outlined" component="li" sx={{ listStyle: "none" }}>
@@ -67,6 +70,11 @@ function SuggestionCard({
           <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
             {formatTimestamp(suggestion.startTimestampNanoseconds, timestampOrigin)} – {formatTimestamp(suggestion.endTimestampNanoseconds, timestampOrigin)}
           </Typography>
+          <Box>
+            <Button size="small" onClick={() => onJumpToSample(suggestion.triggerSequence)}>
+              Jump to sample {suggestion.triggerSequence.toLocaleString()}
+            </Button>
+          </Box>
           <details>
             <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>
               Evidence · {suggestion.evidenceType}
@@ -125,7 +133,7 @@ function ScanSummary({ result }: { result: AnomalyScanResult }) {
   );
 }
 
-export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix" }: AnomalyScanPanelProps) {
+export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpToSample }: AnomalyScanPanelProps) {
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [result, setResult] = useState<AnomalyScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -196,7 +204,12 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix" }: Anomal
           {result.suggestions.length > 0 && (
             <Box component="ol" aria-label="Anomaly scan results" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
               {result.suggestions.map((suggestion) => (
-                <SuggestionCard key={suggestion.id} suggestion={suggestion} timestampOrigin={timestampOrigin} />
+                <SuggestionCard
+                  key={suggestion.id}
+                  suggestion={suggestion}
+                  timestampOrigin={timestampOrigin}
+                  onJumpToSample={onJumpToSample}
+                />
               ))}
             </Box>
           )}

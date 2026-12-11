@@ -1,6 +1,6 @@
 # MetricBreak customer tutorials
 
-These tutorials show different ways to investigate recorded CSV telemetry. Start with the first if you are new to MetricBreak.
+These tutorials show different ways to investigate recorded CSV telemetry, including optional statistical anomaly scans that help surface samples for inspection. Treat scan results as candidates, not diagnoses. Start with the first tutorial if you are new to MetricBreak.
 
 1. [Investigate a sample](01-ad-hoc-investigation.md) - create a project, find a pressure change, and bookmark it.
 2. [Investigate an incident in a project](02-project-incident-investigation.md) - organize a real recording, compare a hit with earlier samples, and share the evidence.
