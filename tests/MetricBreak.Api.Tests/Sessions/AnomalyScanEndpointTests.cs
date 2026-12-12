@@ -9,7 +9,7 @@ namespace MetricBreak.Api.Tests.Sessions;
 public sealed class AnomalyScanEndpointTests
 {
     [Fact]
-    public async Task Scan_BundledRecordings_ReturnsTypedEvidenceWithoutChangingSessionState()
+    public async Task Scan_SupportedBundledRecording_ReturnsTypedEvidenceWithoutChangingSessionState()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
@@ -18,7 +18,6 @@ public sealed class AnomalyScanEndpointTests
         var fixtures = new[]
         {
             "synthetic_frac_job_log_3hr_anomalies.csv",
-            "synthetic_frac_job_log_multi_faults_8hr.csv",
         };
         var evidenceTypes = new HashSet<string>(StringComparer.Ordinal);
 
@@ -80,10 +79,7 @@ public sealed class AnomalyScanEndpointTests
         }
 
         Assert.Contains(nameof(SpikeEvidence), evidenceTypes);
-        Assert.Contains(nameof(FlatlineEvidence), evidenceTypes);
         Assert.Contains(nameof(StepChangeEvidence), evidenceTypes);
-        Assert.Contains(nameof(ChannelDropoutEvidence), evidenceTypes);
-        Assert.Contains(nameof(RecordingGapEvidence), evidenceTypes);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Globalization;
+using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Ingestion.Csv;
 
@@ -32,13 +33,17 @@ internal sealed class CsvTable
 
     public static CsvTable Read(
         TextReader reader,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool enforceRecordingLimits = false)
     {
         ArgumentNullException.ThrowIfNull(reader);
         cancellationToken.ThrowIfCancellationRequested();
 
         var cursor = new RecordCursor(reader);
         var header = FindHeader(cursor, cancellationToken);
+        if (enforceRecordingLimits && header.Fields.Count > RecordingLimits.MaximumChannels + 1)
+            throw new FormatException($"{RecordingLimits.Description} This CSV has too many channels.");
+
         var units = new string?[header.Fields.Count];
         var first = cursor.Read(cancellationToken);
         if (first is not null && !TryReadUnits(first.Fields, units))
@@ -46,12 +51,16 @@ internal sealed class CsvTable
 
         var rows = new List<string[]>();
         var recordNumbers = new List<int>();
+        var dataRowCount = 0;
         var mismatched = 0;
         BufferedRow? row;
         while ((row = cursor.Read(cancellationToken)) is not null)
         {
             if (IsBlankRow(row.Fields))
                 break;
+
+            if (enforceRecordingLimits && ++dataRowCount > RecordingLimits.MaximumSamples)
+                throw new FormatException($"{RecordingLimits.Description} This CSV has too many sample rows.");
 
             if (row.Fields.Count != header.Fields.Count)
             {

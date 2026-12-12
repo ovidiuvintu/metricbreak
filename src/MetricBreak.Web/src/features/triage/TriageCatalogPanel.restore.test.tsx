@@ -291,7 +291,7 @@ describe("TriageCatalogPanel restore flow", () => {
     });
   });
 
-  it("opens a changed file from the start without the prior scan metadata", async () => {
+  it("opens the saved scan snapshot when the source file has changed", async () => {
     const user = userEvent.setup();
     const manifestId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
     const onOpened = vi.fn();
@@ -326,7 +326,7 @@ describe("TriageCatalogPanel restore flow", () => {
       status: "Ready",
       warnings: null,
     };
-    triageApiMocks.openFile.mockResolvedValue(opened);
+    triageApiMocks.openUpload.mockResolvedValue(opened);
 
     render(<TriageCatalogPanel onOpened={onOpened} />);
 
@@ -338,13 +338,12 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.click(chart);
 
     await waitFor(() => {
-      expect(triageApiMocks.openFile).toHaveBeenCalledWith(
+      expect(triageApiMocks.openUpload).toHaveBeenCalledWith(
+        manifestId,
         "C:/Telemetry/pump.csv",
-        null,
-        null,
-        null,
+        4,
       );
-      expect(onOpened).toHaveBeenCalledWith(opened, null);
+      expect(onOpened).toHaveBeenCalledWith(opened, 4);
     });
   });
 

@@ -22,10 +22,14 @@ public sealed class AnomalyScanner
         var sampleCount = reader.SampleCount;
         if (sampleCount < 0)
             throw new ArgumentOutOfRangeException(nameof(reader), "Sample count cannot be negative.");
+        if (sampleCount > RecordingLimits.MaximumSamples)
+            throw new ArgumentOutOfRangeException(nameof(reader), RecordingLimits.Description);
 
         var channelSnapshot = channels.ToArray();
         if (Array.Exists(channelSnapshot, static channel => channel is null))
             throw new ArgumentException("Channels cannot contain null entries.", nameof(channels));
+        if (channelSnapshot.Length > RecordingLimits.MaximumChannels)
+            throw new ArgumentOutOfRangeException(nameof(channels), RecordingLimits.Description);
         if (channelSnapshot.Select(static channel => channel.Id).Distinct().Count() != channelSnapshot.Length)
             throw new ArgumentException("Channel IDs must be unique.", nameof(channels));
         var numericChannels = channelSnapshot.Where(static channel => channel.ValueType == ChannelValueType.Numeric).ToArray();

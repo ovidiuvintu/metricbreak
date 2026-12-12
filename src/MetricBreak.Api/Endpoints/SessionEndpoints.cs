@@ -44,6 +44,7 @@ internal static class SessionEndpoints
             AnomalyScanRequest request,
             ReplaySessionManager sessions,
             AnomalyScanner scanner,
+            AnomalyScanConcurrencyGate scanGate,
             CancellationToken cancellationToken) =>
         {
             var sensitivity = AnomalySensitivity.Balanced;
@@ -67,13 +68,27 @@ internal static class SessionEndpoints
                 reader is null || channels is null)
                 return Results.NotFound(new { Error = "Replay session not found." });
 
-            var result = scanner.Scan(reader, channels, options, cancellationToken: cancellationToken);
-            return Results.Ok(AnomalyScanResponseMapper.Map(result));
+            using var scanLease = scanGate.TryEnter();
+            if (scanLease is null)
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+
+            try
+            {
+                var result = scanner.Scan(reader, channels, options, cancellationToken: cancellationToken);
+                return Results.Ok(AnomalyScanResponseMapper.Map(result));
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                return Results.Json(new { Code = "RecordingLimitExceeded", Error = exception.Message },
+                    statusCode: StatusCodes.Status413PayloadTooLarge);
+            }
         })
             .WithName("ScanSessionAnomalies")
             .Produces<AnomalyScanResponse>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/{sessionId:guid}/channel-overview", (
             Guid sessionId, [FromQuery] string? channelIds, [FromQuery] bool? includeSamples, ReplaySessionManager sessions) =>

@@ -27,7 +27,16 @@ internal static class TriageEndpoints
                     var rules = CsvTriageRuleReader.Read(request.Rules);
                     var scan = scanner.ScanFolder(request.FolderPath, rules, cancellationToken);
 
-                    _ = manifestStore.TrySave(scan, rules, out var manifestInfo);
+                    if (manifestStore.TrySave(scan, rules, out var manifestInfo) &&
+                        manifestInfo.ManifestId is Guid savedManifestId)
+                    {
+                        manifestStore.StoreUploads(
+                            savedManifestId,
+                            scan.Files
+                                .Where(file => file.Status == CsvCatalogScanner.ScannedStatus)
+                                .Select(file => (file.FilePath, file.FilePath))
+                                .ToArray());
+                    }
                     scan = scan with
                     {
                         ManifestId = manifestInfo.ManifestId,
@@ -193,87 +202,39 @@ internal static class TriageEndpoints
         app.MapPost(
             "/api/triage/open",
             (
-                OpenTriageFileRequest request,
+                OpenTriageUploadRequest request,
+                TriageScanManifestStore manifestStore,
                 ReplaySessionManager manager,
                 RecordingCatalogStore catalog,
                 CsvRecordingImporter importer) =>
             {
-                if (string.IsNullOrWhiteSpace(request.FilePath))
+                if (request.ManifestId == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(request.FilePath))
                 {
                     return Results.BadRequest(new
                     {
-                        Code = "InvalidFilePath",
-                        Error = "File path is required.",
+                        Code = "InvalidUpload",
+                        Error = "Manifest ID and file path are required.",
                     });
                 }
 
-                string fullPath;
-                try
-                {
-                    fullPath = Path.GetFullPath(request.FilePath);
-                }
-                catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
-                {
-                    return Results.BadRequest(new
-                    {
-                        Code = "InvalidFilePath",
-                        Error = exception.Message,
-                    });
-                }
-
-                if (!File.Exists(fullPath))
+                if (!manifestStore.TryGetUpload(request.ManifestId, request.FilePath, out var archivePath) ||
+                    archivePath is null)
                 {
                     return Results.Conflict(new
                     {
-                        Code = "FileNotFound",
-                        Error = "The CSV file is no longer available. Scan again before opening.",
+                        Code = "UploadNotFound",
+                        Error = "Choose a file saved with this scan, or scan the file again.",
                     });
-                }
-
-                FileInfo sourceInfo;
-                try
-                {
-                    sourceInfo = new FileInfo(fullPath);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    return Results.BadRequest(new
-                    {
-                        Code = "FileNotAccessible",
-                        Error = exception.Message,
-                    });
-                }
-
-                if (request.ExpectedSizeInBytes is long expectedSize && sourceInfo.Length != expectedSize)
-                {
-                    return Results.Conflict(new
-                    {
-                        Code = "FileChanged",
-                        Error = "The CSV file changed after scan (size mismatch). Scan again before opening.",
-                    });
-                }
-
-                if (request.ExpectedLastWriteTimeUtc is DateTimeOffset expectedLastWrite)
-                {
-                    var actualLastWrite = new DateTimeOffset(
-                        DateTime.SpecifyKind(sourceInfo.LastWriteTimeUtc, DateTimeKind.Utc));
-
-                    if (actualLastWrite.UtcDateTime != expectedLastWrite.UtcDateTime)
-                    {
-                        return Results.Conflict(new
-                        {
-                            Code = "FileChanged",
-                            Error = "The CSV file changed after scan (timestamp mismatch). Scan again before opening.",
-                        });
-                    }
                 }
 
                 return OpenRecording(
-                    fullPath,
+                    archivePath,
                     request.InitialSequence,
                     manager,
                     catalog,
-                    importer);
+                    importer,
+                    request.FilePath);
             })
             .WithName("OpenTriageFile")
             .WithTags(_triageTag)
@@ -509,12 +470,6 @@ public sealed record OpenTriageUploadRequest(
     Guid ManifestId,
     string FilePath,
     long? InitialSequence = null);
-
-public sealed record OpenTriageFileRequest(
-    string FilePath,
-    long? InitialSequence = null,
-    long? ExpectedSizeInBytes = null,
-    DateTimeOffset? ExpectedLastWriteTimeUtc = null);
 
 public sealed record CheckTriageStaleRequest(Guid ManifestId);
 

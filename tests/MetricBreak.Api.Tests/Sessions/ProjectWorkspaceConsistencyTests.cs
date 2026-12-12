@@ -1,5 +1,6 @@
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Workspaces;
 
@@ -336,6 +337,41 @@ public sealed class ProjectWorkspaceConsistencyTests
     }
 
 
+
+    [Fact]
+    public void ManifestPathOutsideProjectStorage_IsRejectedForReadAndDelete()
+    {
+        var rootPath = Path.Combine(Path.GetTempPath(), "metricbreak-path-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(rootPath);
+        var workspaceStatePath = Path.Combine(rootPath, "workspace-state.json");
+        var outsidePath = Path.Combine(rootPath, "outside.json");
+
+        try
+        {
+            var store = new ProjectWorkspaceStore(workspaceStatePath);
+            Assert.True(store.TryCreateProject("Path Test", rootPath, out var project, out var createError), createError?.Message);
+            Assert.NotNull(project);
+            var investigationId = Guid.NewGuid();
+            Assert.True(store.TrySaveInvestigation(project.ProjectId, CreateInvestigation(investigationId, "source.csv"), out _, out var saveError), saveError?.Message);
+            File.WriteAllText(outsidePath, "must remain untouched");
+
+            var manifestPath = Path.Combine(rootPath, ".metricbreak", "project.mbproj.json");
+            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
+            manifest["Investigations"]!.AsArray()[0]!["RelativePath"] = "../outside.json";
+            File.WriteAllText(manifestPath, manifest.ToJsonString());
+
+            Assert.False(store.TryLoadInvestigation(project.ProjectId, investigationId, out _, out var loadError));
+            Assert.Equal("InvalidManifestPath", loadError?.Code);
+            Assert.False(store.TryDeleteInvestigation(project.ProjectId, investigationId, out var deleteError));
+            Assert.Equal("InvalidManifestPath", deleteError?.Code);
+            Assert.Equal("must remain untouched", File.ReadAllText(outsidePath));
+        }
+        finally
+        {
+            if (Directory.Exists(rootPath))
+                Directory.Delete(rootPath, recursive: true);
+        }
+    }
 
     [Fact]
     public void FindOrphanRevisions_IdentifiesUncommittedAndSupersededFiles()

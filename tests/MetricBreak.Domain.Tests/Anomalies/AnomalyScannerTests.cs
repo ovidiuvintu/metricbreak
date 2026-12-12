@@ -88,6 +88,19 @@ public sealed class AnomalyScannerTests
     }
 
     [Fact]
+    public void ScanRejectsRecordingsBeyondSupportedSampleAndChannelLimits()
+    {
+        var oversizedReader = Reader(Enumerable.Repeat<double?>(1, RecordingLimits.MaximumSamples + 1).ToArray());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnomalyScanner().Scan(oversizedReader, [_pressure]));
+
+        var reader = Reader([1]);
+        var tooManyChannels = Enumerable.Range(0, RecordingLimits.MaximumChannels + 1)
+            .Select(index => new ChannelDefinition(Guid.NewGuid(), $"Channel{index}", null))
+            .ToArray();
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnomalyScanner().Scan(reader, tooManyChannels));
+    }
+
+    [Fact]
     public void NonNumericChannelsAreExcludedAndOptionsAreBounded()
     {
         var channel = new ChannelDefinition(Guid.NewGuid(), "Status", null, ChannelValueType.Boolean);

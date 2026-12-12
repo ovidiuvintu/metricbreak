@@ -174,8 +174,8 @@ public sealed class TriageCatalogEndpointTests
 
             var missing = files.Single(file =>
                 string.Equals(file.GetProperty("filePath").GetString(), missingPath, StringComparison.OrdinalIgnoreCase));
-            Assert.True(missing.GetProperty("isStale").GetBoolean());
-            Assert.Equal("Missing", missing.GetProperty("reason").GetString());
+            Assert.False(missing.GetProperty("isStale").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, missing.GetProperty("reason").ValueKind);
         }
         finally
         {
@@ -383,10 +383,11 @@ public sealed class TriageCatalogEndpointTests
 
             using var factory = new MetricBreakApiFactory();
             using var client = factory.CreateClient();
+            var manifestId = await ScanFolderAndGetManifestId(client, folder);
 
             using var openResponse = await client.PostAsync(
                 "/api/triage/open",
-                Json(new { filePath, initialSequence = 1 }));
+                Json(new { manifestId, filePath, initialSequence = 1 }));
             var openBody = await openResponse.Content.ReadAsStringAsync();
 
             Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
@@ -423,10 +424,11 @@ public sealed class TriageCatalogEndpointTests
 
             using var factory = new MetricBreakApiFactory();
             using var client = factory.CreateClient();
+            var manifestId = await ScanFolderAndGetManifestId(client, folder);
 
             using var response = await client.PostAsync(
                 "/api/triage/open",
-                Json(new { filePath, initialSequence = 5 }));
+                Json(new { manifestId, filePath, initialSequence = 5 }));
             var body = await response.Content.ReadAsStringAsync();
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -480,7 +482,7 @@ public sealed class TriageCatalogEndpointTests
 
             using var openResponse = await client.PostAsync(
                 "/api/triage/open",
-                Json(new { filePath, initialSequence = firstSequence }));
+                Json(new { manifestId = scan.RootElement.GetProperty("manifestId").GetGuid(), filePath, initialSequence = firstSequence }));
             var openBody = await openResponse.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
 
@@ -563,34 +565,23 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
-    public async Task OpenFile_ReturnsConflict_WhenFileWasDeletedAfterScan()
+    public async Task OpenFile_RejectsAnExistingPathNotSavedWithTheScan()
     {
         var folder = CreateFolder();
         try
         {
-            var filePath = Path.Combine(folder, "pump.csv");
-            File.WriteAllText(filePath, """
-                Timestamp,Pressure
-                2026-11-08T10:00:00Z,10
-                """);
-
-            var info = new FileInfo(filePath);
-            var expectedSizeInBytes = info.Length;
-            var expectedLastWriteTimeUtc = new DateTimeOffset(
-                DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
-
-            File.Delete(filePath);
+            var filePath = Path.Combine(folder, "private.csv");
+            File.WriteAllText(filePath, "Timestamp,Pressure\n2026-11-08T10:00:00Z,10\n");
 
             using var factory = new MetricBreakApiFactory();
             using var client = factory.CreateClient();
-
             using var response = await client.PostAsync(
                 "/api/triage/open",
-                Json(new { filePath, expectedSizeInBytes, expectedLastWriteTimeUtc }));
+                Json(new { manifestId = Guid.NewGuid(), filePath }));
             var body = await response.Content.ReadAsStringAsync();
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Contains("no longer available", body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("UploadNotFound", body, StringComparison.Ordinal);
         }
         finally
         {
@@ -599,7 +590,7 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
-    public async Task OpenFile_ReturnsConflict_WhenFileWasChangedAfterScan()
+    public async Task OpenFile_UsesSavedScanSnapshot_WhenSourceChangesAfterScan()
     {
         var folder = CreateFolder();
         try
@@ -610,21 +601,20 @@ public sealed class TriageCatalogEndpointTests
                 2026-11-08T10:00:00Z,10
                 """);
 
-            var info = new FileInfo(filePath);
-            var expectedSizeInBytes = info.Length;
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+            var manifestId = await ScanFolderAndGetManifestId(client, folder);
 
             File.AppendAllText(filePath, "2026-11-08T10:00:01Z,12\n");
 
-            using var factory = new MetricBreakApiFactory();
-            using var client = factory.CreateClient();
-
             using var response = await client.PostAsync(
                 "/api/triage/open",
-                Json(new { filePath, expectedSizeInBytes }));
+                Json(new { manifestId, filePath }));
             var body = await response.Content.ReadAsStringAsync();
 
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Contains("changed after scan", body, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var opened = JsonDocument.Parse(body);
+            Assert.Equal(1, opened.RootElement.GetProperty("sampleCount").GetInt32());
         }
         finally
         {
@@ -633,7 +623,7 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
-    public async Task OpenFile_OpensChangedFileFromStart_WhenPriorScanMetadataIsOmitted()
+    public async Task OpenFile_UsesSavedScanSnapshot_WhenSourceChangesAfterScanAndMetadataIsOmitted()
     {
         var folder = CreateFolder();
         try
@@ -642,29 +632,22 @@ public sealed class TriageCatalogEndpointTests
             File.WriteAllText(
                 filePath,
                 "Timestamp,Pressure\n2026-11-08T10:00:00Z,10\n2026-11-08T10:00:01Z,12\n");
-            var sizeBeforeChange = new FileInfo(filePath).Length;
-            File.WriteAllText(
-                filePath,
-                "Timestamp,Pressure\n2026-11-08T10:00:00Z,10\n2026-11-08T10:00:01Z,12\n2026-11-08T10:00:02Z,15\n");
-            Assert.NotEqual(sizeBeforeChange, new FileInfo(filePath).Length);
 
             using var factory = new MetricBreakApiFactory();
             using var client = factory.CreateClient();
+            var manifestId = await ScanFolderAndGetManifestId(client, folder);
+            File.WriteAllText(
+                filePath,
+                "Timestamp,Pressure\n2026-11-08T10:00:00Z,10\n2026-11-08T10:00:01Z,12\n2026-11-08T10:00:02Z,15\n");
 
             using var openResponse = await client.PostAsync(
                 "/api/triage/open",
-                Json(new
-                {
-                    filePath,
-                    initialSequence = (long?)null,
-                    expectedSizeInBytes = (long?)null,
-                    expectedLastWriteTimeUtc = (DateTimeOffset?)null,
-                }));
+                Json(new { manifestId, filePath }));
             var openBody = await openResponse.Content.ReadAsStringAsync();
 
             Assert.Equal(HttpStatusCode.Created, openResponse.StatusCode);
             using var opened = JsonDocument.Parse(openBody);
-            Assert.Equal(3, opened.RootElement.GetProperty("sampleCount").GetInt32());
+            Assert.Equal(2, opened.RootElement.GetProperty("sampleCount").GetInt32());
             var sessionId = opened.RootElement.GetProperty("sessionId").GetGuid();
 
             using var stateResponse = await client.GetAsync($"/api/sessions/{sessionId}");
@@ -911,6 +894,14 @@ public sealed class TriageCatalogEndpointTests
         using var response = await client.PostAsync("/api/triage/scans/files", content);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private static async Task<Guid> ScanFolderAndGetManifestId(HttpClient client, string folder)
+    {
+        using var response = await client.PostAsync("/api/triage/scans", Json(new { folderPath = folder }));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scan = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return scan.RootElement.GetProperty("manifestId").GetGuid();
     }
 
     private static StringContent Json<T>(T value) =>
