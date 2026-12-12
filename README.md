@@ -364,7 +364,7 @@ The [anomaly detection reference](docs/anomaly-profiling.md) documents determini
 
 `Launch-MetricBreak.cmd` builds a self-contained package and starts the API and web UI as one process at <http://127.0.0.1:5069>. The first run needs the .NET SDK and Node.js. The package is written to `artifacts/metricbreak-windows` and includes `LICENSE` and `THIRD_PARTY_NOTICES.md` at its root.
 
-After that build, `artifacts\metricbreak-windows\Launch.cmd` starts the same package with no SDK, Node, or network access. The UI is served by the API and uses local fonts, so it does not request Google Fonts or other external assets.
+After that build, `artifacts\metricbreak-windows\Launch.cmd` starts the same package with no SDK, Node, or network access. The UI is served by the API and uses local fonts, so it does not request Google Fonts or other external assets. The API accepts only `localhost` and `127.0.0.1` Host values and rejects browser API requests whose Origin names another host.
 
 The two-process development setup below remains the way to work on the API and the Vite dev server separately.
 

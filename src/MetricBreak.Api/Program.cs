@@ -2,6 +2,7 @@ using MetricBreak.Api;
 using MetricBreak.Api.Endpoints;
 using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Recordings;
+using MetricBreak.Api.Security;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
 using MetricBreak.Api.Workspaces;
@@ -61,6 +62,7 @@ _ = app.Services
     .GetRequiredService<ProjectWorkspaceStore>()
     .TryRestoreLastOpenedProject(out _);
 
+app.UseMiddleware<LocalApiOriginMiddleware>();
 app.UseMiddleware<WorkspaceResetMiddleware>();
 
 app.MapGet("/api/about", () => ProductBuildInfo.Current)
