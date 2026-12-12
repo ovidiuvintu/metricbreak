@@ -16,7 +16,8 @@ public sealed record RecordingComparisonResponse(
     long? ReferenceAnchorSequence,
     IReadOnlyList<string> OnlyInSubject,
     IReadOnlyList<string> OnlyInReference,
-    IReadOnlyList<ChannelDivergenceResponse> Channels)
+    IReadOnlyList<ChannelDivergenceResponse> Channels,
+    IReadOnlyList<IncompatibleChannelResponse> IncompatibleChannels)
 {
     public static RecordingComparisonResponse From(
         Guid referenceRecordingId,
@@ -48,9 +49,28 @@ public sealed record RecordingComparisonResponse(
                     channel.FirstMismatchSequence,
                     channel.MaxAbsoluteDelta,
                     channel.MaxAbsoluteDeltaSequence))
+                .ToArray(),
+            comparison.IncompatibleChannels
+                .Select(channel => new IncompatibleChannelResponse(
+                    channel.Name,
+                    channel.SubjectUnit,
+                    channel.ReferenceUnit,
+                    channel.SubjectValueType.ToString(),
+                    channel.ReferenceValueType.ToString(),
+                    channel.UnitMismatch,
+                    channel.ValueTypeMismatch))
                 .ToArray());
     }
 }
+
+public sealed record IncompatibleChannelResponse(
+    string Name,
+    string? SubjectUnit,
+    string? ReferenceUnit,
+    string SubjectValueType,
+    string ReferenceValueType,
+    bool UnitMismatch,
+    bool ValueTypeMismatch);
 
 public sealed record ChannelDivergenceResponse(
     Guid ChannelId,
