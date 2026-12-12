@@ -357,7 +357,13 @@ export function RecordingChart({
   const cursorHandleRef = useRef<HTMLDivElement>(null);
   const syncCursorHandleVerticalPosition = useCallback(() => {
     const handle = cursorHandleRef.current;
-    if (!stackedByUnit || !handle) return;
+    if (!handle) return;
+    // Inline top wins over the layout class. Overlay uses that class (22px);
+    // leaving a scrolled stacked value in place would keep the badge offset.
+    if (!stackedByUnit) {
+      handle.style.top = "";
+      return;
+    }
     handle.style.top = `${(stackedScrollContainerRef.current?.scrollTop ?? 0) + 22}px`;
   }, [stackedByUnit]);
   const dragLineRef = useRef<HTMLDivElement>(null);
