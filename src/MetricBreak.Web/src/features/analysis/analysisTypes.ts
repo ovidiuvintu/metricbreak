@@ -155,6 +155,16 @@ export interface ChannelDivergence {
   maxAbsoluteDeltaSequence: number | null;
 }
 
+export interface IncompatibleComparisonChannel {
+  name: string;
+  subjectUnit: string | null;
+  referenceUnit: string | null;
+  subjectValueType: string;
+  referenceValueType: string;
+  unitMismatch: boolean;
+  valueTypeMismatch: boolean;
+}
+
 export interface RecordingComparison {
   referenceRecordingId: string;
   referenceName: string;
@@ -170,4 +180,5 @@ export interface RecordingComparison {
   onlyInSubject: string[];
   onlyInReference: string[];
   channels: ChannelDivergence[];
+  incompatibleChannels: IncompatibleComparisonChannel[];
 }
