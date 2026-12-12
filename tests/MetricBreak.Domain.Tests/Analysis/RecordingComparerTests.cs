@@ -72,6 +72,74 @@ public sealed class RecordingComparerTests
     }
 
     [Fact]
+    public void Compare_ExcludesIncompatibleUnitsAndValueTypes()
+    {
+        var subjectChannels = new[]
+        {
+            new ChannelDefinition(Guid.NewGuid(), "Good", " psi "),
+            new ChannelDefinition(Guid.NewGuid(), "Units", "psi"),
+            new ChannelDefinition(Guid.NewGuid(), "Missing", null),
+            new ChannelDefinition(Guid.NewGuid(), "Type", null, ChannelValueType.Boolean),
+            new ChannelDefinition(Guid.NewGuid(), "Both", "bar", ChannelValueType.Boolean),
+            new ChannelDefinition(Guid.NewGuid(), "Unknown", null),
+        };
+        var referenceChannels = new[]
+        {
+            new ChannelDefinition(Guid.NewGuid(), "Good", "psi"),
+            new ChannelDefinition(Guid.NewGuid(), "Units", "bar"),
+            new ChannelDefinition(Guid.NewGuid(), "Missing", "psi"),
+            new ChannelDefinition(Guid.NewGuid(), "Type", null, ChannelValueType.Categorical),
+            new ChannelDefinition(Guid.NewGuid(), "Both", "psi", ChannelValueType.Numeric),
+            new ChannelDefinition(Guid.NewGuid(), "Unknown", "  "),
+        };
+        var subject = new InMemoryTelemetryReader(Guid.NewGuid(),
+            [Numeric(0, subjectChannels[0].Id, 5d, subjectChannels[5].Id, 2d)]);
+        var reference = new InMemoryTelemetryReader(Guid.NewGuid(),
+            [Numeric(0, referenceChannels[0].Id, 7d, referenceChannels[5].Id, 2d)]);
+
+        foreach (var alignment in new[] { RecordingComparisonAlignment.Sequence, RecordingComparisonAlignment.Time, RecordingComparisonAlignment.Event })
+        {
+            var comparison = RecordingComparer.Compare(subject, subjectChannels, reference, referenceChannels, alignment,
+                alignment == RecordingComparisonAlignment.Event ? 0 : null,
+                alignment == RecordingComparisonAlignment.Event ? 0 : null);
+            Assert.Equal(2, comparison.Channels.Count);
+            var good = Assert.Single(comparison.Channels, channel => channel.Name == "Good");
+            Assert.Equal(1, good.MismatchCount);
+            Assert.Equal(2, good.MaxAbsoluteDelta);
+            Assert.Equal(0, Assert.Single(comparison.Channels, channel => channel.Name == "Unknown").MismatchCount);
+            Assert.Equal(4, comparison.IncompatibleChannels.Count);
+            var units = Assert.Single(comparison.IncompatibleChannels, channel => channel.Name == "Units");
+            Assert.True(units.UnitMismatch);
+            Assert.False(units.ValueTypeMismatch);
+            Assert.Equal("psi", units.SubjectUnit);
+            Assert.Equal("bar", units.ReferenceUnit);
+            Assert.True(Assert.Single(comparison.IncompatibleChannels, channel => channel.Name == "Missing").UnitMismatch);
+            var types = Assert.Single(comparison.IncompatibleChannels, channel => channel.Name == "Type");
+            Assert.False(types.UnitMismatch);
+            Assert.True(types.ValueTypeMismatch);
+            Assert.Equal(ChannelValueType.Boolean, types.SubjectValueType);
+            Assert.Equal(ChannelValueType.Categorical, types.ReferenceValueType);
+            var both = Assert.Single(comparison.IncompatibleChannels, channel => channel.Name == "Both");
+            Assert.True(both.UnitMismatch);
+            Assert.True(both.ValueTypeMismatch);
+        }
+    }
+
+    [Theory]
+    [InlineData("psi", "PSI")]
+    [InlineData("kPa", "kpa")]
+    public void Compare_UnitLabelsAreCaseSensitive(string subjectUnit, string referenceUnit)
+    {
+        var left = new ChannelDefinition(Guid.NewGuid(), "Pressure", subjectUnit);
+        var right = new ChannelDefinition(Guid.NewGuid(), "Pressure", referenceUnit);
+        var subject = new InMemoryTelemetryReader(Guid.NewGuid(), [Numeric(0, left.Id, 1d)]);
+        var reference = new InMemoryTelemetryReader(Guid.NewGuid(), [Numeric(0, right.Id, 1d)]);
+        var comparison = RecordingComparer.Compare(subject, [left], reference, [right]);
+        Assert.Empty(comparison.Channels);
+        Assert.True(Assert.Single(comparison.IncompatibleChannels).UnitMismatch);
+    }
+
+    [Fact]
     public void Compare_TimeAlignmentMatchesNearestElapsedTimestamps()
     {
         var subjectChannel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);

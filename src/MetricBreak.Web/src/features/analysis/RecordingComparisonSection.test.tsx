@@ -22,6 +22,46 @@ afterEach(() => {
 });
 
 describe("RecordingComparisonSection", () => {
+  it("shows excluded incompatible channels alongside compatible results", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: [{
+      recordingId: "reference", name: "Reference", sourceName: "reference.csv",
+      sourceContentHash: "hash", sourceSizeInBytes: 100, sampleCount: 10, importedAtUtc: "2026-01-01",
+    }] });
+    vi.spyOn(recordingTimelineApi, "getForSession").mockResolvedValue({ events: [], stages: [] });
+    vi.spyOn(recordingCatalogApi, "getTimeline").mockResolvedValue({ events: [], stages: [] });
+    const result = {
+      referenceRecordingId: "reference", referenceName: "Reference", subjectSampleCount: 10,
+      referenceSampleCount: 10, comparedSampleCount: 10, alignment: "sequence",
+      unmatchedSubjectSampleCount: 0, unmatchedReferenceSampleCount: 0, maximumTimeDifferenceNanoseconds: null,
+      subjectAnchorSequence: null, referenceAnchorSequence: null, onlyInSubject: [], onlyInReference: [],
+      channels: [{ channelId: "flow", name: "Flow", unit: "bpm", valueType: "Numeric", comparedCount: 10,
+        mismatchCount: 1, firstMismatchSequence: 1, maxAbsoluteDelta: 2, maxAbsoluteDeltaSequence: 1 }],
+      incompatibleChannels: [
+        { name: "Pressure", subjectUnit: "psi", referenceUnit: "bar", subjectValueType: "Numeric", referenceValueType: "Numeric", unitMismatch: true, valueTypeMismatch: false },
+        { name: "Mode", subjectUnit: null, referenceUnit: null, subjectValueType: "Boolean", referenceValueType: "Categorical", unitMismatch: false, valueTypeMismatch: true },
+        { name: "Rate", subjectUnit: null, referenceUnit: "bpm", subjectValueType: "Boolean", referenceValueType: "Numeric", unitMismatch: true, valueTypeMismatch: true },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(result), { status: 200 })));
+    const user = userEvent.setup();
+    render(<RecordingComparisonSection session={session} onInspectSample={vi.fn()} />);
+    await user.click(await screen.findByRole("combobox", { name: "Known-good recording" }));
+    await user.click(screen.getByRole("option", { name: /Reference/ }));
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    const warning = await screen.findByRole("alert");
+    expect(warning).toHaveTextContent("Incompatible shared channels were excluded");
+    expect(warning).toHaveTextContent("Pressure: unit psi vs bar");
+    expect(warning).toHaveTextContent("Mode: type Boolean vs Categorical");
+    expect(warning).toHaveTextContent("Rate: type Boolean vs Numeric; unit not specified vs bpm");
+    expect(screen.getByText("Flow (bpm)")).toBeInTheDocument();
+    expect(screen.queryByText("Every shared channel matches.")).not.toBeInTheDocument();
+
+    result.channels = [];
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    expect(await screen.findByText(/No compatible shared channels could be compared/)).toBeInTheDocument();
+    expect(screen.queryByText("Flow (bpm)")).not.toBeInTheDocument();
+  });
+
   it("sends event anchors only in event mode when switching alignment", async () => {
     vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: [{
       recordingId: "reference", name: "Reference", sourceName: "reference.csv",
@@ -48,7 +88,7 @@ describe("RecordingComparisonSection", () => {
         maximumTimeDifferenceNanoseconds: params.get("maximumTimeDifferenceNanoseconds"),
         subjectAnchorSequence: alignment === "event" ? 2 : null,
         referenceAnchorSequence: alignment === "event" ? 4 : null,
-        onlyInSubject: [], onlyInReference: [], channels: [],
+        onlyInSubject: [], onlyInReference: [], channels: [], incompatibleChannels: [],
       }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);

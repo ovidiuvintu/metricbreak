@@ -24,6 +24,7 @@ public sealed class RecordingComparison
         IReadOnlyList<string> onlyInSubject,
         IReadOnlyList<string> onlyInReference,
         IReadOnlyList<ChannelDivergence> channels,
+        IReadOnlyList<IncompatibleChannel> incompatibleChannels,
         RecordingComparisonAlignment alignment,
         long? subjectAnchorSequence,
         long? referenceAnchorSequence)
@@ -37,6 +38,7 @@ public sealed class RecordingComparison
         OnlyInSubject = onlyInSubject;
         OnlyInReference = onlyInReference;
         Channels = channels;
+        IncompatibleChannels = incompatibleChannels;
         Alignment = alignment;
         SubjectAnchorSequence = subjectAnchorSequence;
         ReferenceAnchorSequence = referenceAnchorSequence;
@@ -65,7 +67,18 @@ public sealed class RecordingComparison
     public IReadOnlyList<string> OnlyInReference { get; }
 
     public IReadOnlyList<ChannelDivergence> Channels { get; }
+
+    public IReadOnlyList<IncompatibleChannel> IncompatibleChannels { get; }
 }
+
+public sealed record IncompatibleChannel(
+    string Name,
+    string? SubjectUnit,
+    string? ReferenceUnit,
+    ChannelValueType SubjectValueType,
+    ChannelValueType ReferenceValueType,
+    bool UnitMismatch,
+    bool ValueTypeMismatch);
 
 public sealed class ChannelDivergence
 {
@@ -144,11 +157,28 @@ public static class RecordingComparer
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
-        var shared = subjectByName.Keys
+        var sharedNames = subjectByName.Keys
             .Where(referenceByName.ContainsKey)
             .OrderBy(name => name, StringComparer.Ordinal)
-            .Select(name => new Accumulator(subjectByName[name], referenceByName[name]))
             .ToArray();
+        var shared = new List<Accumulator>();
+        var incompatibleChannels = new List<IncompatibleChannel>();
+        foreach (var name in sharedNames)
+        {
+            var subjectChannel = subjectByName[name];
+            var referenceChannel = referenceByName[name];
+            var unitMismatch = !string.Equals(NormalizeUnit(subjectChannel.Unit), NormalizeUnit(referenceChannel.Unit), StringComparison.Ordinal);
+            var valueTypeMismatch = subjectChannel.ValueType != referenceChannel.ValueType;
+            if (unitMismatch || valueTypeMismatch)
+            {
+                incompatibleChannels.Add(new IncompatibleChannel(
+                    name, subjectChannel.Unit, referenceChannel.Unit,
+                    subjectChannel.ValueType, referenceChannel.ValueType, unitMismatch, valueTypeMismatch));
+                continue;
+            }
+
+            shared.Add(new Accumulator(subjectChannel, referenceChannel));
+        }
 
         ValidateAlignment(subject, reference, alignment, subjectAnchorSequence, referenceAnchorSequence, maximumTimeDifferenceNanoseconds);
 
@@ -223,6 +253,7 @@ public static class RecordingComparer
             onlyInSubject,
             onlyInReference,
             channels,
+            incompatibleChannels.ToArray(),
             alignment,
             subjectAnchorSequence,
             referenceAnchorSequence);
@@ -293,6 +324,9 @@ public static class RecordingComparer
         var afterDistance = Math.Abs((decimal)after.Timestamp.UnixNanoseconds - timestamp);
         return beforeDistance <= afterDistance ? before : after;
     }
+
+    private static string? NormalizeUnit(string? unit) =>
+        string.IsNullOrWhiteSpace(unit) ? null : unit.Trim();
 
     private static Dictionary<string, ChannelDefinition> Index(
         IReadOnlyList<ChannelDefinition> channels)

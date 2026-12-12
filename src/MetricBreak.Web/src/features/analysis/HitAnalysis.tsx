@@ -479,12 +479,14 @@ export function RecordingComparisonSection({
             The known-good recording has {comparison.referenceSampleCount.toLocaleString()}.
             {" "}
             {comparison.channels.length === 0
-              ? "No shared channels were found."
+              ? comparison.incompatibleChannels.length > 0
+                ? "No compatible shared channels could be compared."
+                : "No shared channels were found."
               : comparison.comparedSampleCount === 0
                 ? "No sample pairs were compared."
                 : matches === comparison.channels.length
-                  ? "Every shared channel matches."
-                  : `${matches.toLocaleString()} shared ${matches === 1 ? "channel matches" : "channels match"}.`}
+                  ? "Every compatible shared channel matches."
+                  : `${matches.toLocaleString()} compatible shared ${matches === 1 ? "channel matches" : "channels match"}.`}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Unmatched samples: {comparison.unmatchedSubjectSampleCount.toLocaleString()} in this recording,
@@ -497,6 +499,19 @@ export function RecordingComparisonSection({
                 ? "not set"
                 : `${comparison.maximumTimeDifferenceNanoseconds} ns`}.
             </Typography>
+          )}
+          {comparison.incompatibleChannels.length > 0 && (
+            <Alert severity="warning" sx={{ mt: 1 }}>
+              <Typography variant="body2">Incompatible shared channels were excluded from value comparisons:</Typography>
+              {comparison.incompatibleChannels.map((channel) => (
+                <Typography variant="body2" key={channel.name}>
+                  {channel.name}: {channel.valueTypeMismatch && `type ${channel.subjectValueType} vs ${channel.referenceValueType}`}
+                  {channel.valueTypeMismatch && channel.unitMismatch && "; "}
+                  {channel.unitMismatch && `unit ${channel.subjectUnit?.trim() || "not specified"} vs ${channel.referenceUnit?.trim() || "not specified"}`}
+                  {" "}(this recording vs reference)
+                </Typography>
+              ))}
+            </Alert>
           )}
           {comparison.onlyInSubject.length > 0 && (
             <Typography variant="body2" color="text.secondary">

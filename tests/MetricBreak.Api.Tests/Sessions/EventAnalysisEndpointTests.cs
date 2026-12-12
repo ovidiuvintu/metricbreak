@@ -128,6 +128,40 @@ public sealed class EventAnalysisEndpointTests
     }
 
     [Fact]
+    public async Task Compare_ReportsIncompatibleChannelsWithoutComparingValues()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var subject = await client.PostAsync("/api/sessions", Csv(
+            "Timestamp,Pressure,Mode,Flow\n,[psi],,[bpm]\n2026-11-08T10:00:00Z,10,true,1\n2026-11-08T10:00:01Z,20,false,2\n", "subject.csv"));
+        using var reference = await client.PostAsync("/api/sessions", Csv(
+            "Timestamp,Pressure,Mode,Flow\n,[bar],,[bpm]\n2026-11-08T10:00:00Z,10,Auto,1\n2026-11-08T10:00:01Z,20,Manual,3\n", "reference.csv"));
+        Assert.Equal(HttpStatusCode.Created, subject.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, reference.StatusCode);
+        using var subjectJson = await JsonDocument.ParseAsync(await subject.Content.ReadAsStreamAsync());
+        using var referenceJson = await JsonDocument.ParseAsync(await reference.Content.ReadAsStreamAsync());
+        var sessionId = subjectJson.RootElement.GetProperty("sessionId").GetGuid();
+        var recordingId = referenceJson.RootElement.GetProperty("recordingId").GetGuid();
+        using var response = await client.GetAsync($"/api/sessions/{sessionId}/analysis/compare?recordingId={recordingId}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        var channel = Assert.Single(json.RootElement.GetProperty("channels").EnumerateArray());
+        Assert.Equal("Flow", channel.GetProperty("name").GetString());
+        Assert.Equal(1, channel.GetProperty("mismatchCount").GetInt64());
+        var incompatible = json.RootElement.GetProperty("incompatibleChannels").EnumerateArray().ToArray();
+        Assert.Equal(2, incompatible.Length);
+        var pressure = Assert.Single(incompatible, item => item.GetProperty("name").GetString() == "Pressure");
+        Assert.Equal("psi", pressure.GetProperty("subjectUnit").GetString());
+        Assert.Equal("bar", pressure.GetProperty("referenceUnit").GetString());
+        Assert.True(pressure.GetProperty("unitMismatch").GetBoolean());
+        Assert.False(pressure.GetProperty("valueTypeMismatch").GetBoolean());
+        var mode = Assert.Single(incompatible, item => item.GetProperty("name").GetString() == "Mode");
+        Assert.Equal("Boolean", mode.GetProperty("subjectValueType").GetString());
+        Assert.Equal("Categorical", mode.GetProperty("referenceValueType").GetString());
+        Assert.True(mode.GetProperty("valueTypeMismatch").GetBoolean());
+    }
+
+    [Fact]
     public async Task Compare_TimeAlignmentAppliesToleranceAndReportsUnmatchedSamples()
     {
         using var factory = new MetricBreakApiFactory();

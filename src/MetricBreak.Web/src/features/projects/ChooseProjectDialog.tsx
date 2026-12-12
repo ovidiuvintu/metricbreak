@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import AddIcon from "@mui/icons-material/Add";
 import { projectApi } from "./projectApi";
@@ -82,35 +82,47 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography color="text.secondary">Choose where to save this investigation, or create a new project.</Typography>
-          <Autocomplete
-            options={projects}
-            value={selected}
-            onChange={(_, project) => { setSelected(project); setError(""); }}
-            getOptionLabel={(project) => project.projectName}
-            isOptionEqualToValue={(option, value) => option.rootPath === value.rootPath}
-            disabled={busy || loading || Boolean(listError)}
-            loading={loading}
-            noOptionsText="No projects found in the projects folder"
-            renderOption={(props, project) => {
-              const { key, ...optionProps } = props;
-              return <Box component="li" key={key} {...optionProps}>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography>{project.projectName}</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{project.rootPath}</Typography>
-                </Box>
-              </Box>;
-            }}
-            renderInput={(params) => <TextField {...params} label="Existing project" placeholder="Search projects" helperText="Projects in your configured folder and currently open projects" slotProps={{ ...params.slotProps, input: { ...params.slotProps.input, endAdornment: <>{loading && <CircularProgress size={18} />}{params.slotProps.input.endAdornment}</> } }} />}
-          />
-          {listError && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setRetry((value) => value + 1)}>Retry</Button>}>{listError}</Alert>}
-          <Button variant="outlined" startIcon={<FolderOpenIcon />} disabled={busy || !selected} onClick={() => void submit("open")}>Open selected project</Button>
+          <Tooltip describeChild title="Search projects in the configured projects folder and currently open projects. Change the projects folder in Settings to find projects elsewhere.">
+            <Autocomplete
+              options={projects}
+              value={selected}
+              onChange={(_, project) => { setSelected(project); setError(""); }}
+              getOptionLabel={(project) => project.projectName}
+              isOptionEqualToValue={(option, value) => option.rootPath === value.rootPath}
+              disabled={busy || loading || Boolean(listError)}
+              loading={loading}
+              noOptionsText="No projects found in the projects folder"
+              renderOption={(props, project) => {
+                const { key, ...optionProps } = props;
+                return <Box component="li" key={key} {...optionProps}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography>{project.projectName}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{project.rootPath}</Typography>
+                  </Box>
+                </Box>;
+              }}
+              renderInput={(params) => <TextField {...params} label="Existing project" placeholder="Search projects" helperText="Projects in your configured folder and currently open projects" slotProps={{ ...params.slotProps, input: { ...params.slotProps.input, endAdornment: <>{loading && <CircularProgress size={18} />}{params.slotProps.input.endAdornment}</> } }} />}
+            />
+          </Tooltip>
+          {listError && <Alert severity="error" action={<Tooltip describeChild title="Try loading the project list again."><Button color="inherit" size="small" onClick={() => setRetry((value) => value + 1)}>Retry</Button></Tooltip>}>{listError}</Alert>}
+          <Tooltip describeChild title={busy ? "A project operation is in progress." : selected ? "Open the selected project for this investigation." : "Select an existing project first."}>
+            <span tabIndex={!busy && !selected ? 0 : undefined} role={!busy && !selected ? "group" : undefined} aria-label={!busy && !selected ? "Open selected project unavailable. Select an existing project first." : undefined}>
+              <Button fullWidth variant="outlined" startIcon={<FolderOpenIcon />} disabled={busy || !selected} onClick={() => void submit("open")}>Open selected project</Button>
+            </span>
+          </Tooltip>
           <Divider>or</Divider>
-          <TextField label="New project name" value={name} disabled={busy} onChange={(event) => { setName(event.target.value); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && !busy) { event.preventDefault(); void submit("create"); } }} fullWidth />
-          <Button variant="contained" startIcon={<AddIcon />} disabled={busy || !name.trim()} onClick={() => void submit("create")}>Create project</Button>
+          <Tooltip describeChild title="Enter a name for a new project in the configured projects folder.">
+            <TextField label="New project name" value={name} disabled={busy} onChange={(event) => { setName(event.target.value); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && !busy) { event.preventDefault(); void submit("create"); } }} fullWidth />
+          </Tooltip>
+          <Tooltip describeChild title={busy ? "A project operation is in progress." : name.trim() ? "Create the project and use it for this investigation." : "Enter a project name first."}>
+            <span tabIndex={!busy && !name.trim() ? 0 : undefined} role={!busy && !name.trim() ? "group" : undefined} aria-label={!busy && !name.trim() ? "Create project unavailable. Enter a project name first." : undefined}>
+              <Button fullWidth variant="contained" startIcon={<AddIcon />} disabled={busy || !name.trim()} onClick={() => void submit("create")}>Create project</Button>
+            </span>
+          </Tooltip>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
-      <DialogActions><Button onClick={close} disabled={busy}>Cancel</Button></DialogActions>
+      <DialogActions><Tooltip describeChild title="Close without choosing a project."><span><Button onClick={close} disabled={busy}>Cancel</Button></span></Tooltip></DialogActions>
     </Dialog>
   );
 }
