@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Import and anomaly scans enforce a maximum of 32,400 samples and 50 channels; only one full anomaly scan runs at a time. The Release benchmark fails when a maximum-size recording misses its time or memory budgets. Offline launch validation on a clean Windows machine is still needed before a public CSV MVP release.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Import and anomaly scans enforce a maximum of 32,400 samples and 100 channels; only one full anomaly scan runs at a time. The Release benchmark fails when a maximum-size recording misses its time or memory budgets. Offline launch validation on a clean Windows machine is still needed before a public CSV MVP release.
 
 ## The problem
 
@@ -207,7 +207,7 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. Playwright covers the main CSV investigation workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage is not yet covered end to end |
-| Large-file and performance validation | Import and anomaly scans enforce a maximum of 32,400 samples and 50 channels (9 hours at one sample per second); only one full anomaly scan runs at a time. The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
+| Large-file and performance validation | Import and anomaly scans enforce a maximum of 32,400 samples and 100 channels (9 hours at one sample per second); only one full anomaly scan runs at a time. The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
 A CSV MVP release still needs a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen. Import and anomaly scans enforce recording dimensions; the Release benchmark enforces performance budgets.
@@ -261,7 +261,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Store triage scan manifests with the other local MetricBreak data, and move manifests left in the temporary directory.
 - [x] Browser end-to-end coverage for the main CSV workflow (import, breakpoint, bookmark, save, reopen).
 - [x] Malformed CSV, encoding, mixed-type, recovery, and cancellation handling.
-- [x] Large-file performance and memory validation. The supported recording is 32,400 samples and 50 channels, and the Release benchmark enforces the time and memory budgets for that recording.
+- [x] Large-file performance and memory validation. The supported recording is 32,400 samples and 100 channels, and the Release benchmark enforces the time and memory budgets for that recording.
 - [x] Versioned investigation schema and upgrade of older saved investigations.
 - [x] One-step Windows launch (`Launch-MetricBreak.cmd`) that serves the UI and API locally without external network access.
 - [x] Docker Compose launch (`docker compose up --build`) with a separate API and web client, and no external network access at runtime.
@@ -455,14 +455,14 @@ Run the synthetic CSV benchmark from the repository root.
 dotnet run --project benchmarks/MetricBreak.Benchmarks -c Release
 ```
 
-The benchmark imports 32,400 samples across 50 channels, which is 9 hours at one sample per second. It measures import time, peak memory, server-side chart-page reads, and memory across repeated session opens and closes. The run fails when that recording misses a budget:
+The benchmark imports 32,400 samples across 100 channels, which is 9 hours at one sample per second. It measures import time, peak memory, server-side chart-page reads, and memory across repeated session opens and closes. The run fails when that recording misses a budget:
 
 | Budget | Target |
 | --- | --- |
 | Import | 20 seconds |
 | Import peak heap growth | 768 MB |
 | All chart pages | 8 seconds |
-| First chart page JSON | 40 MB and 4 seconds |
+| First chart page JSON | 64 MB and 4 seconds |
 | Heap still held after the session closes | 192 MB |
 | Extra heap across five open and close cycles | 32 MB |
 

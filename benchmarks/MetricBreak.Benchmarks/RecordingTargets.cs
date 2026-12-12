@@ -23,19 +23,19 @@ internal readonly record struct RecordingRun(
 
 /// <summary>
 /// Supported CSV investigation size and the Release budgets for that recording.
-/// A measured run of this shape was about 2.6 s to import, 324 MB of peak heap
-/// growth, and 64 MB still on the heap after close. The budgets leave room for
+/// A measured run of this shape was about 5.3 s to import, 630 MB of peak heap
+/// growth, and 128 MB still on the heap after close. The budgets leave room for
 /// a slower machine. They describe this recording, not a maximum file size.
 /// </summary>
 internal static class RecordingTargets
 {
     public const int Samples = 32_400;
-    public const int Channels = 50;
+    public const int Channels = 100;
 
     public const int MaxImportMilliseconds = 20_000;
     public const long MaxImportPeakHeapGrowthBytes = 768L * 1024 * 1024;
     public const int MaxChartPagesMilliseconds = 8_000;
-    public const long MaxFirstPageJsonBytes = 40L * 1024 * 1024;
+    public const long MaxFirstPageJsonBytes = 64L * 1024 * 1024;
     public const int MaxFirstPageJsonMilliseconds = 4_000;
     public const long MaxHeapAfterCloseBytes = 192L * 1024 * 1024;
     public const long MaxOpenCloseHeapGrowthBytes = 32L * 1024 * 1024;
