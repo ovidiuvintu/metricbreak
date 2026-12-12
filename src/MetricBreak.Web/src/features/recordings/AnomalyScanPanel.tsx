@@ -40,6 +40,75 @@ function formatEvidence(evidence: Record<string, unknown>): string {
   return JSON.stringify(evidence, null, 2);
 }
 
+function evidenceNumber(evidence: Record<string, unknown>, key: string): number | null {
+  const value = evidence[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function formatEvidenceNumber(value: number | null): string {
+  return value === null ? "unavailable" : value.toLocaleString(undefined, { maximumFractionDigits: 3 });
+}
+
+function EvidenceJson({ evidence }: { evidence: Record<string, unknown> }) {
+  return (
+    <Box
+      component="pre"
+      sx={{
+        mt: 0.75,
+        mb: 0,
+        p: 1,
+        maxHeight: 220,
+        overflow: "auto",
+        bgcolor: "action.hover",
+        borderRadius: 1,
+        fontSize: "0.68rem",
+        whiteSpace: "pre-wrap",
+        overflowWrap: "anywhere",
+      }}
+    >
+      {formatEvidence(evidence)}
+    </Box>
+  );
+}
+
+function StepChangeEvidenceExplanation({ evidence }: { evidence: Record<string, unknown> }) {
+  const previousBaseline = evidenceNumber(evidence, "previousBaseline");
+  const newBaseline = evidenceNumber(evidence, "newBaseline");
+  const percentage = evidenceNumber(evidence, "percentageDifference");
+  const normalizedDeviation = evidenceNumber(evidence, "normalizedDeviation");
+  const threshold = evidenceNumber(evidence, "detectionThreshold");
+  const samplesPerBaseline = evidenceNumber(evidence, "samplesPerBaseline");
+  const persistenceCount = evidenceNumber(evidence, "persistenceSampleCount");
+  const persistenceNanoseconds = evidenceNumber(evidence, "persistenceNanoseconds");
+  const transitionSequence = evidenceNumber(evidence, "transitionSequence");
+  const confirmationSequence = evidenceNumber(evidence, "confirmationSequence");
+  const previousMad = evidenceNumber(evidence, "previousMedianAbsoluteDeviation");
+  const newMad = evidenceNumber(evidence, "newMedianAbsoluteDeviation");
+  const direction = evidence.direction === 1 || evidence.direction === "Downward" ? "downward"
+    : evidence.direction === 0 || evidence.direction === "Upward" ? "upward" : "unknown direction";
+  const elapsedSeconds = persistenceNanoseconds === null ? null : persistenceNanoseconds / 1_000_000_000;
+
+  return (
+    <Stack spacing={0.5} sx={{ mt: 1 }}>
+      <Typography variant="caption" sx={{ fontWeight: 600 }}>What this evidence means</Typography>
+      <Typography variant="caption" color="text.secondary">
+        The baseline changed {direction}, from {formatEvidenceNumber(previousBaseline)} to {formatEvidenceNumber(newBaseline)}
+        {percentage === null ? "." : ` (${formatEvidenceNumber(percentage)}%).`}
+      </Typography>
+      <Typography variant="caption" color="text.secondary">
+        The detector compared medians from {formatEvidenceNumber(samplesPerBaseline)} samples on each side of the estimated transition at sample {formatEvidenceNumber(transitionSequence)}.
+        It checked {formatEvidenceNumber(persistenceCount)} more samples and confirmed the change at sample {formatEvidenceNumber(confirmationSequence)}
+        {elapsedSeconds === null ? "." : `, ${formatEvidenceNumber(elapsedSeconds)} seconds later.`}
+      </Typography>
+      <Typography variant="caption" color="text.secondary">
+        Median absolute deviation (MAD), a measure of variation around each baseline, was {formatEvidenceNumber(previousMad)} before and {formatEvidenceNumber(newMad)} after.
+        Normalized deviation was {formatEvidenceNumber(normalizedDeviation)} against a threshold of {formatEvidenceNumber(threshold)}.
+        {previousMad === 0 && newMad === 0 ? " With both MADs at zero, a small numerical floor is used; this very large value is not a probability or confidence score." : " This is a relative change score, not a probability."}
+      </Typography>
+    </Stack>
+  );
+}
+
 function SuggestionCard({
   suggestion,
   timestampOrigin,
@@ -79,23 +148,19 @@ function SuggestionCard({
             <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>
               Evidence · {suggestion.evidenceType}
             </summary>
-            <Box
-              component="pre"
-              sx={{
-                mt: 0.75,
-                mb: 0,
-                p: 1,
-                maxHeight: 220,
-                overflow: "auto",
-                bgcolor: "action.hover",
-                borderRadius: 1,
-                fontSize: "0.68rem",
-                whiteSpace: "pre-wrap",
-                overflowWrap: "anywhere",
-              }}
-            >
-              {formatEvidence(suggestion.evidence)}
-            </Box>
+            {suggestion.evidenceType === "StepChangeEvidence" ? (
+              <>
+                <StepChangeEvidenceExplanation evidence={suggestion.evidence} />
+                <details>
+                  <summary style={{ cursor: "pointer", fontSize: "0.75rem", marginTop: "0.5rem" }}>
+                    Raw evidence (JSON)
+                  </summary>
+                  <EvidenceJson evidence={suggestion.evidence} />
+                </details>
+              </>
+            ) : (
+              <EvidenceJson evidence={suggestion.evidence} />
+            )}
           </details>
           {suggestion.suggestedBreakpointType && (
             <Typography variant="caption" color="text.secondary">
