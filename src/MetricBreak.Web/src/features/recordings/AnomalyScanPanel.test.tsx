@@ -74,6 +74,45 @@ describe("AnomalyScanPanel", () => {
     expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
   });
 
+  it("explains step-change evidence and keeps the raw JSON available", async () => {
+    const user = userEvent.setup();
+    const stepChangeResult: AnomalyScanResult = {
+      ...result,
+      truncated: false,
+      suggestions: [{
+        ...result.suggestions[0],
+        type: "StepChange",
+        evidenceType: "StepChangeEvidence",
+        evidence: {
+          transitionSequence: 1800,
+          confirmationSequence: 1819,
+          previousBaseline: 150,
+          newBaseline: 0,
+          previousMedianAbsoluteDeviation: 0,
+          newMedianAbsoluteDeviation: 0,
+          percentageDifference: -100,
+          normalizedDeviation: 1_000_000_000_000,
+          direction: 1,
+          samplesPerBaseline: 12,
+          persistenceSampleCount: 8,
+          persistenceNanoseconds: 19_000_000_000,
+          detectionThreshold: 6,
+        },
+      }],
+    };
+    scanAnomalies.mockResolvedValue(stepChangeResult);
+    render(<AnomalyScanPanel sessionId="session-step" onJumpToSample={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Scan recording" }));
+    await user.click(await screen.findByText("Evidence · StepChangeEvidence"));
+
+    expect(screen.getByText(/baseline changed downward, from 150 to 0 \(-100%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/sample 1,800.*8 more samples.*sample 1,819, 19 seconds later/)).toBeInTheDocument();
+    expect(screen.getByText(/small numerical floor is used; this very large value is not a probability or confidence score/)).toBeInTheDocument();
+    await user.click(screen.getByText("Raw evidence (JSON)"));
+    expect(screen.getByText(/"normalizedDeviation": 1000000000000/)).toBeInTheDocument();
+  });
+
   it("cancels the active scan and suppresses its abort error", async () => {
     const user = userEvent.setup();
     let signal: AbortSignal | undefined;
