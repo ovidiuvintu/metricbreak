@@ -45,10 +45,12 @@ export const analysisApi = {
     alignment: "sequence" | "time" | "event" = "sequence",
     subjectAnchorSequence?: number,
     referenceAnchorSequence?: number,
+    maximumTimeDifferenceNanoseconds?: string,
   ): Promise<RecordingComparison> {
     const params = new URLSearchParams({ recordingId, alignment });
     if (subjectAnchorSequence != null) params.set("subjectAnchorSequence", String(subjectAnchorSequence));
     if (referenceAnchorSequence != null) params.set("referenceAnchorSequence", String(referenceAnchorSequence));
+    if (maximumTimeDifferenceNanoseconds != null) params.set("maximumTimeDifferenceNanoseconds", maximumTimeDifferenceNanoseconds);
     return apiRequest<RecordingComparison>(
       `/api/sessions/${sessionId}/analysis/compare?${params.toString()}`,
     );

@@ -97,6 +97,62 @@ public sealed class RecordingComparerTests
     }
 
     [Fact]
+    public void Compare_TimeAlignmentRejectsExtrapolationAndAppliesInclusiveTolerance()
+    {
+        var left = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var right = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var subject = new InMemoryTelemetryReader(Guid.NewGuid(),
+        [
+            TimedNumeric(0, 1000, left.Id, 1d),
+            TimedNumeric(1, 950, left.Id, 100d),
+            TimedNumeric(2, 1050, left.Id, 1d),
+            TimedNumeric(3, 1060, left.Id, 100d),
+            TimedNumeric(4, 1100, left.Id, 2d),
+            TimedNumeric(5, 1201, left.Id, 100d),
+        ]);
+        var reference = new InMemoryTelemetryReader(Guid.NewGuid(),
+        [
+            TimedNumeric(0, 5000, right.Id, 1d),
+            TimedNumeric(1, 5100, right.Id, 2d),
+            TimedNumeric(2, 5200, right.Id, 3d),
+        ]);
+
+        var comparison = RecordingComparer.Compare(subject, [left], reference, [right],
+            RecordingComparisonAlignment.Time, maximumTimeDifferenceNanoseconds: 50);
+
+        Assert.Equal(4, comparison.ComparedSampleCount);
+        Assert.Equal(2, comparison.UnmatchedSubjectSampleCount);
+        Assert.Equal(1, comparison.UnmatchedReferenceSampleCount);
+        Assert.Equal(50, comparison.MaximumTimeDifferenceNanoseconds);
+        var channel = Assert.Single(comparison.Channels);
+        Assert.Equal(4, channel.ComparedCount);
+        Assert.Equal(1, channel.MismatchCount);
+        Assert.Equal(3, channel.FirstMismatchSequence);
+
+        var exactOnly = RecordingComparer.Compare(subject, [left], reference, [right],
+            RecordingComparisonAlignment.Time, maximumTimeDifferenceNanoseconds: 0);
+        Assert.Equal(2, exactOnly.ComparedSampleCount);
+        Assert.Equal(4, exactOnly.UnmatchedSubjectSampleCount);
+        Assert.Equal(1, exactOnly.UnmatchedReferenceSampleCount);
+        Assert.Equal(0, Assert.Single(exactOnly.Channels).MismatchCount);
+
+        var unrestricted = RecordingComparer.Compare(subject, [left], reference, [right], RecordingComparisonAlignment.Time);
+        Assert.Equal(4, unrestricted.ComparedSampleCount);
+        Assert.Equal(2, unrestricted.UnmatchedSubjectSampleCount);
+    }
+
+    [Fact]
+    public void Compare_RejectsInvalidTimeTolerance()
+    {
+        var channel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var reader = new InMemoryTelemetryReader(Guid.NewGuid(), [Numeric(0, channel.Id, 1d)]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => RecordingComparer.Compare(
+            reader, [channel], reader, [channel], RecordingComparisonAlignment.Time, maximumTimeDifferenceNanoseconds: -1));
+        Assert.Throws<ArgumentException>(() => RecordingComparer.Compare(
+            reader, [channel], reader, [channel], maximumTimeDifferenceNanoseconds: 0));
+    }
+
+    [Fact]
     public void Compare_EventAlignmentUsesRelativeSampleOffsetAndCountsOverlap()
     {
         var subjectChannel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
@@ -123,6 +179,8 @@ public sealed class RecordingComparerTests
             referenceAnchorSequence: 0);
 
         Assert.Equal(2, comparison.ComparedSampleCount);
+        Assert.Equal(1, comparison.UnmatchedSubjectSampleCount);
+        Assert.Equal(0, comparison.UnmatchedReferenceSampleCount);
         Assert.Equal(RecordingComparisonAlignment.Event, comparison.Alignment);
         Assert.Equal(1, comparison.SubjectAnchorSequence);
         Assert.Equal(0, comparison.ReferenceAnchorSequence);

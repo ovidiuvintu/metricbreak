@@ -114,6 +114,7 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 - Anomaly scans are not persisted, do not move replay until you choose a finding to inspect, and do not modify source telemetry. A missing finding is not evidence that the recording is healthy; scores are not fault probabilities.
 - Before/after value inspection around the current sample.
 - On a breakpoint hit, **What changed before this hit?** compares the previous sample on the watched channels and can bookmark that change.
+- Under **Analysis**, compare shared channels with a known-good recording. Timestamp alignment compares elapsed time from each recording's first sample and selects the nearest reference timestamp, choosing the earlier timestamp on a tie. Samples outside the reference timestamp range are unmatched; optionally set a maximum time difference in whole milliseconds (inclusive, with zero requiring an exact timestamp). Leave it blank for no additional limit. Results count unmatched subject samples and reference samples never selected; one reference sample can match multiple subject samples.
 - Imported events and stages on the recording timeline.
 - Context-menu actions for inspecting, bookmarking, copying, and adding breakpoints.
 - Boolean and categorical values remain inspectable even when they are not plotted as numeric series.

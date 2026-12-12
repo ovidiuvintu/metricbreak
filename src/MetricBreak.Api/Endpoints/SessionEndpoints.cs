@@ -377,6 +377,7 @@ internal static class SessionEndpoints
                 [FromQuery] string? alignment,
                 [FromQuery] long? subjectAnchorSequence,
                 [FromQuery] long? referenceAnchorSequence,
+                [FromQuery] long? maximumTimeDifferenceNanoseconds,
                 ReplaySessionManager manager,
                 RecordingCatalogStore catalog,
                 CsvRecordingImporter importer) =>
@@ -408,6 +409,11 @@ internal static class SessionEndpoints
                 {
                     return Results.BadRequest(new { Error = "Event anchors can only be used with event alignment." });
                 }
+
+                if (maximumTimeDifferenceNanoseconds < 0)
+                    return Results.BadRequest(new { Error = "Time tolerance must be non-negative." });
+                if (compareAlignment != RecordingComparisonAlignment.Time && maximumTimeDifferenceNanoseconds is not null)
+                    return Results.BadRequest(new { Error = "Time tolerance can only be used with time alignment." });
 
                 if (!catalog.TryGet(recordingId, out var entry) || entry is null)
                 {
@@ -458,6 +464,7 @@ internal static class SessionEndpoints
                         compareAlignment,
                         subjectAnchorSequence,
                         referenceAnchorSequence,
+                        maximumTimeDifferenceNanoseconds,
                         out var comparison,
                         out var error))
                 {

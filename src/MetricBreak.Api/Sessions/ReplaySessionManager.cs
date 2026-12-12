@@ -1624,6 +1624,7 @@ public sealed class ReplaySessionManager
         RecordingComparisonAlignment alignment,
         long? subjectAnchorSequence,
         long? referenceAnchorSequence,
+        long? maximumTimeDifferenceNanoseconds,
         out RecordingComparison? comparison,
         out string? error)
     {
@@ -1668,7 +1669,8 @@ public sealed class ReplaySessionManager
                 referenceChannels,
                 alignment,
                 subjectAnchorSequence,
-                referenceAnchorSequence);
+                referenceAnchorSequence,
+                maximumTimeDifferenceNanoseconds);
             return true;
         }
     }
