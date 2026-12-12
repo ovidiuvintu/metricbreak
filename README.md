@@ -271,7 +271,7 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Export a standalone HTML investigation report with charts and notes.
 - [x] Include the saved breakpoint definition, hit timestamp, and notes in the HTML report.
 - [ ] Add a surrounding-sample table and source integrity metadata to the HTML report.
-- [ ] Add categorical and Boolean state-transition timelines.
+- [x] Add categorical and Boolean state-transition timelines alongside numeric charts, with click-to-seek state segments.
 - [ ] Improve portability of projects between machines.
 
 ### After the CSV MVP
