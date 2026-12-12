@@ -372,13 +372,10 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     }
   }
 
-  async function openFile(
-    file: TriageFile,
-    options?: { allowStale?: boolean },
-  ) {
+  async function openFile(file: TriageFile) {
     setError(null);
     const uploaded = uploadedFiles[file.filePath];
-    if (!uploaded && !scan?.folderPath) {
+    if (!uploaded) {
       if (scan?.manifestId && await openArchivedUpload(file, scan.manifestId)) return;
       requestLocalFile(file);
       return;
@@ -386,36 +383,9 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
 
     setOpeningKey(file.filePath);
     try {
-      if (uploaded) {
-        const opened = await recordingApi.importCsv(uploaded);
-        onOpened(opened, file.firstRuleSampleSequence);
-        return;
-      }
-
-      if (scan?.folderPath) {
-        const stale = staleByPath[file.filePath];
-        const isStale = stale?.isStale === true;
-        const fileChanged = stale?.reason === "SizeChanged" || stale?.reason === "LastWriteChanged";
-        if (isStale && !fileChanged && !options?.allowStale) {
-          setError("This file is marked stale. Rescan before opening it at the previous match.");
-          return;
-        }
-
-        const openChangedFile = options?.allowStale === true || fileChanged;
-        const initialSequence = openChangedFile ? null : file.firstRuleSampleSequence;
-        const opened = await triageApi.openFile(
-          file.filePath,
-          initialSequence,
-          openChangedFile ? null : file.sizeInBytes,
-          openChangedFile ? null : file.lastWriteTimeUtc,
-        );
-        onOpened(opened, initialSequence);
-      }
+      const opened = await recordingApi.importCsv(uploaded);
+      onOpened(opened, file.firstRuleSampleSequence);
     } catch (err) {
-      if (err instanceof ApiError && (err.code === "FileNotFound" || err.code === "FileChanged")) {
-        setError(`${err.message}`);
-        return;
-      }
       setError(err instanceof Error ? err.message : "Unable to open recording.");
     } finally {
       setOpeningKey(null);

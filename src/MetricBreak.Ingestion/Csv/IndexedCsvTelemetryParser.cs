@@ -6,10 +6,17 @@ namespace MetricBreak.Ingestion.Csv;
 public sealed class IndexedCsvTelemetryParser
 {
     private readonly CsvMissingValues _missing;
+    private readonly bool _enforceRecordingLimits;
 
     public IndexedCsvTelemetryParser(CsvMissingValues? missingValues = null)
+        : this(missingValues, enforceRecordingLimits: false)
+    {
+    }
+
+    internal IndexedCsvTelemetryParser(CsvMissingValues? missingValues, bool enforceRecordingLimits)
     {
         _missing = missingValues ?? CsvMissingValues.Default;
+        _enforceRecordingLimits = enforceRecordingLimits;
     }
 
     public IndexedCsvTelemetryResult Parse(TextReader reader) =>
@@ -22,7 +29,7 @@ public sealed class IndexedCsvTelemetryParser
     {
         ArgumentNullException.ThrowIfNull(reader);
 
-        var table = CsvTable.Read(reader, cancellationToken);
+        var table = CsvTable.Read(reader, cancellationToken, _enforceRecordingLimits);
         var inspection = CsvTimestampInspector.Inspect(table, mapping);
         if (mapping is null && inspection.Detection.Ambiguous)
         {

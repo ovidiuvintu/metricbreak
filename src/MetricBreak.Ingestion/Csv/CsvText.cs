@@ -7,14 +7,15 @@ public static class CsvText
     public const string UnsupportedEncodingMessage =
         "CSV encoding is not supported. Save the file as UTF-8 and import it again.";
 
-    public static StreamReader Open(Stream stream)
+    public static StreamReader Open(Stream stream, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
         return new StreamReader(
             stream,
             DetectEncoding(stream),
-            detectEncodingFromByteOrderMarks: false);
+            detectEncodingFromByteOrderMarks: false,
+            leaveOpen: leaveOpen);
     }
 
     private static Encoding DetectEncoding(Stream stream)

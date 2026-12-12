@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using MetricBreak.Domain.Breakpoints;
 using MetricBreak.Domain.Replay;
+using MetricBreak.Domain.Recordings;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Domain.Tests.Ingestion.Csv;
@@ -216,6 +217,62 @@ public sealed class CsvRecordingImporterTests
     {
         Assert.Throws<ArgumentException>(() =>
             new CsvRecordingImporter().Import(""));
+    }
+
+    [Fact]
+    public void Import_RejectsMoreThanSupportedSampleCount()
+    {
+        var csv = new StringBuilder("Timestamp,Pressure\n");
+        for (var index = 0; index <= RecordingLimits.MaximumSamples; index++)
+            csv.AppendLine($"2026-11-08T10:00:00Z,{index}");
+        var path = CreateTemporaryCsv(csv.ToString());
+
+        try
+        {
+            var error = Assert.Throws<FormatException>(() => new CsvRecordingImporter().Import(path));
+            Assert.Contains(RecordingLimits.MaximumSamples.ToString("N0"), error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Import_RejectsMoreThanSupportedChannelCount()
+    {
+        var headers = string.Join(',', Enumerable.Range(1, RecordingLimits.MaximumChannels + 1).Select(index => $"Channel{index}"));
+        var values = string.Join(',', Enumerable.Repeat("1", RecordingLimits.MaximumChannels + 1));
+        var path = CreateTemporaryCsv($"Timestamp,{headers}\n2026-11-08T10:00:00Z,{values}\n");
+
+        try
+        {
+            var error = Assert.Throws<FormatException>(() => new CsvRecordingImporter().Import(path));
+            Assert.Contains(RecordingLimits.MaximumChannels.ToString(), error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Import_AcceptsMaximumSupportedRecordingSize()
+    {
+        var csv = new StringBuilder("Timestamp,Pressure\n");
+        for (var index = 0; index < RecordingLimits.MaximumSamples; index++)
+            csv.AppendLine($"2026-11-08T10:00:00Z,{index}");
+        var path = CreateTemporaryCsv(csv.ToString());
+
+        try
+        {
+            var imported = new CsvRecordingImporter().Import(path);
+            Assert.Equal(RecordingLimits.MaximumSamples, imported.Reader.SampleCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

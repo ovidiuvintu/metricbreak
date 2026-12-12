@@ -27,6 +27,7 @@ builder.Services.Configure<FormOptions>(options =>
 
 builder.Services.AddSingleton<ReplaySessionManager>();
 builder.Services.AddSingleton<AnomalyScanner>();
+builder.Services.AddSingleton<AnomalyScanConcurrencyGate>();
 builder.Services.AddSingleton<WorkspaceReset>();
 builder.Services.AddSingleton<RecordingCatalogStore>();
 builder.Services.AddSingleton<RecordingSampleWindowService>();

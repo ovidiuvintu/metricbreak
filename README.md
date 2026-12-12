@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. The supported recording is 32,400 samples and 50 channels, and the Release benchmark fails when that recording misses its time or memory budgets. Offline launch validation on a clean Windows machine is still needed before a public CSV MVP release.
+> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Import and anomaly scans enforce a maximum of 32,400 samples and 50 channels; only one full anomaly scan runs at a time. The Release benchmark fails when a maximum-size recording misses its time or memory budgets. Offline launch validation on a clean Windows machine is still needed before a public CSV MVP release.
 
 ## The problem
 
@@ -207,10 +207,10 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
 | Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. Playwright covers the main CSV investigation workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage is not yet covered end to end |
-| Large-file and performance validation | The supported recording is 32,400 samples and 50 channels (9 hours at one sample per second). The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
+| Large-file and performance validation | Import and anomaly scans enforce a maximum of 32,400 samples and 50 channels (9 hours at one sample per second); only one full anomaly scan runs at a time. The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
-A CSV MVP release still needs a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen. The recording-size budgets are enforced by the Release benchmark.
+A CSV MVP release still needs a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen. Import and anomaly scans enforce recording dimensions; the Release benchmark enforces performance budgets.
 
 ## Intended first users
 

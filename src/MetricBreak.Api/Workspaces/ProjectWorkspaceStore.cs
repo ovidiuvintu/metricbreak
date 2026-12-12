@@ -488,9 +488,11 @@ public sealed class ProjectWorkspaceStore
         var relativePath = CreateInvestigationRevisionPath(
             investigation.InvestigationId);
 
-        var fullPath = Path.Combine(
-            GetProjectDirectory(rootPath),
-            relativePath);
+        if (!TryResolveProjectStoragePath(rootPath, relativePath, "investigations", out var fullPath))
+        {
+            error = new ProjectStoreError("InvalidInvestigationPath", "Investigation path is outside project storage.");
+            return false;
+        }
 
         var json = JsonSerializer.Serialize(
             investigation,
@@ -611,9 +613,11 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        var fullPath = Path.Combine(
-            GetProjectDirectory(rootPath),
-            indexItem.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!TryResolveProjectStoragePath(rootPath, indexItem.RelativePath, "investigations", out var fullPath))
+        {
+            error = new ProjectStoreError("InvalidInvestigationPath", "Investigation path is outside project storage.");
+            return false;
+        }
 
         if (!File.Exists(fullPath))
         {
@@ -708,9 +712,11 @@ public sealed class ProjectWorkspaceStore
         }
 
         var relativePath = CreateRecordingRelativePath(recordingId);
-        var destinationPath = Path.Combine(
-            GetProjectDirectory(rootPath),
-            relativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!TryResolveProjectStoragePath(rootPath, relativePath, "recordings", out var destinationPath))
+        {
+            error = new ProjectStoreError("InvalidRecordingPath", "Recording path is outside project storage.");
+            return false;
+        }
 
         var existing = manifest.Recordings
             .FirstOrDefault(item => item.RecordingId == recordingId);
@@ -841,9 +847,11 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        var fullPath = Path.Combine(
-            GetProjectDirectory(rootPath),
-            indexItem.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!TryResolveProjectStoragePath(rootPath, indexItem.RelativePath, "recordings", out var fullPath))
+        {
+            error = new ProjectStoreError("InvalidRecordingPath", "Recording path is outside project storage.");
+            return false;
+        }
 
         if (!File.Exists(fullPath))
         {
@@ -936,9 +944,11 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        var fullPath = Path.Combine(
-            GetProjectDirectory(rootPath),
-            indexItem.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!TryResolveProjectStoragePath(rootPath, indexItem.RelativePath, "investigations", out var fullPath))
+        {
+            error = new ProjectStoreError("InvalidInvestigationPath", "Investigation path is outside project storage.");
+            return false;
+        }
 
         if (File.Exists(fullPath))
         {
@@ -1003,6 +1013,13 @@ public sealed class ProjectWorkspaceStore
         manifest = null;
         error = null;
 
+        var storageRoot = Path.GetFullPath(GetProjectDirectory(rootPath));
+        if (HasReparsePointInPath(storageRoot, storageRoot))
+        {
+            error = new ProjectStoreError("InvalidProjectStoragePath", "Project storage must remain inside the project directory.");
+            return false;
+        }
+
         var manifestPath = GetManifestPath(rootPath);
 
         if (!File.Exists(manifestPath))
@@ -1062,6 +1079,15 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
+        if (manifest.Investigations.Any(item =>
+                !TryResolveProjectStoragePath(rootPath, item.RelativePath, "investigations", out _)) ||
+            manifest.Recordings.Any(item =>
+                !TryResolveProjectStoragePath(rootPath, item.RelativePath, "recordings", out _)))
+        {
+            error = new ProjectStoreError("InvalidManifestPath", "Project manifest contains a path outside project storage.");
+            return false;
+        }
+
         return true;
     }
 
@@ -1077,6 +1103,80 @@ public sealed class ProjectWorkspaceStore
     private static string GetProjectDirectory(string rootPath)
     {
         return Path.Combine(rootPath, ".metricbreak");
+    }
+
+    private static bool TryResolveProjectStoragePath(
+        string rootPath,
+        string relativePath,
+        string expectedDirectory,
+        out string fullPath)
+    {
+        fullPath = "";
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            return false;
+
+        try
+        {
+            var storageRoot = Path.GetFullPath(GetProjectDirectory(rootPath));
+            var candidate = Path.GetFullPath(Path.Combine(
+                storageRoot,
+                relativePath.Replace('/', Path.DirectorySeparatorChar)
+                    .Replace('\\', Path.DirectorySeparatorChar)));
+            var expectedRoot = Path.GetFullPath(Path.Combine(storageRoot, expectedDirectory));
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
+            if (!candidate.StartsWith(EnsureTrailingSeparator(storageRoot), comparison) ||
+                !candidate.StartsWith(EnsureTrailingSeparator(expectedRoot), comparison) ||
+                HasReparsePointInPath(storageRoot, candidate))
+                return false;
+
+            fullPath = candidate;
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static string EnsureTrailingSeparator(string path) =>
+        Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
+
+    private static bool HasReparsePointInPath(string root, string candidate)
+    {
+        var current = root;
+        try
+        {
+            if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+                return true;
+
+            var relative = Path.GetRelativePath(root, candidate);
+            foreach (var segment in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, segment);
+                try
+                {
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                        return true;
+                }
+                catch (FileNotFoundException)
+                {
+                    return false;
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
     }
 
     private static string GetInvestigationsDirectory(string rootPath)

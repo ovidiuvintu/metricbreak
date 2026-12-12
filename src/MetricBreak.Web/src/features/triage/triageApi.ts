@@ -144,23 +144,6 @@ export const triageApi = {
     });
   },
 
-  openFile(
-    filePath: string,
-    initialSequence: number | null,
-    expectedSizeInBytes: number | null,
-    expectedLastWriteTimeUtc: string | null,
-  ): Promise<CreateSessionResponse> {
-    return apiRequest<CreateSessionResponse>("/api/triage/open", {
-      method: "POST",
-      body: JSON.stringify({
-        filePath,
-        initialSequence,
-        expectedSizeInBytes,
-        expectedLastWriteTimeUtc,
-      }),
-    });
-  },
-
   checkStale(manifestId: string): Promise<TriageStaleReport> {
     return apiRequest<TriageStaleReport>("/api/triage/stale-check", {
       method: "POST",

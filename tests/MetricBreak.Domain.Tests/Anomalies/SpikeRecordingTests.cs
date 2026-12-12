@@ -1,5 +1,7 @@
 using MetricBreak.Domain.Anomalies;
+using MetricBreak.Domain.Recordings;
 using MetricBreak.Domain.Replay;
+using MetricBreak.Ingestion;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Domain.Tests.Anomalies;
@@ -14,19 +16,22 @@ public sealed class SpikeRecordingTests
             root = root.Parent;
         Assert.NotNull(root);
         var path = Path.Combine(root.FullName, "samples", "synthetic_frac_job_log_multi_faults_8hr.csv");
-        var imported = new CsvRecordingImporter().Import(path, null,
-            Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99"));
-        var channel = Assert.Single(imported.Channels, item => item.Name == "Treating_Pressure_psi");
-        var replay = new ReplaySession(imported.Recording, imported.Reader);
+        using var source = File.OpenText(path);
+        var parsed = new IndexedCsvTelemetryParser().Parse(source);
+        var recordingId = Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99");
+        var reader = new IndexedTelemetryReader(recordingId, parsed.Samples);
+        var recording = new Recording(recordingId, "multi_faults", new RecordingSource(Path.GetFileName(path), "test-hash", new FileInfo(path).Length), DateTimeOffset.UtcNow);
+        var channel = Assert.Single(parsed.Channels, item => item.Name == "Treating_Pressure_psi");
+        var replay = new ReplaySession(recording, reader);
         replay.StepForward();
         var position = replay.Position;
-        var original = imported.Reader.Read(11400);
+        var original = reader.Read(11400);
         var candidates = new List<SpikeEvidence>();
-        SpikeDetector.DetectChannel(imported.Reader, channel, new AnomalyScanOptions(), candidates.Add);
+        SpikeDetector.DetectChannel(reader, channel, new AnomalyScanOptions(), candidates.Add);
         var glitch = Assert.Single(candidates, item => item.StartSequence <= 11400 && item.EndSequence >= 11404);
         Assert.Equal(SpikeDirection.BelowBaseline, glitch.Direction);
         Assert.True(glitch.PeakValue < 0);
         Assert.Equal(position, replay.Position);
-        Assert.Same(original, imported.Reader.Read(11400));
+        Assert.Same(original, reader.Read(11400));
     }
 }

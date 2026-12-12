@@ -19,30 +19,14 @@ public sealed class CsvRecordingImporter
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Read the original file bytes once.
-        // Preserve the exact source identity.
-        var bytes = File.ReadAllBytes(filePath);
-
-        var contentHash = Convert.ToHexString(
-            SHA256.HashData(bytes));
-
-        var source = new RecordingSource(
-            Path.GetFileName(filePath),
-            contentHash,
-            bytes.LongLength);
-
-        // Parse directly into indexed telemetry samples.
-        // No intermediate GUID-keyed dictionaries.
-        using var stream = new MemoryStream(
-            bytes,
-            writable: false);
-
-        using var reader = CsvText.Open(stream);
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var sourceSizeInBytes = stream.Length;
 
         IndexedCsvTelemetryResult parsed;
         try
         {
-            parsed = new IndexedCsvTelemetryParser(missingValues)
+            using var reader = CsvText.Open(stream, leaveOpen: true);
+            parsed = new IndexedCsvTelemetryParser(missingValues, enforceRecordingLimits: true)
                 .Parse(reader, mapping, cancellationToken);
         }
         catch (Exception exception)
@@ -50,6 +34,21 @@ public sealed class CsvRecordingImporter
             CsvText.ThrowIfUnsupportedEncoding(exception);
             throw;
         }
+
+        stream.Position = 0;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[81_920];
+        int bytesRead;
+        while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            hash.AppendData(buffer, 0, bytesRead);
+        }
+
+        var source = new RecordingSource(
+            Path.GetFileName(filePath),
+            Convert.ToHexString(hash.GetHashAndReset()),
+            sourceSizeInBytes);
 
         var resolvedRecordingId = recordingId is Guid stableId && stableId != Guid.Empty
             ? stableId
