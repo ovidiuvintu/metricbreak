@@ -49,6 +49,7 @@ import type {
   CompositeBreakpoint,
 } from "./breakpointApi";
 import { BreakpointHitTimeline } from "./BreakpointHitTimeline";
+import { StateTransitionTimeline } from "./StateTransitionTimeline";
 import type { BreakpointDialogDraft } from "./BreakpointDialog";
 import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
@@ -1029,6 +1030,10 @@ export function RecordingChart({
         isNumericChartChannel(plotSamples, channel.channelId),
     );
   }, [channels, selectedChannelIds, plotSamples]);
+  const hasStateChannels = channels.some(
+    (channel) => selectedChannelIds.includes(channel.channelId) &&
+      (channel.valueType === "Boolean" || channel.valueType === "Categorical"),
+  );
 
   const visibleInvestigationBookmarkCount = useMemo(
     () =>
@@ -1759,6 +1764,8 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           minHeight: 0,
           minWidth: 0,
           position: "relative",
+          display: "flex",
+          flexDirection: "column",
           overflowY: stackedByUnit ? "auto" : "hidden",
         }}
       >
@@ -1773,14 +1780,15 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           >
             <CircularProgress />
           </Box>
-        ) : hasPlottedSeries && plotSamples.length > 0 ? (
+        ) : (hasPlottedSeries || hasStateChannels) && plotSamples.length > 0 ? (
           <>
           <Box
             ref={plotAreaRef}
             data-chart-plot="true"
             sx={{
-              height: "100%",
-              minHeight: stackedByUnit ? `${Math.max(1, groupCount) * 220}px` : 0,
+              height: hasStateChannels ? "auto" : "100%",
+              flex: hasStateChannels ? 1 : "none",
+              minHeight: hasStateChannels ? 96 : stackedByUnit ? `${Math.max(1, groupCount) * 220}px` : 0,
               width: "100%",
               position: "relative",
               "& canvas": {
@@ -2228,6 +2236,21 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               No samples available for visualization.
             </Typography>
           </Box>
+        )}
+        {hasStateChannels && plotSamples.length > 0 && (
+          <StateTransitionTimeline
+            channels={channels}
+            selectedChannelIds={selectedChannelIds}
+            samples={plotSamples}
+            pageStart={plotPageStart}
+            pageEnd={plotPageEnd}
+            currentSequence={currentSequence}
+            plotFrame={plotFrame}
+            onSeek={(sequence) => {
+              manualPageRef.current = false;
+              onSeekRef.current(sequence);
+            }}
+          />
         )}
       </Box>
 
