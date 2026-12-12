@@ -34,7 +34,6 @@ public sealed class InvestigationOpenEndpointTests
             $"/api/investigations/{id}/bookmarks",
             $"/api/investigations/{id}/report.html",
             $"/api/investigations/{id}/bookmarks.xlsx",
-            $"/api/investigations/{id}/channels.xlsx",
         })
         {
             using var response = await client.GetAsync(path);

@@ -234,6 +234,9 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await page.getByRole("textbox", { name: "Description / notes" }).fill("Keep these notes");
   await activeRow.getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bookmarks", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Excel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "HTML report" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Job" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Quick bookmark", exact: true }).click();
   await activeRow.getByRole("button", { name: "Breakpoints", exact: true }).click();
@@ -250,6 +253,9 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await otherRow.getByRole("button", { name: "Analysis", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Other review", exact: true })).toBeVisible();
   await expect(page.getByText("Preview of the saved investigation.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "HTML report" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Excel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Job" })).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("Investigation - Edited pressure");
   await expect(page.getByText("Other saved notes", { exact: true })).toBeVisible();
   await expect(activeRow.getByText("Editing · Unsaved changes", { exact: true })).toBeVisible();
