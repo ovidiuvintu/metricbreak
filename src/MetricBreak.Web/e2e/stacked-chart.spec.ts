@@ -86,6 +86,8 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
 
   await page.getByRole("button", { name: "Layout: By unit" }).click();
   await expect(page.getByRole("button", { name: "Layout: Overlay" })).toBeVisible();
+  await expect.poll(() => cursorBadge.evaluate((element) => getComputedStyle(element).top)).toBe("22px");
+  await plot.evaluate((element) => { element.style.height = ""; });
   await expect(page.getByRole("button", { name: "Configure Y axes" })).toBeEnabled();
   expect((await chartState()).zoom.end - (await chartState()).zoom.start).toBeLessThan(100);
   await page.getByRole("button", { name: "Layout: Overlay" }).click();
