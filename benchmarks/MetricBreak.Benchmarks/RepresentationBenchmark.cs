@@ -6,7 +6,7 @@ namespace MetricBreak.Benchmarks;
 internal static class RepresentationBenchmark
 {
     private const int SampleCount = 32_400;
-    private const int ChannelCount = 50;
+    private const int ChannelCount = 100;
 
     private static object? _retained;
 
