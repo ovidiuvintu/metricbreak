@@ -1,4 +1,5 @@
 using MetricBreak.Api.Sessions;
+using MetricBreak.Api.Investigations;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Recordings;
@@ -38,6 +39,24 @@ public sealed class RecordingSampleWindowService
     {
         lock (_gate)
             _cache.Clear();
+    }
+
+    public bool TryGetTimeline(
+        Guid recordingId,
+        out RecordingTimelineResponse? response,
+        out string? error,
+        out int statusCode)
+    {
+        response = null;
+        lock (_gate)
+        {
+            if (!TryGetImported(recordingId, out var imported, out error, out statusCode) || imported is null)
+                return false;
+
+            var snapshot = RecordingTimelineMapping.ToSnapshot(imported.Timeline);
+            response = new RecordingTimelineResponse(snapshot.Events, snapshot.Stages);
+            return true;
+        }
     }
 
     public bool TryRead(

@@ -2,9 +2,15 @@ using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Domain.Analysis;
 
+public enum RecordingComparisonAlignment
+{
+    Sequence,
+    Time,
+    Event,
+}
+
 /// <summary>
-/// Sample-by-sample comparison of two recordings, aligned by sequence number
-/// and paired by channel name.
+/// Sample-by-sample comparison of two recordings, paired by channel name.
 /// </summary>
 public sealed class RecordingComparison
 {
@@ -14,7 +20,10 @@ public sealed class RecordingComparison
         long comparedSampleCount,
         IReadOnlyList<string> onlyInSubject,
         IReadOnlyList<string> onlyInReference,
-        IReadOnlyList<ChannelDivergence> channels)
+        IReadOnlyList<ChannelDivergence> channels,
+        RecordingComparisonAlignment alignment,
+        long? subjectAnchorSequence,
+        long? referenceAnchorSequence)
     {
         SubjectSampleCount = subjectSampleCount;
         ReferenceSampleCount = referenceSampleCount;
@@ -22,6 +31,9 @@ public sealed class RecordingComparison
         OnlyInSubject = onlyInSubject;
         OnlyInReference = onlyInReference;
         Channels = channels;
+        Alignment = alignment;
+        SubjectAnchorSequence = subjectAnchorSequence;
+        ReferenceAnchorSequence = referenceAnchorSequence;
     }
 
     public long SubjectSampleCount { get; }
@@ -29,6 +41,12 @@ public sealed class RecordingComparison
     public long ReferenceSampleCount { get; }
 
     public long ComparedSampleCount { get; }
+
+    public RecordingComparisonAlignment Alignment { get; }
+
+    public long? SubjectAnchorSequence { get; }
+
+    public long? ReferenceAnchorSequence { get; }
 
     public IReadOnlyList<string> OnlyInSubject { get; }
 
@@ -86,7 +104,10 @@ public static class RecordingComparer
         ITelemetryReader subject,
         IReadOnlyList<ChannelDefinition> subjectChannels,
         ITelemetryReader reference,
-        IReadOnlyList<ChannelDefinition> referenceChannels)
+        IReadOnlyList<ChannelDefinition> referenceChannels,
+        RecordingComparisonAlignment alignment = RecordingComparisonAlignment.Sequence,
+        long? subjectAnchorSequence = null,
+        long? referenceAnchorSequence = null)
     {
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentNullException.ThrowIfNull(subjectChannels);
@@ -116,13 +137,47 @@ public static class RecordingComparer
             .Select(name => new Accumulator(subjectByName[name], referenceByName[name]))
             .ToArray();
 
-        var compared = Math.Min(subject.SampleCount, reference.SampleCount);
-        for (var sequence = 0L; sequence < compared; sequence++)
+        ValidateAlignment(subject, reference, alignment, subjectAnchorSequence, referenceAnchorSequence);
+
+        var compared = 0L;
+        switch (alignment)
         {
-            var left = subject.Read(sequence);
-            var right = reference.Read(sequence);
-            foreach (var accumulator in shared)
-                accumulator.Observe(sequence, left, right);
+            case RecordingComparisonAlignment.Sequence:
+                compared = Math.Min(subject.SampleCount, reference.SampleCount);
+                for (var sequence = 0L; sequence < compared; sequence++)
+                    Observe(subject, reference, shared, sequence, sequence);
+                break;
+            case RecordingComparisonAlignment.Time:
+                var subjectStartTime = subject.Read(0).Timestamp.UnixNanoseconds;
+                var referenceStartTime = reference.Read(0).Timestamp.UnixNanoseconds;
+                var referenceByTime = Enumerable.Range(0, checked((int)reference.SampleCount))
+                    .Select(index => reference.Read(index))
+                    .OrderBy(sample => sample.Timestamp.UnixNanoseconds)
+                    .ThenBy(sample => sample.SequenceNumber)
+                    .ToArray();
+                for (var sequence = 0L; sequence < subject.SampleCount; sequence++)
+                {
+                    var sample = subject.Read(sequence);
+                    var elapsed = (decimal)sample.Timestamp.UnixNanoseconds - subjectStartTime;
+                    var targetTime = (decimal)referenceStartTime + elapsed;
+                    var nearest = FindNearest(referenceByTime, targetTime);
+                    compared++;
+                    foreach (var accumulator in shared)
+                        accumulator.Observe(sample.SequenceNumber, sample, nearest);
+                }
+                break;
+            case RecordingComparisonAlignment.Event:
+                for (var sequence = 0L; sequence < subject.SampleCount; sequence++)
+                {
+                    var referenceSequence = referenceAnchorSequence!.Value + sequence - subjectAnchorSequence!.Value;
+                    if (referenceSequence < 0 || referenceSequence >= reference.SampleCount)
+                        continue;
+                    compared++;
+                    Observe(subject, reference, shared, sequence, referenceSequence);
+                }
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(alignment));
         }
 
         var channels = shared
@@ -137,7 +192,71 @@ public static class RecordingComparer
             compared,
             onlyInSubject,
             onlyInReference,
-            channels);
+            channels,
+            alignment,
+            subjectAnchorSequence,
+            referenceAnchorSequence);
+    }
+
+    private static void ValidateAlignment(
+        ITelemetryReader subject,
+        ITelemetryReader reference,
+        RecordingComparisonAlignment alignment,
+        long? subjectAnchorSequence,
+        long? referenceAnchorSequence)
+    {
+        if (!Enum.IsDefined(alignment))
+            throw new ArgumentOutOfRangeException(nameof(alignment));
+
+        if (alignment != RecordingComparisonAlignment.Event)
+        {
+            if (subjectAnchorSequence is not null || referenceAnchorSequence is not null)
+                throw new ArgumentException("Event anchors can only be used with event alignment.");
+            return;
+        }
+
+        if (subjectAnchorSequence is null || subjectAnchorSequence < 0 || subjectAnchorSequence >= subject.SampleCount)
+            throw new ArgumentOutOfRangeException(nameof(subjectAnchorSequence), "Subject event anchor is outside the recording.");
+        if (referenceAnchorSequence is null || referenceAnchorSequence < 0 || referenceAnchorSequence >= reference.SampleCount)
+            throw new ArgumentOutOfRangeException(nameof(referenceAnchorSequence), "Reference event anchor is outside the recording.");
+    }
+
+    private static void Observe(
+        ITelemetryReader subject,
+        ITelemetryReader reference,
+        IReadOnlyList<Accumulator> accumulators,
+        long subjectSequence,
+        long referenceSequence)
+    {
+        var left = subject.Read(subjectSequence);
+        var right = reference.Read(referenceSequence);
+        foreach (var accumulator in accumulators)
+            accumulator.Observe(subjectSequence, left, right);
+    }
+
+    private static TelemetrySample FindNearest(TelemetrySample[] samples, decimal timestamp)
+    {
+        var low = 0;
+        var high = samples.Length;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (samples[middle].Timestamp.UnixNanoseconds < timestamp)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        if (low == 0)
+            return samples[0];
+        if (low == samples.Length)
+            return samples[^1];
+
+        var before = samples[low - 1];
+        var after = samples[low];
+        var beforeDistance = Math.Abs((decimal)timestamp - before.Timestamp.UnixNanoseconds);
+        var afterDistance = Math.Abs((decimal)after.Timestamp.UnixNanoseconds - timestamp);
+        return beforeDistance <= afterDistance ? before : after;
     }
 
     private static Dictionary<string, ChannelDefinition> Index(

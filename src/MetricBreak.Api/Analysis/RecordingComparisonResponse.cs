@@ -8,6 +8,9 @@ public sealed record RecordingComparisonResponse(
     long SubjectSampleCount,
     long ReferenceSampleCount,
     long ComparedSampleCount,
+    string Alignment,
+    long? SubjectAnchorSequence,
+    long? ReferenceAnchorSequence,
     IReadOnlyList<string> OnlyInSubject,
     IReadOnlyList<string> OnlyInReference,
     IReadOnlyList<ChannelDivergenceResponse> Channels)
@@ -23,6 +26,9 @@ public sealed record RecordingComparisonResponse(
             comparison.SubjectSampleCount,
             comparison.ReferenceSampleCount,
             comparison.ComparedSampleCount,
+            comparison.Alignment.ToString().ToLowerInvariant(),
+            comparison.SubjectAnchorSequence,
+            comparison.ReferenceAnchorSequence,
             comparison.OnlyInSubject,
             comparison.OnlyInReference,
             comparison.Channels

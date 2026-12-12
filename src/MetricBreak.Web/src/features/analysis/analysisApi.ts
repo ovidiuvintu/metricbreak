@@ -42,8 +42,13 @@ export const analysisApi = {
   compareRecording(
     sessionId: string,
     recordingId: string,
+    alignment: "sequence" | "time" | "event" = "sequence",
+    subjectAnchorSequence?: number,
+    referenceAnchorSequence?: number,
   ): Promise<RecordingComparison> {
-    const params = new URLSearchParams({ recordingId });
+    const params = new URLSearchParams({ recordingId, alignment });
+    if (subjectAnchorSequence != null) params.set("subjectAnchorSequence", String(subjectAnchorSequence));
+    if (referenceAnchorSequence != null) params.set("referenceAnchorSequence", String(referenceAnchorSequence));
     return apiRequest<RecordingComparison>(
       `/api/sessions/${sessionId}/analysis/compare?${params.toString()}`,
     );

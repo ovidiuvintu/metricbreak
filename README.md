@@ -276,10 +276,10 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 
 ### After the CSV MVP
 
-- [ ] Expose the implemented recording-comparison capability in the UI and align timelines.
+- [x] Expose recording comparison in the UI, including sample-number, elapsed-timestamp, and event-relative alignment for shared channels.
 - [x] Add deterministic on-demand statistical anomaly candidates to the API and replay inspector, with typed evidence and trigger-sample navigation.
 - [ ] Calibrate anomaly thresholds and scoring against operationally labeled recordings; expand data-quality diagnostics and telemetry search.
-- [ ] Detect divergence from a known-good recording.
+- [x] Detect divergence from a known-good recording.
 - [ ] Evaluate Parquet, database, and other recording formats.
 - [ ] Evaluate streaming sources only after the recorded-data workflow is validated.
 - [ ] Add optional issue-tracker references and integrations.
