@@ -342,6 +342,7 @@ export function RecordingChart({
     ? cursorLabelPosition.x
     : null;
   const stackedCursorLineRef = useRef<HTMLDivElement>(null);
+  const stackedScrollContainerRef = useRef<HTMLDivElement>(null);
   const setCursorLabelX = (x: number | null) => {
     if (stackedCursorLineRef.current && x !== null) stackedCursorLineRef.current.style.left = `${x}px`;
     setCursorLabelPosition((current) => {
@@ -354,6 +355,11 @@ export function RecordingChart({
   // Drag visuals are updated imperatively, without a React/ECharts option rebuild
   // on every pointer event.
   const cursorHandleRef = useRef<HTMLDivElement>(null);
+  const syncCursorHandleVerticalPosition = useCallback(() => {
+    const handle = cursorHandleRef.current;
+    if (!stackedByUnit || !handle) return;
+    handle.style.top = `${(stackedScrollContainerRef.current?.scrollTop ?? 0) + 22}px`;
+  }, [stackedByUnit]);
   const dragLineRef = useRef<HTMLDivElement>(null);
   const dragLineVisibleRef = useRef(false);
   const dragFrameRef = useRef<number | null>(null);
@@ -1087,6 +1093,10 @@ export function RecordingChart({
     dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
   });
 
+  useLayoutEffect(() => {
+    syncCursorHandleVerticalPosition();
+  }, [syncCursorHandleVerticalPosition, cursorLabelX, currentSequence, previewSequence, showCursor]);
+
   useEffect(() => {
     if (viewportFocusRequestId <= 0 || viewportFocusSequence == null) return;
     withChart((chart) => {
@@ -1736,6 +1746,8 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
       )}
 
       <Box
+        ref={stackedScrollContainerRef}
+        onScroll={syncCursorHandleVerticalPosition}
         sx={{
           flex: 1,
           minHeight: 0,
@@ -1879,8 +1891,8 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               title="Drag to move the replay cursor. Right-click for actions at this sample."
               sx={{
                 position: "absolute",
-                // Place the handle between the legend and the plot (grid starts at 42px).
-                top: 22,
+                // Keep the handle between the legend and plot in the visible scroll area.
+                top: stackedByUnit ? (stackedScrollContainerRef.current?.scrollTop ?? 0) + 22 : 22,
                 left: cursorLabelX ?? pendingDragXRef.current ?? 0,
                 transform: "translateX(-50%)",
                 zIndex: 12,

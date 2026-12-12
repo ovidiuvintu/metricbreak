@@ -72,6 +72,18 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   await page.mouse.click(rect.x + zoomed.position[0], rect.y + zoomed.position[1]);
   await expect(page.getByText("Current sample: 10")).toBeVisible();
   expect((await chartState()).zoom.end - (await chartState()).zoom.start).toBeLessThan(100);
+
+  await plot.evaluate((element) => { element.style.height = "1200px"; });
+  const scrollArea = plot.locator("..");
+  await expect.poll(() => scrollArea.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+  const cursorBadge = page.locator('[aria-label^="Replay cursor."]');
+  await expect(cursorBadge).toBeVisible();
+  await scrollArea.evaluate((element) => { element.scrollTop = 240; });
+  await expect.poll(async () => {
+    const [area, badge] = await Promise.all([scrollArea.boundingBox(), cursorBadge.boundingBox()]);
+    return area && badge ? Math.abs(badge.y - area.y - 22) : Number.POSITIVE_INFINITY;
+  }).toBeLessThan(3);
+
   await page.getByRole("button", { name: "Layout: By unit" }).click();
   await expect(page.getByRole("button", { name: "Layout: Overlay" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Configure Y axes" })).toBeEnabled();
