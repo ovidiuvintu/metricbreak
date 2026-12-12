@@ -306,6 +306,7 @@ export function RecordingComparisonSection({
   const [referenceTimeline, setReferenceTimeline] = useState<RecordingTimeline | null>(null);
   const [subjectAnchor, setSubjectAnchor] = useState("");
   const [referenceAnchor, setReferenceAnchor] = useState("");
+  const [timeToleranceMs, setTimeToleranceMs] = useState("");
   const [comparison, setComparison] = useState<RecordingComparison | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -334,6 +335,7 @@ export function RecordingComparisonSection({
     setComparison(null);
     setReferenceId("");
     setAlignment("sequence");
+    setTimeToleranceMs("");
     setSubjectTimeline(null);
     setError(null);
   }, [session.sessionId]);
@@ -375,14 +377,24 @@ export function RecordingComparisonSection({
       setError("Choose one event from each recording to align.");
       return;
     }
+    let toleranceNanoseconds: string | undefined;
+    if (alignment === "time" && timeToleranceMs.trim() !== "") {
+      const tolerance = timeToleranceMs.trim();
+      if (!/^\d+$/.test(tolerance) || BigInt(tolerance) > 9223372036854n) {
+        setError("Time tolerance must be a whole number of milliseconds from 0 to 9223372036854.");
+        return;
+      }
+      toleranceNanoseconds = (BigInt(tolerance) * 1000000n).toString();
+    }
     setLoading(true);
     setError(null);
     void analysisApi.compareRecording(
       session.sessionId,
       referenceId,
       alignment,
-      subjectEvent?.sampleSequence,
-      referenceEvent?.sampleSequence,
+      alignment === "event" ? subjectEvent?.sampleSequence : undefined,
+      alignment === "event" ? referenceEvent?.sampleSequence : undefined,
+      toleranceNanoseconds,
     )
       .then((result) => setComparison(result))
       .catch((err: unknown) => {
@@ -435,6 +447,17 @@ export function RecordingComparisonSection({
             <MenuItem value="time">Timestamp</MenuItem>
             <MenuItem value="event">Event</MenuItem>
           </TextField>
+          {alignment === "time" && (
+            <TextField
+              size="small"
+              label="Maximum time difference (ms)"
+              value={timeToleranceMs}
+              onChange={(event) => setTimeToleranceMs(event.target.value)}
+              helperText="Optional; whole milliseconds"
+              slotProps={{ htmlInput: { inputMode: "numeric" } }}
+              sx={{ minWidth: 230 }}
+            />
+          )}
           {alignment === "event" && (
             <>
               <TimelineEventSelect label="This recording event" events={subjectEvents} value={subjectAnchor} onChange={setSubjectAnchor} />
@@ -455,10 +478,26 @@ export function RecordingComparisonSection({
             {" "}This recording has {comparison.subjectSampleCount.toLocaleString()} samples.
             The known-good recording has {comparison.referenceSampleCount.toLocaleString()}.
             {" "}
-            {matches === comparison.channels.length
-              ? "Every shared channel matches."
-              : `${matches.toLocaleString()} shared ${matches === 1 ? "channel matches" : "channels match"}.`}
+            {comparison.channels.length === 0
+              ? "No shared channels were found."
+              : comparison.comparedSampleCount === 0
+                ? "No sample pairs were compared."
+                : matches === comparison.channels.length
+                  ? "Every shared channel matches."
+                  : `${matches.toLocaleString()} shared ${matches === 1 ? "channel matches" : "channels match"}.`}
           </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Unmatched samples: {comparison.unmatchedSubjectSampleCount.toLocaleString()} in this recording,
+            {" "}{comparison.unmatchedReferenceSampleCount.toLocaleString()} in the known-good recording.
+            {comparison.alignment === "time" && " A reference sample can match more than one sample in this recording."}
+          </Typography>
+          {comparison.alignment === "time" && (
+            <Typography variant="body2" color="text.secondary">
+              Maximum time difference: {comparison.maximumTimeDifferenceNanoseconds == null
+                ? "not set"
+                : `${comparison.maximumTimeDifferenceNanoseconds} ns`}.
+            </Typography>
+          )}
           {comparison.onlyInSubject.length > 0 && (
             <Typography variant="body2" color="text.secondary">
               Only in this recording: {comparison.onlyInSubject.join(", ")}

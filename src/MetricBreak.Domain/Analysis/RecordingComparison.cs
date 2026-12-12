@@ -18,6 +18,9 @@ public sealed class RecordingComparison
         long subjectSampleCount,
         long referenceSampleCount,
         long comparedSampleCount,
+        long unmatchedSubjectSampleCount,
+        long unmatchedReferenceSampleCount,
+        long? maximumTimeDifferenceNanoseconds,
         IReadOnlyList<string> onlyInSubject,
         IReadOnlyList<string> onlyInReference,
         IReadOnlyList<ChannelDivergence> channels,
@@ -28,6 +31,9 @@ public sealed class RecordingComparison
         SubjectSampleCount = subjectSampleCount;
         ReferenceSampleCount = referenceSampleCount;
         ComparedSampleCount = comparedSampleCount;
+        UnmatchedSubjectSampleCount = unmatchedSubjectSampleCount;
+        UnmatchedReferenceSampleCount = unmatchedReferenceSampleCount;
+        MaximumTimeDifferenceNanoseconds = maximumTimeDifferenceNanoseconds;
         OnlyInSubject = onlyInSubject;
         OnlyInReference = onlyInReference;
         Channels = channels;
@@ -41,6 +47,12 @@ public sealed class RecordingComparison
     public long ReferenceSampleCount { get; }
 
     public long ComparedSampleCount { get; }
+
+    public long UnmatchedSubjectSampleCount { get; }
+
+    public long UnmatchedReferenceSampleCount { get; }
+
+    public long? MaximumTimeDifferenceNanoseconds { get; }
 
     public RecordingComparisonAlignment Alignment { get; }
 
@@ -107,7 +119,8 @@ public static class RecordingComparer
         IReadOnlyList<ChannelDefinition> referenceChannels,
         RecordingComparisonAlignment alignment = RecordingComparisonAlignment.Sequence,
         long? subjectAnchorSequence = null,
-        long? referenceAnchorSequence = null)
+        long? referenceAnchorSequence = null,
+        long? maximumTimeDifferenceNanoseconds = null)
     {
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentNullException.ThrowIfNull(subjectChannels);
@@ -137,15 +150,17 @@ public static class RecordingComparer
             .Select(name => new Accumulator(subjectByName[name], referenceByName[name]))
             .ToArray();
 
-        ValidateAlignment(subject, reference, alignment, subjectAnchorSequence, referenceAnchorSequence);
+        ValidateAlignment(subject, reference, alignment, subjectAnchorSequence, referenceAnchorSequence, maximumTimeDifferenceNanoseconds);
 
         var compared = 0L;
+        var matchedReferenceCount = 0L;
         switch (alignment)
         {
             case RecordingComparisonAlignment.Sequence:
                 compared = Math.Min(subject.SampleCount, reference.SampleCount);
                 for (var sequence = 0L; sequence < compared; sequence++)
                     Observe(subject, reference, shared, sequence, sequence);
+                matchedReferenceCount = compared;
                 break;
             case RecordingComparisonAlignment.Time:
                 var subjectStartTime = subject.Read(0).Timestamp.UnixNanoseconds;
@@ -155,16 +170,27 @@ public static class RecordingComparer
                     .OrderBy(sample => sample.Timestamp.UnixNanoseconds)
                     .ThenBy(sample => sample.SequenceNumber)
                     .ToArray();
+                var matchedReferenceSequences = new HashSet<long>();
                 for (var sequence = 0L; sequence < subject.SampleCount; sequence++)
                 {
                     var sample = subject.Read(sequence);
                     var elapsed = (decimal)sample.Timestamp.UnixNanoseconds - subjectStartTime;
                     var targetTime = (decimal)referenceStartTime + elapsed;
+                    if (targetTime < referenceByTime[0].Timestamp.UnixNanoseconds ||
+                        targetTime > referenceByTime[^1].Timestamp.UnixNanoseconds)
+                        continue;
+
                     var nearest = FindNearest(referenceByTime, targetTime);
+                    if (maximumTimeDifferenceNanoseconds is not null &&
+                        Math.Abs(targetTime - nearest.Timestamp.UnixNanoseconds) > maximumTimeDifferenceNanoseconds.Value)
+                        continue;
+
                     compared++;
+                    matchedReferenceSequences.Add(nearest.SequenceNumber);
                     foreach (var accumulator in shared)
                         accumulator.Observe(sample.SequenceNumber, sample, nearest);
                 }
+                matchedReferenceCount = matchedReferenceSequences.Count;
                 break;
             case RecordingComparisonAlignment.Event:
                 for (var sequence = 0L; sequence < subject.SampleCount; sequence++)
@@ -175,6 +201,7 @@ public static class RecordingComparer
                     compared++;
                     Observe(subject, reference, shared, sequence, referenceSequence);
                 }
+                matchedReferenceCount = compared;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(alignment));
@@ -190,6 +217,9 @@ public static class RecordingComparer
             subject.SampleCount,
             reference.SampleCount,
             compared,
+            subject.SampleCount - compared,
+            reference.SampleCount - matchedReferenceCount,
+            maximumTimeDifferenceNanoseconds,
             onlyInSubject,
             onlyInReference,
             channels,
@@ -203,10 +233,15 @@ public static class RecordingComparer
         ITelemetryReader reference,
         RecordingComparisonAlignment alignment,
         long? subjectAnchorSequence,
-        long? referenceAnchorSequence)
+        long? referenceAnchorSequence,
+        long? maximumTimeDifferenceNanoseconds)
     {
         if (!Enum.IsDefined(alignment))
             throw new ArgumentOutOfRangeException(nameof(alignment));
+        if (maximumTimeDifferenceNanoseconds < 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumTimeDifferenceNanoseconds), "Time tolerance must be non-negative.");
+        if (alignment != RecordingComparisonAlignment.Time && maximumTimeDifferenceNanoseconds is not null)
+            throw new ArgumentException("Time tolerance can only be used with time alignment.");
 
         if (alignment != RecordingComparisonAlignment.Event)
         {

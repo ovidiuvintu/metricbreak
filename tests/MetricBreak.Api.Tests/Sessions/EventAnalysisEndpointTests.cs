@@ -127,6 +127,40 @@ public sealed class EventAnalysisEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, invalidAnchor.StatusCode);
     }
 
+    [Fact]
+    public async Task Compare_TimeAlignmentAppliesToleranceAndReportsUnmatchedSamples()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var subject = await client.PostAsync("/api/sessions", Csv(
+            "Timestamp,Pressure\n2026-11-08T10:00:00Z,1\n2026-11-08T10:00:00.500Z,1\n2026-11-08T10:00:01.100Z,2\n2026-11-08T10:00:03Z,3\n", "subject.csv"));
+        using var reference = await client.PostAsync("/api/sessions", Csv(
+            "Timestamp,Pressure\n2026-11-08T11:00:00Z,1\n2026-11-08T11:00:01Z,2\n2026-11-08T11:00:02Z,3\n", "reference.csv"));
+        Assert.Equal(HttpStatusCode.Created, subject.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, reference.StatusCode);
+        using var subjectJson = await JsonDocument.ParseAsync(await subject.Content.ReadAsStreamAsync());
+        using var referenceJson = await JsonDocument.ParseAsync(await reference.Content.ReadAsStreamAsync());
+        var sessionId = subjectJson.RootElement.GetProperty("sessionId").GetGuid();
+        var recordingId = referenceJson.RootElement.GetProperty("recordingId").GetGuid();
+        var url = $"/api/sessions/{sessionId}/analysis/compare?recordingId={recordingId}";
+
+        using var response = await client.GetAsync(url + "&alignment=time&maximumTimeDifferenceNanoseconds=100000000");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        Assert.Equal(2, json.RootElement.GetProperty("comparedSampleCount").GetInt64());
+        Assert.Equal(2, json.RootElement.GetProperty("unmatchedSubjectSampleCount").GetInt64());
+        Assert.Equal(1, json.RootElement.GetProperty("unmatchedReferenceSampleCount").GetInt64());
+        Assert.Equal("100000000", json.RootElement.GetProperty("maximumTimeDifferenceNanoseconds").GetString());
+        Assert.Equal(0, Assert.Single(json.RootElement.GetProperty("channels").EnumerateArray()).GetProperty("mismatchCount").GetInt64());
+
+        using var negative = await client.GetAsync(url + "&alignment=time&maximumTimeDifferenceNanoseconds=-1");
+        Assert.Equal(HttpStatusCode.BadRequest, negative.StatusCode);
+        using var wrongMode = await client.GetAsync(url + "&alignment=sequence&maximumTimeDifferenceNanoseconds=0");
+        Assert.Equal(HttpStatusCode.BadRequest, wrongMode.StatusCode);
+        using var malformed = await client.GetAsync(url + "&alignment=time&maximumTimeDifferenceNanoseconds=abc");
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+    }
+
     private static MultipartFormDataContent Csv(string csv, string fileName = "recording.csv")
     {
         var content = new MultipartFormDataContent();

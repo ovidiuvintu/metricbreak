@@ -161,6 +161,9 @@ export interface RecordingComparison {
   subjectSampleCount: number;
   referenceSampleCount: number;
   comparedSampleCount: number;
+  unmatchedSubjectSampleCount: number;
+  unmatchedReferenceSampleCount: number;
+  maximumTimeDifferenceNanoseconds: string | null;
   alignment: "sequence" | "time" | "event";
   subjectAnchorSequence: number | null;
   referenceAnchorSequence: number | null;
