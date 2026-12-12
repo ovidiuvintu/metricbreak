@@ -91,6 +91,9 @@ public sealed class EventAnalysisEndpointTests
         var sessionId = subjectJson.RootElement.GetProperty("sessionId").GetGuid();
         var recordingId = referenceJson.RootElement.GetProperty("recordingId").GetGuid();
 
+        using var timeline = await client.GetAsync($"/api/recordings/{recordingId}/timeline");
+        Assert.Equal(HttpStatusCode.OK, timeline.StatusCode);
+
         using var compared = await client.GetAsync(
             $"/api/sessions/{sessionId}/analysis/compare?recordingId={recordingId}");
         Assert.Equal(HttpStatusCode.OK, compared.StatusCode);
@@ -104,6 +107,24 @@ public sealed class EventAnalysisEndpointTests
         Assert.Equal(1, channel.GetProperty("mismatchCount").GetInt64());
         Assert.Equal(1, channel.GetProperty("firstMismatchSequence").GetInt64());
         Assert.Equal(7, channel.GetProperty("maxAbsoluteDelta").GetDouble());
+
+        using var timeAligned = await client.GetAsync(
+            $"/api/sessions/{sessionId}/analysis/compare?recordingId={recordingId}&alignment=time");
+        Assert.Equal(HttpStatusCode.OK, timeAligned.StatusCode);
+        using var timeJson = await JsonDocument.ParseAsync(await timeAligned.Content.ReadAsStreamAsync());
+        Assert.Equal("time", timeJson.RootElement.GetProperty("alignment").GetString());
+        Assert.Equal(3, timeJson.RootElement.GetProperty("comparedSampleCount").GetInt64());
+
+        using var eventAligned = await client.GetAsync(
+            $"/api/sessions/{sessionId}/analysis/compare?recordingId={recordingId}&alignment=event&subjectAnchorSequence=1&referenceAnchorSequence=0");
+        Assert.Equal(HttpStatusCode.OK, eventAligned.StatusCode);
+        using var eventJson = await JsonDocument.ParseAsync(await eventAligned.Content.ReadAsStreamAsync());
+        Assert.Equal("event", eventJson.RootElement.GetProperty("alignment").GetString());
+        Assert.Equal(2, eventJson.RootElement.GetProperty("comparedSampleCount").GetInt64());
+
+        using var invalidAnchor = await client.GetAsync(
+            $"/api/sessions/{sessionId}/analysis/compare?recordingId={recordingId}&alignment=event&subjectAnchorSequence=99&referenceAnchorSequence=0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidAnchor.StatusCode);
     }
 
     private static MultipartFormDataContent Csv(string csv, string fileName = "recording.csv")

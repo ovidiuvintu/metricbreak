@@ -15,6 +15,8 @@ import {
 } from "@mui/material";
 
 import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
+import { recordingTimelineApi } from "../recordings/recordingTimelineApi";
+import type { RecordingTimeline, TimelineEntry } from "../recordings/recordingTimelineTypes";
 import type { SessionState } from "../recordings/sessionTypes";
 import { analysisApi } from "./analysisApi";
 import type {
@@ -299,6 +301,11 @@ export function RecordingComparisonSection({
   const [recordings, setRecordings] = useState<RecordingCatalogItem[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [referenceId, setReferenceId] = useState("");
+  const [alignment, setAlignment] = useState<"sequence" | "time" | "event">("sequence");
+  const [subjectTimeline, setSubjectTimeline] = useState<RecordingTimeline | null>(null);
+  const [referenceTimeline, setReferenceTimeline] = useState<RecordingTimeline | null>(null);
+  const [subjectAnchor, setSubjectAnchor] = useState("");
+  const [referenceAnchor, setReferenceAnchor] = useState("");
   const [comparison, setComparison] = useState<RecordingComparison | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -326,16 +333,57 @@ export function RecordingComparisonSection({
   useEffect(() => {
     setComparison(null);
     setReferenceId("");
+    setAlignment("sequence");
+    setSubjectTimeline(null);
     setError(null);
   }, [session.sessionId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void recordingTimelineApi.getForSession(session.sessionId)
+      .then((timeline) => { if (!cancelled) setSubjectTimeline(timeline); })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Unable to load recording events.");
+      });
+    return () => { cancelled = true; };
+  }, [session.sessionId]);
+
+  useEffect(() => {
+    setReferenceTimeline(null);
+    setSubjectAnchor("");
+    setReferenceAnchor("");
+    setComparison(null);
+    if (!referenceId) return;
+    let cancelled = false;
+    void recordingCatalogApi.getTimeline(referenceId)
+      .then((timeline) => { if (!cancelled) setReferenceTimeline(timeline); })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Unable to load reference events.");
+      });
+    return () => { cancelled = true; };
+  }, [referenceId]);
+
   const choices = recordings.filter((item) => item.recordingId !== session.recordingId);
+  const subjectEvents = subjectTimeline?.events ?? [];
+  const referenceEvents = referenceTimeline?.events ?? [];
 
   const compare = () => {
     if (!referenceId) return;
+    const subjectEvent = subjectEvents.find((event) => String(event.sampleSequence) === subjectAnchor);
+    const referenceEvent = referenceEvents.find((event) => String(event.sampleSequence) === referenceAnchor);
+    if (alignment === "event" && (!subjectEvent || !referenceEvent)) {
+      setError("Choose one event from each recording to align.");
+      return;
+    }
     setLoading(true);
     setError(null);
-    void analysisApi.compareRecording(session.sessionId, referenceId)
+    void analysisApi.compareRecording(
+      session.sessionId,
+      referenceId,
+      alignment,
+      subjectEvent?.sampleSequence,
+      referenceEvent?.sampleSequence,
+    )
       .then((result) => setComparison(result))
       .catch((err: unknown) => {
         setComparison(null);
@@ -351,7 +399,8 @@ export function RecordingComparisonSection({
     <Box>
       <Typography variant="h6">Compare with a known-good recording</Typography>
       <Typography variant="body2" color="text.secondary">
-        Channels with the same name are aligned by sample number. A difference opens that sample on this recording.
+        Shared channel names are compared by sample number, elapsed timestamp (nearest sample), or event-relative sample position.
+        Differences open the matching sample on this recording.
       </Typography>
       {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
       {!catalogLoaded ? null : choices.length === 0 ? (
@@ -374,6 +423,24 @@ export function RecordingComparisonSection({
               </MenuItem>
             ))}
           </TextField>
+          <TextField
+            select
+            size="small"
+            label="Align by"
+            value={alignment}
+            onChange={(event) => setAlignment(event.target.value as "sequence" | "time" | "event")}
+            sx={{ minWidth: 150 }}
+          >
+            <MenuItem value="sequence">Sample number</MenuItem>
+            <MenuItem value="time">Timestamp</MenuItem>
+            <MenuItem value="event">Event</MenuItem>
+          </TextField>
+          {alignment === "event" && (
+            <>
+              <TimelineEventSelect label="This recording event" events={subjectEvents} value={subjectAnchor} onChange={setSubjectAnchor} />
+              <TimelineEventSelect label="Reference event" events={referenceEvents} value={referenceAnchor} onChange={setReferenceAnchor} />
+            </>
+          )}
           <Button size="small" variant="contained" onClick={compare} disabled={!referenceId || loading}>
             Compare
           </Button>
@@ -383,8 +450,9 @@ export function RecordingComparisonSection({
       {comparison && (
         <Box sx={{ mt: 1.5 }}>
           <Typography variant="body2">
-            Compared the first {comparison.comparedSampleCount.toLocaleString()} samples
-            {" "}of {comparison.referenceName}. This recording has {comparison.subjectSampleCount.toLocaleString()} samples.
+            Compared {comparison.comparedSampleCount.toLocaleString()} sample pairs using {comparison.alignment} alignment
+            {comparison.alignment === "event" ? ` (this recording #${comparison.subjectAnchorSequence}, reference #${comparison.referenceAnchorSequence})` : ""}.
+            {" "}This recording has {comparison.subjectSampleCount.toLocaleString()} samples.
             The known-good recording has {comparison.referenceSampleCount.toLocaleString()}.
             {" "}
             {matches === comparison.channels.length
@@ -443,6 +511,38 @@ export function RecordingComparisonSection({
         </Box>
       )}
     </Box>
+  );
+}
+
+function TimelineEventSelect({
+  label,
+  events,
+  value,
+  onChange,
+}: {
+  label: string;
+  events: TimelineEntry[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <TextField
+      select
+      size="small"
+      label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      disabled={events.length === 0}
+      sx={{ minWidth: 210 }}
+    >
+      {events.length === 0 ? (
+        <MenuItem value="">No events available</MenuItem>
+      ) : events.map((item, index) => (
+        <MenuItem key={`${item.sampleSequence}:${item.name}:${index}`} value={String(item.sampleSequence)}>
+          {item.name} · #{item.sampleSequence.toLocaleString()}
+        </MenuItem>
+      ))}
+    </TextField>
   );
 }
 

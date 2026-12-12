@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using MetricBreak.Api.Analysis;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
+using MetricBreak.Domain.Analysis;
 using MetricBreak.Domain.Anomalies;
 using MetricBreak.Ingestion.Csv;
 
@@ -373,6 +374,9 @@ internal static class SessionEndpoints
             (
                 Guid sessionId,
                 [FromQuery] Guid recordingId,
+                [FromQuery] string? alignment,
+                [FromQuery] long? subjectAnchorSequence,
+                [FromQuery] long? referenceAnchorSequence,
                 ReplaySessionManager manager,
                 RecordingCatalogStore catalog,
                 CsvRecordingImporter importer) =>
@@ -383,6 +387,26 @@ internal static class SessionEndpoints
                     {
                         Error = "A known-good recording is required."
                     });
+                }
+
+                var compareAlignment = RecordingComparisonAlignment.Sequence;
+                if (alignment is not null &&
+                    (!Enum.TryParse(alignment, ignoreCase: true, out compareAlignment) ||
+                     !Enum.IsDefined(compareAlignment)))
+                {
+                    return Results.BadRequest(new { Error = "Alignment must be sequence, time, or event." });
+                }
+
+                if (compareAlignment == RecordingComparisonAlignment.Event &&
+                    (subjectAnchorSequence is null || referenceAnchorSequence is null))
+                {
+                    return Results.BadRequest(new { Error = "Event alignment requires subject and reference event anchors." });
+                }
+
+                if (compareAlignment != RecordingComparisonAlignment.Event &&
+                    (subjectAnchorSequence is not null || referenceAnchorSequence is not null))
+                {
+                    return Results.BadRequest(new { Error = "Event anchors can only be used with event alignment." });
                 }
 
                 if (!catalog.TryGet(recordingId, out var entry) || entry is null)
@@ -431,6 +455,9 @@ internal static class SessionEndpoints
                         sessionId,
                         imported.Reader,
                         imported.Channels,
+                        compareAlignment,
+                        subjectAnchorSequence,
+                        referenceAnchorSequence,
                         out var comparison,
                         out var error))
                 {

@@ -161,6 +161,9 @@ export interface RecordingComparison {
   subjectSampleCount: number;
   referenceSampleCount: number;
   comparedSampleCount: number;
+  alignment: "sequence" | "time" | "event";
+  subjectAnchorSequence: number | null;
+  referenceAnchorSequence: number | null;
   onlyInSubject: string[];
   onlyInReference: string[];
   channels: ChannelDivergence[];

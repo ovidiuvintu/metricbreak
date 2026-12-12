@@ -1621,6 +1621,9 @@ public sealed class ReplaySessionManager
         Guid sessionId,
         ITelemetryReader referenceReader,
         IReadOnlyList<ChannelDefinition> referenceChannels,
+        RecordingComparisonAlignment alignment,
+        long? subjectAnchorSequence,
+        long? referenceAnchorSequence,
         out RecordingComparison? comparison,
         out string? error)
     {
@@ -1650,11 +1653,22 @@ public sealed class ReplaySessionManager
                 return false;
             }
 
+            if (alignment == RecordingComparisonAlignment.Event &&
+                (subjectAnchorSequence < 0 || subjectAnchorSequence >= entry.Imported.Reader.SampleCount ||
+                 referenceAnchorSequence < 0 || referenceAnchorSequence >= referenceReader.SampleCount))
+            {
+                error = "Event anchor is outside its recording.";
+                return false;
+            }
+
             comparison = RecordingComparer.Compare(
                 entry.Imported.Reader,
                 entry.Imported.Channels,
                 referenceReader,
-                referenceChannels);
+                referenceChannels,
+                alignment,
+                subjectAnchorSequence,
+                referenceAnchorSequence);
             return true;
         }
     }

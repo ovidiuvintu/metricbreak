@@ -79,6 +79,21 @@ internal static class RecordingEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         app.MapGet(
+            "/api/recordings/{recordingId:guid}/timeline",
+            (Guid recordingId, RecordingSampleWindowService samples) =>
+            {
+                if (!samples.TryGetTimeline(recordingId, out var timeline, out var error, out var statusCode))
+                    return Results.Json(new { Error = error }, statusCode: statusCode);
+
+                return Results.Ok(timeline);
+            })
+            .WithName("GetCatalogRecordingTimeline")
+            .WithTags(_recordingTag)
+            .Produces<RecordingTimelineResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
+        app.MapGet(
             "/api/recordings/{recordingId:guid}/samples",
             (
                 Guid recordingId,

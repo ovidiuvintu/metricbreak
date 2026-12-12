@@ -1,6 +1,7 @@
 import { apiRequest } from "../../shared/api/httpClient";
 import type { SampleRangeItem } from "./sampleTypes";
 import type { CreateSessionResponse } from "./recordingTypes";
+import type { RecordingTimeline } from "./recordingTimelineTypes";
 
 export interface RecordingSampleChannel {
   channelId: string;
@@ -36,6 +37,12 @@ export const recordingCatalogApi = {
     return apiRequest<CreateSessionResponse>(
       `/api/recordings/${encodeURIComponent(recordingId)}/open`,
       { method: "POST" },
+    );
+  },
+
+  getTimeline(recordingId: string): Promise<RecordingTimeline> {
+    return apiRequest<RecordingTimeline>(
+      `/api/recordings/${encodeURIComponent(recordingId)}/timeline`,
     );
   },
 

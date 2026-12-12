@@ -71,6 +71,67 @@ public sealed class RecordingComparerTests
         Assert.Empty(comparison.OnlyInReference);
     }
 
+    [Fact]
+    public void Compare_TimeAlignmentMatchesNearestElapsedTimestamps()
+    {
+        var subjectChannel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var referenceChannel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var subject = new InMemoryTelemetryReader(Guid.NewGuid(),
+        [
+            TimedNumeric(0, 100, subjectChannel.Id, 1d),
+            TimedNumeric(1, 240, subjectChannel.Id, 2d),
+        ]);
+        var reference = new InMemoryTelemetryReader(Guid.NewGuid(),
+        [
+            TimedNumeric(0, 10, referenceChannel.Id, 1d),
+            TimedNumeric(1, 110, referenceChannel.Id, 2d),
+            TimedNumeric(2, 210, referenceChannel.Id, 99d),
+        ]);
+
+        var comparison = RecordingComparer.Compare(
+            subject, [subjectChannel], reference, [referenceChannel], RecordingComparisonAlignment.Time);
+
+        Assert.Equal(RecordingComparisonAlignment.Time, comparison.Alignment);
+        Assert.Equal(2, comparison.ComparedSampleCount);
+        Assert.Equal(0, Assert.Single(comparison.Channels).MismatchCount);
+    }
+
+    [Fact]
+    public void Compare_EventAlignmentUsesRelativeSampleOffsetAndCountsOverlap()
+    {
+        var subjectChannel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var referenceChannel = new ChannelDefinition(Guid.NewGuid(), "Pressure", null);
+        var subject = new InMemoryTelemetryReader(Guid.NewGuid(),
+        [
+            Numeric(0, subjectChannel.Id, 0d),
+            Numeric(1, subjectChannel.Id, 1d),
+            Numeric(2, subjectChannel.Id, 2d),
+        ]);
+        var reference = new InMemoryTelemetryReader(Guid.NewGuid(),
+        [
+            Numeric(0, referenceChannel.Id, 1d),
+            Numeric(1, referenceChannel.Id, 2d),
+        ]);
+
+        var comparison = RecordingComparer.Compare(
+            subject,
+            [subjectChannel],
+            reference,
+            [referenceChannel],
+            RecordingComparisonAlignment.Event,
+            subjectAnchorSequence: 1,
+            referenceAnchorSequence: 0);
+
+        Assert.Equal(2, comparison.ComparedSampleCount);
+        Assert.Equal(RecordingComparisonAlignment.Event, comparison.Alignment);
+        Assert.Equal(1, comparison.SubjectAnchorSequence);
+        Assert.Equal(0, comparison.ReferenceAnchorSequence);
+        Assert.Equal(0, Assert.Single(comparison.Channels).MismatchCount);
+    }
+
+    private static TelemetrySample TimedNumeric(long sequence, long timestamp, Guid channelId, double value) =>
+        new(sequence, new TelemetryTimestamp(timestamp), new Dictionary<Guid, double?> { [channelId] = value });
+
     private static TelemetrySample Numeric(long sequence, params object[] pairs)
     {
         var values = new Dictionary<Guid, double?>();
