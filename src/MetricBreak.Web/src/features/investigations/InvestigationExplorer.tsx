@@ -204,7 +204,7 @@ export function InvestigationExplorer({
     }
   }
 
-  async function download(kind: "html" | "excel" | "job") {
+  async function download(kind: "html" | "excel") {
     if (!selection) return;
     setActionBusy(true);
     setDetailError(null);
@@ -212,8 +212,7 @@ export function InvestigationExplorer({
       const id = selection.item.investigationId;
       const projectId = selection.projectId || null;
       if (kind === "html") await investigationApi.downloadHtmlReport(id, projectId);
-      else if (kind === "excel") await investigationApi.downloadBookmarkWorkbook(id, projectId);
-      else await investigationApi.downloadChannelWorkbook(id, projectId);
+      else await investigationApi.downloadBookmarkWorkbook(id, projectId);
     } catch (err) {
       setDetailError(messageFor(err, "Unable to download the investigation."));
     } finally {
@@ -465,7 +464,6 @@ export function InvestigationExplorer({
             <Button variant="contained" disabled={busy || actionBusy || !selection.projectId} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
             <Button disabled={busy || actionBusy} onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
-            <Button disabled={busy || actionBusy} onClick={() => void download("job")}>Job</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>
           </Stack>
           {detailError && <Alert severity="error">{detailError}</Alert>}

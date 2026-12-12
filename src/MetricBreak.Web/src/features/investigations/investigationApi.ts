@@ -213,21 +213,6 @@ export const investigationApi = {
             "bookmarks.xlsx",
         );
     },
-
-    async downloadChannelWorkbook(
-        investigationId: string,
-        projectId?: string | null,
-        channelNames?: readonly string[],
-    ): Promise<void> {
-        const params = new URLSearchParams();
-        if (projectId) params.set("projectId", projectId);
-        channelNames?.forEach((name) => params.append("channel", name));
-        const query = params.size ? `?${params}` : "";
-        await downloadInvestigationFile(
-            `/api/investigations/${encodeURIComponent(investigationId)}/channels.xlsx${query}`,
-            "channels.xlsx",
-        );
-    },
 };
 
 async function downloadInvestigationFile(path: string, fallbackName: string): Promise<void> {

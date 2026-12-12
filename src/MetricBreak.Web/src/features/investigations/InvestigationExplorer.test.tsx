@@ -15,7 +15,7 @@ vi.mock("./investigationApi", () => ({ investigationApi: {
   listProjectInvestigations: vi.fn(),
   getInvestigation: vi.fn(), listBookmarks: vi.fn(),
   deleteProjectInvestigation: vi.fn(),
-  downloadHtmlReport: vi.fn(), downloadBookmarkWorkbook: vi.fn(), downloadChannelWorkbook: vi.fn(),
+  downloadHtmlReport: vi.fn(), downloadBookmarkWorkbook: vi.fn(),
 } }));
 
 const workspaceItem = { investigationId: "w1", investigationName: "Pressure review", recordingName: "pressure.csv", relativePath: "", exportedAtUtc: "2026-01-01", sourceContentHash: "", sourceSizeInBytes: 1 };
@@ -282,8 +282,11 @@ describe("investigation explorer", () => {
     await user.click(within(project).getByRole("button", { name: /^Pump tests \(/ }));
     await user.click(within(project).getByRole("button", { name: /Flow review/ }));
     await screen.findByText("Before drop");
+    await user.click(screen.getByRole("button", { name: "HTML report" }));
+    expect(investigationApi.downloadHtmlReport).toHaveBeenCalledWith("p1", "p");
     await user.click(screen.getByRole("button", { name: "Excel" }));
     expect(investigationApi.downloadBookmarkWorkbook).toHaveBeenCalledWith("p1", "p");
+    expect(screen.queryByRole("button", { name: "Job" })).not.toBeInTheDocument();
   });
 
   it("confirms deletion in the correct project", async () => {
