@@ -7,7 +7,7 @@ namespace MetricBreak.Domain.Tests.TestDoubles;
 /// In-memory implementation of ITelemetryReader for testing.
 /// Samples are indexed by their sequence number.
 /// </summary>
-public sealed class InMemoryTelemetryReader : ITelemetryReader
+public sealed class InMemoryTelemetryReader : IConcurrentTelemetryReader
 {
     private readonly TelemetrySample[] _samples;
 

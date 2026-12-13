@@ -128,9 +128,11 @@ Sequential clean 100k stage measurements identified the remaining bottlenecks:
 
 ## Cancellation and resource behavior
 
-Scanner stages accept cancellation; cancellation throws instead of returning partial suggestions. Existing tests cover cancellation, source immutability, and repeated deterministic scans. The benchmark measured cancellation after the first completed channel. Partial callback evidence must be discarded on cancellation or error.
+Scanner stages accept cancellation; cancellation throws instead of returning partial suggestions. Tests cover cancellation at each reported scan stage and after a channel completes, source immutability, repeated deterministic scans, and preservation of a callback error when cancellation is also requested. The benchmark measured cancellation after the first completed channel. Partial callback evidence must be discarded on cancellation or error.
 
-The benchmark showed that anomaly-heavy and missing-data workloads can generate large candidate collections. The scanner retains only the configured bounded suggestion set, but large candidate generation itself increases allocations and runtime. Repeated large-candidate scans are covered by a deterministic 20-iteration test; forced-GC heap-growth recovery still requires a dedicated long-running memory test.
+The built-in snapshot readers support concurrent reads. Other `ITelemetryReader` implementations run sequentially unless they opt in through `IConcurrentTelemetryReader`. Tests compare parallel and sequential results and verify monotonically increasing channel-completion reports.
+
+The benchmark showed that anomaly-heavy and missing-data workloads can generate large candidate collections. The scanner retains only the configured bounded suggestion set, but large candidate generation itself increases allocations and runtime. A forced-GC test verifies that released scan results and a retained suggestion can be collected while the scanner and reader remain alive. This does not measure total heap growth; a long-running memory study is still needed.
 
 ## Required safety interpretation
 
@@ -142,12 +144,17 @@ The benchmark showed that anomaly-heavy and missing-data workloads can generate 
 
 ## Regression validation
 
-Fresh results:
+Previously recorded full-suite results (before the reader-concurrency changes described above):
 
 - `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj`: 589 passed, 0 failed.
 - `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj`: 250 passed, 0 failed.
 - `dotnet build MetricBreak.slnx --configuration Release`: succeeded with 0 warnings and 0 errors.
 - Synthetic Phase 2.8 suite: 7 passed, 0 failed.
+
+After the reader-concurrency changes:
+
+- `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj --filter "FullyQualifiedName~Anomalies" --no-restore`: 93 passed, 0 failed.
+- `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj --filter "FullyQualifiedName~AnomalyScan" --no-restore`: 3 passed, 0 failed.
 
 ## Remaining Phase 2.8 work
 

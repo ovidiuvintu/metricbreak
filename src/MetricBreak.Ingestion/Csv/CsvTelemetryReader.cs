@@ -3,7 +3,7 @@ using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Ingestion.Csv;
 
-public sealed class CsvTelemetryReader : ITelemetryReader
+public sealed class CsvTelemetryReader : IConcurrentTelemetryReader
 {
     private readonly IReadOnlyList<TelemetrySample> _samples;
 
