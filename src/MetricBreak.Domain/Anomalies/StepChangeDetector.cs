@@ -31,9 +31,8 @@ public sealed record StepChangeEvidence(
 /// <summary>Detects abrupt changes sustained through a bounded confirmation window.</summary>
 public static class StepChangeDetector
 {
-    private const double MadToSigma = 1.4826;
-    private const double BaselineScaleFloor = 1e-12;
-    private const int MinimumIntervalsForCadence = 8;
+    private const double _madToSigma = 1.4826;
+    private const double _baselineScaleFloor = 1e-12;
 
     public static void DetectChannel(
         ITelemetryReader reader,
@@ -61,17 +60,26 @@ public static class StepChangeDetector
         var after = new double[window];
         var work = new double[window];
         var verify = new double[persistence];
+        var count = reader.SampleCount;
+        var values = new double?[count];
+        var timestamps = new long[count];
+        for (long sampleIndex = 0; sampleIndex < count; sampleIndex++)
+        {
+            if ((sampleIndex & 255) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            var sample = reader.Read(sampleIndex);
+            values[sampleIndex] = sample.GetValue(channel.Id);
+            timestamps[sampleIndex] = sample.Timestamp.UnixNanoseconds;
+        }
         var sequence = (long)window;
         while (sequence + window + persistence <= reader.SampleCount)
         {
             if ((sequence & 255) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
-            var boundaryPrevious = reader.Read(sequence - 1);
-            var boundaryCurrent = reader.Read(sequence);
-            var boundaryInterval = (decimal)boundaryCurrent.Timestamp.UnixNanoseconds - boundaryPrevious.Timestamp.UnixNanoseconds;
+            var boundaryInterval = (decimal)timestamps[sequence] - timestamps[sequence - 1];
             if (boundaryInterval < 0 || (gapLimit.HasValue && boundaryInterval > gapLimit.Value) ||
-                !ReadWindow(reader, channel.Id, sequence - window, window, before, gapLimit, cancellationToken) ||
-                !ReadWindow(reader, channel.Id, sequence, window, after, gapLimit, cancellationToken))
+                !ReadWindow(values, timestamps, sequence - window, window, before, gapLimit, cancellationToken) ||
+                !ReadWindow(values, timestamps, sequence, window, after, gapLimit, cancellationToken))
             {
                 sequence++;
                 continue;
@@ -87,31 +95,30 @@ public static class StepChangeDetector
                 continue;
             }
 
-            var noise = Math.Max(oldStats.Mad, newStats.Mad) * MadToSigma;
-            var scaleFloor = Math.Max(Math.Max(Math.Abs(oldStats.Median), Math.Abs(newStats.Median)) * BaselineScaleFloor,
+            var noise = Math.Max(oldStats.Mad, newStats.Mad) * _madToSigma;
+            var scaleFloor = Math.Max(Math.Max(Math.Abs(oldStats.Median), Math.Abs(newStats.Median)) * _baselineScaleFloor,
                 Math.Max(Ulp(oldStats.Median), Ulp(newStats.Median)) * 2);
             var denominator = Math.Max(noise, scaleFloor);
             var normalized = Normalize(absoluteDifference, denominator);
             if (normalized <= options.StepChangeDeviationThreshold ||
                 !IsCompact(before, oldStats.Median, oldStats.Mad, absoluteDifference) ||
                 !IsCompact(after, newStats.Median, newStats.Mad, absoluteDifference) ||
-                !ReadWindow(reader, channel.Id, sequence + window, persistence, verify, gapLimit, cancellationToken) ||
+                !ReadWindow(values, timestamps, sequence + window, persistence, verify, gapLimit, cancellationToken) ||
                 !Persists(verify, persistence, newStats.Median, newStats.Mad, absoluteDifference))
             {
                 sequence++;
                 continue;
             }
 
-            var transition = reader.Read(sequence);
+            var transitionTimestamp = new TelemetryTimestamp(timestamps[sequence]);
             var confirmationIndex = sequence + window + persistence - 1;
-            var confirmation = reader.Read(confirmationIndex);
-            var elapsed = (decimal)confirmation.Timestamp.UnixNanoseconds - transition.Timestamp.UnixNanoseconds;
+            var elapsed = (decimal)timestamps[confirmationIndex] - timestamps[sequence];
             var percentage = oldStats.Median == 0 || !double.IsFinite(baselineDifference)
                 ? null
                 : SafePercentage(baselineDifference, oldStats.Median);
             cancellationToken.ThrowIfCancellationRequested();
-            report(new StepChangeEvidence(channel.Id, sequence, transition.Timestamp,
-                confirmationIndex, confirmation.Timestamp, oldStats.Median, newStats.Median,
+            report(new StepChangeEvidence(channel.Id, sequence, transitionTimestamp,
+                confirmationIndex, new TelemetryTimestamp(timestamps[confirmationIndex]), oldStats.Median, newStats.Median,
                 oldStats.Mad, newStats.Mad, absoluteDifference, percentage, normalized,
                 baselineDifference > 0 ? StepChangeDirection.Upward : StepChangeDirection.Downward,
                 window, persistence, Math.Max(0, elapsed), options.StepChangeDeviationThreshold));
@@ -122,24 +129,24 @@ public static class StepChangeDetector
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    private static bool ReadWindow(ITelemetryReader reader, Guid channelId, long start, int count,
+    private static bool ReadWindow(double?[] sourceValues, long[] timestamps, long start, int count,
         double[] values, decimal? gapLimit, CancellationToken cancellationToken)
     {
-        TelemetrySample? previous = null;
+        long? previousTimestamp = null;
         for (var offset = 0; offset < count; offset++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var sample = reader.Read(start + offset);
-            if (sample.GetValue(channelId) is not double value || !double.IsFinite(value))
+            var sourceIndex = start + offset;
+            if (sourceValues[sourceIndex] is not double value || !double.IsFinite(value))
                 return false;
-            if (previous is not null)
+            if (previousTimestamp is long prior)
             {
-                var delta = (decimal)sample.Timestamp.UnixNanoseconds - previous.Timestamp.UnixNanoseconds;
+                var delta = (decimal)timestamps[sourceIndex] - prior;
                 if (delta < 0 || (gapLimit.HasValue && delta > gapLimit.Value))
                     return false;
             }
             values[offset] = value;
-            previous = sample;
+            previousTimestamp = timestamps[sourceIndex];
         }
         return true;
     }

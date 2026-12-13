@@ -22,8 +22,8 @@ public sealed class AnomalyScanner
         var sampleCount = reader.SampleCount;
         if (sampleCount < 0)
             throw new ArgumentOutOfRangeException(nameof(reader), "Sample count cannot be negative.");
-        if (sampleCount > RecordingLimits.MaximumSamples)
-            throw new ArgumentOutOfRangeException(nameof(reader), RecordingLimits.Description);
+        if (sampleCount > RecordingLimits.MaximumAnomalyScanSamples)
+            throw new ArgumentOutOfRangeException(nameof(reader), RecordingLimits.AnomalyScanDescription);
 
         var channelSnapshot = channels.ToArray();
         if (Array.Exists(channelSnapshot, static channel => channel is null))
@@ -48,71 +48,109 @@ public sealed class AnomalyScanner
         }
 
         var retained = new SortedSet<AnomalySuggestion>(SuggestionComparer.Instance);
+        var retainedById = new Dictionary<string, AnomalySuggestion>(StringComparer.Ordinal);
+        var retainedGate = new object();
         long totalCount = 0;
         double? maximumSeverity = null;
 
         void Add(AnomalyScope scope, Guid? channelId, string? channelName, AnomalyType type,
             long startSequence, long endSequence, long triggerSequence,
             TelemetryTimestamp startTime, TelemetryTimestamp endTime, TelemetryTimestamp triggerTime,
-            IAnomalyEvidence evidence, string summary)
+            IAnomalyEvidence evidence, Func<string> summary)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (severity, confidence) = AnomalyScorer.Score(evidence, options);
             var suggestionId = AnomalySuggestionIdentity.Create(reader.RecordingId, CurrentAlgorithmVersion,
                 options.Sensitivity, scope, channelId, type, startSequence, endSequence, triggerSequence);
+            lock (retainedGate)
+            {
+                totalCount = checked(totalCount + 1);
+                maximumSeverity = maximumSeverity is double maximum ? Math.Max(maximum, severity) : severity;
+
+            if (retainedById.TryGetValue(suggestionId, out var existing))
+            {
+                if (severity < existing.SeverityScore ||
+                    severity == existing.SeverityScore && confidence <= existing.Confidence)
+                    return;
+
+                retained.Remove(existing);
+                retainedById.Remove(suggestionId);
+            }
+            else if (retained.Count == options.MaximumSuggestions)
+            {
+                var worst = retained.Max!;
+                if (CompareCandidate(severity, confidence, startSequence, suggestionId, worst) >= 0)
+                    return;
+            }
+
             var breakpoint = BreakpointSuggestionFactory.Create(suggestionId, evidence, options);
             var suggestion = AnomalySuggestion.CreateWithEvidence(reader.RecordingId, CurrentAlgorithmVersion, options.Sensitivity,
                 scope, channelId, channelName, type, startSequence, endSequence, triggerSequence,
-                startTime, endTime, triggerTime, severity, confidence, summary, evidence, breakpoint);
-            totalCount = checked(totalCount + 1);
-            maximumSeverity = maximumSeverity is double maximum ? Math.Max(maximum, severity) : severity;
-            if (retained.Count < options.MaximumSuggestions)
-                retained.Add(suggestion);
-            else if (SuggestionComparer.Instance.Compare(suggestion, retained.Max!) < 0)
+                startTime, endTime, triggerTime, severity, confidence, summary(), evidence, breakpoint);
+
+            if (retained.Count == options.MaximumSuggestions)
             {
-                retained.Remove(retained.Max!);
-                retained.Add(suggestion);
+                var removed = retained.Max!;
+                retained.Remove(removed);
+                retainedById.Remove(removed.Id);
+            }
+            retained.Add(suggestion);
+            retainedById.Add(suggestion.Id, suggestion);
             }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Detecting, 0, numericChannels.Length));
-        for (var index = 0; index < numericChannels.Length; index++)
+        try
         {
+            if (numericChannels.Length > 0)
+            {
+                Parallel.For(0, numericChannels.Length, new ParallelOptions
+                {
+                    CancellationToken = cancellationToken,
+                    MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, numericChannels.Length),
+                }, index =>
+            {
             cancellationToken.ThrowIfCancellationRequested();
             var channel = numericChannels[index];
             SpikeDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Spike,
                     evidence.StartSequence, evidence.EndSequence, evidence.PeakSequence,
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.PeakTimestamp,
-                    evidence, FormattableString.Invariant($"{channel.Name}: {evidence.Direction} spike; peak {evidence.PeakValue:G6}{UnitSuffix(channel)}.")),
+                    evidence, () => FormattableString.Invariant($"{channel.Name}: {evidence.Direction} spike; peak {evidence.PeakValue:G6}{UnitSuffix(channel)}.")),
                 cadence, cancellationToken);
             FlatlineDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Flatline,
                     evidence.StartSequence, evidence.EndSequence, evidence.TriggerSequence,
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.TriggerTimestamp,
-                    evidence, FormattableString.Invariant($"{channel.Name}: unusually stable for {evidence.SampleCount} samples.")),
+                    evidence, () => FormattableString.Invariant($"{channel.Name}: unusually stable for {evidence.SampleCount} samples.")),
                 cadence, statistics[channel.Id], cancellationToken);
             StepChangeDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.StepChange,
                     evidence.TransitionSequence, evidence.ConfirmationSequence, evidence.TransitionSequence,
                     evidence.TransitionTimestamp, evidence.ConfirmationTimestamp, evidence.TransitionTimestamp,
-                    evidence, FormattableString.Invariant($"{channel.Name}: persistent {evidence.Direction} change from {evidence.PreviousBaseline:G6} to {evidence.NewBaseline:G6}{UnitSuffix(channel)}.")),
+                    evidence, () => FormattableString.Invariant($"{channel.Name}: persistent {evidence.Direction} change from {evidence.PreviousBaseline:G6} to {evidence.NewBaseline:G6}{UnitSuffix(channel)}.")),
                 cadence, cancellationToken);
             DropoutDetector.DetectChannel(reader, channel,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Dropout,
                     evidence.StartSequence, evidence.EndSequence, evidence.EndSequence,
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.EndTimestamp,
-                    evidence, FormattableString.Invariant($"{channel.Name}: {evidence.InvalidSampleCount} consecutive missing or invalid samples.")),
+                    evidence, () => FormattableString.Invariant($"{channel.Name}: {evidence.InvalidSampleCount} consecutive missing or invalid samples.")),
                 cancellationToken);
             progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Detecting, index + 1, numericChannels.Length));
+                });
+            }
+        }
+        catch (AggregateException exception) when (exception.InnerExceptions.Any(static item => item is OperationCanceledException))
+        {
+            throw new OperationCanceledException("The anomaly scan was cancelled.", exception, cancellationToken);
         }
 
         DropoutDetector.DetectRecordingGaps(reader, cadence, options,
             evidence => Add(AnomalyScope.Recording, null, null, AnomalyType.Dropout,
                 evidence.PreviousSequence, evidence.NextSequence, evidence.NextSequence,
                 evidence.PreviousTimestamp, evidence.NextTimestamp, evidence.NextTimestamp,
-                evidence, FormattableString.Invariant($"Recording sampling gap: observed {Seconds(evidence.ObservedIntervalNanoseconds):G6}s; expected {Seconds(evidence.ExpectedIntervalNanoseconds):G6}s.")),
+                evidence, () => FormattableString.Invariant($"Recording sampling gap: observed {Seconds(evidence.ObservedIntervalNanoseconds):G6}s; expected {Seconds(evidence.ExpectedIntervalNanoseconds):G6}s.")),
             cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -123,6 +161,19 @@ public sealed class AnomalyScanner
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Completed, numericChannels.Length, numericChannels.Length));
         return new AnomalyScanResult(reader.RecordingId, CurrentAlgorithmVersion, options.Sensitivity,
             sampleCount, numericChannels.Length, suggestions, totalCount, truncated, maximumSeverity);
+    }
+
+    private static int CompareCandidate(double severity, double confidence, long startSequence,
+        string id, AnomalySuggestion worst)
+    {
+        var comparison = worst.SeverityScore.CompareTo(severity);
+        if (comparison != 0)
+            return comparison;
+        comparison = worst.Confidence.CompareTo(confidence);
+        if (comparison != 0)
+            return comparison;
+        comparison = startSequence.CompareTo(worst.StartSequence);
+        return comparison != 0 ? comparison : StringComparer.Ordinal.Compare(id, worst.Id);
     }
 
     private static string UnitSuffix(ChannelDefinition channel) =>

@@ -90,14 +90,43 @@ public sealed class AnomalyScannerTests
     [Fact]
     public void ScanRejectsRecordingsBeyondSupportedSampleAndChannelLimits()
     {
-        var oversizedReader = Reader(Enumerable.Repeat<double?>(1, RecordingLimits.MaximumSamples + 1).ToArray());
+        var oversizedReader = Reader(Enumerable.Repeat<double?>(1, RecordingLimits.MaximumAnomalyScanSamples + 1).ToArray());
         Assert.Throws<ArgumentOutOfRangeException>(() => new AnomalyScanner().Scan(oversizedReader, [_pressure]));
+
+        var targetReader = Reader(Enumerable.Repeat<double?>(1, RecordingLimits.MaximumAnomalyScanSamples).ToArray());
+        var targetResult = new AnomalyScanner().Scan(targetReader, [_pressure]);
+        Assert.Equal(RecordingLimits.MaximumAnomalyScanSamples, targetResult.SamplesAnalyzed);
 
         var reader = Reader([1]);
         var tooManyChannels = Enumerable.Range(0, RecordingLimits.MaximumChannels + 1)
             .Select(index => new ChannelDefinition(Guid.NewGuid(), $"Channel{index}", null))
             .ToArray();
         Assert.Throws<ArgumentOutOfRangeException>(() => new AnomalyScanner().Scan(reader, tooManyChannels));
+    }
+
+    [Fact]
+    public void RepeatedLargeCandidateScansRemainDeterministicAndDoNotRetainPartialState()
+    {
+        var values = Enumerable.Range(0, 2_000)
+            .Select(index => index % 7 == 0 ? (double?)null : index % 5 == 0 ? (double?)1_000 : (double?)1)
+            .ToArray();
+        var reader = Reader(values);
+        var scanner = new AnomalyScanner();
+
+        var first = scanner.Scan(reader, [_pressure], new AnomalyScanOptions(maximumSuggestions: 100));
+        for (var iteration = 0; iteration < 20; iteration++)
+        {
+            var repeated = scanner.Scan(reader, [_pressure], new AnomalyScanOptions(maximumSuggestions: 100));
+            Assert.Equal(first.TotalSuggestionCount, repeated.TotalSuggestionCount);
+            Assert.Equal(first.MaximumSeverity, repeated.MaximumSeverity);
+            Assert.Equal(first.Suggestions.Select(static suggestion => suggestion.Id),
+                repeated.Suggestions.Select(static suggestion => suggestion.Id));
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.Equal(100, first.Suggestions.Count);
     }
 
     [Fact]

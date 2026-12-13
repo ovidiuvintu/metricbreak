@@ -33,9 +33,9 @@ public sealed record SpikeEvidence(
 /// <summary>Reports bounded, local spike candidates without producing anomaly suggestions.</summary>
 public static class SpikeDetector
 {
-    private const double ModifiedZFactor = 0.6745;
-    private const double ZeroMadRelativeFloor = 1e-9;
-    private const double ZeroMadAbsoluteScale = 1e-12;
+    private const double _modifiedZFactor = 0.6745;
+    private const double _zeroMadRelativeFloor = 1e-9;
+    private const double _zeroMadAbsoluteScale = 1e-12;
 
     public static void DetectChannel(
         ITelemetryReader reader,
@@ -62,25 +62,34 @@ public static class SpikeDetector
         var left = new double[window];
         var right = new double[window];
         var combined = new double[window * 2];
-        var work = new double[window * 2];
-        Episode episode = default;
-        var active = false;
         var count = reader.SampleCount;
-
+        var work = new double[window * 2];
+        var values = new double?[count];
+        var timestamps = new long[count];
         for (long sequence = 0; sequence < count; sequence++)
         {
             if ((sequence & 255) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
             var sample = reader.Read(sequence);
-            var value = sample.GetValue(channel.Id);
+            values[sequence] = sample.GetValue(channel.Id);
+            timestamps[sequence] = sample.Timestamp.UnixNanoseconds;
+        }
+        Episode episode = default;
+        var active = false;
+
+        for (long sequence = 0; sequence < count; sequence++)
+        {
+            if ((sequence & 255) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            var value = values[sequence];
             if (value is not double observed || !double.IsFinite(observed))
             {
                 Flush();
                 continue;
             }
 
-            var leftCount = ReadSide(reader, channel.Id, sequence, sample.Timestamp, -1, left, gapLimit, cancellationToken);
-            var rightCount = ReadSide(reader, channel.Id, sequence, sample.Timestamp, 1, right, gapLimit, cancellationToken);
+            var leftCount = ReadSide(values, timestamps, sequence, -1, left, gapLimit, cancellationToken);
+            var rightCount = ReadSide(values, timestamps, sequence, 1, right, gapLimit, cancellationToken);
             if (leftCount < minimum || rightCount < minimum)
             {
                 Flush();
@@ -112,12 +121,14 @@ public static class SpikeDetector
             var after = new SpikeBaselineEvidence(rightStats.Median, rightStats.Mad, rightCount);
             if (active &&
                 (episode.EndSequence != sequence - 1 || episode.Direction != direction ||
-                 CrossesBoundary(episode.EndTimestamp, sample.Timestamp, gapLimit)))
+                 CrossesBoundaryRaw(episode.EndTimestamp.UnixNanoseconds, timestamps[sequence], gapLimit)))
                 Flush();
             if (!active)
             {
-                episode = new Episode { StartSequence = sequence, StartTimestamp = sample.Timestamp,
-                    Direction = direction, PeakSequence = sequence, PeakTimestamp = sample.Timestamp,
+                var sampleTimestamp = new TelemetryTimestamp(timestamps[sequence]);
+                episode = new Episode { StartSequence = sequence, StartTimestamp = sampleTimestamp,
+                    Direction = direction,                    PeakSequence = sequence, PeakTimestamp = sampleTimestamp,
+
                     PeakValue = observed, BaselineMedian = baseline.Median, Mad = baseline.Mad,
                     Deviation = deviation, Score = modifiedZ, BaselineCount = total, Before = before, After = after };
                 active = true;
@@ -125,7 +136,7 @@ public static class SpikeDetector
             else if (direction == SpikeDirection.AboveBaseline ? observed > episode.PeakValue : observed < episode.PeakValue)
             {
                 episode.PeakSequence = sequence;
-                episode.PeakTimestamp = sample.Timestamp;
+                episode.PeakTimestamp = new TelemetryTimestamp(timestamps[sequence]);
                 episode.PeakValue = observed;
                 episode.BaselineMedian = baseline.Median;
                 episode.Mad = baseline.Mad;
@@ -136,7 +147,7 @@ public static class SpikeDetector
                 episode.After = after;
             }
             episode.EndSequence = sequence;
-            episode.EndTimestamp = sample.Timestamp;
+            episode.EndTimestamp = new TelemetryTimestamp(timestamps[sequence]);
         }
         cancellationToken.ThrowIfCancellationRequested();
         Flush();
@@ -167,29 +178,35 @@ public static class SpikeDetector
         public SpikeBaselineEvidence Before, After;
     }
 
-    private static int ReadSide(ITelemetryReader reader, Guid channelId, long sequence,
-        TelemetryTimestamp timestamp, int direction, double[] destination, decimal? gapLimit,
+    private static int ReadSide(double?[] values, long[] timestamps, long sequence,
+        int direction, double[] destination, decimal? gapLimit,
         CancellationToken cancellationToken)
     {
         var count = 0;
-        var previous = timestamp;
+        var previous = timestamps[sequence];
         while (count < destination.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (direction < 0 && sequence == 0 || direction > 0 && sequence >= reader.SampleCount - 1)
+            if (direction < 0 && sequence == 0 || direction > 0 && sequence >= values.Length - 1)
                 break;
             sequence += direction;
-            var sample = reader.Read(sequence);
+            var sampleTimestamp = timestamps[sequence];
             var crosses = direction < 0
-                ? CrossesBoundary(sample.Timestamp, previous, gapLimit)
-                : CrossesBoundary(previous, sample.Timestamp, gapLimit);
-            var value = sample.GetValue(channelId);
+                ? CrossesBoundaryRaw(sampleTimestamp, previous, gapLimit)
+                : CrossesBoundaryRaw(previous, sampleTimestamp, gapLimit);
+            var value = values[sequence];
             if (crosses || value is not double number || !double.IsFinite(number))
                 break;
             destination[count++] = number;
-            previous = sample.Timestamp;
+            previous = sampleTimestamp;
         }
         return count;
+    }
+
+    private static bool CrossesBoundaryRaw(long earlier, long later, decimal? gapLimit)
+    {
+        var difference = (decimal)later - earlier;
+        return difference < 0 || gapLimit.HasValue && difference > gapLimit.Value;
     }
 
     private static bool CrossesBoundary(TelemetryTimestamp earlier, TelemetryTimestamp later, decimal? gapLimit)
@@ -213,15 +230,15 @@ public static class SpikeDetector
     {
         var difference = Math.Abs(value - stats.Median);
         var scale = stats.Mad == 0
-            ? Math.Max(Math.Abs(stats.Median), ZeroMadAbsoluteScale) * ZeroMadRelativeFloor
+            ? Math.Max(Math.Abs(stats.Median), _zeroMadAbsoluteScale) * _zeroMadRelativeFloor
             : stats.Mad;
         if (double.IsInfinity(scale))
             return 0;
         if (double.IsInfinity(difference))
         {
             // Halving before subtraction avoids overflow for opposite extremes.
-            return ModifiedZFactor * (Math.Abs(value / 2 - stats.Median / 2) / scale) * 2;
+            return _modifiedZFactor * (Math.Abs(value / 2 - stats.Median / 2) / scale) * 2;
         }
-        return ModifiedZFactor * (difference / scale);
+        return _modifiedZFactor * (difference / scale);
     }
 }
