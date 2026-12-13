@@ -1,0 +1,90 @@
+using MetricBreak.Domain.Anomalies;
+using MetricBreak.Domain.Recordings;
+using MetricBreak.Domain.Tests.TestDoubles;
+
+namespace MetricBreak.Domain.Tests.Anomalies;
+
+public sealed class QuantizedSpikeScoringTests
+{
+    private static readonly Guid RecordingId = Guid.Parse("2b36294a-ac99-4814-8557-7e7db26d305d");
+    private static readonly ChannelDefinition Channel = new(Guid.Parse("9ead30b1-705d-4c64-8b5a-891a019fa240"), "Quantized", null);
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+    public QuantizedSpikeScoringTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(100, 1, 1)]
+    [InlineData(-100, 1, 1)]
+    [InlineData(100, 10, 1)]
+    [InlineData(100, 1, 0.01)]
+    public void CompareScoringOnQuantizedSignalsWithLabeledSpikes(double offset, double scale, double spikeMagnitude)
+    {
+        var index = new ChannelIndex([Channel.Id]);
+        var samples = Enumerable.Range(0, 360).Select(sequence =>
+        {
+            var deviation = sequence switch
+            {
+                120 => spikeMagnitude,
+                220 => -spikeMagnitude,
+                _ when sequence % 31 == 0 => 0.01d,
+                _ => 0d,
+            };
+            return new TelemetrySample(sequence, new TelemetryTimestamp(sequence * 1_000_000_000L), index,
+                [(double?)(offset + deviation * scale)]);
+        }).ToArray();
+        var reader = new InMemoryTelemetryReader(RecordingId, samples);
+        var scanner = new AnomalyScanner();
+        var result = scanner.Scan(reader, [Channel]);
+        var repeated = scanner.Scan(reader, [Channel]);
+        Assert.False(result.Truncated);
+        Assert.Equal(result.Suggestions.Select(item => item.Id), repeated.Suggestions.Select(item => item.Id));
+        foreach (var sequence in new[] { 120, 220 })
+            Assert.Contains(result.Suggestions, item => item.AnomalyType == AnomalyType.Spike &&
+                item.StartSequence <= sequence && item.EndSequence >= sequence);
+
+        foreach (var strategy in Enum.GetValues<ExperimentalSpikeScoring.Strategy>())
+        {
+            var ranked = ExperimentalSpikeScoring.Rank(result.Suggestions, strategy);
+            var correct = ranked.Take(5).Count(IsLabeledSpike);
+            var labeled = ranked.Where(IsLabeledSpike).ToArray();
+            Assert.Equal(2, labeled.Length);
+            Assert.Equal(ranked.Select(item => item.Id), ExperimentalSpikeScoring.Rank(repeated.Suggestions, strategy).Select(item => item.Id));
+            Assert.All(labeled, item => Assert.Null(Assert.IsType<SpikeEvidence>(item.Evidence).ModifiedZScore));
+            Assert.All(ranked, item => Assert.InRange(ExperimentalSpikeScoring.Severity(item, strategy), 0, 1));
+            _output.WriteLine($"offset={offset}; scale={scale}; spike={spikeMagnitude}; strategy={strategy}; total={ranked.Length}; labeled-top5={correct}; " +
+                $"labeled-ranks={string.Join(",", labeled.Select(item => Array.IndexOf(ranked, item) + 1))}; " +
+                $"labeled-scores={string.Join(",", labeled.Select(item => ExperimentalSpikeScoring.Severity(item, strategy).ToString("G6")))}");
+        }
+    }
+
+    private static bool IsLabeledSpike(AnomalySuggestion item) => item.AnomalyType == AnomalyType.Spike &&
+        (item.StartSequence <= 120 && item.EndSequence >= 120 || item.StartSequence <= 220 && item.EndSequence >= 220);
+}
+
+internal static class ExperimentalSpikeScoring
+{
+    internal enum Strategy
+    {
+        Current,
+        ThresholdFallback,
+        RelativeOnePercent,
+    }
+
+    internal static double Severity(AnomalySuggestion suggestion, Strategy strategy)
+    {
+        if (strategy == Strategy.Current || suggestion.Evidence is not SpikeEvidence { ModifiedZScore: null } spike)
+            return suggestion.SeverityScore;
+        if (strategy == Strategy.ThresholdFallback)
+            return 0.5;
+        var scale = Math.Max(Math.Abs(spike.BaselineMedian) * 0.01, 1e-12);
+        return spike.AbsoluteDeviation / (spike.AbsoluteDeviation + scale);
+    }
+
+    internal static AnomalySuggestion[] Rank(IEnumerable<AnomalySuggestion> suggestions, Strategy strategy) => suggestions
+        .OrderByDescending(item => Severity(item, strategy))
+        .ThenByDescending(item => item.Confidence)
+        .ThenBy(item => item.StartSequence)
+        .ThenBy(item => item.Id, StringComparer.Ordinal)
+        .ToArray();
+}

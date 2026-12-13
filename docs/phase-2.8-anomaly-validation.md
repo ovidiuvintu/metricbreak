@@ -78,6 +78,45 @@ The freeze is detected but not visible under the default result cap in this reco
 
 These are limited statistical observations and do not establish diagnosis of equipment failures or screenout behavior. The test requires the freeze and pump-count evidence in the untruncated scan but does not require the pressure miss or default truncation omission to persist.
 
+### Retention investigation
+
+The complete-recording test prints reproducible ranking diagnostics for Balanced scans with limits of 100, 1,000 and 10,000. For this recording the freeze ranked **1,229 of 1,975**, with severity 0.9375 and confidence 0.95. The rank-1,000 cutoff severity was approximately 0.999997. Ranking compares severity first, then confidence, then sequence and identity; higher confidence cannot compensate for a lower severity. The existing inspector requests 100 findings, not the scanner's default 1,000, and warns when results are truncated. In this run the freeze was absent there too.
+
+| Findings | All 1,975 | Top 1,000 | Top 100 |
+|---|---:|---:|---:|
+| Spikes | 1,389 | 903 | 3 |
+| Flatlines | 433 | 0 | 0 |
+| Step changes | 150 | 97 | 97 |
+| Dropouts | 3 | 0 | 0 |
+
+Of the top 1,000, 278 spikes were on `Biocide_Rate_gpm`, 275 on `Scale_Inhibitor_Rate_gpm`, 237 on `Dry_Oxidizer_Breaker_Rate_lb_min`, and 109 on `Fluid_pH`. All 903 retained spikes had zero pooled MAD, so their modified Z-score was unavailable. The spike scorer substitutes a numerical scale floor of `max(abs(baseline), 1e-12) * 1e-9`; this is not an estimate of measurement noise. For example, a biocide value of 0.260 versus a pooled baseline of 0.262 had zero pooled MAD and received severity approximately 0.99999954. Step changes also use a small numerical floor for zero-MAD windows, producing large normalized deviations. These observations explain the cross-type ranking imbalance; they do not prove that every higher-ranked finding is false.
+
+### Experimental zero-MAD scoring comparison
+
+`QuantizedSpikeScoringTests` and the complete-recording test compare three test-only rankings. They first run the existing Balanced scanner without truncation, then re-sort the same suggestions using the existing confidence and tie breakers. Only spikes whose pooled modified Z-score is unavailable are rescored; detection, all other scores and identities are unchanged. This is an offline comparison, **not** a production implementation or a benchmark of bounded retention.
+
+- **Current:** the existing numerical-floor fallback.
+- **Threshold fallback:** assign severity 0.5, equivalent to scoring a strength exactly at the detection threshold.
+- **Relative 1%:** `absolute deviation / (absolute deviation + max(0.01 * abs(baseline), 1e-12))`; 1% is an experimental reference, not a calibrated noise estimate.
+
+The synthetic fixtures contain 360 samples: small +0.01 fluctuations every 31 samples and labeled spikes at 120 and 220. In four variants the labeled spikes are +/-1 (scaled together with the fluctuation), and offsets 0, +100 and -100 and a tenfold amplitude are exercised. Each yields 13 suggestions, including both labeled spikes. For all four large-spike variants, Current and Relative 1% rank both labeled spikes in the top five; Threshold fallback ranks them fourth and ninth, retaining only one in the top five. When the labeled spikes are only +/-0.01 against the +100 baseline, all three rank them fourth and ninth: local evidence alone cannot distinguish the positive labeled spike from identical background fluctuations. These are labeled synthetic injections, not evidence that the fluctuations are real-world faults.
+
+| Test-only ranking | Freeze rank in 3-hour recording | Pump-trip rank | Top 1,000 spikes | Top 1,000 flatlines | Top 1,000 dropouts |
+|---|---:|---:|---:|---:|---:|
+| Current | 1,229 | 32 | 903 | 0 | 0 |
+| Threshold fallback | 167 | 32 | 438 | 409 | 3 |
+| Relative 1% | 167 | 32 | 414 | 433 | 3 |
+
+Both alternatives would bring the freeze into the top 1,000 in this offline re-ranking, but neither into the inspector's top 100. Threshold fallback loses amplitude ordering among zero-MAD spikes, so a genuine spike can be displaced by small fluctuations. Relative 1% is sensitive to arbitrary baseline offsets: the same +/-1 signal has score approximately 1 at offset zero but 0.5 at offset +/-100; near zero, even small deviations saturate. Neither has been calibrated across independent recordings or tested as a production streaming/bounded retention implementation. The tests verify repeated-scan ordering for these synthetic fixtures, but do not establish production performance of either alternative.
+
+**Decision:** do not change production scoring or retention based on this evidence. Treat the observed imbalance as an unresolved integration risk; evaluate noise/quantization-aware alternatives across independent signal types and mixed anomaly-heavy recordings, including small genuine spikes and the inspector limit. Consider an explicit way to inspect omitted findings or a validated diversity-aware alternative, but measure its impact: simple channel/type quotas can hide genuinely important clusters. Any production change must preserve determinism, bounded memory and detection capabilities and be followed by quality and performance benchmarks.
+
+### Sustained-rise investigation
+
+The untruncated Balanced scan returned no treating-pressure suggestion overlapping sequences 8520-8940. The step detector is designed for abrupt changes: it compares adjacent 12-sample medians against the larger MAD and then requires eight samples near the new baseline. A separate calculation on every boundary in the audited interval found that all 421 failed the Balanced normalized-deviation threshold of greater than 4. At sequence 8560 the two medians were approximately 8946.81 and 9118.34 psi, with MADs 39.11 and 44.98 psi: normalized deviation was about 2.57. The confirmation window also did not remain close to the new median at that boundary, consistent with a continuing ramp. The spike detector requires a value to deviate in the same direction from both neighboring baselines and is not a sustained-trend detector.
+
+**Recommendation:** document this as a known gap for Phase 2.8 and evaluate an industry-agnostic sustained-trend capability separately if such changes are required for integration. It would need labeled rising and falling trends, ordinary drift and operating ramps, missing/irregular samples, and false-positive, determinism and performance evaluation. Lowering the step threshold solely for this recording is not supported by this evidence and would not by itself address the persistence requirement. Any trend finding would remain a statistical observation, not a screenout diagnosis.
+
 The Phase 2.8 suite also includes an independently generated vehicle telemetry step change: EngineSpeed moves from about 1000 rpm to 1600 rpm at sequence 150. The test requires a StepChange suggestion for that channel in sequence range 142-158. This scenario is synthetic and is not a claim about real vehicle fault detection.
 
 ## Supported benchmark results
