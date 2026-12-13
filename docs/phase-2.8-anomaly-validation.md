@@ -17,34 +17,42 @@ The executable suite is `tests/MetricBreak.Domain.Tests/Anomalies/AnomalyValidat
 - frozen sensor intervals;
 - sustained upward and downward steps;
 - channel-level missing values;
-- duplicate timestamps;
+- duplicate timestamps and irregular sampling;
 - recording-level sampling gaps;
-- overlapping spike and dropout events;
+- legitimate equipment shutdown;
+- simultaneous channel dropout and recording gap, and separate spike and dropout events;
 - extreme numeric values.
 
 Each fixture carries an expected episode type, channel scope, sequence range, and acceptable boundary error. The suite is deterministic and uses fixed seeds and fixed timestamps where timestamps are not the variable under test.
 
 ### Episode matching policy
 
-- A suggestion matches only the same anomaly type and channel or recording scope.
-- The suggestion and expected episode must overlap or have a boundary distance within the fixture's acceptable boundary error.
-- The expected episode consumes at most one suggestion.
-- Remaining suggestions are unmatched additional findings.
-- Precision is `correct / (correct + additional)`.
-- Recall is `correct / (correct + missed)`.
-- Boundary localization error is the distance to the nearest expected edge or trigger range for matched episodes. This policy is intentionally tolerant of detector-estimated transition boundaries.
+- A suggestion matches only the same anomaly type, scope and channel (for channel-scoped episodes).
+- The suggestion and expected episode must overlap or have an interval separation within the fixture's acceptable boundary error. Overlap has zero separation regardless of trigger position.
+- Expected episodes are processed in start-sequence order; each consumes the closest unmatched suggestion, with suggestion ID breaking ties. This greedy policy is deterministic, not a globally optimal assignment.
+- Each suggestion can match at most one episode. Remaining suggestions are unmatched additional findings.
+- Precision is `correct / (correct + additional)`; recall is `correct / (correct + missed)`. A zero denominator is reported as unavailable.
+- Start-boundary localization error is the absolute difference between the suggestion and expected episode start sequences, averaged over matches; it is unavailable when there are no matches. A low start error does not describe the end boundary or trigger latency.
 
 ### Sensitivity results
 
-Measured on the synthetic suite with 10 labeled episodes:
+Measured on the expanded synthetic suite with 13 labeled episodes:
 
-| Preset | Expected | Correct | Missed | Additional | Precision | Recall | Mean boundary error |
+| Preset | Expected | Correct | Missed | Additional | Precision | Recall | Mean start error |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Conservative | 10 | 10 | 0 | 0 | 100.0% | 100.0% | 0.1 samples |
-| Balanced | 10 | 9 | 1 | 1 | 90.0% | 90.0% | 0.1 samples |
-| Sensitive | 10 | 10 | 0 | 15 | 40.0% | 100.0% | 0.5 samples |
+| Conservative | 13 | 13 | 0 | 2 | 86.7% | 100.0% | 0.0 samples |
+| Balanced | 13 | 13 | 0 | 2 | 86.7% | 100.0% | 0.0 samples |
+| Sensitive | 13 | 13 | 0 | 17 | 43.3% | 100.0% | 0.0 samples |
 
-These measurements are synthetic calibration evidence, not real-world fault accuracy. Balanced remains the default. Conservative produced no unmatched findings in this suite but may miss real anomalies. Sensitive increased unmatched findings substantially. The table should be expanded before changing Balanced.
+The previously reported Balanced miss was a matching error, not a detector miss. For the expected freeze at 100-129, Balanced returned a flatline at 100-130 with trigger 109. The old matcher compared the trigger with the nearest expected edge (distance 9), exceeding its tolerance of 8 despite interval overlap, and counted the same finding as additional. The corrected matcher implements the previously documented overlap policy. The start-error metric above differs from the earlier trigger/edge metric, so those error figures are not directly comparable. No detector thresholds were changed.
+
+Fixture-specific observations for all three presets:
+
+- Legitimate shutdown: pressure changes from a small oscillation around 100 to zero at sequence 150 and remains there. No fault episode is labeled; each preset reports a step change at 150-169 and a flatline at 150-299, counted as two additional statistical observations, not proof of failure.
+- Irregular cadence: timestamps alternate 1.6 and 0.4 seconds between samples; pressure is missing at 120-129. Each preset matches the channel dropout at 120-129 and returns no additional suggestions for this fixture. This single cadence pattern does not establish robustness to all irregular sampling.
+- Overlap: pressure is missing at 150-159, and the recording has an additional 10-second gap between samples 149 and 150. Each preset matches both the channel dropout and recording-scoped gap at 149-150, with no additional suggestions. The separate spike at 100 and dropout at 180-189 fixture was previously mislabeled as overlapping and has been renamed.
+
+Sensitive's other 15 additional suggestions are flatline and step-change observations on the quantized signal. These measurements are synthetic calibration evidence, not real-world fault accuracy; even observations labeled additional are not necessarily operational false alarms. Balanced remains the default, and all presets may miss real anomalies. Broader fixtures are needed before changing thresholds.
 
 ## Realistic and unrelated recording validation
 
@@ -54,7 +62,21 @@ Existing bundled fracturing recordings and detector tests validate the following
 - the bundled 3-hour recording checks a 150-sample wellhead-pressure freeze;
 - the bundled 8-hour multi-fault recording checks a five-sample negative pressure glitch and a documented pump-count reduction.
 
-These are limited statistical observations and do not establish diagnosis of equipment failures or screenout behavior.
+### Balanced complete-scan comparison with three injected events
+
+`FracRecordingValidationTests` imports the complete `samples/synthetic_frac_job_log_3hr_anomalies.csv` recording and scans all 38 imported numeric channels with Balanced defaults. Its ground truth is `samples/3hr_anomalies_timeline_audit.md`, whose anomaly numbers 1, 2 and 5 correspond to the requested ANOM-01, ANOM-02 and ANOM-05 scenarios. Spreadsheet rows include the header, so sequence = CSV row - 2 for these events; all precede the omitted-row gap. The test checks the documented start and end timestamps and representative input values, rather than relying only on row numbers.
+
+A scan with the default 1,000-result limit produced 1,975 total suggestions and returned 1,000; it was truncated. A second scan with `maximumSuggestions: 10000` returned all 1,975, enabling inspection of the full ranked output. In this run:
+
+| Event | Audited sequence window | Evidence in untruncated scan | Default-limit result |
+|---|---|---|---|
+| ANOM-01, frozen wellhead pressure | 2520-2669 | Flatline 2520-2669, trigger 2529, 150 samples, representative value 8209.80 psi | The flatline was omitted by truncation. |
+| ANOM-02, pump trip / reduced flow | 3900-4140 | Pump-count downward StepChange 3906-3925, baselines 16 to 13; recovery StepChange 4111-4130. No slurry-rate or treating-pressure suggestions overlapped this window. | Both pump-count step changes were returned. |
+| ANOM-05, sustained pressure increase | 8520-8940 | No treating-pressure suggestions overlapped the window despite recorded pressure increasing from 8687.25 psi at 8520 to 9803.27 psi at 8610. A small slurry-rate spike at 8537-8538 was returned, but is not evidence of the sustained pressure rise. | No treating-pressure or slurry-rate suggestions overlapped the window. |
+
+The freeze is detected but not visible under the default result cap in this recording; increasing the cap in a validation run is not a remedy for default users. ANOM-05's pressure rise is a missed statistical pattern for this scan, not evidence that the underlying event did not occur. Both result truncation and sensitivity to sustained ramps warrant investigation before claiming readiness for public integration. The audit describes the frozen value as approximately 8092.45 psi, whereas the CSV and flatline evidence show 8209.80 psi; the time window and 150 identical values agree. The separately bundled smooth-controlled audit uses different event numbering (its screenout is ANOM-04) and must not be conflated with this fixture.
+
+These are limited statistical observations and do not establish diagnosis of equipment failures or screenout behavior. The test requires the freeze and pump-count evidence in the untruncated scan but does not require the pressure miss or default truncation omission to persist.
 
 The Phase 2.8 suite also includes an independently generated vehicle telemetry step change: EngineSpeed moves from about 1000 rpm to 1600 rpm at sequence 150. The test requires a StepChange suggestion for that channel in sequence range 142-158. This scenario is synthetic and is not a claim about real vehicle fault detection.
 
@@ -128,9 +150,11 @@ Sequential clean 100k stage measurements identified the remaining bottlenecks:
 
 ## Cancellation and resource behavior
 
-Scanner stages accept cancellation; cancellation throws instead of returning partial suggestions. Existing tests cover cancellation, source immutability, and repeated deterministic scans. The benchmark measured cancellation after the first completed channel. Partial callback evidence must be discarded on cancellation or error.
+Scanner stages accept cancellation; cancellation throws instead of returning partial suggestions. Tests cover cancellation at each reported scan stage and after a channel completes, source immutability, repeated deterministic scans, and preservation of a callback error when cancellation is also requested. The benchmark measured cancellation after the first completed channel. Partial callback evidence must be discarded on cancellation or error.
 
-The benchmark showed that anomaly-heavy and missing-data workloads can generate large candidate collections. The scanner retains only the configured bounded suggestion set, but large candidate generation itself increases allocations and runtime. Repeated large-candidate scans are covered by a deterministic 20-iteration test; forced-GC heap-growth recovery still requires a dedicated long-running memory test.
+The built-in snapshot readers support concurrent reads. Other `ITelemetryReader` implementations run sequentially unless they opt in through `IConcurrentTelemetryReader`. Tests compare parallel and sequential results and verify monotonically increasing channel-completion reports.
+
+The benchmark showed that anomaly-heavy and missing-data workloads can generate large candidate collections. The scanner retains only the configured bounded suggestion set, but large candidate generation itself increases allocations and runtime. A forced-GC test verifies that released scan results and a retained suggestion can be collected while the scanner and reader remain alive. This does not measure total heap growth; a long-running memory study is still needed.
 
 ## Required safety interpretation
 
@@ -142,12 +166,22 @@ The benchmark showed that anomaly-heavy and missing-data workloads can generate 
 
 ## Regression validation
 
-Fresh results:
+Previously recorded full-suite results (before the reader-concurrency changes described above):
 
 - `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj`: 589 passed, 0 failed.
 - `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj`: 250 passed, 0 failed.
 - `dotnet build MetricBreak.slnx --configuration Release`: succeeded with 0 warnings and 0 errors.
 - Synthetic Phase 2.8 suite: 7 passed, 0 failed.
+
+After the reader-concurrency changes:
+
+- `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj --filter "FullyQualifiedName~Anomalies" --no-restore`: 93 passed, 0 failed.
+- `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj --filter "FullyQualifiedName~AnomalyScan" --no-restore`: 3 passed, 0 failed.
+
+After expanding synthetic fixtures and adding the complete-recording comparison:
+
+- `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj --no-restore`: 605 passed, 0 failed.
+- `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj --no-restore`: 250 passed, 0 failed.
 
 ## Remaining Phase 2.8 work
 
@@ -155,6 +189,6 @@ Fresh results:
 - characterize detector allocations and scalability before deciding whether further optimization is needed;
 - add coalescing/scoring and repeated-scan timing to the primary workload report;
 - add a dedicated forced-GC memory recovery and heap-growth study;
-- expand labeled fixtures for legitimate shutdown, irregular sampling, and anomaly-heavy overlap;
+- expand irregular-sampling and anomaly-heavy overlap coverage beyond the initial fixtures;
 - execute the complete backend and targeted regressions after remaining changes;
 - resolve or document blocking findings before Phase 3 API integration.

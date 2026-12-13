@@ -1,7 +1,10 @@
+using System.Runtime.CompilerServices;
 using MetricBreak.Domain.Anomalies;
 using MetricBreak.Domain.Breakpoints;
 using MetricBreak.Domain.Recordings;
 using MetricBreak.Domain.Tests.TestDoubles;
+using MetricBreak.Ingestion;
+using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Domain.Tests.Anomalies;
 
@@ -88,6 +91,169 @@ public sealed class AnomalyScannerTests
     }
 
     [Fact]
+    public void BuiltInSnapshotReadersReturnStableSamplesUnderConcurrentReads()
+    {
+        var samples = Enumerable.Range(0, 100).Select(sequence => new TelemetrySample(sequence,
+            new TelemetryTimestamp(sequence), new Dictionary<Guid, double?> { [_pressure.Id] = sequence }))
+            .ToArray();
+        ITelemetryReader[] readers =
+        [
+            new InMemoryTelemetryReader(_recordingId, samples),
+            new IndexedTelemetryReader(_recordingId, samples),
+            new CsvTelemetryReader(_recordingId, new CsvTelemetryResult([_pressure], samples)),
+        ];
+
+        foreach (var reader in readers)
+        {
+            Assert.IsAssignableFrom<IConcurrentTelemetryReader>(reader);
+            Parallel.For(0, 10_000, index =>
+            {
+                var sequence = index % samples.Length;
+                Assert.Same(samples[sequence], reader.Read(sequence));
+                Assert.Equal(sequence, reader.Read(sequence).GetValue(_pressure.Id));
+            });
+        }
+    }
+
+    [Fact]
+    public void MultiChannelProgressCountsActualCompletionsAndResultsMatchSerialReader()
+    {
+        var channels = Enumerable.Range(0, 8)
+            .Select(index => new ChannelDefinition(Guid.NewGuid(), $"Channel {index}", null))
+            .ToArray();
+        var samples = Enumerable.Range(0, 300).Select(sequence => new TelemetrySample(sequence,
+            new TelemetryTimestamp(sequence * 1_000_000_000L),
+            channels.ToDictionary(channel => channel.Id, channel => sequence % 11 == 0 ? (double?)null : sequence % 7)))
+            .ToArray();
+        var concurrent = new InMemoryTelemetryReader(_recordingId, samples);
+        var serial = new NonConcurrentReader(concurrent);
+        var updates = new List<AnomalyScanProgress>();
+        var scanner = new AnomalyScanner();
+        var options = new AnomalyScanOptions(maximumSuggestions: 20);
+
+        var expected = scanner.Scan(serial, channels, options);
+        for (var iteration = 0; iteration < 4; iteration++)
+        {
+            updates.Clear();
+            var actual = scanner.Scan(concurrent, channels, options, new InlineProgress(updates.Add));
+            Assert.Equal(Enumerable.Range(0, channels.Length + 1), updates
+                .Where(update => update.Stage == AnomalyScanStage.Detecting)
+                .Select(update => update.CompletedChannels));
+            Assert.Equal(AnomalyScanStage.Completed, updates[^1].Stage);
+            Assert.Equal(expected.TotalSuggestionCount, actual.TotalSuggestionCount);
+            Assert.Equal(expected.MaximumSeverity, actual.MaximumSeverity);
+            Assert.Equal(expected.Truncated, actual.Truncated);
+            Assert.Equal(expected.Suggestions.Select(suggestion => (suggestion.Id, suggestion.SeverityScore, suggestion.Confidence)),
+                actual.Suggestions.Select(suggestion => (suggestion.Id, suggestion.SeverityScore, suggestion.Confidence)));
+        }
+        Assert.False(serial.ConcurrentReadObserved);
+    }
+
+    [Theory]
+    [InlineData(AnomalyScanStage.ProfilingCadence)]
+    [InlineData(AnomalyScanStage.ProfilingChannels)]
+    [InlineData(AnomalyScanStage.Detecting)]
+    public void CancellationAtScanStageDoesNotReportCompletion(AnomalyScanStage stage)
+    {
+        using var source = new CancellationTokenSource();
+        var updates = new List<AnomalyScanProgress>();
+        var progress = new InlineProgress(update =>
+        {
+            updates.Add(update);
+            if (update.Stage == stage)
+                source.Cancel();
+        });
+
+        Assert.ThrowsAny<OperationCanceledException>(() => new AnomalyScanner().Scan(
+            Reader(Enumerable.Repeat<double?>(1, 100).ToArray()), [_pressure],
+            progress: progress, cancellationToken: source.Token));
+        Assert.DoesNotContain(updates, update => update.Stage == AnomalyScanStage.Completed);
+    }
+
+    [Fact]
+    public void CancellationAfterChannelCompletionDoesNotReturnPartialResults()
+    {
+        using var source = new CancellationTokenSource();
+        var channels = new[] { _pressure, new ChannelDefinition(Guid.NewGuid(), "Other", null) };
+        var updates = new List<AnomalyScanProgress>();
+        var progress = new InlineProgress(update =>
+        {
+            updates.Add(update);
+            if (update.Stage == AnomalyScanStage.Detecting && update.CompletedChannels == 1)
+                source.Cancel();
+        });
+
+        Assert.ThrowsAny<OperationCanceledException>(() => new AnomalyScanner().Scan(
+            Reader(Enumerable.Repeat<double?>(1, 100).ToArray()), channels,
+            progress: progress, cancellationToken: source.Token));
+        Assert.DoesNotContain(updates, update => update.Stage == AnomalyScanStage.Completed);
+    }
+
+    [Fact]
+    public void ParallelCancellationDoesNotHideProgressFailure()
+    {
+        using var source = new CancellationTokenSource();
+        var channels = new[] { _pressure, new ChannelDefinition(Guid.NewGuid(), "Other", null) };
+        var failure = new InvalidOperationException("Progress callback failed");
+        var progress = new InlineProgress(update =>
+        {
+            if (update.Stage == AnomalyScanStage.Detecting && update.CompletedChannels > 0)
+            {
+                source.Cancel();
+                throw failure;
+            }
+        });
+
+        var exception = Record.Exception(() => new AnomalyScanner().Scan(
+            Reader(Enumerable.Repeat<double?>(1, 100).ToArray()), channels,
+            progress: progress, cancellationToken: source.Token));
+        Assert.NotNull(exception);
+        Assert.True(ReferenceEquals(exception, failure) ||
+            exception is AggregateException aggregate && aggregate.Flatten().InnerExceptions.Contains(failure));
+    }
+
+    [Fact]
+    public void UnrelatedCancellationExceptionIsNotReportedAsScanCancellation()
+    {
+        using var otherSource = new CancellationTokenSource();
+        var channels = new[] { _pressure, new ChannelDefinition(Guid.NewGuid(), "Other", null) };
+        var failure = new OperationCanceledException("Unrelated operation", otherSource.Token);
+        var progress = new InlineProgress(update =>
+        {
+            if (update.Stage == AnomalyScanStage.Detecting && update.CompletedChannels > 0)
+                throw failure;
+        });
+
+        var exception = Assert.Throws<AggregateException>(() => new AnomalyScanner().Scan(
+            Reader(Enumerable.Repeat<double?>(1, 100).ToArray()), channels, progress: progress));
+        Assert.Contains(failure, exception.Flatten().InnerExceptions);
+    }
+
+    [Fact]
+    public void ReleasedScanResultsCanBeCollectedWhileScannerAndReaderRemainAlive()
+    {
+        var reader = Reader(Enumerable.Range(0, 1000).Select(index => index % 3 == 0 ? (double?)null : 1).ToArray());
+        var scanner = new AnomalyScanner();
+        var references = Enumerable.Range(0, 3).SelectMany(_ => ScanAndRelease(scanner, reader)).ToArray();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.All(references, reference => Assert.False(reference.IsAlive));
+        GC.KeepAlive(scanner);
+        GC.KeepAlive(reader);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference[] ScanAndRelease(AnomalyScanner scanner, ITelemetryReader reader)
+    {
+        var result = scanner.Scan(reader, [_pressure], new AnomalyScanOptions(maximumSuggestions: 100));
+        Assert.NotEmpty(result.Suggestions);
+        return [new WeakReference(result), new WeakReference(result.Suggestions[0])];
+    }
+
+    [Fact]
     public void ScanRejectsRecordingsBeyondSupportedSampleAndChannelLimits()
     {
         var oversizedReader = Reader(Enumerable.Repeat<double?>(1, RecordingLimits.MaximumAnomalyScanSamples + 1).ToArray());
@@ -149,6 +315,29 @@ public sealed class AnomalyScannerTests
     private sealed class InlineProgress(Action<AnomalyScanProgress> report) : IProgress<AnomalyScanProgress>
     {
         public void Report(AnomalyScanProgress value) => report(value);
+    }
+
+    private sealed class NonConcurrentReader(ITelemetryReader inner) : ITelemetryReader
+    {
+        private int _activeReads;
+        private int _concurrentReadObserved;
+        public Guid RecordingId => inner.RecordingId;
+        public long SampleCount => inner.SampleCount;
+        public bool ConcurrentReadObserved => Volatile.Read(ref _concurrentReadObserved) != 0;
+
+        public TelemetrySample Read(long sequenceNumber)
+        {
+            if (Interlocked.Increment(ref _activeReads) != 1)
+                Interlocked.Exchange(ref _concurrentReadObserved, 1);
+            try
+            {
+                return inner.Read(sequenceNumber);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _activeReads);
+            }
+        }
     }
 
     private sealed class CancellingReader(ITelemetryReader inner, CancellationTokenSource source) : ITelemetryReader

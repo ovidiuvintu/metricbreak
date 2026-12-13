@@ -101,16 +101,11 @@ public sealed class AnomalyScanner
 
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Detecting, 0, numericChannels.Length));
-        try
+        var progressGate = new object();
+        var completedChannels = 0;
+
+        void DetectChannel(int index)
         {
-            if (numericChannels.Length > 0)
-            {
-                Parallel.For(0, numericChannels.Length, new ParallelOptions
-                {
-                    CancellationToken = cancellationToken,
-                    MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, numericChannels.Length),
-                }, index =>
-            {
             cancellationToken.ThrowIfCancellationRequested();
             var channel = numericChannels[index];
             SpikeDetector.DetectChannel(reader, channel, options,
@@ -137,13 +132,25 @@ public sealed class AnomalyScanner
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.EndTimestamp,
                     evidence, () => FormattableString.Invariant($"{channel.Name}: {evidence.InvalidSampleCount} consecutive missing or invalid samples.")),
                 cancellationToken);
-            progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Detecting, index + 1, numericChannels.Length));
-                });
+            lock (progressGate)
+            {
+                completedChannels++;
+                progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Detecting, completedChannels, numericChannels.Length));
             }
         }
-        catch (AggregateException exception) when (exception.InnerExceptions.Any(static item => item is OperationCanceledException))
+
+        if (reader is IConcurrentTelemetryReader && numericChannels.Length > 1)
         {
-            throw new OperationCanceledException("The anomaly scan was cancelled.", exception, cancellationToken);
+            Parallel.For(0, numericChannels.Length, new ParallelOptions
+            {
+                CancellationToken = cancellationToken,
+                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, numericChannels.Length),
+            }, DetectChannel);
+        }
+        else
+        {
+            for (var index = 0; index < numericChannels.Length; index++)
+                DetectChannel(index);
         }
 
         DropoutDetector.DetectRecordingGaps(reader, cadence, options,

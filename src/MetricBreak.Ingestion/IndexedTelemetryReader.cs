@@ -3,7 +3,7 @@ using MetricBreak.Domain.Recordings;
 
 namespace MetricBreak.Ingestion;
 
-public sealed class IndexedTelemetryReader : ITelemetryReader
+public sealed class IndexedTelemetryReader : IConcurrentTelemetryReader
 {
     private readonly TelemetrySample[] _samples;
 

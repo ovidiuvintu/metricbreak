@@ -32,11 +32,96 @@ public sealed class AnomalyValidationSuiteTests
             results.Add(new PresetReport(preset, quality.Expected, quality.Correct,
                 quality.Missed, quality.Additional, quality.Precision, quality.Recall,
                 quality.MeanBoundaryError));
-            _output.WriteLine($"{preset}: expected={quality.Expected}; correct={quality.Correct}; missed={quality.Missed}; additional={quality.Additional}; precision={quality.Precision:P1}; recall={quality.Recall:P1}; mean-boundary-error={quality.MeanBoundaryError:F1} samples");
+            _output.WriteLine($"{preset}: expected={quality.Expected}; correct={quality.Correct}; missed={quality.Missed}; additional={quality.Additional}; precision={FormatPercent(quality.Precision)}; recall={FormatPercent(quality.Recall)}; mean-start-error={(quality.MeanBoundaryError.HasValue ? quality.MeanBoundaryError.Value.ToString("F1") : "n/a")} samples");
+            foreach (var report in fixtureReports)
+            {
+                _output.WriteLine($"  {report.Name}: expected={report.Expected}; correct={report.Correct}; missed={report.Missed}; additional={report.Additional}");
+                foreach (var detail in report.Details)
+                    _output.WriteLine($"    {detail}");
+            }
         }
 
         Assert.Contains(results, report => report.Preset == AnomalySensitivity.Balanced);
         Assert.True(results.Single(report => report.Preset == AnomalySensitivity.Balanced).Expected > 0);
+    }
+
+    [Fact]
+    public void OverlappingSuggestionMatchesEpisodeRegardlessOfTriggerPosition()
+    {
+        var fixture = SyntheticFixtures().Single(item => item.Name == "frozen-sensor");
+        var result = Scan(fixture, AnomalySensitivity.Balanced);
+        var suggestion = Assert.Single(result.Suggestions, item => item.AnomalyType == AnomalyType.Flatline);
+        var episode = Assert.Single(fixture.Expected);
+
+        Assert.Equal((100, 130, 109), (suggestion.StartSequence, suggestion.EndSequence, suggestion.TriggerSequence));
+        Assert.Equal(0, EpisodeDistance(suggestion, episode));
+        var report = Evaluate(fixture, AnomalySensitivity.Balanced);
+        Assert.Equal(1, report.Correct);
+        Assert.Equal(0, report.Missed);
+        Assert.Equal(0, report.Additional);
+    }
+
+    [Fact]
+    public void EpisodeMatchingIsOneToOneAndRequiresMatchingTypeScopeAndChannel()
+    {
+        var fixture = SyntheticFixtures().Single(item => item.Name == "frozen-sensor");
+        var match = Assert.Single(Scan(fixture, AnomalySensitivity.Balanced).Suggestions,
+            item => item.AnomalyType == AnomalyType.Flatline);
+        var duplicate = TestSuggestion(AnomalyScope.Channel, Pressure.Id, AnomalyType.Flatline, 101, 129);
+        var wrongChannel = TestSuggestion(AnomalyScope.Channel, Guid.Parse("c7c40e5b-b7ec-4cfd-a32e-0b41c09db0bc"), AnomalyType.Flatline, 100, 129);
+        var wrongType = TestSuggestion(AnomalyScope.Channel, Pressure.Id, AnomalyType.Spike, 100, 129);
+        var wrongScope = TestSuggestion(AnomalyScope.Recording, null, AnomalyType.Flatline, 100, 129);
+        var outsideTolerance = TestSuggestion(AnomalyScope.Channel, Pressure.Id, AnomalyType.Flatline, 138, 140);
+        var report = Evaluate(fixture, [match, duplicate, wrongChannel, wrongType, wrongScope, outsideTolerance]);
+
+        Assert.Equal(1, report.Correct);
+        Assert.Equal(0, report.Missed);
+        Assert.Equal(5, report.Additional);
+        var withinTolerance = TestSuggestion(AnomalyScope.Channel, Pressure.Id, AnomalyType.Flatline, 137, 140);
+        Assert.Equal(1, Evaluate(fixture, [withinTolerance]).Correct);
+        Assert.Equal(1, Evaluate(fixture, [outsideTolerance]).Missed);
+        var twoEpisodes = fixture with { Expected = [fixture.Expected[0], fixture.Expected[0]] };
+        var singleSuggestion = Evaluate(twoEpisodes, [match]);
+        Assert.Equal(1, singleSuggestion.Correct);
+        Assert.Equal(1, singleSuggestion.Missed);
+    }
+
+    [Fact]
+    public void UndefinedQualityMetricsAreNotReportedAsPerfectOrZero()
+    {
+        var empty = QualityTotal([]);
+        Assert.Null(empty.Precision);
+        Assert.Null(empty.Recall);
+        Assert.Null(empty.MeanBoundaryError);
+        var missing = QualityTotal([new FixtureReport("missing", 1, 0, 1, 0, [], [])]);
+        Assert.Null(missing.Precision);
+        Assert.Equal(0, missing.Recall);
+        var extra = QualityTotal([new FixtureReport("extra", 0, 0, 0, 1, [], [])]);
+        Assert.Equal(0, extra.Precision);
+        Assert.Null(extra.Recall);
+    }
+
+    [Theory]
+    [InlineData(AnomalySensitivity.Conservative)]
+    [InlineData(AnomalySensitivity.Balanced)]
+    [InlineData(AnomalySensitivity.Sensitive)]
+    public void NewFixturesExposeExpectedStatisticalBehavior(AnomalySensitivity preset)
+    {
+        var fixtures = SyntheticFixtures();
+        foreach (var name in new[] { "irregular-cadence-with-missing-values", "simultaneous-channel-dropout-and-recording-gap" })
+        {
+            var fixture = fixtures.Single(item => item.Name == name);
+            var report = Evaluate(fixture, preset);
+            Assert.Equal(fixture.Expected.Count, report.Correct);
+            Assert.Equal(0, report.Missed);
+            Assert.Equal(0, report.Additional);
+        }
+
+        var shutdown = fixtures.Single(item => item.Name == "legitimate-shutdown");
+        var suggestions = Scan(shutdown, preset).Suggestions;
+        Assert.Contains(suggestions, item => item.AnomalyType == AnomalyType.StepChange && item.StartSequence == 150);
+        Assert.Contains(suggestions, item => item.AnomalyType == AnomalyType.Flatline && item.StartSequence == 150);
+        Assert.Equal(2, Evaluate(shutdown, preset).Additional);
     }
 
     [Fact]
@@ -117,22 +202,26 @@ public sealed class AnomalyValidationSuiteTests
         }
     }
 
-    private static FixtureReport Evaluate(SyntheticFixture fixture, AnomalySensitivity preset)
+    private static FixtureReport Evaluate(SyntheticFixture fixture, AnomalySensitivity preset) =>
+        Evaluate(fixture, Scan(fixture, preset).Suggestions);
+
+    private static FixtureReport Evaluate(SyntheticFixture fixture, IReadOnlyList<AnomalySuggestion> suggestions)
     {
-        var result = Scan(fixture, preset);
-        var unmatched = result.Suggestions.ToList();
-        var matched = new HashSet<string>(StringComparer.Ordinal);
+        var unmatched = suggestions.ToList();
+        var correct = 0;
         var boundaryErrors = new List<long>();
+        var details = new List<string>();
 
         foreach (var episode in fixture.Expected.OrderBy(static item => item.StartSequence))
         {
             var match = unmatched
                 .Where(suggestion => suggestion.AnomalyType == episode.Type &&
+                                     suggestion.Scope == episode.Scope &&
                                      suggestion.ChannelId == (episode.Scope == AnomalyScope.Recording ? null : Pressure.Id))
                 .Select(suggestion => new
                 {
                     Suggestion = suggestion,
-                    Distance = BoundaryDistance(suggestion, episode),
+                    Distance = EpisodeDistance(suggestion, episode),
                 })
                 .Where(item => item.Distance <= episode.AcceptableBoundaryError)
                 .OrderBy(item => item.Distance)
@@ -140,17 +229,30 @@ public sealed class AnomalyValidationSuiteTests
                 .FirstOrDefault();
 
             if (match is null)
+            {
+                details.Add($"MISSED {episode.Name} ({episode.Type}, {episode.StartSequence}-{episode.EndSequence})");
                 continue;
+            }
 
-            matched.Add(match.Suggestion.Id);
+            correct++;
             unmatched.Remove(match.Suggestion);
-            boundaryErrors.Add(match.Distance);
+            boundaryErrors.Add(Math.Abs(match.Suggestion.StartSequence - episode.StartSequence));
+            details.Add($"MATCH {episode.Name}: {match.Suggestion.StartSequence}-{match.Suggestion.EndSequence}, trigger {match.Suggestion.TriggerSequence}");
         }
 
+        foreach (var suggestion in unmatched)
+            details.Add($"ADDITIONAL {suggestion.Scope} {suggestion.AnomalyType}: {suggestion.StartSequence}-{suggestion.EndSequence}, trigger {suggestion.TriggerSequence}");
+
         var additional = unmatched.Count;
-        return new FixtureReport(fixture.Name, fixture.Expected.Count, matched.Count,
-            fixture.Expected.Count - matched.Count, additional, boundaryErrors);
+        return new FixtureReport(fixture.Name, fixture.Expected.Count, correct,
+            fixture.Expected.Count - correct, additional, boundaryErrors, details);
     }
+
+    private static AnomalySuggestion TestSuggestion(AnomalyScope scope, Guid? channelId, AnomalyType type, long start, long end) =>
+        new(RecordingId, "test", AnomalySensitivity.Balanced, scope, channelId,
+            scope == AnomalyScope.Channel ? "test channel" : null, type, start, end, start,
+            new TelemetryTimestamp(start), new TelemetryTimestamp(end), new TelemetryTimestamp(start),
+            0.5, 0.5, "test suggestion");
 
     private static AnomalyScanResult Scan(SyntheticFixture fixture, AnomalySensitivity preset)
     {
@@ -176,20 +278,20 @@ public sealed class AnomalyValidationSuiteTests
         var additional = reports.Sum(static report => report.Additional);
         var boundaryErrors = reports.SelectMany(static report => report.BoundaryErrors).ToArray();
         return new QualityReport(expected, correct, missed, additional,
-            expected == 0 ? 1 : correct / (double)(correct + additional),
-            expected == 0 ? 1 : correct / (double)expected,
-            boundaryErrors.Length == 0 ? 0 : boundaryErrors.Average(static value => value));
+            correct + additional == 0 ? null : correct / (double)(correct + additional),
+            expected == 0 ? null : correct / (double)expected,
+            boundaryErrors.Length == 0 ? null : boundaryErrors.Average(static value => value));
     }
 
-    private static long BoundaryDistance(AnomalySuggestion suggestion, ExpectedEpisode episode)
+    private static string FormatPercent(double? value) => value.HasValue ? $"{value.Value:P1}" : "n/a";
+
+    private static long EpisodeDistance(AnomalySuggestion suggestion, ExpectedEpisode episode)
     {
         if (suggestion.StartSequence > episode.EndSequence)
             return suggestion.StartSequence - episode.EndSequence;
         if (suggestion.EndSequence < episode.StartSequence)
             return episode.StartSequence - suggestion.EndSequence;
-
-        var trigger = suggestion.TriggerSequence;
-        return Math.Min(Math.Abs(trigger - episode.StartSequence), Math.Abs(trigger - episode.EndSequence));
+        return 0;
     }
 
     private static IReadOnlyList<SyntheticFixture> SyntheticFixtures()
@@ -223,13 +325,23 @@ public sealed class AnomalyValidationSuiteTests
                 [new ExpectedEpisode("pressure dropout", AnomalyScope.Channel, AnomalyType.Dropout, 120, 129, 4)]),
             new("duplicate-timestamps", Enumerable.Repeat<double?>(42d, 300).ToArray(),
                 DuplicateTimes(300), []),
+            new("legitimate-shutdown", Shutdown(300), null, []),
+            new("irregular-cadence-with-missing-values", MissingValues(300, 120, 129),
+                IrregularTimes(300),
+                [new ExpectedEpisode("pressure dropout under irregular cadence", AnomalyScope.Channel, AnomalyType.Dropout, 120, 129, 0)]),
+            new("simultaneous-channel-dropout-and-recording-gap", MissingValues(300, 150, 159),
+                SamplingGapTimes(300, 150),
+                [
+                    new ExpectedEpisode("missing pressure at recording gap", AnomalyScope.Channel, AnomalyType.Dropout, 150, 159, 0),
+                    new ExpectedEpisode("recording gap at missing pressure", AnomalyScope.Recording, AnomalyType.Dropout, 149, 150, 0),
+                ]),
             new("recording-sampling-gap", Enumerable.Repeat<double?>(42d, 300).ToArray(),
                 SamplingGapTimes(300, 150),
                 [new ExpectedEpisode("recording sampling gap", AnomalyScope.Recording, AnomalyType.Dropout, 149, 151, 2)]),
-            new("overlapping-spike-and-dropout", Overlap(300), null,
+            new("separate-spike-and-dropout", Overlap(300), null,
                 [
-                    new ExpectedEpisode("overlapping pressure spike", AnomalyScope.Channel, AnomalyType.Spike, 100, 100, 16),
-                    new ExpectedEpisode("overlapping pressure dropout", AnomalyScope.Channel, AnomalyType.Dropout, 180, 189, 4),
+                    new ExpectedEpisode("pressure spike", AnomalyScope.Channel, AnomalyType.Spike, 100, 100, 16),
+                    new ExpectedEpisode("pressure dropout", AnomalyScope.Channel, AnomalyType.Dropout, 180, 189, 4),
                 ]),
             new("extreme-numeric-values", Extreme(300), null,
                 [new ExpectedEpisode("extreme positive spike", AnomalyScope.Channel, AnomalyType.Spike, 100, 100, 32)]),
@@ -285,6 +397,18 @@ public sealed class AnomalyValidationSuiteTests
             return (double?)value;
         }).ToArray();
         return values;
+    }
+
+    private static double?[] Shutdown(int count) => Enumerable.Range(0, count)
+        .Select(index => (double?)(index < 150 ? 100d + index % 5 : 0d))
+        .ToArray();
+
+    private static long[] IrregularTimes(int count)
+    {
+        var timestamps = new long[count];
+        for (var index = 1; index < count; index++)
+            timestamps[index] = timestamps[index - 1] + (index % 2 == 0 ? 400_000_000L : 1_600_000_000L);
+        return timestamps;
     }
 
     private static double?[] MissingValues(int count, int start, int end)
@@ -347,16 +471,17 @@ public sealed class AnomalyValidationSuiteTests
         int Correct,
         int Missed,
         int Additional,
-        IReadOnlyList<long> BoundaryErrors);
+        IReadOnlyList<long> BoundaryErrors,
+        IReadOnlyList<string> Details);
 
     private sealed record QualityReport(
         int Expected,
         int Correct,
         int Missed,
         int Additional,
-        double Precision,
-        double Recall,
-        double MeanBoundaryError);
+        double? Precision,
+        double? Recall,
+        double? MeanBoundaryError);
 
     private sealed record PresetReport(
         AnomalySensitivity Preset,
@@ -364,7 +489,7 @@ public sealed class AnomalyValidationSuiteTests
         int Correct,
         int Missed,
         int Additional,
-        double Precision,
-        double Recall,
-        double MeanBoundaryError);
+        double? Precision,
+        double? Recall,
+        double? MeanBoundaryError);
 }
