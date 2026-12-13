@@ -46,13 +46,17 @@ public sealed class FracRecordingValidationTests
 
         var scanner = new AnomalyScanner();
         var defaultResult = scanner.Scan(imported.Reader, imported.Channels);
+        var uiLimitResult = scanner.Scan(imported.Reader, imported.Channels, new AnomalyScanOptions(maximumSuggestions: 100));
         _output.WriteLine($"Default: total={defaultResult.TotalSuggestionCount}; returned={defaultResult.Suggestions.Count}; truncated={defaultResult.Truncated}");
         var result = scanner.Scan(imported.Reader, imported.Channels, new AnomalyScanOptions(maximumSuggestions: 10_000));
         Assert.Equal(10_788, result.SamplesAnalyzed);
         Assert.False(result.Truncated);
         Assert.Equal(result.TotalSuggestionCount, defaultResult.TotalSuggestionCount);
+        Assert.Equal(result.TotalSuggestionCount, uiLimitResult.TotalSuggestionCount);
         Assert.Equal(result.Suggestions.Take(defaultResult.Suggestions.Count).Select(item => item.Id),
             defaultResult.Suggestions.Select(item => item.Id));
+        Assert.Equal(result.Suggestions.Take(uiLimitResult.Suggestions.Count).Select(item => item.Id),
+            uiLimitResult.Suggestions.Select(item => item.Id));
         var freeze = Assert.Single(result.Suggestions, item => item.ChannelId == wellhead.Id &&
             item.AnomalyType == AnomalyType.Flatline && item.StartSequence <= 2520 && item.EndSequence >= 2669);
         var freezeEvidence = Assert.IsType<FlatlineEvidence>(freeze.Evidence);
@@ -65,7 +69,31 @@ public sealed class FracRecordingValidationTests
         Assert.Equal(StepChangeDirection.Downward, tripEvidence.Direction);
         Assert.InRange(tripEvidence.PreviousBaseline, 15.9, 16.1);
         Assert.InRange(tripEvidence.NewBaseline, 12.9, 13.1);
-        _output.WriteLine($"Freeze retained by default: {defaultResult.Suggestions.Any(item => item.Id == freeze.Id)}");
+        var rank = result.Suggestions.IndexOf(freeze) + 1;
+        _output.WriteLine($"Freeze: rank={rank}; severity={freeze.SeverityScore:R}; confidence={freeze.Confidence:R}; retained by default={defaultResult.Suggestions.Any(item => item.Id == freeze.Id)}");
+        foreach (var strategy in Enum.GetValues<ExperimentalSpikeScoring.Strategy>())
+        {
+            var ranked = ExperimentalSpikeScoring.Rank(result.Suggestions, strategy);
+            if (strategy == ExperimentalSpikeScoring.Strategy.Current)
+                Assert.Equal(result.Suggestions.Select(item => item.Id), ranked.Select(item => item.Id));
+            var top = ranked.Take(1000).ToArray();
+            _output.WriteLine($"Experimental {strategy}: freeze rank={Array.IndexOf(ranked, freeze) + 1}; trip rank={Array.IndexOf(ranked, trip) + 1}; top 1000 spikes={top.Count(item => item.AnomalyType == AnomalyType.Spike)}; flatlines={top.Count(item => item.AnomalyType == AnomalyType.Flatline)}; dropouts={top.Count(item => item.AnomalyType == AnomalyType.Dropout)}");
+        }
+        foreach (var (label, suggestions) in new[] { ("all", result.Suggestions), ("top 1000", defaultResult.Suggestions), ("top 100", uiLimitResult.Suggestions) })
+        {
+            _output.WriteLine($"{label} by type: {string.Join(", ", suggestions.GroupBy(item => item.AnomalyType).OrderByDescending(group => group.Count()).Select(group => $"{group.Key}={group.Count()}"))}");
+            _output.WriteLine($"{label} by channel/type: {string.Join(", ", suggestions.GroupBy(item => (item.ChannelName, item.AnomalyType)).OrderByDescending(group => group.Count()).ThenBy(group => group.Key.ChannelName, StringComparer.Ordinal).Take(10).Select(group => $"{group.Key.ChannelName}/{group.Key.AnomalyType}={group.Count()}"))}");
+        }
+        var cutoff = defaultResult.Suggestions[^1];
+        _output.WriteLine($"Default cutoff: {cutoff.ChannelName} {cutoff.AnomalyType}; severity={cutoff.SeverityScore:R}; confidence={cutoff.Confidence:R}");
+        var spikes = defaultResult.Suggestions.Select(item => item.Evidence).OfType<SpikeEvidence>().ToArray();
+        _output.WriteLine($"Top 1000 spikes with zero pooled MAD={spikes.Count(item => item.MedianAbsoluteDeviation == 0)}; zero MAD on either side={spikes.Count(item => item.BeforeBaseline.MedianAbsoluteDeviation == 0 || item.AfterBaseline.MedianAbsoluteDeviation == 0)}");
+        foreach (var channelName in new[] { "Biocide_Rate_gpm", "Dry_Oxidizer_Breaker_Rate_lb_min", "Scale_Inhibitor_Rate_gpm", "Fluid_pH" })
+        {
+            var example = defaultResult.Suggestions.FirstOrDefault(item => item.ChannelName == channelName && item.AnomalyType == AnomalyType.Spike);
+            if (example is not null)
+                _output.WriteLine($"Example {channelName}: severity={example.SeverityScore:R}, evidence={example.Evidence}");
+        }
         _output.WriteLine($"ANOM-05 pressure: {initialPressure:F2} at 8520, {elevatedPressure:F2} at 8610");
         _output.WriteLine($"Samples={result.SamplesAnalyzed}; channels={result.NumericChannelsAnalyzed}; total={result.TotalSuggestionCount}; returned={result.Suggestions.Count}; truncated={result.Truncated}");
         foreach (var (name, start, end, channels) in new[]
