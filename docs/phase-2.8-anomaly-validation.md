@@ -109,7 +109,32 @@ The synthetic fixtures contain 360 samples: small +0.01 fluctuations every 31 sa
 
 Both alternatives would bring the freeze into the top 1,000 in this offline re-ranking, but neither into the inspector's top 100. Threshold fallback loses amplitude ordering among zero-MAD spikes, so a genuine spike can be displaced by small fluctuations. Relative 1% is sensitive to arbitrary baseline offsets: the same +/-1 signal has score approximately 1 at offset zero but 0.5 at offset +/-100; near zero, even small deviations saturate. Neither has been calibrated across independent recordings or tested as a production streaming/bounded retention implementation. The tests verify repeated-scan ordering for these synthetic fixtures, but do not establish production performance of either alternative.
 
-**Decision:** do not change production scoring or retention based on this evidence. Treat the observed imbalance as an unresolved integration risk; evaluate noise/quantization-aware alternatives across independent signal types and mixed anomaly-heavy recordings, including small genuine spikes and the inspector limit. Consider an explicit way to inspect omitted findings or a validated diversity-aware alternative, but measure its impact: simple channel/type quotas can hide genuinely important clusters. Any production change must preserve determinism, bounded memory and detection capabilities and be followed by quality and performance benchmarks.
+### Mixed-anomaly retention stress fixtures
+
+`MixedAnomalyRetentionTests` independently synthesizes two deterministic 7,000-row, nine-channel recordings, separate from the fracturing data. They share a generator and deliberately contain dense, regularly spaced, one-quantum background fluctuations: these are stress scenarios, not representative production prevalence. Each has five injected channel-scoped episodes (zero-based inclusive sequences):
+
+| Label | Scenario 0 | Scenario 1 | Matching tolerance |
+|---|---:|---:|---:|
+| Small quantized spike | 1300, -0.02 from 100 | 1500, +0.02 from 100 | 0 samples |
+| Analog spike | 2200, +0.5 around 30 | 2400, -0.5 around 30 | 0 samples |
+| Freeze | 3000-3149 | 3200-3279 | 2 samples |
+| Channel dropout | 3900-3919 | 4100-4139 | 0 samples |
+| Upward / downward step | 4800 | 5000 | 8 samples |
+
+Both include four additional quantized channels with one-tick fluctuations every 23 or 26-29 samples. The analog channels use sine/cosine backgrounds. The test verifies the injected values, detection of all five labels in an untruncated Balanced scan, repeated deterministic ordering, and that actual bounded scans at 100 and 1,000 return the corresponding prefix of the full current ranking. Each label matches at most one same-channel, same-type suggestion overlapping its interval or within its stated tolerance; a suggestion is consumed at most once. The experimental scores are offline re-rankings of the complete current candidate set, not actual bounded scans under alternate implementations.
+
+| Scenario | Suggestions | Ranking | Labels in top 100 | Labels in top 1,000 | Small spike rank |
+|---|---:|---|---:|---:|---:|
+| 0 | 1,444 | Current | 0/5 | 0/5 | 1,215 |
+| 0 | 1,444 | Threshold fallback | 4/5 | 5/5 | 270 |
+| 0 | 1,444 | Relative 1% | 4/5 | 4/5 | 1,219 |
+| 1 | 1,246 | Current | 0/5 | 0/5 | 1,017 |
+| 1 | 1,246 | Threshold fallback | 4/5 | 5/5 | 269 |
+| 1 | 1,246 | Relative 1% | 4/5 | 4/5 | 1,021 |
+
+Under Current, all five were detected but ranked below 1,000 in both scenarios. Both alternatives put the analog spike, freeze, dropout and step in the top four; neither retained the small spike in the top 100. Relative 1% also omitted it from the top 1,000. Suggestions not matching the five injections are counted as unmatched, not necessarily false positives; the generated fluctuations are themselves statistically unusual. The comparisons do not measure true fault precision or performance and cannot generalize from these related, deliberately crowded recordings.
+
+**Decision:** do not change production scoring or retention based on these experiments alone. The tests strengthen evidence of a visibility risk but the candidate rankings still lose labeled spikes in some circumstances. Before Phase 3 sign-off, decide whether to offer access to omitted findings or develop and validate a better ranking; do not silently treat truncation as an absence of anomalies. Additional independent signal families and less artificially repetitive backgrounds are needed. Any production change must preserve determinism, bounded memory and detection capabilities and be followed by quality and performance benchmarks.
 
 ### Sustained-rise investigation
 
