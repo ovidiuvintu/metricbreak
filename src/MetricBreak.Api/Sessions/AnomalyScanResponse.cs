@@ -11,7 +11,14 @@ public sealed record AnomalyScanResponse(
     IReadOnlyList<AnomalySuggestionResponse> Suggestions,
     long TotalSuggestionCount,
     double? MaximumSeverity,
-    bool Truncated);
+    bool Truncated,
+    long EligibleSuggestionCount,
+    long OmittedSuggestionCount,
+    IReadOnlyList<AnomalyTypeCountResponse> CountsByType,
+    long RecordingLevelSuggestionCount,
+    long ReturnedRecordingLevelSuggestionCount);
+
+public sealed record AnomalyTypeCountResponse(string Type, long EligibleCount, long ReturnedCount);
 
 public sealed record AnomalySuggestionResponse(
     string Id,
@@ -65,6 +72,12 @@ public static class AnomalyScanResponseMapper
                 suggestion.SuggestedBreakpoint)).ToArray(),
             result.TotalSuggestionCount,
             result.MaximumSeverity,
-            result.Truncated);
+            result.Truncated,
+            result.EligibleSuggestionCount,
+            result.OmittedSuggestionCount,
+            Enum.GetValues<AnomalyType>().Select(type => new AnomalyTypeCountResponse(type.ToString(),
+                result.EligibleCountsByType[type], result.ReturnedCountsByType[type])).ToArray(),
+            result.RecordingLevelSuggestionCount,
+            result.ReturnedRecordingLevelSuggestionCount);
     }
 }

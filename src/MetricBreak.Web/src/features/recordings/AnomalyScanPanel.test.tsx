@@ -13,7 +13,7 @@ vi.mock("./replayApi", () => ({
 
 const result: AnomalyScanResult = {
   recordingId: "recording-1",
-  algorithmVersion: "2.1.0",
+  algorithmVersion: "2.2.0",
   sensitivity: "Balanced",
   samplesAnalyzed: 100,
   numericChannelsAnalyzed: 2,
@@ -40,6 +40,16 @@ const result: AnomalyScanResult = {
   totalSuggestionCount: 2,
   maximumSeverity: 0.95,
   truncated: true,
+  eligibleSuggestionCount: 2,
+  omittedSuggestionCount: 1,
+  countsByType: [
+    { type: "Spike", eligibleCount: 2, returnedCount: 1 },
+    { type: "Flatline", eligibleCount: 0, returnedCount: 0 },
+    { type: "StepChange", eligibleCount: 0, returnedCount: 0 },
+    { type: "Dropout", eligibleCount: 0, returnedCount: 0 },
+  ],
+  recordingLevelSuggestionCount: 0,
+  returnedRecordingLevelSuggestionCount: 0,
 };
 
 const scanAnomalies = vi.mocked(replayApi.scanAnomalies);
@@ -61,17 +71,33 @@ describe("AnomalyScanPanel", () => {
 
     expect(await screen.findByText("Pressure: AboveBaseline spike; peak 50 psi.")).toBeInTheDocument();
     expect(screen.getByText(/Showing 1 of 2 findings/)).toBeInTheDocument();
+    expect(screen.getByText(/Spike: 2 detected, 1 returned/)).toBeInTheDocument();
     expect(screen.getByText(/Samples 10–12/)).toBeInTheDocument();
     expect(screen.getByText(/1 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText(/3 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText("Optional proposal: ConditionalBreakpoint")).toBeInTheDocument();
-    expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal));
+    expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined);
 
     await user.click(screen.getByRole("button", { name: "Jump to sample 11" }));
     expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11);
 
     await user.click(screen.getByText("Evidence · SpikeEvidence"));
     expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
+  });
+
+  it("rescans by type and identifies an empty filtered result", async () => {
+    const user = userEvent.setup();
+    scanAnomalies.mockResolvedValue({ ...result, suggestions: [], totalSuggestionCount: 0,
+      eligibleSuggestionCount: 0, omittedSuggestionCount: 0, maximumSeverity: null, truncated: false,
+      countsByType: result.countsByType.map((count) => ({ ...count, eligibleCount: 0, returnedCount: 0 })) });
+    render(<AnomalyScanPanel sessionId="session-filter" onJumpToSample={vi.fn()} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Anomaly type" }));
+    await user.click(screen.getByRole("option", { name: "Flatline" }));
+    await user.click(screen.getByRole("button", { name: "Scan recording" }));
+
+    expect(await screen.findByText("No candidates match the selected anomaly type.")).toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenCalledWith("session-filter", "Balanced", 100, expect.any(AbortSignal), "Flatline");
   });
 
   it("explains step-change evidence and keeps the raw JSON available", async () => {
@@ -108,7 +134,7 @@ describe("AnomalyScanPanel", () => {
 
     expect(screen.getByText(/baseline changed downward, from 150 to 0 \(-100%\)/)).toBeInTheDocument();
     expect(screen.getByText(/sample 1,800.*8 more samples.*sample 1,819, 19 seconds later/)).toBeInTheDocument();
-    expect(screen.getByText(/small numerical floor is used; this very large value is not a probability or confidence score/)).toBeInTheDocument();
+    expect(screen.getByText(/detection uses a small numerical floor.*Ranking uses the threshold-reference severity and reduced heuristic confidence.*neither is a probability/)).toBeInTheDocument();
     await user.click(screen.getByText("Raw evidence (JSON)"));
     expect(screen.getByText(/"normalizedDeviation": 1000000000000/)).toBeInTheDocument();
   });

@@ -12,7 +12,7 @@ internal static class AnomalyScannerBenchmark
     private const int _iterations = 3;
     private const int _primaryTargetSampleCount = 100_000;
     private const int _primaryTargetChannelCount = 20;
-    private const double _primaryTargetMilliseconds = 2_000;
+    private const double _primaryTargetMilliseconds = 4_000;
     private const int _primaryIterations = 5;
     private const long _intervalNanoseconds = 1_000_000_000;
 

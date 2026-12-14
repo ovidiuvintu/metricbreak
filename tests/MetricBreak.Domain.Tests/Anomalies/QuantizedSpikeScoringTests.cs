@@ -12,6 +12,28 @@ public sealed class QuantizedSpikeScoringTests
 
     public QuantizedSpikeScoringTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
 
+    [Fact]
+    public void ZeroMadEvidenceDoesNotTurnNumericalFloorsIntoSeverityOrConfidence()
+    {
+        var timestamp = new TelemetryTimestamp(1);
+        var baseline = new SpikeBaselineEvidence(0, 0, 16);
+        var spike = new SpikeEvidence(Channel.Id, 10, timestamp, 10, timestamp, 10, timestamp,
+            0.001, 0, 0, 0.001, null, SpikeDirection.AboveBaseline, 32, 3.5, baseline, baseline);
+        var options = new AnomalyScanOptions();
+        var (spikeSeverity, spikeConfidence) = AnomalyScorer.Score(spike, options);
+        Assert.Equal(0.5, spikeSeverity);
+        Assert.InRange(spikeConfidence, 0, 0.5);
+
+        var step = new StepChangeEvidence(Channel.Id, 10, timestamp, 18, timestamp, 0, 0.001,
+            0, 0, 0.001, null, double.MaxValue, StepChangeDirection.Upward, 12, 8,
+            8_000_000_000, 4);
+        var (stepSeverity, stepConfidence) = AnomalyScorer.Score(step, options);
+        Assert.Equal(0.4375, stepSeverity);
+        Assert.InRange(stepConfidence, 0, 0.65);
+        Assert.True(double.IsFinite(stepSeverity));
+        Assert.True(double.IsFinite(stepConfidence));
+    }
+
     [Theory]
     [InlineData(0, 1, 1)]
     [InlineData(100, 1, 1)]

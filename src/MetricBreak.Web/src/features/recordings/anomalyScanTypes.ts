@@ -1,4 +1,5 @@
 export type AnomalySensitivity = "Conservative" | "Balanced" | "Sensitive";
+export type AnomalyType = "Spike" | "Flatline" | "StepChange" | "Dropout";
 
 export interface AnomalySuggestion {
   id: string;
@@ -31,4 +32,9 @@ export interface AnomalyScanResult {
   totalSuggestionCount: number;
   maximumSeverity: number | null;
   truncated: boolean;
+  eligibleSuggestionCount: number;
+  omittedSuggestionCount: number;
+  countsByType: { type: AnomalyType; eligibleCount: number; returnedCount: number }[];
+  recordingLevelSuggestionCount: number;
+  returnedRecordingLevelSuggestionCount: number;
 }

@@ -49,6 +49,13 @@ public sealed class AnomalyScanEndpointTests
             Assert.True(totalCount >= returnedCount);
             Assert.Equal(totalCount > returnedCount, truncated);
             Assert.True(returnedCount <= 1000);
+            Assert.Equal(totalCount, scan.GetProperty("eligibleSuggestionCount").GetInt64());
+            Assert.Equal(totalCount - returnedCount, scan.GetProperty("omittedSuggestionCount").GetInt64());
+            var typeCounts = scan.GetProperty("countsByType").EnumerateArray().ToArray();
+            Assert.Equal(totalCount, typeCounts.Sum(item => item.GetProperty("eligibleCount").GetInt64()));
+            Assert.Equal(returnedCount, typeCounts.Sum(item => item.GetProperty("returnedCount").GetInt64()));
+            Assert.True(scan.GetProperty("recordingLevelSuggestionCount").GetInt64() >=
+                scan.GetProperty("returnedRecordingLevelSuggestionCount").GetInt64());
             if (truncated)
                 Assert.True(scan.GetProperty("maximumSeverity").GetDouble() >= 0);
 
@@ -70,6 +77,21 @@ public sealed class AnomalyScanEndpointTests
                 if (breakpoint.ValueKind == JsonValueKind.Object)
                     Assert.NotEmpty(breakpoint.EnumerateObject());
             }
+
+            var wellhead = Assert.Single(imported.Channels, channel => channel.Name == "Wellhead_Pressure_psi");
+            using var filteredResponse = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/anomaly-scan", new
+            {
+                anomalyType = "Flatline",
+                channelId = wellhead.Id,
+                maximumSuggestions = 100,
+            });
+            Assert.Equal(HttpStatusCode.OK, filteredResponse.StatusCode);
+            using var filteredJson = await JsonDocument.ParseAsync(await filteredResponse.Content.ReadAsStreamAsync());
+            Assert.Contains(filteredJson.RootElement.GetProperty("suggestions").EnumerateArray(), item =>
+                item.GetProperty("channelId").GetGuid() == wellhead.Id &&
+                item.GetProperty("startSequence").GetInt64() <= 2520 && item.GetProperty("endSequence").GetInt64() >= 2669);
+            using var unknownChannel = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/anomaly-scan", new { channelId = Guid.NewGuid() });
+            Assert.Equal(HttpStatusCode.BadRequest, unknownChannel.StatusCode);
 
             using var stateAfter = await client.GetAsync($"/api/sessions/{sessionId}");
             Assert.Equal(HttpStatusCode.OK, stateAfter.StatusCode);
@@ -103,6 +125,9 @@ public sealed class AnomalyScanEndpointTests
             maximumSuggestions = 0,
         });
         Assert.Equal(HttpStatusCode.BadRequest, invalidLimit.StatusCode);
+
+        using var invalidType = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/anomaly-scan", new { anomalyType = "999" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidType.StatusCode);
     }
 
     private static string FindRepositoryRoot()

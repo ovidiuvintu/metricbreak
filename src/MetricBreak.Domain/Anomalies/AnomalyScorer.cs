@@ -21,13 +21,14 @@ public static class AnomalyScorer
 
     private static (double, double) ScoreSpike(SpikeEvidence evidence, AnomalyScanOptions options)
     {
-        var strength = evidence.ModifiedZScore is double z
-            ? Math.Abs(z)
-            : Ratio(evidence.AbsoluteDeviation, ScaleFloor(evidence.BaselineMedian));
+        var degenerateBaseline = evidence.ModifiedZScore is null;
+        var strength = degenerateBaseline
+            ? options.RobustZScoreThreshold
+            : Math.Abs(evidence.ModifiedZScore!.Value);
         var severity = SaturatingScore(strength, options.RobustZScoreThreshold);
         var confidence = evidence.BaselineSampleCount /
             (double)(evidence.BaselineSampleCount + options.SpikeMinimumBaselineSamplesPerSide * 2);
-        return (severity, Clamp(confidence * 0.9));
+        return (severity, Clamp(confidence * (degenerateBaseline ? 0.5 : 0.9)));
     }
 
     private static (double, double) ScoreFlatline(FlatlineEvidence evidence, AnomalyScanOptions options)
@@ -40,10 +41,18 @@ public static class AnomalyScorer
 
     private static (double, double) ScoreStep(StepChangeEvidence evidence, AnomalyScanOptions options)
     {
-        var severity = SaturatingScore(evidence.NormalizedDeviation, options.StepChangeDeviationThreshold);
-        var confirmation = evidence.PersistenceSampleCount /
+        var degenerateBaseline = evidence.PreviousMedianAbsoluteDeviation == 0 &&
+            evidence.NewMedianAbsoluteDeviation == 0;
+        var strength = degenerateBaseline
+            ? options.StepChangeDeviationThreshold
+            : evidence.NormalizedDeviation;
+        var persistence = evidence.PersistenceSampleCount /
             (double)(evidence.PersistenceSampleCount + options.StepChangePersistenceSamples);
-        return (severity, Clamp(0.5 + confirmation * 0.5));
+        var severity = SaturatingScore(strength, options.StepChangeDeviationThreshold) * (0.75 + persistence * 0.25);
+        var confidence = 0.5 + persistence * 0.5;
+        if (degenerateBaseline)
+            confidence *= 0.65;
+        return (Clamp(severity), Clamp(confidence));
     }
 
     private static (double, double) ScoreChannelDropout(ChannelDropoutEvidence evidence)
@@ -80,6 +89,5 @@ public static class AnomalyScorer
         return double.IsFinite(ratio) ? ratio : double.MaxValue;
     }
 
-    private static double ScaleFloor(double value) => Math.Max(Math.Abs(value) * 1e-9, 1e-12);
     private static double Clamp(double value) => Math.Clamp(value, 0, 1);
 }

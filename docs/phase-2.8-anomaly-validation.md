@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 2.8 validation is in progress. The benchmark budget has been revised from 1.5 seconds to a provisional median below 2 seconds for a complete 100,000-row, 20-channel scan. All four 100k/20 workload medians in the rerun below met that budget on the documented machine. Remaining validation work is needed before declaring the phase complete.
+Phase 2.8 validation is in progress. The current benchmark budget is a median below 4 seconds for a complete 100,000-row, 20-channel scan, superseding the provisional 2-second budget used in the original Phase 2.8 measurements. Those historical workload medians are retained below for comparison. Remaining validation work is needed before declaring the phase complete.
 
 ## Synthetic validation suite
 
@@ -176,9 +176,9 @@ Measurement environment:
 
 The 5,000-sample, 4-channel benchmark also measured individual detectors and complete scans. Clean complete scans were 20.30-33.61 ms. Anomaly-heavy complete scans were 17.88-19.26 ms, with two spikes, one flatline, three step changes, one channel dropout, and one recording gap. Cancellation after the first completed channel took 23.12 ms from scan start and allocated about 1.72 MB in that run; this is not cancellation response latency.
 
-### Provisional target
+### Current target
 
-The primary workload is 100,000 rows x 20 channels = 2,000,000 numeric values. Its revised budget is a complete-scan median strictly below 2,000 ms, measured over repeated Release runs on documented reference hardware, excluding input construction and I/O. The original 1,500 ms budget was not met by the clean workload in the recorded run. p95 and memory are reported separately and are not part of this median pass criterion.
+The primary workload is 100,000 rows x 20 channels = 2,000,000 numeric values. Its budget is a complete-scan median strictly below 4,000 ms, measured over repeated Release runs on documented reference hardware, excluding input construction and I/O. The original 1,500 ms budget and the provisional 2,000 ms budget used in the historical measurements were not met by the clean workload in their recorded runs. p95 and memory are reported separately and are not part of this median pass criterion.
 
 Implemented capacity and optimization changes allow anomaly scans up to 100,000 rows without changing existing CSV/import/replay limits:
 

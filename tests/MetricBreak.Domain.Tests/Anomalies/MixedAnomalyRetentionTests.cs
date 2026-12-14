@@ -43,12 +43,20 @@ public sealed class MixedAnomalyRetentionTests
         Assert.Equal(full.Suggestions.Select(item => item.SeverityScore), repeated.Suggestions.Select(item => item.SeverityScore));
         Assert.Equal(fixture.Episodes.Count, Match(fixture.Episodes, full.Suggestions).Count);
 
-        foreach (var limit in new[] { 100, 1000 })
+        foreach (var limit in new[] { 1, 2, 100, 1000 })
         {
             var bounded = scanner.Scan(fixture.Reader, fixture.Channels, new AnomalyScanOptions(maximumSuggestions: limit));
             Assert.True(bounded.Truncated);
+            Assert.InRange(bounded.Suggestions.Count, 1, limit);
             Assert.Equal(full.TotalSuggestionCount, bounded.TotalSuggestionCount);
-            Assert.Equal(full.Suggestions.Take(limit).Select(item => item.Id), bounded.Suggestions.Select(item => item.Id));
+            var globalLeaders = full.Suggestions.Take((limit + 1) / 2).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            var allIds = full.Suggestions.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            Assert.All(bounded.Suggestions, item => Assert.Contains(item.Id, allIds));
+            Assert.All(globalLeaders, id => Assert.Contains(bounded.Suggestions, item => item.Id == id));
+            if (limit >= 100)
+                Assert.True(bounded.Suggestions.Select(item => item.AnomalyType).Distinct().Count() >= 3);
+            Assert.Equal(bounded.Suggestions.Select(item => item.Id), scanner.Scan(fixture.Reader, fixture.Channels,
+                new AnomalyScanOptions(maximumSuggestions: limit)).Suggestions.Select(item => item.Id));
         }
 
         _output.WriteLine($"Scenario={scenario}; total={full.TotalSuggestionCount}; labels={fixture.Episodes.Count}");

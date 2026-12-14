@@ -64,6 +64,10 @@ public sealed class AnomalyScannerTests
 
         Assert.True(first.Truncated);
         Assert.True(first.TotalSuggestionCount > first.Suggestions.Count);
+        Assert.Equal(first.TotalSuggestionCount, first.EligibleSuggestionCount);
+        Assert.Equal(first.TotalSuggestionCount - first.Suggestions.Count, first.OmittedSuggestionCount);
+        Assert.Equal(first.TotalSuggestionCount, first.EligibleCountsByType.Values.Sum());
+        Assert.Equal(first.Suggestions.Count, first.ReturnedCountsByType.Values.Sum());
         Assert.Equal(first.TotalSuggestionCount, second.TotalSuggestionCount);
         Assert.Equal(first.MaximumSeverity, second.MaximumSeverity);
         Assert.Equal(first.Suggestions.Select(static suggestion => suggestion.Id),
@@ -73,6 +77,38 @@ public sealed class AnomalyScannerTests
             .ThenByDescending(static suggestion => suggestion.Confidence)
             .ThenBy(static suggestion => suggestion.StartSequence)
             .Select(static suggestion => suggestion.Id), first.Suggestions.Select(static suggestion => suggestion.Id));
+    }
+
+    [Fact]
+    public void FiltersAreAppliedBeforeLimitAndPreserveSuggestionIdentities()
+    {
+        var other = new ChannelDefinition(Guid.Parse("9d8d7667-d7e0-40f3-aa08-0596593b2dbd"), "Other", null);
+        var samples = Enumerable.Range(0, 180).Select(index => new TelemetrySample(index,
+            new TelemetryTimestamp(index * 1_000_000_000L), new Dictionary<Guid, double?>
+            {
+                [_pressure.Id] = index % 6 == 0 ? null : index % 3,
+                [other.Id] = index % 8 == 0 ? null : index % 4,
+            })).ToArray();
+        var reader = new InMemoryTelemetryReader(_recordingId, samples);
+        var scanner = new AnomalyScanner();
+        var all = scanner.Scan(reader, [_pressure, other], new AnomalyScanOptions(maximumSuggestions: 1000));
+        var global = scanner.Scan(reader, [_pressure, other], new AnomalyScanOptions(maximumSuggestions: 1));
+        var channelId = global.Suggestions[0].ChannelId == _pressure.Id ? other.Id : _pressure.Id;
+        var expected = all.Suggestions.Where(item => item.ChannelId == channelId && item.AnomalyType == AnomalyType.Dropout).ToArray();
+        Assert.True(expected.Length > 1);
+
+        var filtered = scanner.Scan(reader, [_pressure, other],
+            new AnomalyScanOptions(maximumSuggestions: 1, anomalyType: AnomalyType.Dropout, channelId: channelId));
+        Assert.True(filtered.Truncated);
+        Assert.Equal(expected.Length, filtered.TotalSuggestionCount);
+        Assert.Equal(expected[0].Id, Assert.Single(filtered.Suggestions).Id);
+        Assert.DoesNotContain(global.Suggestions, item => item.Id == filtered.Suggestions[0].Id);
+        var empty = scanner.Scan(reader, [_pressure, other], new AnomalyScanOptions(anomalyType: AnomalyType.Flatline));
+        Assert.Empty(empty.Suggestions);
+        Assert.Equal(0, empty.TotalSuggestionCount);
+        Assert.Throws<ArgumentException>(() => scanner.Scan(reader, [_pressure], new AnomalyScanOptions(channelId: other.Id)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnomalyScanOptions(anomalyType: (AnomalyType)999));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnomalyScanOptions(channelId: Guid.Empty));
     }
 
     [Fact]
