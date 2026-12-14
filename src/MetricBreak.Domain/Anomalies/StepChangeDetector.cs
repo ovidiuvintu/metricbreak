@@ -21,18 +21,20 @@ public sealed record StepChangeEvidence(
     double NewMedianAbsoluteDeviation,
     double AbsoluteBaselineDifference,
     double? PercentageDifference,
-    double NormalizedDeviation,
+    double? NormalizedDeviation,
     StepChangeDirection Direction,
     int SamplesPerBaseline,
     int PersistenceSampleCount,
     decimal PersistenceNanoseconds,
-    double DetectionThreshold) : IAnomalyEvidence;
+    double DetectionThreshold,
+    double? StatisticalScale = null,
+    StatisticalScaleMethod ScaleMethod = StatisticalScaleMethod.Unavailable,
+    int ScaleSupportCount = 0) : IAnomalyEvidence;
 
 /// <summary>Detects abrupt changes sustained through a bounded confirmation window.</summary>
 public static class StepChangeDetector
 {
     private const double _madToSigma = 1.4826;
-    private const double _baselineScaleFloor = 1e-12;
 
     public static void DetectChannel(
         ITelemetryReader reader,
@@ -95,12 +97,16 @@ public static class StepChangeDetector
                 continue;
             }
 
-            var noise = Math.Max(oldStats.Mad, newStats.Mad) * _madToSigma;
-            var scaleFloor = Math.Max(Math.Max(Math.Abs(oldStats.Median), Math.Abs(newStats.Median)) * _baselineScaleFloor,
-                Math.Max(Ulp(oldStats.Median), Ulp(newStats.Median)) * 2);
-            var denominator = Math.Max(noise, scaleFloor);
-            var normalized = Normalize(absoluteDifference, denominator);
-            if (normalized <= options.StepChangeDeviationThreshold ||
+            var oldScale = StatisticalScaleResolver.Resolve(oldStats.Median, oldStats.Mad, oldStats.Iqr,
+                window, null);
+            var newScale = StatisticalScaleResolver.Resolve(newStats.Median, newStats.Mad, newStats.Iqr,
+                window, null);
+            var resolvedScale = SelectScale(oldScale, newScale);
+            double? normalized = resolvedScale.Scale is double scale
+                ? Normalize(absoluteDifference, scale)
+                : null;
+            if ((resolvedScale.Method is StatisticalScaleMethod.MedianAbsoluteDeviation or StatisticalScaleMethod.InterquartileRange) &&
+                    normalized is double strength && strength <= options.StepChangeDeviationThreshold ||
                 !IsCompact(before, oldStats.Median, oldStats.Mad, absoluteDifference) ||
                 !IsCompact(after, newStats.Median, newStats.Mad, absoluteDifference) ||
                 !ReadWindow(values, timestamps, sequence + window, persistence, verify, gapLimit, cancellationToken) ||
@@ -121,7 +127,8 @@ public static class StepChangeDetector
                 confirmationIndex, new TelemetryTimestamp(timestamps[confirmationIndex]), oldStats.Median, newStats.Median,
                 oldStats.Mad, newStats.Mad, absoluteDifference, percentage, normalized,
                 baselineDifference > 0 ? StepChangeDirection.Upward : StepChangeDirection.Downward,
-                window, persistence, Math.Max(0, elapsed), options.StepChangeDeviationThreshold));
+                window, persistence, Math.Max(0, elapsed), options.StepChangeDeviationThreshold,
+                resolvedScale.Scale, resolvedScale.Method, resolvedScale.SupportCount));
 
             // Move beyond the confirmed new regime so it cannot produce duplicate reports.
             sequence = confirmationIndex + 1;
@@ -151,15 +158,19 @@ public static class StepChangeDetector
         return true;
     }
 
-    private static (double Median, double Mad) Summarize(double[] values, int count, double[] work)
+    private static (double Median, double Mad, double Iqr) Summarize(double[] values, int count, double[] work)
     {
         Array.Copy(values, work, count);
         Array.Sort(work, 0, count);
         var median = RobustStatistics.MedianSorted(work, count);
+        var iqr = StatisticalScaleResolver.QuantileSorted(work, count, 0.75) -
+            StatisticalScaleResolver.QuantileSorted(work, count, 0.25);
+        if (!double.IsFinite(iqr))
+            iqr = double.MaxValue;
         for (var index = 0; index < count; index++)
             work[index] = Math.Abs(work[index] - median);
         Array.Sort(work, 0, count);
-        return (median, RobustStatistics.MedianSorted(work, count));
+        return (median, RobustStatistics.MedianSorted(work, count), iqr);
     }
 
     private static bool IsCompact(double[] values, double median, double mad, double shift)
@@ -186,10 +197,27 @@ public static class StepChangeDetector
 
     private static double SafeDifference(double left, double right) => left - right;
 
-    private static double Normalize(double difference, double denominator)
+    private static double Normalize(double difference, double scale)
     {
-        var normalized = difference / denominator;
+        var normalized = difference / scale;
         return double.IsFinite(normalized) ? normalized : double.MaxValue;
+    }
+
+    private static StatisticalScaleResolution SelectScale(
+        StatisticalScaleResolution first,
+        StatisticalScaleResolution second)
+    {
+        var firstIsLocal = first.Method is StatisticalScaleMethod.MedianAbsoluteDeviation or
+            StatisticalScaleMethod.InterquartileRange;
+        var secondIsLocal = second.Method is StatisticalScaleMethod.MedianAbsoluteDeviation or
+            StatisticalScaleMethod.InterquartileRange;
+        if (firstIsLocal && secondIsLocal)
+            return first.Scale >= second.Scale ? first : second;
+        if (firstIsLocal)
+            return first;
+        if (secondIsLocal)
+            return second;
+        return first.Scale is not null ? first : second;
     }
 
     private static double? SafePercentage(double difference, double baseline)
@@ -201,12 +229,4 @@ public static class StepChangeDetector
         return double.IsFinite(ratio) ? ratio : null;
     }
 
-    private static double Ulp(double value)
-    {
-        if (!double.IsFinite(value))
-            return double.MaxValue;
-        var next = value >= 0 ? Math.BitIncrement(value) : Math.BitDecrement(value);
-        var difference = Math.Abs(next - value);
-        return double.IsFinite(difference) ? difference : double.MaxValue;
-    }
 }

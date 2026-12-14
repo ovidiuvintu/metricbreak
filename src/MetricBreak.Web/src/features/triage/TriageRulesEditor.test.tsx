@@ -75,6 +75,20 @@ describe("TriageRulesEditor channel condition", () => {
       expect.objectContaining({ kind: "Condition", channelName: "Treating_Pressure_psi" }),
     ]);
   });
+
+  it("uses the frozen-signal label for the flatline condition", async () => {
+    const user = userEvent.setup();
+    render(
+      <TriageRulesEditor
+        rules={[{ ...missingRule(), kind: "Condition", channelName: "Pressure" }]}
+        channelNames={["Pressure"]}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Condition Mode" }));
+    expect(screen.getByRole("option", { name: "Frozen signal" })).toBeInTheDocument();
+  });
 });
 
 describe("TriageRulesEditor channel dropdown", () => {

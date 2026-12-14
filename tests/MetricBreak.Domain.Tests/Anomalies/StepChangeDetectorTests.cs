@@ -23,6 +23,8 @@ public sealed class StepChangeDetectorTests
         Assert.Equal(100d * 50 / 11, finding.PercentageDifference!.Value, 10);
         Assert.Equal(StepChangeDirection.Upward, finding.Direction);
         Assert.True(finding.NormalizedDeviation > finding.DetectionThreshold);
+        Assert.Equal(StatisticalScaleMethod.MedianAbsoluteDeviation, finding.ScaleMethod);
+        Assert.True(finding.StatisticalScale > 0);
         Assert.Equal(12, finding.SamplesPerBaseline);
         Assert.Equal(8, finding.PersistenceSampleCount);
         Assert.Equal(19m, finding.PersistenceNanoseconds);
@@ -118,7 +120,9 @@ public sealed class StepChangeDetectorTests
         var values = Enumerable.Range(0, 60).Select(i => (double?)(i < 30 ? -double.MaxValue : double.MaxValue)).ToArray();
         var result = Assert.Single(Detect(Reader(values)));
         Assert.True(double.IsPositiveInfinity(result.AbsoluteBaselineDifference));
-        Assert.Equal(double.MaxValue, result.NormalizedDeviation);
+        Assert.Null(result.NormalizedDeviation);
+        Assert.Null(result.StatisticalScale);
+        Assert.Equal(StatisticalScaleMethod.Unavailable, result.ScaleMethod);
         Assert.Empty(Detect(Reader([1, 2, 3, 100, 100, 100])));
     }
 

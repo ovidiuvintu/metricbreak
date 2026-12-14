@@ -5,7 +5,7 @@ namespace MetricBreak.Domain.Anomalies;
 /// <summary>Runs deterministic profiling and detector passes without modifying the recording.</summary>
 public sealed class AnomalyScanner
 {
-    public const string CurrentAlgorithmVersion = "2.2.0";
+    public const string CurrentAlgorithmVersion = "2.3.0";
 
     public AnomalyScanResult Scan(
         ITelemetryReader reader,
@@ -130,7 +130,7 @@ public sealed class AnomalyScanner
                     evidence.StartSequence, evidence.EndSequence, evidence.PeakSequence,
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.PeakTimestamp,
                     evidence, () => FormattableString.Invariant($"{channel.Name}: {evidence.Direction} spike; peak {evidence.PeakValue:G6}{UnitSuffix(channel)}.")),
-                cadence, cancellationToken);
+                cadence, cancellationToken, statistics[channel.Id]);
             if (options.AnomalyType is null or AnomalyType.Flatline)
                 FlatlineDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Flatline,

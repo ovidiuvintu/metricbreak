@@ -49,6 +49,9 @@ internal static class AnomalyScannerBenchmark
                      ("typical-primary", _primaryTargetSampleCount, _primaryTargetChannelCount, 0.01, 1),
                      ("anomaly-heavy-primary", _primaryTargetSampleCount, _primaryTargetChannelCount, 0.03, 2),
                      ("substantial-missing-primary", _primaryTargetSampleCount, _primaryTargetChannelCount, 0.30, 1),
+                     ("quantized-primary", _primaryTargetSampleCount, _primaryTargetChannelCount, 0.0, 3),
+                     ("constant-primary", _primaryTargetSampleCount, _primaryTargetChannelCount, 0.0, 4),
+                     ("near-constant-primary", _primaryTargetSampleCount, _primaryTargetChannelCount, 0.0, 5),
                      ("scalability-larger-supported", RecordingLimits.MaximumAnomalyScanSamples, RecordingLimits.MaximumChannels, 0.02, 1),
                  })
         {
@@ -115,15 +118,32 @@ internal static class AnomalyScannerBenchmark
             var values = new double?[channels.Length];
             for (var channel = 0; channel < channels.Length; channel++)
             {
-                double? value = 100 + channel * 3 + Math.Sin(sequence * 0.013 + channel) * 2;
-                if (anomalyMode >= 1 && channel == 0 && sequence is >= 20_000 and < 20_030)
-                    value = 500;
-                if (anomalyMode >= 1 && channel == 1 && sequence >= 55_000)
-                    value += 40;
-                if (anomalyMode >= 2 && channel == 2 && sequence is >= 70_000 and < 70_060)
-                    value = 250;
-                if (anomalyMode >= 2 && channel == 3 && sequence is 10_000 or 40_000 or 80_000)
-                    value += 300;
+                double? value;
+                if (anomalyMode == 3)
+                {
+                    value = 100 + channel * 3 + (sequence % 31 == 0 ? 0.01 : 0);
+                    if (channel == 0 && sequence == 50_000)
+                        value += 0.03;
+                }
+                else if (anomalyMode is 4 or 5)
+                {
+                    var baseline = 100d + channel * 3;
+                    value = anomalyMode == 4 || sequence % 31 != 0
+                        ? baseline
+                        : Math.BitIncrement(baseline);
+                }
+                else
+                {
+                    value = 100 + channel * 3 + Math.Sin(sequence * 0.013 + channel) * 2;
+                    if (anomalyMode >= 1 && channel == 0 && sequence is >= 20_000 and < 20_030)
+                        value = 500;
+                    if (anomalyMode >= 1 && channel == 1 && sequence >= 55_000)
+                        value += 40;
+                    if (anomalyMode >= 2 && channel == 2 && sequence is >= 70_000 and < 70_060)
+                        value = 250;
+                    if (anomalyMode >= 2 && channel == 3 && sequence is 10_000 or 40_000 or 80_000)
+                        value += 300;
+                }
                 if (random.NextDouble() < missingFraction)
                     value = null;
                 values[channel] = value;
@@ -144,7 +164,9 @@ internal static class AnomalyScannerBenchmark
             channel => ChannelStatisticsProfiler.Profile(reader, channel));
 
         Console.WriteLine("  Primary clean stage measurements (3 iterations):");
-        PrintPrimaryStage("SpikeDetector", () => CountSpikes(reader, channels, options, cadence));
+        PrintPrimaryStage("ChannelStatisticsProfiler", () => channels.Sum(channel =>
+            ChannelStatisticsProfiler.Profile(reader, channel).ValidSampleCount));
+        PrintPrimaryStage("SpikeDetector", () => CountSpikes(reader, channels, options, cadence, statistics));
         PrintPrimaryStage("FlatlineDetector", () => CountFlatlines(reader, channels, options, cadence, statistics));
         PrintPrimaryStage("StepChangeDetector", () => CountStepChanges(reader, channels, options, cadence));
         PrintPrimaryStage("ChannelDropoutDetector", () => CountChannelDropouts(reader, channels));
@@ -197,7 +219,7 @@ internal static class AnomalyScannerBenchmark
 
         for (var iteration = 1; iteration <= _iterations; iteration++)
         {
-            Print(Measure("SpikeDetector", () => CountSpikes(reader, channels, options, cadence)), iteration);
+            Print(Measure("SpikeDetector", () => CountSpikes(reader, channels, options, cadence, statistics)), iteration);
             Print(Measure("FlatlineDetector", () => CountFlatlines(reader, channels, options, cadence, statistics)), iteration);
             Print(Measure("StepChangeDetector", () => CountStepChanges(reader, channels, options, cadence)), iteration);
             Print(Measure("ChannelDropoutDetector", () => CountChannelDropouts(reader, channels)), iteration);
@@ -210,11 +232,13 @@ internal static class AnomalyScannerBenchmark
     }
 
     private static long CountSpikes(ITelemetryReader reader, ChannelDefinition[] channels,
-        AnomalyScanOptions options, RecordingCadenceStatistics cadence)
+        AnomalyScanOptions options, RecordingCadenceStatistics cadence,
+        IReadOnlyDictionary<Guid, ChannelStatistics> statistics)
     {
         var evidence = new List<SpikeEvidence>();
         foreach (var channel in channels)
-            SpikeDetector.DetectChannel(reader, channel, options, evidence.Add, cadence);
+            SpikeDetector.DetectChannel(reader, channel, options, evidence.Add, cadence,
+                statistics: statistics[channel.Id]);
         return evidence.Count;
     }
 

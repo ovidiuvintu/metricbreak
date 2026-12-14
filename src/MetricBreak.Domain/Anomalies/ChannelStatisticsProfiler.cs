@@ -15,6 +15,7 @@ public static class ChannelStatisticsProfiler
 
         var sampleCount = reader.SampleCount;
         var reservoir = new DeterministicSample<double>();
+        var increments = new DeterministicSample<double>();
         long valid = 0, zeros = 0, changes = 0;
         double minimum = 0, maximum = 0, mean = 0;
         double? previous = null;
@@ -46,7 +47,12 @@ public static class ChannelStatisticsProfiler
             if (number == 0)
                 zeros++;
             if (previous is double preceding && preceding != number)
+            {
                 changes++;
+                var increment = Math.Abs(number - preceding);
+                if (double.IsFinite(increment) && increment > 0)
+                    increments.Add(increment);
+            }
             previous = number;
             reservoir.Add(number);
         }
@@ -89,9 +95,38 @@ public static class ChannelStatisticsProfiler
             reservoir.Values[index] = Math.Abs(reservoir.Values[index] - median);
         reservoir.Sort();
         var mad = RobustStatistics.MedianSorted(reservoir.Values, reservoir.Length);
+        var recurringIncrement = FindRecurringIncrement(increments);
         cancellationToken.ThrowIfCancellationRequested();
         return new ChannelStatistics(channel.Id, channel.Name, sampleCount, valid, sampleCount - valid,
             minimum, maximum, mean, deviation, median, mad, zeros, changes, minimum == maximum,
-            valid > DeterministicSample<double>.Capacity);
+            valid > DeterministicSample<double>.Capacity, recurringIncrement.Value,
+            recurringIncrement.SupportCount, increments.Length);
+    }
+
+    private static (double? Value, int SupportCount) FindRecurringIncrement(DeterministicSample<double> increments)
+    {
+        increments.Sort();
+        if (increments.Length < 3)
+            return (null, 0);
+
+        var bestValue = 0d;
+        var bestCount = 0;
+        for (var start = 0; start < increments.Length;)
+        {
+            var end = start + 1;
+            while (end < increments.Length && increments.Values[end] == increments.Values[start])
+                end++;
+            var count = end - start;
+            if (count > bestCount)
+            {
+                bestValue = increments.Values[start];
+                bestCount = count;
+            }
+            start = end;
+        }
+
+        return bestCount >= 3 && bestCount / (double)increments.Length >= 0.2
+            ? (bestValue, bestCount)
+            : (null, 0);
     }
 }

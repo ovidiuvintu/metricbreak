@@ -72,8 +72,20 @@ public sealed class QuantizedSpikeScoringTests
             var labeled = ranked.Where(IsLabeledSpike).ToArray();
             Assert.Equal(2, labeled.Length);
             Assert.Equal(ranked.Select(item => item.Id), ExperimentalSpikeScoring.Rank(repeated.Suggestions, strategy).Select(item => item.Id));
-            Assert.All(labeled, item => Assert.Null(Assert.IsType<SpikeEvidence>(item.Evidence).ModifiedZScore));
+            Assert.All(labeled, item =>
+            {
+                var evidence = Assert.IsType<SpikeEvidence>(item.Evidence);
+                Assert.Null(evidence.ModifiedZScore);
+                Assert.Equal(StatisticalScaleMethod.RecurringIncrement, evidence.ScaleMethod);
+                Assert.True(evidence.StatisticalScale > 0);
+            });
             Assert.All(ranked, item => Assert.InRange(ExperimentalSpikeScoring.Severity(item, strategy), 0, 1));
+            if (strategy == ExperimentalSpikeScoring.Strategy.Current)
+            {
+                var expectedStrength = spikeMagnitude / 0.01;
+                var expectedSeverity = expectedStrength / (expectedStrength + 3.5);
+                Assert.All(labeled, item => Assert.Equal(expectedSeverity, item.SeverityScore, 6));
+            }
             _output.WriteLine($"offset={offset}; scale={scale}; spike={spikeMagnitude}; strategy={strategy}; total={ranked.Length}; labeled-top5={correct}; " +
                 $"labeled-ranks={string.Join(",", labeled.Select(item => Array.IndexOf(ranked, item) + 1))}; " +
                 $"labeled-scores={string.Join(",", labeled.Select(item => ExperimentalSpikeScoring.Severity(item, strategy).ToString("G6")))}");

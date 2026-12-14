@@ -25,7 +25,17 @@ interface AnomalyScanPanelProps {
 
 const sensitivities: AnomalySensitivity[] = ["Conservative", "Balanced", "Sensitive"];
 const anomalyTypes: AnomalyType[] = ["Spike", "Flatline", "StepChange", "Dropout"];
+const anomalyTypeLabels: Readonly<Record<string, string>> = {
+  Spike: "Spike",
+  Flatline: "Frozen signal",
+  StepChange: "Sudden change",
+  Dropout: "Missing data",
+};
 const maximumSuggestions = 100;
+
+function anomalyTypeLabel(type: string): string {
+  return anomalyTypeLabels[type] ?? type;
+}
 
 function formatTimestamp(nanoseconds: number, origin: "Unix" | "Elapsed"): string {
   if (!Number.isFinite(nanoseconds)) return "Unavailable";
@@ -77,7 +87,6 @@ function StepChangeEvidenceExplanation({ evidence }: { evidence: Record<string, 
   const newBaseline = evidenceNumber(evidence, "newBaseline");
   const percentage = evidenceNumber(evidence, "percentageDifference");
   const normalizedDeviation = evidenceNumber(evidence, "normalizedDeviation");
-  const threshold = evidenceNumber(evidence, "detectionThreshold");
   const samplesPerBaseline = evidenceNumber(evidence, "samplesPerBaseline");
   const persistenceCount = evidenceNumber(evidence, "persistenceSampleCount");
   const persistenceNanoseconds = evidenceNumber(evidence, "persistenceNanoseconds");
@@ -85,26 +94,33 @@ function StepChangeEvidenceExplanation({ evidence }: { evidence: Record<string, 
   const confirmationSequence = evidenceNumber(evidence, "confirmationSequence");
   const previousMad = evidenceNumber(evidence, "previousMedianAbsoluteDeviation");
   const newMad = evidenceNumber(evidence, "newMedianAbsoluteDeviation");
-  const direction = evidence.direction === 1 || evidence.direction === "Downward" ? "downward"
-    : evidence.direction === 0 || evidence.direction === "Upward" ? "upward" : "unknown direction";
+  const statisticalScale = evidenceNumber(evidence, "statisticalScale");
+  const scaleMethod = evidence.scaleMethod;
+  const scaleDescription = scaleMethod === "MedianAbsoluteDeviation" ? "recent signal variation"
+    : scaleMethod === "InterquartileRange" ? "middle-range signal variation"
+    : scaleMethod === "RecurringIncrement" ? "repeated signal step"
+    : "available variation data";
+  const direction = evidence.direction === 1 || evidence.direction === "Downward" ? "down"
+    : evidence.direction === 0 || evidence.direction === "Upward" ? "up" : "unknown";
   const elapsedSeconds = persistenceNanoseconds === null ? null : persistenceNanoseconds / 1_000_000_000;
 
   return (
     <Stack spacing={0.5} sx={{ mt: 1 }}>
-      <Typography variant="caption" sx={{ fontWeight: 600 }}>What this evidence means</Typography>
+      <Typography variant="caption" sx={{ fontWeight: 600 }}>About this finding</Typography>
       <Typography variant="caption" color="text.secondary">
-        The baseline changed {direction}, from {formatEvidenceNumber(previousBaseline)} to {formatEvidenceNumber(newBaseline)}
+        The signal level moved {direction}, from {formatEvidenceNumber(previousBaseline)} to {formatEvidenceNumber(newBaseline)}
         {percentage === null ? "." : ` (${formatEvidenceNumber(percentage)}%).`}
       </Typography>
       <Typography variant="caption" color="text.secondary">
-        The detector compared medians from {formatEvidenceNumber(samplesPerBaseline)} samples on each side of the estimated transition at sample {formatEvidenceNumber(transitionSequence)}.
+        The comparison used {formatEvidenceNumber(samplesPerBaseline)} samples on each side of the event location {formatEvidenceNumber(transitionSequence)}.
         It checked {formatEvidenceNumber(persistenceCount)} more samples and confirmed the change at sample {formatEvidenceNumber(confirmationSequence)}
         {elapsedSeconds === null ? "." : `, ${formatEvidenceNumber(elapsedSeconds)} seconds later.`}
       </Typography>
       <Typography variant="caption" color="text.secondary">
-        Median absolute deviation (MAD), a measure of variation around each baseline, was {formatEvidenceNumber(previousMad)} before and {formatEvidenceNumber(newMad)} after.
-        Normalized deviation was {formatEvidenceNumber(normalizedDeviation)} against a threshold of {formatEvidenceNumber(threshold)}.
-        {previousMad === 0 && newMad === 0 ? " With both MADs at zero, detection uses a small numerical floor, so normalized deviation can be very large. Ranking uses the threshold-reference severity and reduced heuristic confidence because statistical variability could not be estimated; neither is a probability." : " This is a relative change measure, not a probability."}
+        Signal variation was {formatEvidenceNumber(previousMad)} before and {formatEvidenceNumber(newMad)} after.
+        {normalizedDeviation === null || statisticalScale === null
+          ? " There was not enough measurable variation to rate this change. It is still shown because it persisted; this is not a failure probability."
+          : ` Change strength was ${formatEvidenceNumber(normalizedDeviation)} relative to ${scaleDescription} (${formatEvidenceNumber(statisticalScale)}). This is a relative measure, not a failure probability.`}
       </Typography>
     </Stack>
   );
@@ -125,10 +141,10 @@ function SuggestionCard({
         <Stack spacing={0.75}>
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
             <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-              {suggestion.channelName ?? "Recording"} · {suggestion.type}
+              {suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-              Severity {(suggestion.severityScore * 100).toFixed(0)}%
+              Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
             </Typography>
           </Stack>
           <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
@@ -142,19 +158,19 @@ function SuggestionCard({
           </Typography>
           <Box>
             <Button size="small" onClick={() => onJumpToSample(suggestion.triggerSequence)}>
-              Jump to sample {suggestion.triggerSequence.toLocaleString()}
+              Go to event location {suggestion.triggerSequence.toLocaleString()}
             </Button>
           </Box>
           <details>
             <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>
-              Evidence · {suggestion.evidenceType}
+              Details
             </summary>
             {suggestion.evidenceType === "StepChangeEvidence" ? (
               <>
                 <StepChangeEvidenceExplanation evidence={suggestion.evidence} />
                 <details>
                   <summary style={{ cursor: "pointer", fontSize: "0.75rem", marginTop: "0.5rem" }}>
-                    Raw evidence (JSON)
+                    Technical details (JSON)
                   </summary>
                   <EvidenceJson evidence={suggestion.evidence} />
                 </details>
@@ -165,7 +181,7 @@ function SuggestionCard({
           </details>
           {suggestion.suggestedBreakpointType && (
             <Typography variant="caption" color="text.secondary">
-              Optional proposal: {suggestion.suggestedBreakpointType}
+              Suggested action: Create breakpoint
             </Typography>
           )}
         </Stack>
@@ -182,32 +198,32 @@ function ScanSummary({ result, filtered, onViewType }: {
   return (
     <Stack spacing={0.75}>
       <Typography variant="caption" color="text.secondary">
-        {result.samplesAnalyzed.toLocaleString()} samples · {result.numericChannelsAnalyzed} numeric channels · {result.algorithmVersion}
+        {result.samplesAnalyzed.toLocaleString()} samples · {result.numericChannelsAnalyzed} channels
       </Typography>
       {result.truncated && (
         <Alert severity="warning" sx={{ py: 0 }}>
-          Showing {result.suggestions.length.toLocaleString()} of {result.totalSuggestionCount.toLocaleString()} findings. Highest severity across all findings: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
+          Showing the first {result.suggestions.length.toLocaleString()} of {result.totalSuggestionCount.toLocaleString()} findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
         </Alert>
       )}
       {!result.truncated && result.suggestions.length === 0 && (
         <Alert severity="info" sx={{ py: 0 }}>
-          {filtered ? "No candidates match the selected anomaly type." : "No candidates found. This does not establish that the recording is healthy."}
+          {filtered ? "No findings match this type." : "No unusual patterns found. This does not establish that the recording is healthy."}
         </Alert>
       )}
       <Typography variant="caption" color="text.secondary">
-        {result.eligibleSuggestionCount.toLocaleString()} eligible findings · {result.suggestions.length.toLocaleString()} returned · {result.omittedSuggestionCount.toLocaleString()} omitted.
-        Scores are heuristic, not probabilities of equipment failure.
+        {result.eligibleSuggestionCount.toLocaleString()} findings found · {result.suggestions.length.toLocaleString()} shown · {result.omittedSuggestionCount.toLocaleString()} not shown.
+        Signal strength is a guide, not a probability of equipment failure.
       </Typography>
       {result.countsByType.some((count) => count.eligibleCount > 0) && (
         <Stack spacing={0.25}>
           {result.countsByType.filter((count) => count.eligibleCount > 0).map((count) => (
             <Stack key={count.type} direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
               <Typography variant="caption" color="text.secondary">
-                {count.type}: {count.eligibleCount.toLocaleString()} detected, {count.returnedCount.toLocaleString()} returned
+                {anomalyTypeLabel(count.type)}: {count.eligibleCount.toLocaleString()} found, {count.returnedCount.toLocaleString()} shown
               </Typography>
               {!filtered && (
                 <Button size="small" onClick={() => onViewType(count.type)}>
-                  View {count.type.toLowerCase()} findings
+                  View {anomalyTypeLabel(count.type).toLowerCase()} findings
                 </Button>
               )}
             </Stack>
@@ -216,7 +232,7 @@ function ScanSummary({ result, filtered, onViewType }: {
       )}
       {result.recordingLevelSuggestionCount > 0 && (
         <Typography variant="caption" color="text.secondary">
-          Recording-level findings: {result.returnedRecordingLevelSuggestionCount.toLocaleString()} returned of {result.recordingLevelSuggestionCount.toLocaleString()} detected.
+          Recording-wide findings: {result.returnedRecordingLevelSuggestionCount.toLocaleString()} shown of {result.recordingLevelSuggestionCount.toLocaleString()} found.
         </Typography>
       )}
     </Stack>
@@ -270,9 +286,9 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
 
   return (
     <Stack spacing={1} sx={{ p: 1, minWidth: 0 }}>
-      <Typography variant="subtitle2">Statistical anomaly scan</Typography>
+      <Typography variant="subtitle2">Find anomalies</Typography>
       <Typography variant="caption" color="text.secondary">
-        Scans on demand and shows up to {maximumSuggestions} ranked findings. Replay position and saved data are unchanged.
+        Look for unusual patterns when needed. Up to {maximumSuggestions} findings are shown; replay position and saved data are unchanged.
       </Typography>
       <FormControl size="small" fullWidth>
         <InputLabel id="anomaly-sensitivity-label">Sensitivity</InputLabel>
@@ -287,10 +303,10 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
         </Select>
       </FormControl>
       <FormControl size="small" fullWidth>
-        <InputLabel id="anomaly-type-label">Anomaly type</InputLabel>
+        <InputLabel id="anomaly-type-label">Finding type</InputLabel>
         <Select<AnomalyType | "">
           labelId="anomaly-type-label"
-          label="Anomaly type"
+          label="Finding type"
           value={anomalyType}
           onChange={(event) => {
             const selected = anomalyTypes.find((value) => value === event.target.value);
@@ -298,13 +314,13 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
           }}
           disabled={loading}
         >
-          <MenuItem value="">All types</MenuItem>
-          {anomalyTypes.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
+          <MenuItem value="">All findings</MenuItem>
+          {anomalyTypes.map((value) => <MenuItem key={value} value={value}>{anomalyTypeLabel(value)}</MenuItem>)}
         </Select>
       </FormControl>
       <Stack direction="row" spacing={1}>
         <Button size="small" variant="contained" onClick={() => void handleScan()} disabled={loading}>
-          {loading ? <CircularProgress size={18} color="inherit" aria-label="Scanning recording" /> : "Scan recording"}
+          {loading ? <CircularProgress size={18} color="inherit" aria-label="Finding anomalies" /> : "Find anomalies"}
         </Button>
         {loading && <Button size="small" onClick={handleCancel}>Cancel</Button>}
       </Stack>
@@ -316,7 +332,7 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
             void handleScan(type);
           }} />
           {result.suggestions.length > 0 && (
-            <Box component="ol" aria-label="Anomaly scan results" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
+            <Box component="ol" aria-label="Findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
               {result.suggestions.map((suggestion) => (
                 <SuggestionCard
                   key={suggestion.id}

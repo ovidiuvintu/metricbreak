@@ -58,16 +58,21 @@ public sealed class SpikeDetectorTests
     }
 
     [Fact]
-    public void ZeroMadUsesScaleFloorAndDoesNotDivideByZero()
+    public void ZeroMadPreservesCandidatesWithoutInventingStatisticalStrength()
     {
         var values = Enumerable.Repeat<double?>(100, 100).ToArray();
         values[30] = 100 + 1e-8;
         values[70] = 120;
-        var finding = Assert.Single(Detect(Reader(values)));
-        Assert.Equal(70, finding.PeakSequence);
-        Assert.Equal(0, finding.MedianAbsoluteDeviation);
-        Assert.Null(finding.ModifiedZScore);
-        Assert.Equal(20, finding.AbsoluteDeviation);
+        var findings = Detect(Reader(values));
+        Assert.Equal(new long[] { 30, 70 }, findings.Select(item => item.PeakSequence));
+        Assert.All(findings, finding =>
+        {
+            Assert.Equal(0, finding.MedianAbsoluteDeviation);
+            Assert.Null(finding.ModifiedZScore);
+            Assert.Null(finding.StatisticalScale);
+            Assert.Equal(StatisticalScaleMethod.Unavailable, finding.ScaleMethod);
+        });
+        Assert.Equal(20, findings[1].AbsoluteDeviation);
         Assert.Empty(Detect(Reader(Enumerable.Repeat<double?>(0, 60).ToArray())));
     }
 

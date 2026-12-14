@@ -67,21 +67,21 @@ describe("AnomalyScanPanel", () => {
 
     await user.click(screen.getByRole("combobox", { name: "Sensitivity" }));
     await user.click(screen.getByRole("option", { name: "Sensitive" }));
-    await user.click(screen.getByRole("button", { name: "Scan recording" }));
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
 
-    expect(await screen.findByText("Pressure: AboveBaseline spike; peak 50 psi.")).toBeInTheDocument();
-    expect(screen.getByText(/Showing 1 of 2 findings/)).toBeInTheDocument();
-    expect(screen.getByText(/Spike: 2 detected, 1 returned/)).toBeInTheDocument();
+    expect(await screen.findByText("Pressure · Spike")).toBeInTheDocument();
+    expect(screen.getByText(/Showing the first 1 of 2 findings/)).toBeInTheDocument();
+    expect(screen.getByText(/Spike: 2 found, 1 shown/)).toBeInTheDocument();
     expect(screen.getByText(/Samples 10–12/)).toBeInTheDocument();
     expect(screen.getByText(/1 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText(/3 s elapsed/)).toBeInTheDocument();
-    expect(screen.getByText("Optional proposal: ConditionalBreakpoint")).toBeInTheDocument();
+    expect(screen.getByText("Suggested action: Create breakpoint")).toBeInTheDocument();
     expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined);
 
-    await user.click(screen.getByRole("button", { name: "Jump to sample 11" }));
+    await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
     expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11);
 
-    await user.click(screen.getByText("Evidence · SpikeEvidence"));
+    await user.click(screen.getByText("Details"));
     expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
   });
 
@@ -92,11 +92,11 @@ describe("AnomalyScanPanel", () => {
       countsByType: result.countsByType.map((count) => ({ ...count, eligibleCount: 0, returnedCount: 0 })) });
     render(<AnomalyScanPanel sessionId="session-filter" onJumpToSample={vi.fn()} />);
 
-    await user.click(screen.getByRole("combobox", { name: "Anomaly type" }));
-    await user.click(screen.getByRole("option", { name: "Flatline" }));
-    await user.click(screen.getByRole("button", { name: "Scan recording" }));
+    await user.click(screen.getByRole("combobox", { name: "Finding type" }));
+    await user.click(screen.getByRole("option", { name: "Frozen signal" }));
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
 
-    expect(await screen.findByText("No candidates match the selected anomaly type.")).toBeInTheDocument();
+    expect(await screen.findByText("No findings match this type.")).toBeInTheDocument();
     expect(scanAnomalies).toHaveBeenCalledWith("session-filter", "Balanced", 100, expect.any(AbortSignal), "Flatline");
   });
 
@@ -117,7 +117,9 @@ describe("AnomalyScanPanel", () => {
           previousMedianAbsoluteDeviation: 0,
           newMedianAbsoluteDeviation: 0,
           percentageDifference: -100,
-          normalizedDeviation: 1_000_000_000_000,
+          normalizedDeviation: null,
+          statisticalScale: null,
+          scaleMethod: "Unavailable",
           direction: 1,
           samplesPerBaseline: 12,
           persistenceSampleCount: 8,
@@ -129,14 +131,15 @@ describe("AnomalyScanPanel", () => {
     scanAnomalies.mockResolvedValue(stepChangeResult);
     render(<AnomalyScanPanel sessionId="session-step" onJumpToSample={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Scan recording" }));
-    await user.click(await screen.findByText("Evidence · StepChangeEvidence"));
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+    await user.click(await screen.findByText("Details"));
 
-    expect(screen.getByText(/baseline changed downward, from 150 to 0 \(-100%\)/)).toBeInTheDocument();
-    expect(screen.getByText(/sample 1,800.*8 more samples.*sample 1,819, 19 seconds later/)).toBeInTheDocument();
-    expect(screen.getByText(/detection uses a small numerical floor.*Ranking uses the threshold-reference severity and reduced heuristic confidence.*neither is a probability/)).toBeInTheDocument();
-    await user.click(screen.getByText("Raw evidence (JSON)"));
-    expect(screen.getByText(/"normalizedDeviation": 1000000000000/)).toBeInTheDocument();
+    expect(screen.getByText("Pressure · Sudden change")).toBeInTheDocument();
+    expect(screen.getByText(/signal level moved down, from 150 to 0 \(-100%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/event location 1,800.*8 more samples.*sample 1,819, 19 seconds later/)).toBeInTheDocument();
+    expect(screen.getByText(/not enough measurable variation to rate this change.*still shown because it persisted.*not a failure probability/)).toBeInTheDocument();
+    await user.click(screen.getByText("Technical details (JSON)"));
+    expect(screen.getByText(/"normalizedDeviation": null/)).toBeInTheDocument();
   });
 
   it("cancels the active scan and suppresses its abort error", async () => {
@@ -150,7 +153,7 @@ describe("AnomalyScanPanel", () => {
     });
     render(<AnomalyScanPanel sessionId="session-2" onJumpToSample={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Scan recording" }));
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(signal?.aborted).toBe(true);
@@ -162,7 +165,7 @@ describe("AnomalyScanPanel", () => {
     scanAnomalies.mockRejectedValue(new Error("Replay session not found."));
     render(<AnomalyScanPanel sessionId="missing" onJumpToSample={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Scan recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Find anomalies" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Replay session not found.");
   });
 });

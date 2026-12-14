@@ -28,14 +28,15 @@ public sealed record SpikeEvidence(
     int BaselineSampleCount,
     double DetectionThreshold,
     SpikeBaselineEvidence BeforeBaseline,
-    SpikeBaselineEvidence AfterBaseline) : IAnomalyEvidence;
+    SpikeBaselineEvidence AfterBaseline,
+    double? StatisticalScale = null,
+    StatisticalScaleMethod ScaleMethod = StatisticalScaleMethod.Unavailable,
+    int ScaleSupportCount = 0) : IAnomalyEvidence;
 
 /// <summary>Reports bounded, local spike candidates without producing anomaly suggestions.</summary>
 public static class SpikeDetector
 {
     private const double _modifiedZFactor = 0.6745;
-    private const double _zeroMadRelativeFloor = 1e-9;
-    private const double _zeroMadAbsoluteScale = 1e-12;
 
     public static void DetectChannel(
         ITelemetryReader reader,
@@ -43,7 +44,8 @@ public static class SpikeDetector
         AnomalyScanOptions options,
         Action<SpikeEvidence> report,
         RecordingCadenceStatistics? cadence = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ChannelStatistics? statistics = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(channel);
@@ -52,6 +54,7 @@ public static class SpikeDetector
         if (channel.ValueType != ChannelValueType.Numeric)
             throw new ArgumentException("A numeric channel is required.", nameof(channel));
         cancellationToken.ThrowIfCancellationRequested();
+        statistics ??= ChannelStatisticsProfiler.Profile(reader, channel, cancellationToken);
         cadence ??= RecordingCadenceProfiler.Profile(reader, cancellationToken);
         var interval = cadence.MedianPositiveIntervalNanoseconds;
         if (interval is <= 0 or > ulong.MaxValue)
@@ -100,10 +103,9 @@ public static class SpikeDetector
             var rightStats = Summarize(right, rightCount, work);
             var leftDirection = observed.CompareTo(leftStats.Median);
             var rightDirection = observed.CompareTo(rightStats.Median);
-            var leftStrength = Strength(observed, leftStats);
-            var rightStrength = Strength(observed, rightStats);
             if (leftDirection == 0 || leftDirection != rightDirection ||
-                leftStrength <= options.RobustZScoreThreshold || rightStrength <= options.RobustZScoreThreshold)
+                !ExceedsThreshold(observed, leftStats, options.RobustZScoreThreshold) ||
+                !ExceedsThreshold(observed, rightStats, options.RobustZScoreThreshold))
             {
                 Flush();
                 continue;
@@ -115,7 +117,11 @@ public static class SpikeDetector
             var baseline = Summarize(combined, total, work);
             var direction = leftDirection > 0 ? SpikeDirection.AboveBaseline : SpikeDirection.BelowBaseline;
             var deviation = Math.Abs(observed - baseline.Median);
-            var score = baseline.Mad > 0 && double.IsFinite(baseline.Mad) ? Strength(observed, baseline) : double.NaN;
+            var resolvedScale = StatisticalScaleResolver.Resolve(baseline.Median, baseline.Mad, baseline.Iqr,
+                total, statistics);
+            var score = StatisticalScaleResolver.IsMeaningfulMad(baseline.Median, baseline.Mad)
+                ? Strength(observed, baseline)
+                : double.NaN;
             double? modifiedZ = double.IsFinite(score) ? Math.CopySign(score, leftDirection) : null;
             var before = new SpikeBaselineEvidence(leftStats.Median, leftStats.Mad, leftCount);
             var after = new SpikeBaselineEvidence(rightStats.Median, rightStats.Mad, rightCount);
@@ -130,7 +136,9 @@ public static class SpikeDetector
                     Direction = direction,                    PeakSequence = sequence, PeakTimestamp = sampleTimestamp,
 
                     PeakValue = observed, BaselineMedian = baseline.Median, Mad = baseline.Mad,
-                    Deviation = deviation, Score = modifiedZ, BaselineCount = total, Before = before, After = after };
+                    Deviation = deviation, Score = modifiedZ, BaselineCount = total, Before = before, After = after,
+                    StatisticalScale = resolvedScale.Scale, ScaleMethod = resolvedScale.Method,
+                    ScaleSupportCount = resolvedScale.SupportCount };
                 active = true;
             }
             else if (direction == SpikeDirection.AboveBaseline ? observed > episode.PeakValue : observed < episode.PeakValue)
@@ -143,6 +151,9 @@ public static class SpikeDetector
                 episode.Deviation = deviation;
                 episode.Score = modifiedZ;
                 episode.BaselineCount = total;
+                episode.StatisticalScale = resolvedScale.Scale;
+                episode.ScaleMethod = resolvedScale.Method;
+                episode.ScaleSupportCount = resolvedScale.SupportCount;
                 episode.Before = before;
                 episode.After = after;
             }
@@ -162,7 +173,8 @@ public static class SpikeDetector
                 episode.EndSequence, episode.EndTimestamp, episode.PeakSequence, episode.PeakTimestamp,
                 episode.PeakValue, episode.BaselineMedian, episode.Mad, episode.Deviation,
                 episode.Score, episode.Direction, episode.BaselineCount, options.RobustZScoreThreshold,
-                episode.Before, episode.After));
+                episode.Before, episode.After, episode.StatisticalScale, episode.ScaleMethod,
+                episode.ScaleSupportCount));
             active = false;
         }
     }
@@ -172,9 +184,10 @@ public static class SpikeDetector
         public long StartSequence, EndSequence, PeakSequence;
         public TelemetryTimestamp StartTimestamp, EndTimestamp, PeakTimestamp;
         public double PeakValue, BaselineMedian, Mad, Deviation;
-        public double? Score;
+        public double? Score, StatisticalScale;
+        public StatisticalScaleMethod ScaleMethod;
         public SpikeDirection Direction;
-        public int BaselineCount;
+        public int BaselineCount, ScaleSupportCount;
         public SpikeBaselineEvidence Before, After;
     }
 
@@ -215,30 +228,31 @@ public static class SpikeDetector
         return difference < 0 || (gapLimit.HasValue && difference > gapLimit.Value);
     }
 
-    private static (double Median, double Mad) Summarize(double[] values, int count, double[] work)
+    private static (double Median, double Mad, double Iqr) Summarize(double[] values, int count, double[] work)
     {
         Array.Copy(values, work, count);
         Array.Sort(work, 0, count);
         var median = RobustStatistics.MedianSorted(work, count);
+        var iqr = StatisticalScaleResolver.QuantileSorted(work, count, 0.75) -
+            StatisticalScaleResolver.QuantileSorted(work, count, 0.25);
+        if (!double.IsFinite(iqr))
+            iqr = double.MaxValue;
         for (var index = 0; index < count; index++)
             work[index] = Math.Abs(work[index] - median);
         Array.Sort(work, 0, count);
-        return (median, RobustStatistics.MedianSorted(work, count));
+        return (median, RobustStatistics.MedianSorted(work, count), iqr);
     }
 
-    private static double Strength(double value, (double Median, double Mad) stats)
+    private static bool ExceedsThreshold(double value, (double Median, double Mad, double Iqr) stats, double threshold) =>
+        StatisticalScaleResolver.IsMeaningfulMad(stats.Median, stats.Mad)
+            ? Strength(value, stats) > threshold
+            : value != stats.Median;
+
+    private static double Strength(double value, (double Median, double Mad, double Iqr) stats)
     {
         var difference = Math.Abs(value - stats.Median);
-        var scale = stats.Mad == 0
-            ? Math.Max(Math.Abs(stats.Median), _zeroMadAbsoluteScale) * _zeroMadRelativeFloor
-            : stats.Mad;
-        if (double.IsInfinity(scale))
-            return 0;
         if (double.IsInfinity(difference))
-        {
-            // Halving before subtraction avoids overflow for opposite extremes.
-            return _modifiedZFactor * (Math.Abs(value / 2 - stats.Median / 2) / scale) * 2;
-        }
-        return _modifiedZFactor * (difference / scale);
+            difference = Math.Abs(value / 2 - stats.Median / 2) * 2;
+        return _modifiedZFactor * (difference / stats.Mad);
     }
 }
