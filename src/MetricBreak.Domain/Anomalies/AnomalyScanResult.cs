@@ -7,7 +7,9 @@ public sealed class AnomalyScanResult
 {
     public AnomalyScanResult(Guid recordingId, string algorithmVersion, AnomalySensitivity sensitivity,
         long samplesAnalyzed, int numericChannelsAnalyzed, IEnumerable<AnomalySuggestion> suggestions,
-        long totalSuggestionCount, bool truncated, double? maximumSeverity = null)
+        long totalSuggestionCount, bool truncated, double? maximumSeverity = null,
+        IReadOnlyDictionary<AnomalyType, long>? eligibleCountsByType = null,
+        long recordingLevelSuggestionCount = 0)
     {
         if (recordingId == Guid.Empty)
             throw new ArgumentException("Recording ID cannot be empty.", nameof(recordingId));
@@ -17,6 +19,7 @@ public sealed class AnomalyScanResult
             throw new ArgumentOutOfRangeException(nameof(sensitivity));
         ArgumentOutOfRangeException.ThrowIfNegative(samplesAnalyzed);
         ArgumentOutOfRangeException.ThrowIfNegative(numericChannelsAnalyzed);
+        ArgumentOutOfRangeException.ThrowIfNegative(recordingLevelSuggestionCount);
         ArgumentNullException.ThrowIfNull(suggestions);
         var snapshot = suggestions.ToArray();
         if (Array.Exists(snapshot, static suggestion => suggestion is null))
@@ -40,6 +43,23 @@ public sealed class AnomalyScanResult
              (!truncated && maximum != returnedMaximum)))
             throw new ArgumentOutOfRangeException(nameof(maximumSeverity));
 
+        var eligibleCounts = Enum.GetValues<AnomalyType>().ToDictionary(static type => type, static _ => 0L);
+        if (eligibleCountsByType is not null)
+        {
+            foreach (var (type, count) in eligibleCountsByType)
+            {
+                if (!Enum.IsDefined(type) || count < 0)
+                    throw new ArgumentOutOfRangeException(nameof(eligibleCountsByType));
+                eligibleCounts[type] = count;
+            }
+        }
+        var returnedCounts = Enum.GetValues<AnomalyType>().ToDictionary(
+            static type => type, type => snapshot.LongCount(suggestion => suggestion.AnomalyType == type));
+        if (eligibleCountsByType is not null && eligibleCounts.Values.Sum() != totalSuggestionCount)
+            throw new ArgumentException("Per-type eligible counts must sum to the total suggestion count.", nameof(eligibleCountsByType));
+        if (recordingLevelSuggestionCount > totalSuggestionCount)
+            throw new ArgumentOutOfRangeException(nameof(recordingLevelSuggestionCount));
+
         RecordingId = recordingId;
         AlgorithmVersion = algorithmVersion;
         Sensitivity = sensitivity;
@@ -49,6 +69,10 @@ public sealed class AnomalyScanResult
         TotalSuggestionCount = totalSuggestionCount;
         MaximumSeverity = maximumSeverity ?? returnedMaximum;
         Truncated = truncated;
+        EligibleCountsByType = new ReadOnlyDictionary<AnomalyType, long>(eligibleCounts);
+        ReturnedCountsByType = new ReadOnlyDictionary<AnomalyType, long>(returnedCounts);
+        RecordingLevelSuggestionCount = recordingLevelSuggestionCount;
+        ReturnedRecordingLevelSuggestionCount = snapshot.LongCount(static suggestion => suggestion.Scope == AnomalyScope.Recording);
     }
 
     public Guid RecordingId { get; }
@@ -57,8 +81,17 @@ public sealed class AnomalyScanResult
     public long SamplesAnalyzed { get; }
     public int NumericChannelsAnalyzed { get; }
     public ReadOnlyCollection<AnomalySuggestion> Suggestions { get; }
+    /// <summary>Eligible detector suggestion emissions; detector identity deduplication is not included in this count.</summary>
     public long TotalSuggestionCount { get; }
-    /// <summary>Maximum across all suggestions, including any omitted by truncation.</summary>
+    /// <summary>Maximum across all eligible detector emissions, including omitted candidates.</summary>
     public double? MaximumSeverity { get; }
     public bool Truncated { get; }
+    /// <summary>Number of eligible detector emissions before result selection.</summary>
+    public long EligibleSuggestionCount => TotalSuggestionCount;
+    /// <summary>Eligible emissions not represented in the returned selection.</summary>
+    public long OmittedSuggestionCount => Math.Max(0, TotalSuggestionCount - Suggestions.Count);
+    public IReadOnlyDictionary<AnomalyType, long> EligibleCountsByType { get; }
+    public IReadOnlyDictionary<AnomalyType, long> ReturnedCountsByType { get; }
+    public long RecordingLevelSuggestionCount { get; }
+    public long ReturnedRecordingLevelSuggestionCount { get; }
 }

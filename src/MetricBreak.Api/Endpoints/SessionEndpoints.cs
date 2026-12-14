@@ -12,7 +12,7 @@ namespace MetricBreak.Api.Endpoints;
 internal static class SessionEndpoints
 {
     private sealed record ChangeNavigationRequest(Guid ChannelId);
-    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions);
+    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions, string? AnomalyType, Guid? ChannelId);
 
     private static IResult NavigateChange(
         Guid sessionId, ChangeNavigationRequest request, ReplaySessionManager manager, bool forward)
@@ -53,12 +53,21 @@ internal static class SessionEndpoints
                 (!Enum.TryParse(request.Sensitivity, ignoreCase: true, out sensitivity) || !Enum.IsDefined(sensitivity)))
                 return Results.BadRequest(new { Error = "Sensitivity must be Conservative, Balanced, or Sensitive." });
 
+            AnomalyType? anomalyType = null;
+            if (request.AnomalyType is not null)
+            {
+                var name = Enum.GetNames<AnomalyType>().FirstOrDefault(name =>
+                    string.Equals(name, request.AnomalyType, StringComparison.OrdinalIgnoreCase));
+                if (name is null)
+                    return Results.BadRequest(new { Error = "Anomaly type must be Spike, Flatline, StepChange, or Dropout." });
+                anomalyType = Enum.Parse<AnomalyType>(name);
+            }
+
             AnomalyScanOptions options;
             try
             {
-                options = request.MaximumSuggestions is int maximumSuggestions
-                    ? new AnomalyScanOptions(sensitivity, maximumSuggestions: maximumSuggestions)
-                    : new AnomalyScanOptions(sensitivity);
+                options = new AnomalyScanOptions(sensitivity, maximumSuggestions: request.MaximumSuggestions ?? 1000,
+                    anomalyType: anomalyType, channelId: request.ChannelId);
             }
             catch (ArgumentOutOfRangeException exception)
             {
@@ -68,6 +77,9 @@ internal static class SessionEndpoints
             if (!sessions.TryGetAnomalyScanInput(sessionId, out var reader, out var channels) ||
                 reader is null || channels is null)
                 return Results.NotFound(new { Error = "Replay session not found." });
+            if (request.ChannelId is Guid channelId && !channels.Any(channel =>
+                channel.Id == channelId && channel.ValueType == MetricBreak.Domain.Recordings.ChannelValueType.Numeric))
+                return Results.BadRequest(new { Error = "Channel ID must identify a numeric channel in the recording." });
 
             using var scanLease = scanGate.TryEnter();
             if (scanLease is null)

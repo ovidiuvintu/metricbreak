@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import type { SelectChangeEvent } from "@mui/material/Select";
 import { replayApi } from "./replayApi";
-import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion } from "./anomalyScanTypes";
+import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
 
 interface AnomalyScanPanelProps {
   sessionId: string;
@@ -24,6 +24,7 @@ interface AnomalyScanPanelProps {
 }
 
 const sensitivities: AnomalySensitivity[] = ["Conservative", "Balanced", "Sensitive"];
+const anomalyTypes: AnomalyType[] = ["Spike", "Flatline", "StepChange", "Dropout"];
 const maximumSuggestions = 100;
 
 function formatTimestamp(nanoseconds: number, origin: "Unix" | "Elapsed"): string {
@@ -103,7 +104,7 @@ function StepChangeEvidenceExplanation({ evidence }: { evidence: Record<string, 
       <Typography variant="caption" color="text.secondary">
         Median absolute deviation (MAD), a measure of variation around each baseline, was {formatEvidenceNumber(previousMad)} before and {formatEvidenceNumber(newMad)} after.
         Normalized deviation was {formatEvidenceNumber(normalizedDeviation)} against a threshold of {formatEvidenceNumber(threshold)}.
-        {previousMad === 0 && newMad === 0 ? " With both MADs at zero, a small numerical floor is used; this very large value is not a probability or confidence score." : " This is a relative change score, not a probability."}
+        {previousMad === 0 && newMad === 0 ? " With both MADs at zero, detection uses a small numerical floor, so normalized deviation can be very large. Ranking uses the threshold-reference severity and reduced heuristic confidence because statistical variability could not be estimated; neither is a probability." : " This is a relative change measure, not a probability."}
       </Typography>
     </Stack>
   );
@@ -173,7 +174,11 @@ function SuggestionCard({
   );
 }
 
-function ScanSummary({ result }: { result: AnomalyScanResult }) {
+function ScanSummary({ result, filtered, onViewType }: {
+  result: AnomalyScanResult;
+  filtered: boolean;
+  onViewType: (type: AnomalyType) => void;
+}) {
   return (
     <Stack spacing={0.75}>
       <Typography variant="caption" color="text.secondary">
@@ -186,12 +191,32 @@ function ScanSummary({ result }: { result: AnomalyScanResult }) {
       )}
       {!result.truncated && result.suggestions.length === 0 && (
         <Alert severity="info" sx={{ py: 0 }}>
-          No candidates found. This does not establish that the recording is healthy.
+          {filtered ? "No candidates match the selected anomaly type." : "No candidates found. This does not establish that the recording is healthy."}
         </Alert>
       )}
-      {!result.truncated && result.suggestions.length > 0 && (
+      <Typography variant="caption" color="text.secondary">
+        {result.eligibleSuggestionCount.toLocaleString()} eligible findings · {result.suggestions.length.toLocaleString()} returned · {result.omittedSuggestionCount.toLocaleString()} omitted.
+        Scores are heuristic, not probabilities of equipment failure.
+      </Typography>
+      {result.countsByType.some((count) => count.eligibleCount > 0) && (
+        <Stack spacing={0.25}>
+          {result.countsByType.filter((count) => count.eligibleCount > 0).map((count) => (
+            <Stack key={count.type} direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+              <Typography variant="caption" color="text.secondary">
+                {count.type}: {count.eligibleCount.toLocaleString()} detected, {count.returnedCount.toLocaleString()} returned
+              </Typography>
+              {!filtered && (
+                <Button size="small" onClick={() => onViewType(count.type)}>
+                  View {count.type.toLowerCase()} findings
+                </Button>
+              )}
+            </Stack>
+          ))}
+        </Stack>
+      )}
+      {result.recordingLevelSuggestionCount > 0 && (
         <Typography variant="caption" color="text.secondary">
-          {result.totalSuggestionCount.toLocaleString()} candidates. Scores are heuristic, not probabilities of equipment failure.
+          Recording-level findings: {result.returnedRecordingLevelSuggestionCount.toLocaleString()} returned of {result.recordingLevelSuggestionCount.toLocaleString()} detected.
         </Typography>
       )}
     </Stack>
@@ -200,7 +225,9 @@ function ScanSummary({ result }: { result: AnomalyScanResult }) {
 
 export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpToSample }: AnomalyScanPanelProps) {
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
+  const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
   const [result, setResult] = useState<AnomalyScanResult | null>(null);
+  const [resultFiltered, setResultFiltered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const requestController = useRef<AbortController | null>(null);
@@ -215,15 +242,18 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
     if (selected) setSensitivity(selected);
   };
 
-  const handleScan = async () => {
+  const handleScan = async (selectedType = anomalyType) => {
     requestController.current?.abort();
     const controller = new AbortController();
     requestController.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const scan = await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal);
-      if (!controller.signal.aborted && requestController.current === controller) setResult(scan);
+      const scan = await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal, selectedType || undefined);
+      if (!controller.signal.aborted && requestController.current === controller) {
+        setResult(scan);
+        setResultFiltered(selectedType !== "");
+      }
     } catch (reason) {
       if (!controller.signal.aborted && requestController.current === controller) {
         setError(reason instanceof Error ? reason.message : "Unable to scan this recording.");
@@ -256,6 +286,22 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
           {sensitivities.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
         </Select>
       </FormControl>
+      <FormControl size="small" fullWidth>
+        <InputLabel id="anomaly-type-label">Anomaly type</InputLabel>
+        <Select<AnomalyType | "">
+          labelId="anomaly-type-label"
+          label="Anomaly type"
+          value={anomalyType}
+          onChange={(event) => {
+            const selected = anomalyTypes.find((value) => value === event.target.value);
+            if (selected || event.target.value === "") setAnomalyType(selected ?? "");
+          }}
+          disabled={loading}
+        >
+          <MenuItem value="">All types</MenuItem>
+          {anomalyTypes.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
+        </Select>
+      </FormControl>
       <Stack direction="row" spacing={1}>
         <Button size="small" variant="contained" onClick={() => void handleScan()} disabled={loading}>
           {loading ? <CircularProgress size={18} color="inherit" aria-label="Scanning recording" /> : "Scan recording"}
@@ -265,7 +311,10 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
       {error && <Alert severity="error">{error}</Alert>}
       {result && (
         <>
-          <ScanSummary result={result} />
+          <ScanSummary result={result} filtered={resultFiltered} onViewType={(type) => {
+            setAnomalyType(type);
+            void handleScan(type);
+          }} />
           {result.suggestions.length > 0 && (
             <Box component="ol" aria-label="Anomaly scan results" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
               {result.suggestions.map((suggestion) => (

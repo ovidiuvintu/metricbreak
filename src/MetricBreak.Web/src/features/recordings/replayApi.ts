@@ -1,7 +1,7 @@
 
 import { apiRequest } from "../../shared/api/httpClient";
 import type { SessionState } from "./sessionTypes";
-import type { AnomalyScanResult, AnomalySensitivity } from "./anomalyScanTypes";
+import type { AnomalyScanResult, AnomalySensitivity, AnomalyType } from "./anomalyScanTypes";
 
 export interface SeekResponse {
   session: SessionState;
@@ -138,6 +138,7 @@ export const replayApi = {
     sensitivity: AnomalySensitivity,
     maximumSuggestions = 1000,
     signal?: AbortSignal,
+    anomalyType?: AnomalyType,
   ): Promise<AnomalyScanResult> {
     if (!Number.isInteger(maximumSuggestions) || maximumSuggestions < 1 || maximumSuggestions > 10_000) {
       throw new Error("Maximum suggestions must be between 1 and 10,000.");
@@ -147,7 +148,7 @@ export const replayApi = {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sensitivity, maximumSuggestions }),
+        body: JSON.stringify({ sensitivity, maximumSuggestions, anomalyType }),
         signal,
       },
     );

@@ -53,16 +53,33 @@ public sealed class FracRecordingValidationTests
         Assert.False(result.Truncated);
         Assert.Equal(result.TotalSuggestionCount, defaultResult.TotalSuggestionCount);
         Assert.Equal(result.TotalSuggestionCount, uiLimitResult.TotalSuggestionCount);
-        Assert.Equal(result.Suggestions.Take(defaultResult.Suggestions.Count).Select(item => item.Id),
-            defaultResult.Suggestions.Select(item => item.Id));
-        Assert.Equal(result.Suggestions.Take(uiLimitResult.Suggestions.Count).Select(item => item.Id),
-            uiLimitResult.Suggestions.Select(item => item.Id));
+        Assert.Equal(result.Suggestions.Take(defaultResult.Suggestions.Count / 2).Select(item => item.Id),
+            defaultResult.Suggestions.Where(item => result.Suggestions.Take(defaultResult.Suggestions.Count / 2).Any(global => global.Id == item.Id))
+                .Select(item => item.Id));
+        Assert.Equal(result.Suggestions.Take(uiLimitResult.Suggestions.Count / 2).Select(item => item.Id),
+            uiLimitResult.Suggestions.Where(item => result.Suggestions.Take(uiLimitResult.Suggestions.Count / 2).Any(global => global.Id == item.Id))
+                .Select(item => item.Id));
+        Assert.Contains(uiLimitResult.Suggestions, item => item.AnomalyType == AnomalyType.Flatline);
+        Assert.Contains(uiLimitResult.Suggestions, item => item.AnomalyType == AnomalyType.StepChange);
+        Assert.True(uiLimitResult.RecordingLevelSuggestionCount > 0);
+        Assert.True(uiLimitResult.ReturnedRecordingLevelSuggestionCount > 0);
         var freeze = Assert.Single(result.Suggestions, item => item.ChannelId == wellhead.Id &&
             item.AnomalyType == AnomalyType.Flatline && item.StartSequence <= 2520 && item.EndSequence >= 2669);
         var freezeEvidence = Assert.IsType<FlatlineEvidence>(freeze.Evidence);
         Assert.Equal(150, freezeEvidence.SampleCount);
         Assert.InRange(freeze.StartSequence, 2519, 2520);
         Assert.InRange(freeze.EndSequence, 2669, 2670);
+        var filteredFreeze = scanner.Scan(imported.Reader, imported.Channels,
+            new AnomalyScanOptions(maximumSuggestions: 100, anomalyType: AnomalyType.Flatline, channelId: wellhead.Id));
+        Assert.Contains(filteredFreeze.Suggestions, item => item.Id == freeze.Id);
+        var filteredTrip = scanner.Scan(imported.Reader, imported.Channels,
+            new AnomalyScanOptions(maximumSuggestions: 100, anomalyType: AnomalyType.StepChange, channelId: pumps.Id));
+        Assert.Contains(filteredTrip.Suggestions, item => item.ChannelId == pumps.Id &&
+            item.StartSequence is >= 3900 and <= 3930 &&
+            Assert.IsType<StepChangeEvidence>(item.Evidence).Direction == StepChangeDirection.Downward);
+        var recordingGaps = scanner.Scan(imported.Reader, imported.Channels,
+            new AnomalyScanOptions(maximumSuggestions: 100, anomalyType: AnomalyType.Dropout));
+        Assert.Contains(recordingGaps.Suggestions, item => item.Scope == AnomalyScope.Recording);
         var trip = Assert.Single(result.Suggestions, item => item.ChannelId == pumps.Id &&
             item.AnomalyType == AnomalyType.StepChange && item.StartSequence is >= 3900 and <= 3930);
         var tripEvidence = Assert.IsType<StepChangeEvidence>(trip.Evidence);
@@ -95,6 +112,8 @@ public sealed class FracRecordingValidationTests
                 _output.WriteLine($"Example {channelName}: severity={example.SeverityScore:R}, evidence={example.Evidence}");
         }
         _output.WriteLine($"ANOM-05 pressure: {initialPressure:F2} at 8520, {elevatedPressure:F2} at 8610");
+        _output.WriteLine($"Severity >= 0.95: {result.Suggestions.Count(item => item.SeverityScore >= 0.95)} / {result.Suggestions.Count}; median={Median(result.Suggestions.Select(item => item.SeverityScore))}; " +
+            $"confidence median={Median(result.Suggestions.Select(item => item.Confidence))}; recording-level={result.RecordingLevelSuggestionCount}");
         _output.WriteLine($"Samples={result.SamplesAnalyzed}; channels={result.NumericChannelsAnalyzed}; total={result.TotalSuggestionCount}; returned={result.Suggestions.Count}; truncated={result.Truncated}");
         foreach (var (name, start, end, channels) in new[]
         {
@@ -107,5 +126,11 @@ public sealed class FracRecordingValidationTests
             foreach (var suggestion in result.Suggestions.Where(item => item.ChannelId.HasValue && channels.Contains(item.ChannelId.Value) && item.StartSequence <= end && item.EndSequence >= start).OrderBy(item => item.StartSequence))
                 _output.WriteLine($"  {suggestion.ChannelName} {suggestion.AnomalyType} {suggestion.StartSequence}-{suggestion.EndSequence} trigger={suggestion.TriggerSequence} evidence={suggestion.Evidence}");
         }
+    }
+
+    private static double Median(IEnumerable<double> values)
+    {
+        var ordered = values.Order().ToArray();
+        return ordered.Length == 0 ? 0 : ordered[ordered.Length / 2];
     }
 }
