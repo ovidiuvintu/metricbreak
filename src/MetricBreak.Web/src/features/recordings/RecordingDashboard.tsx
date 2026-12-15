@@ -212,6 +212,11 @@ export function RecordingDashboard({
 
   const [inspectorTab, setInspectorTab] =
     useState<InspectorTab>(0);
+  const [retainedWorkspaceSessionId, setRetainedWorkspaceSessionId] = useState<string | null>(null);
+  const workspaceSessionId = session?.sessionId ?? null;
+  useEffect(() => {
+    if (section === "recordings") setRetainedWorkspaceSessionId(workspaceSessionId);
+  }, [section, workspaceSessionId]);
 
   const [recordingTimeline, setRecordingTimeline] =
     useState<RecordingTimeline | null>(null);
@@ -795,9 +800,17 @@ export function RecordingDashboard({
     );
   };
 
+  const revealChannel = (channelId?: string | null) => {
+    if (channelId && channelsRef.current.some(channel => channel.channelId === channelId) &&
+        !selectedChannelIds.includes(channelId)) {
+      handleChannelSelectionChange([...selectedChannelIds, channelId]);
+    }
+  };
+
   const rememberBreakpointStop = (stop: BreakpointStopDetails | null | undefined) => {
     if (!stop) return;
     const hit = stop.hits?.[0];
+    revealChannel(hit?.channelId);
     const label = (() => {
       if (!hit) return null;
       if (hit.operator === "TimelineEvent" || hit.operator === "TimelineStage") {
@@ -839,16 +852,22 @@ export function RecordingDashboard({
   // Chart click-to-seek uses the same playback-aware transaction as dragging.
   // A running recording resumes from the selected sample; a paused or stopped
   // recording stays in its previous playback state.
-  const handleSeek = async (sequence: number) => {
+  const handleSeek = async (sequence: number, channelId?: string, resumePlayback = true) => {
     if (!session || scrubRef.current || seekInProgressRef.current ||
         playbackBusyRef.current || breakpointInProgressRef.current || loading) {
       return;
     }
 
     setReplayCursorVisible(true);
-    handleScrubStart();
-    await handleScrubEnd(sequence);
+    handleScrubStart(resumePlayback);
+    const succeeded = await handleScrubEnd(sequence);
+    if (succeeded && activeSessionIdRef.current === session.sessionId && !resumePlayback) {
+      revealChannel(channelId);
+      focusViewport(sequence);
+    }
   };
+
+  const handleNavigateToSample = (sequence: number, channelId?: string) => handleSeek(sequence, channelId, false);
 
   const handleContinue = async () => {
     setReplayCursorVisible(true);
@@ -1121,7 +1140,7 @@ export function RecordingDashboard({
 
   // Scrubbing is a transaction: cancel local scheduling, invalidate the old
   // backend generation, seek once on release, then resume only if playing.
-  const handleScrubStart = () => {
+  const handleScrubStart = (resumePlayback = true) => {
     if (!session || scrubRef.current) return;
     const sessionId = session.sessionId;
     const wasPlaying = playbackRunningRef.current;
@@ -1135,12 +1154,12 @@ export function RecordingDashboard({
     const pause = wasPlaying
       ? replayApi.pausePlayback(sessionId).then(() => undefined)
       : Promise.resolve();
-    scrubRef.current = { sessionId, wasPlaying, pause };
+    scrubRef.current = { sessionId, wasPlaying: wasPlaying && resumePlayback, pause };
   };
 
   const handleScrubEnd = async (sequence: number) => {
     const scrub = scrubRef.current;
-    if (!scrub) return;
+    if (!scrub) return false;
     scrubRef.current = null;
     let resumed = false;
     playbackBusyRef.current = true;
@@ -1149,24 +1168,26 @@ export function RecordingDashboard({
     setSeeking(true);
     try {
       await scrub.pause;
-      if (activeSessionIdRef.current !== scrub.sessionId) return;
+      if (activeSessionIdRef.current !== scrub.sessionId) return false;
       const result = await replayApi.seek(scrub.sessionId, sequence);
-      if (activeSessionIdRef.current !== scrub.sessionId) return;
+      if (activeSessionIdRef.current !== scrub.sessionId) return false;
       setSession(result.session);
       // Keep stopped/paused semantics if the recording wasn't playing.
-      if (!scrub.wasPlaying) return;
+      if (!scrub.wasPlaying) return true;
       playbackBusyRef.current = false;
       seekInProgressRef.current = false;
       setPlaybackBusy(false);
       setSeeking(false);
       await handlePlay(result.session);
       resumed = true;
+      return true;
     } catch (error) {
       if (activeSessionIdRef.current === scrub.sessionId) {
         setLoadError(errorMessage(error, "Unable to scrub recording."));
         playbackStateRef.current = "paused";
         setPlaybackState("paused");
       }
+      return false;
     } finally {
       if (!resumed) {
         playbackBusyRef.current = false;
@@ -2200,7 +2221,7 @@ export function RecordingDashboard({
           timeline={recordingTimeline}
           loading={timelineLoading}
           currentSequence={session?.currentSample?.sequence ?? null}
-          onSeek={(sequence) => void handleSeek(sequence)}
+          onSeek={(sequence) => void handleNavigateToSample(sequence)}
         />
       }
       anomalies={session ? (
@@ -2209,7 +2230,7 @@ export function RecordingDashboard({
           sessionId={session.sessionId}
           channels={channels}
           timestampOrigin={session.timestampOrigin}
-          onJumpToSample={(sequence) => { void handleSeek(sequence); }}
+          onJumpToSample={(sequence, channelId) => { void handleNavigateToSample(sequence, channelId); }}
           onCreateBreakpoint={(draft) => {
             setBreakpointError(null);
             setBreakpointDraft(draft);
@@ -2478,7 +2499,7 @@ export function RecordingDashboard({
         navigationBusy={navigationBusy}
         setupHint={investigationSetupHint}
         selectedChannelIds={selectedChannelIds}
-        onSeek={(sequence) => void handleSeek(sequence)}
+        onSeek={(sequence) => void handleNavigateToSample(sequence)}
         onBookmarksChanged={() => {
           setBookmarkRevision((value) => value + 1);
         }}
@@ -2547,7 +2568,7 @@ export function RecordingDashboard({
       }}
       onOpenInvestigations={() => onSelectSection("investigations")}
       onGoToSample={(sequence) => {
-        void handleSeek(sequence).then(() => onSelectSection("recordings"));
+        void handleNavigateToSample(sequence).then(() => onSelectSection("recordings"));
       }}
       bookmarkRefreshKey={bookmarkRevision}
       onOpenInvestigation={handleOpenInvestigation}
@@ -2631,7 +2652,7 @@ export function RecordingDashboard({
                 breakpointChannelIdsFor(breakpointHit.breakpointId, breakpoints, compositeBreakpoints),
               )}
               watchedChannelIds={selectedChannelIds}
-              onJumpToSample={(sequence) => void handleSeek(sequence)}
+              onJumpToSample={(sequence) => void handleNavigateToSample(sequence)}
               onBookmark={(payload) => handleQuickBookmark({
                 sequence: payload.sequence,
                 timestampNanoseconds: payload.timestampNanoseconds,
@@ -2670,6 +2691,18 @@ export function RecordingDashboard({
           </Box>
         )}
 
+        {session && (section === "recordings" || retainedWorkspaceSessionId === session.sessionId) && (
+          <Box hidden={section !== "recordings"} sx={{ display: section === "recordings" ? "flex" : "none", flex: 1, minHeight: 0 }}>
+            <RecordingWorkspace
+              toolbar={toolbar}
+              chart={chart}
+              channels={channelPanel}
+              replayControls={replayControls}
+              details={details}
+            />
+          </Box>
+        )}
+
         {section === "dashboard" ? dashboardView
           : section === "investigations" ? investigationsView
           : section === "triage" ? (
@@ -2678,15 +2711,7 @@ export function RecordingDashboard({
             </Box>
           )
           : section === "recordings" ? (
-            session ? (
-            <RecordingWorkspace
-              toolbar={toolbar}
-              chart={chart}
-              channels={channelPanel}
-              replayControls={replayControls}
-              details={details}
-            />
-            ) : (
+            session ? null : (
               <Box
                 sx={{
                   flex: 1,

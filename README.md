@@ -120,6 +120,21 @@ Promoted breakpoints use ordinary channel/operator labels: editable breakpoint n
 
 See the [anomaly detection reference](docs/anomaly-profiling.md) and [ranking validation report](docs/phase-2.9-anomaly-ranking-validation.md).
 
+### Debugger working surface
+
+The usability review identified inspector remounts that discarded anomaly results and filters, hidden affected channels after finding navigation, forced zoom changes on breakpoint hits, missing sample qualification in breakpoint summaries, and a project-name tooltip that could block **Create project**. The debugger now addresses these without changing the engine or adding permanent panels:
+
+- Collapse the **Inspector** to give charts more space; expand it to restore the active view, filters, findings, and expanded details. Moving between Dashboard, Recordings, and Investigations retains an already-open debugger workspace for the same session.
+- **Find anomalies** is optional and appears before configuration. Balanced remains the default; expand **Sensitivity: Balanced** only to change it. Type and channel filters remain directly available.
+- Going to a channel-specific finding reveals its channel without removing your other channels. Navigation uses the exact sample sequence, including duplicate timestamps. Contextual sample navigation pauses active playback rather than resuming it; chart click and drag retain their existing playback-aware behavior.
+- Navigation keeps an already-visible target in the current viewport. Offscreen targets are revealed with surrounding context without forcing a different zoom width on the current page; recording pages and stage boundaries retain their existing rules.
+- **Sample actions** opens the existing inspect/bookmark menu by pointer or keyboard. Chart clicks move the cursor; drag zooms, Shift+drag pans, the wheel zooms at the pointer, and **Reset zoom** restores the viewport. Chart shortcuts do not consume text-field or dialog input.
+- Step tooltips explicitly say **one sample**; **Find next hit** searches enabled breakpoints. Individual breakpoint controls still navigate previous and next occurrences. Breakpoint summaries include time/sample holds, flatline windows, and disabled state.
+- At a hit, **What changed before this hit?** opens the existing deterministic previous-sample comparison. Bookmarking and saving remain explicit actions using the existing investigation workflow.
+- Explanatory project-field tooltips no longer intercept clicks, and individual channel checkboxes are keyboard reachable.
+
+For a hidden-channel finding, returning to the same inspector previously required **Go to event location → Channels → select channel → Anomalies** (four actions); it now needs only **Go to event location** (one). This is a control-path comparison, not measured first-time-user performance. Tests verify no additional anomaly requests during inspector collapse or Dashboard/Recordings switching and one chart mount through inspector collapse; no before/after CPU or memory benchmark was performed. The five-minute first-time-user target, screenshots, and human usability testing remain unverified. Project-free import/save limitations remain unchanged.
+
 ### Inspection and visualization
 
 - Numeric channel plotting with channel selection, series colors, and a left or right Y axis. Use **Layout: By unit** to stack synchronized plots by recorded unit. If unit metadata is absent, the chart recognizes `_bpm`, `_psi`, `_lbs`, and `_gpt` name suffixes and labels those units as inferred; other channels without a unit get separate plots. **Layout: Overlay** returns to the original axis assignments. The layout is a temporary view and is not saved with investigations or exported charts.
@@ -474,7 +489,9 @@ npm --prefix src/MetricBreak.Web run check
 
 The focused promotion validation passed 14 frontend tests, 65 selected API anomaly/breakpoint tests, and one Playwright workflow. Frontend and workspace builds passed. After merging `main`, the 14 frontend tests, Playwright workflow, and workspace build passed again. These are targeted results, not a full-suite release sign-off. See the [promotion validation details](docs/anomaly-profiling.md#create-a-breakpoint-from-a-finding).
 
-The historical full frontend run documented in the [ranking validation report](docs/phase-2.9-anomaly-ranking-validation.md) passed 155 of 158 tests; three workflow tests timed out. Focused passing tests do not establish a passing full-suite baseline.
+The historical full frontend run documented in the [ranking validation report](docs/phase-2.9-anomaly-ranking-validation.md) passed 155 of 158 tests; three workflow tests timed out. During usability validation, default-concurrency runs also hit five-second workflow timeouts; the final full run with two workers passed all 176 tests. Use `npm.cmd --prefix src\MetricBreak.Web run test:run -- --maxWorkers=2` on Windows to pass the worker option reliably. A passing bounded-worker run does not establish reliability at default concurrency.
+
+Usability end-to-end validation passed both selected Playwright workflows: discovery with preserved inspector state, channel visibility, promotion, contextual bookmarking and restored execution; and manual CSV debugging, bookmarking, save/reopen and viewport persistence without scanning. Run `npm.cmd --prefix src\MetricBreak.Web run e2e -- anomaly-scan.spec.ts csv-investigation.spec.ts --grep "preserves discovery|imports a CSV"`. Lint reported no errors and ten existing hook-dependency warnings. No backend code or contracts changed; the API build and browser-driven replay/persistence workflows passed, but the .NET unit suites were not rerun for this frontend-only change. ECharts disposal/unknown-series console messages remain a release risk.
 
 The browser tests cover the main investigation workflow (CSV import, breakpoint, bookmark, save, and reopen) and the anomaly workflow (scan a bundled regression recording, inspect typed step-change evidence, and jump to its trigger sample), as well as promotion of a supported anomaly to a breakpoint and reopening the saved investigation. The investigation test also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. The E2E runner starts its own API and web server on ports 5169 and 5273, and stores data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run the suite:
 

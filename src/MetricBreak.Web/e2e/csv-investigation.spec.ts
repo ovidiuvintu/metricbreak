@@ -29,6 +29,8 @@ test("About shows the same version and build as the API", async ({ page }) => {
 test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const projectName = `Pressure project ${testInfo.retry}`;
+  let scanRequests = 0;
+  page.on("request", request => { if (request.url().endsWith("/anomaly-scan")) scanRequests++; });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recording Dashboard" })).toBeVisible();
 
@@ -60,6 +62,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Reset replay" }).click();
   await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   await page.getByRole("button", { name: "Find next hit" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 10" })).toBeVisible();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
@@ -166,6 +169,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await unsavedDialog.getByRole("button", { name: "Discard and continue" }).click();
   await expect(page.getByRole("status")).toHaveText(`Investigation - ${alternateName}`);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveValue(alternateName);
+  expect(scanRequests).toBe(0);
 });
 
 test("explains unsuccessful next-hit searches", async ({ page }) => {

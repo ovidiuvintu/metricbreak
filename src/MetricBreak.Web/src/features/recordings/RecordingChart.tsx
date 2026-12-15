@@ -43,6 +43,7 @@ import {
   zoomViewportAtAnchor,
   zoomViewportByFactor,
   zoomViewportToSequence,
+  viewportToRevealSequence,
 } from "./chartDataZoom";
 import type {
   Breakpoint,
@@ -1109,12 +1110,15 @@ export function RecordingChart({
   }, [syncCursorHandleVerticalPosition, cursorLabelX, currentSequence, previewSequence, showCursor]);
 
   useEffect(() => {
-    if (viewportFocusRequestId <= 0 || viewportFocusSequence == null) return;
+    if (viewportFocusRequestId <= 0 || viewportFocusSequence == null || loading) return;
     withChart((chart) => {
       const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
-      zoomViewportToSequence(chart, ps, pe, viewportFocusSequence, 0.12);
+      const viewport = readSequenceViewport(chart, ps, pe);
+      if (!viewport) return;
+      const next = viewportToRevealSequence(viewport, viewportFocusSequence);
+      if (next) applyViewportPercents(chart, next.startPercent, next.endPercent);
     });
-  }, [viewportFocusRequestId, viewportFocusSequence]);
+  }, [viewportFocusRequestId, viewportFocusSequence, pageStart, pageEnd, loading, readyChart]);
 
   useEffect(() => {
     if (restoreChartViewportRequestId <= 0 || !restoreChartViewport) return;
@@ -1181,7 +1185,8 @@ export function RecordingChart({
       ) {
         return;
       }
-      if (active === document.body) return;
+      if (active === document.body || active instanceof HTMLElement &&
+          (active.isContentEditable || active.closest("input, textarea, select, [role='textbox'], [role='dialog']"))) return;
 
       const key = event.key;
       const withMeta = event.ctrlKey || event.metaKey;

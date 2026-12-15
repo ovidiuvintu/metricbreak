@@ -86,6 +86,14 @@ export function RecordingChartToolbar({
           })()}
         </Typography>
       )}
+      {sampleCount > 0 && (
+        <Button size="small" variant="outlined" onClick={onCursorContextMenu}
+          disabled={currentSequence == null} aria-haspopup="menu"
+          title="Inspect or bookmark the current replay sample"
+          sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}>
+          Sample actions
+        </Button>
+      )}
       <Button
         size="small"
         variant="outlined"

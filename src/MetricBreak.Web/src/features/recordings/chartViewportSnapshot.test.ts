@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapshotSequenceViewport, type SequenceViewport } from "./chartDataZoom";
+import { snapshotSequenceViewport, viewportToRevealSequence, type SequenceViewport } from "./chartDataZoom";
 
 function viewport(overrides: Partial<SequenceViewport> = {}): SequenceViewport {
   return {
@@ -10,6 +10,20 @@ function viewport(overrides: Partial<SequenceViewport> = {}): SequenceViewport {
 }
 
 describe("chart viewport snapshots", () => {
+  it("does not move or zoom a viewport containing the target sample", () => {
+    for (const sequence of [124.75, 150, 174.25]) {
+      expect(viewportToRevealSequence(viewport(), sequence)).toBeNull();
+    }
+  });
+
+  it("reveals an offscreen sample with the same zoom width and clamps at page boundaries", () => {
+    const right = viewportToRevealSequence(viewport(), 195);
+    expect(right).toEqual({ startPercent: 50, endPercent: 100 });
+    const left = viewportToRevealSequence(viewport(), 105);
+    expect(left).toEqual({ startPercent: 0, endPercent: 50 });
+    expect(viewportToRevealSequence(viewport(), 500)).toBeNull();
+  });
+
   it("preserves a stage viewport when restored against a full chart page", () => {
     const saved = snapshotSequenceViewport(viewport(), 10000);
     expect(saved.pageStart).toBe(100);

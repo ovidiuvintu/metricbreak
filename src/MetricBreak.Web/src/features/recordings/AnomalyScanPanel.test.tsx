@@ -72,6 +72,7 @@ describe("AnomalyScanPanel", () => {
     render(<AnomalyScanPanel sessionId="session-1" timestampOrigin="Elapsed" channels={[{ channelId: "channel-1", name: "Pressure", unit: "psi" }]}
       onCreateBreakpoint={onCreateBreakpoint} onJumpToSample={onJumpToSample} />);
 
+    await user.click(screen.getByText("Sensitivity: Balanced"));
     await user.click(screen.getByRole("combobox", { name: "Sensitivity" }));
     await user.click(screen.getByRole("option", { name: "Sensitive" }));
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
@@ -89,10 +90,34 @@ describe("AnomalyScanPanel", () => {
     expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined, undefined);
 
     await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
-    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11);
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11, "channel-1");
 
     await user.click(screen.getByText("Details"));
     expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
+  });
+
+  it("finds anomalies with Balanced defaults without opening settings or scanning on mount", async () => {
+    const user = userEvent.setup();
+    scanAnomalies.mockResolvedValue(result);
+    render(<AnomalyScanPanel sessionId="session-default" onJumpToSample={vi.fn()} />);
+    expect(scanAnomalies).not.toHaveBeenCalled();
+    expect(screen.getByText("Sensitivity: Balanced").closest("details")).not.toHaveAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+    expect(await screen.findByText("Pressure · Spike")).toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenCalledExactlyOnceWith("session-default", "Balanced", 100, expect.any(AbortSignal), undefined, undefined);
+  });
+
+  it("navigates recording gaps by exact sequence even with identical timestamps and no channel", async () => {
+    const user = userEvent.setup();
+    scanAnomalies.mockResolvedValue({ ...result, suggestions: [{ ...result.suggestions[0], scope: "Recording",
+      channelId: null, channelName: null, type: "Dropout", triggerSequence: 12,
+      startTimestampNanoseconds: 1_000_000_000, endTimestampNanoseconds: 1_000_000_000,
+      triggerTimestampNanoseconds: 1_000_000_000, suggestedBreakpoint: null, suggestedBreakpointType: null }] });
+    const onJumpToSample = vi.fn();
+    render(<AnomalyScanPanel sessionId="session-gap" onJumpToSample={onJumpToSample} />);
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+    await user.click(await screen.findByRole("button", { name: "Go to event location 12" }));
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(12, undefined);
   });
 
   it("rescans by type and identifies an empty filtered result", async () => {
@@ -119,7 +144,7 @@ describe("AnomalyScanPanel", () => {
     expect(await screen.findByText("No compatible breakpoint condition is available for this finding.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create breakpoint" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
-    expect(onJumpToSample).toHaveBeenCalledWith(11);
+    expect(onJumpToSample).toHaveBeenCalledWith(11, "channel-1");
   });
 
   it("explains step-change evidence and keeps the raw JSON available", async () => {

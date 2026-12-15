@@ -25,6 +25,19 @@ export type SequenceViewport = {
 
 const MIN_ZOOM_SPAN_PERCENT = 1.5;
 
+export function viewportToRevealSequence(viewport: SequenceViewport, sequence: number): { startPercent: number; endPercent: number } | null {
+  if (sequenceInZoomedViewport(sequence, viewport.visibleMin, viewport.visibleMax) ||
+      sequence < viewport.fullMin || sequence > viewport.fullMax) return null;
+  const fullWidth = viewport.fullMax - viewport.fullMin;
+  if (fullWidth <= 0 || viewport.visibleWidth <= 0) return null;
+  const width = Math.min(fullWidth, viewport.visibleWidth);
+  const min = Math.max(viewport.fullMin, Math.min(viewport.fullMax - width, sequence - width / 2));
+  return {
+    startPercent: (min - viewport.fullMin) / fullWidth * 100,
+    endPercent: (min + width - viewport.fullMin) / fullWidth * 100,
+  };
+}
+
 function pageBounds(pageStart: number, pageEnd: number) {
   const fullMin = pageStart;
   const fullMax = Math.max(pageStart + 1, pageEnd - 1);

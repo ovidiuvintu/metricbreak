@@ -13,8 +13,10 @@ test.beforeEach(async ({ request }, testInfo) => {
   expect(response.ok()).toBe(true);
 });
 
-test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) => {
+test("preserves discovery context, promotes a finding, and reopens executable evidence", async ({ page }) => {
   test.setTimeout(120_000);
+  let scanRequests = 0;
+  page.on("request", request => { if (request.url().endsWith("/anomaly-scan")) scanRequests++; });
   await page.goto("/");
   await page.locator('input[type="file"]').first().setInputFiles(anomalyCsv);
 
@@ -49,6 +51,17 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
   await expect(finding).toContainText('"transitionSequence": 300');
   await expect(finding).toContainText('"confirmationSequence": 319');
   await expect(page.getByText("Current sample: 0")).toBeVisible();
+  const scansBeforeNavigation = scanRequests;
+  await page.getByRole("button", { name: "Collapse inspector", exact: true }).click();
+  await expect(finding).not.toBeVisible();
+  await page.getByRole("button", { name: "Expand inspector", exact: true }).click();
+  await expect(finding).toContainText('"confirmationSequence": 319');
+  await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+  await page.getByRole("button", { name: "Recordings", exact: true }).click();
+  await expect(finding).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Finding type" })).toContainText("Sudden change");
+  await expect(page.getByRole("combobox", { name: "Channel", exact: true })).toHaveValue("Scale_Inhibitor_Concentration_gpt");
+  expect(scanRequests).toBe(scansBeforeNavigation);
   await finding.getByRole("button", { name: "Create breakpoint" }).click();
   const editor = page.getByRole("dialog", { name: "Add Breakpoint" });
   await expect(editor).toContainText("Review before saving");
@@ -72,14 +85,27 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
   expect(nextResult.session.currentSample.sequence).toBe(307);
   await finding.getByRole("button", { name: "Go to event location 300" }).click();
   await expect(page.getByText("Current sample: 300")).toBeVisible();
+  await page.getByRole("tab", { name: "Channels", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Scale_Inhibitor_Concentration_gpt", exact: true })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Treating_Pressure_psi", exact: true })).toBeChecked();
+  await page.getByRole("tab", { name: "Anomalies", exact: true }).click();
+  await expect(finding).toBeVisible();
+  expect(scanRequests).toBe(scansBeforeNavigation);
+  await page.getByRole("button", { name: "Sample actions", exact: true }).press("Enter");
+  await page.getByRole("menuitem", { name: "Bookmark this sample", exact: true }).click();
+  await expect(page.getByText(/1 bookmark/)).toBeVisible();
   await page.getByRole("button", { name: "Save investigation", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save investigation", exact: true });
   await save.getByRole("button", { name: "Save investigation", exact: true }).click();
   await expect(save).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Current sample: 300")).toBeVisible();
+  await expect(page.getByText(/1 bookmark/)).toBeVisible();
   await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await expect(page.getByRole("switch", { name: /Toggle Scale_Inhibitor_Concentration_gpt/ })).toBeVisible();
   await page.getByRole("button", { name: "Find next hit", exact: true }).click();
   await expect(page.getByText("Current sample: 307")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 307" })).toBeVisible();
+  await page.getByRole("button", { name: "What changed before this hit?", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Previous sample", exact: true })).toBeVisible();
 });

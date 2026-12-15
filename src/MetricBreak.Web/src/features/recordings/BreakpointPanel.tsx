@@ -256,6 +256,9 @@ export function BreakpointPanel({
                     ? `Frozen signal · tolerance ${b.stateful.flatlineTolerance ?? 0}`
                     : `${symbols[b.operator]} ${b.operator === "Changed" ? "" : b.value ?? b.threshold.toLocaleString()}${b.stateful?.kind === "RateOfChange" ? " /s" : ""}`}
                   {b.stateful?.minHoldSeconds ? ` · hold ${b.stateful.minHoldSeconds}s` : ""}
+                  {b.stateful?.minHoldSamples ? ` · hold ${b.stateful.minHoldSamples.toLocaleString()} samples` : ""}
+                  {b.stateful?.kind === "Flatline" && b.stateful.minWindowSamples ? ` · window ${b.stateful.minWindowSamples.toLocaleString()} samples` : ""}
+                  {!b.isEnabled ? " · Disabled" : ""}
                 </Typography>
                 <CoverageCaption coverage={coverageById.get(b.breakpointId)} />
               </Box>

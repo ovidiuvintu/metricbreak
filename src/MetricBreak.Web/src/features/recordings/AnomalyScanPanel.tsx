@@ -27,7 +27,7 @@ interface AnomalyScanPanelProps {
   sessionId: string;
   channels?: ChannelMetadata[];
   timestampOrigin?: "Unix" | "Elapsed";
-  onJumpToSample: (sequence: number) => void;
+  onJumpToSample: (sequence: number, channelId?: string) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }
 
@@ -143,7 +143,7 @@ function SuggestionCard({
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
-  onJumpToSample: (sequence: number) => void;
+  onJumpToSample: (sequence: number, channelId?: string) => void;
   draft: BreakpointDialogDraft | null;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }) {
@@ -169,7 +169,7 @@ function SuggestionCard({
             {formatTimestamp(suggestion.startTimestampNanoseconds, timestampOrigin)} – {formatTimestamp(suggestion.endTimestampNanoseconds, timestampOrigin)}
           </Typography>
           <Box>
-            <Button size="small" onClick={() => onJumpToSample(suggestion.triggerSequence)}>
+            <Button size="small" onClick={() => onJumpToSample(suggestion.triggerSequence, suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined)}>
               Go to event location {suggestion.triggerSequence.toLocaleString()}
             </Button>
           </Box>
@@ -331,11 +331,18 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
 
   return (
     <Stack spacing={1} sx={{ p: 1, minWidth: 0 }}>
-      <Typography variant="subtitle2">Find anomalies</Typography>
       <Typography variant="caption" color="text.secondary">
         Look for unusual patterns when needed. Up to {maximumSuggestions} findings are shown; replay position and saved data are unchanged.
       </Typography>
-      <FormControl size="small" fullWidth>
+      <Stack direction="row" spacing={1}>
+        <Button size="small" variant="contained" onClick={() => void handleScan()} disabled={loading}>
+          {loading ? <CircularProgress size={18} color="inherit" aria-label="Finding anomalies" /> : "Find anomalies"}
+        </Button>
+        {loading && <Button size="small" onClick={handleCancel}>Cancel</Button>}
+      </Stack>
+      <details>
+        <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>Sensitivity: {sensitivity}</summary>
+      <FormControl size="small" fullWidth sx={{ mt: 1 }}>
         <InputLabel id="anomaly-sensitivity-label">Sensitivity</InputLabel>
         <Select
           labelId="anomaly-sensitivity-label"
@@ -347,6 +354,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
           {sensitivities.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
         </Select>
       </FormControl>
+      </details>
       <FormControl size="small" fullWidth>
         <InputLabel id="anomaly-type-label">Finding type</InputLabel>
         <Select<AnomalyType | "">
@@ -374,12 +382,6 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
         renderInput={(params) => <TextField {...params} label="Channel" placeholder="All channels" />}
       />
       {channelId && <Typography variant="caption" color="text.secondary">Recording-wide findings are excluded when a channel is selected.</Typography>}
-      <Stack direction="row" spacing={1}>
-        <Button size="small" variant="contained" onClick={() => void handleScan()} disabled={loading}>
-          {loading ? <CircularProgress size={18} color="inherit" aria-label="Finding anomalies" /> : "Find anomalies"}
-        </Button>
-        {loading && <Button size="small" onClick={handleCancel}>Cancel</Button>}
-      </Stack>
       {loading && <Typography role="status" variant="caption">{anomalyType || channelId ? "Retrieving filtered findings…" : "Scanning recording…"}</Typography>}
       {cancelled && <Alert severity="info">Scan cancelled.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
