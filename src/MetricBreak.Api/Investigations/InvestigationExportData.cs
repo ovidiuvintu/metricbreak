@@ -56,7 +56,9 @@ public sealed class InvestigationExportData(
 
         if (recordingId != Guid.Empty &&
             catalog.TryGet(recordingId, out var byId) &&
-            byId is not null)
+            byId is not null &&
+            string.Equals(byId.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase) &&
+            byId.SourceSizeInBytes == recording.SourceSizeInBytes)
         {
             if (byId.SampleCount > 0)
                 sampleCount = byId.SampleCount;

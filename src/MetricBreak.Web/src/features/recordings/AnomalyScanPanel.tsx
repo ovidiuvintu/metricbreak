@@ -30,6 +30,7 @@ interface AnomalyScanPanelProps {
   channels?: ChannelMetadata[];
   timestampOrigin?: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number, channelId?: string, range?: ChartSequenceRange) => void;
+  onBookmark?: (suggestion: AnomalySuggestion) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }
 
@@ -141,12 +142,14 @@ function SuggestionCard({
   timestampOrigin,
   onJumpToSample,
   draft,
+  onBookmark,
   onCreateBreakpoint,
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number, channelId?: string, range?: ChartSequenceRange) => void;
   draft: BreakpointDialogDraft | null;
+  onBookmark?: (suggestion: AnomalySuggestion) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }) {
   const navigate = () => onJumpToSample(
@@ -202,6 +205,7 @@ function SuggestionCard({
               <EvidenceJson evidence={suggestion.evidence} />
             )}
           </details>
+          {onBookmark && <Button size="small" onClick={() => onBookmark(suggestion)}>Bookmark anomaly</Button>}
           {draft && onCreateBreakpoint ? (
             <Button size="small" onClick={() => onCreateBreakpoint(draft)}>Create breakpoint</Button>
           ) : (
@@ -269,7 +273,7 @@ export function AnomalyScanPanel(props: AnomalyScanPanelProps) {
   return <AnomalyScanSession key={props.sessionId} {...props} />;
 }
 
-function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onJumpToSample, onCreateBreakpoint }: AnomalyScanPanelProps) {
+function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onJumpToSample, onBookmark, onCreateBreakpoint }: AnomalyScanPanelProps) {
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
   const [channelId, setChannelId] = useState("");
@@ -408,6 +412,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
                   suggestion={suggestion}
                   timestampOrigin={timestampOrigin}
                   onJumpToSample={onJumpToSample}
+                  onBookmark={onBookmark}
                   draft={anomalyBreakpointDraft(suggestion, channels)}
                   onCreateBreakpoint={onCreateBreakpoint ? (draft) => onCreateBreakpoint({ ...draft, sourceSessionId: sessionId }) : undefined}
                 />

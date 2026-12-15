@@ -1406,6 +1406,23 @@ public sealed class ReplaySessionManager
         }
     }
 
+    public bool TryGetSampleTimestamp(Guid sessionId, long sequence, out long timestampNanoseconds)
+    {
+        timestampNanoseconds = default;
+        if (!_sessions.TryGetValue(sessionId, out var entry))
+            return false;
+
+        lock (entry.SyncRoot)
+        {
+            var reader = entry.Imported.Reader;
+            if (entry.IsClosed || sequence < 0 || sequence >= reader.SampleCount)
+                return false;
+
+            timestampNanoseconds = reader.Read(sequence).Timestamp.UnixNanoseconds;
+            return true;
+        }
+    }
+
     public bool TryGetSampleRange(
         Guid sessionId,
         long start,

@@ -44,6 +44,8 @@ import { InvestigationPanel } from "../investigations/InvestigationPanel";
 import { InvestigationExplorer } from "../investigations/InvestigationExplorer";
 import { InvestigationsResumeList } from "../investigations/InvestigationsResumeList";
 import { saveInvestigationSelection } from "../investigations/investigationSelectionStorage";
+import { BookmarkEditorDialog } from "../investigations/BookmarkEditorDialog";
+import { formatBookmarkTime } from "../investigations/formatBookmarkTime";
 import { useActiveInvestigationBookmarks } from "../investigations/useActiveInvestigationBookmarks";
 import {
   buildBookmarkTransaction,
@@ -335,6 +337,8 @@ export function RecordingDashboard({
   const channelsRef = useRef<ChannelMetadata[]>([]);
   channelsRef.current = channels;
   const loadedSessionIdRef = useRef<string | null>(null);
+  const bookmarkRequestRef = useRef(0);
+  const [anomalyBookmark, setAnomalyBookmark] = useState<{ sessionId: string; sequence: number; timestamp: string; title: string; channelId: string | null } | null>(null);
   const activeSessionIdRef = useRef<string | null>(null);
 
   const loadVersionRef = useRef(0);
@@ -1395,18 +1399,30 @@ export function RecordingDashboard({
     timestampNanoseconds: number | string;
     title?: string | null;
     annotation?: string | null;
+    channelId?: string | null;
   }) => {
     const chart = captureBookmarkChart({
       sampleSequence: Number(payload.sampleSequence),
       sampleCount: session?.sampleCount ?? 0,
       channels,
-      selectedChannelIds,
+      selectedChannelIds: payload.channelId && !selectedChannelIds.includes(payload.channelId)
+        ? [...selectedChannelIds, payload.channelId] : selectedChannelIds,
       axisPins,
       rightAxisChannelIds: effectiveRightAxisIds,
       viewport: readViewport() ?? null,
     });
     const bookmark = createDraftBookmark({ ...payload, chart });
-    setDraftBookmarks((current) => [...current, bookmark]);
+    const isDuplicate = (item: { sampleSequence: number; title?: string | null; annotation?: string | null }) =>
+      item.sampleSequence === bookmark.sampleSequence &&
+      (item.title?.trim() || null) === (bookmark.title?.trim() || null) &&
+      (item.annotation?.trim() || null) === (bookmark.annotation?.trim() || null);
+    if (chartInvestigationBookmarks.some(isDuplicate)) {
+      setBookmarkSnackMessage("This observation is already bookmarked.");
+      setBookmarkSnackPrompt(false);
+      setBookmarkSnackOpen(true);
+      return;
+    }
+    setDraftBookmarks((current) => current.some(isDuplicate) ? current : [...current, bookmark]);
     if (!context.investigationId && !persistedInvestigationIdRef.current) {
       setDraftMode(true);
     }
@@ -1469,22 +1485,37 @@ export function RecordingDashboard({
     }
 
     const sequence = payload?.sequence ?? session.currentSample.sequence;
-    if (!Number.isFinite(sequence)) {
-      setLoadError("No sample is selected to bookmark.");
+    if (!Number.isSafeInteger(sequence) || sequence < 0 || sequence >= session.sampleCount) {
+      setLoadError("No recorded sample is selected to bookmark.");
       return;
     }
 
     const timestampNanoseconds = payload?.timestampNanoseconds
-      ?? (sequence === session.currentSample.sequence
-        ? session.currentSample.timestampNanoseconds
-        : session.currentSample.timestampNanoseconds);
+      ?? (sequence === session.currentSample.sequence ? session.currentSample.timestampNanoseconds : undefined);
+    if (timestampNanoseconds == null) {
+      void readBookmarkSample(session.sessionId, sequence).then((sample) => {
+        if (sample) captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds: sample.timestampNanoseconds,
+          title: payload?.title, annotation: payload?.annotation });
+      });
+      return;
+    }
 
-    captureDraftBookmark({
-      sampleSequence: sequence,
-      timestampNanoseconds,
-      title: payload?.title,
-      annotation: payload?.annotation,
-    });
+    captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds, title: payload?.title, annotation: payload?.annotation });
+  };
+
+  const readBookmarkSample = async (sessionId: string, sequence: number) => {
+    const request = ++bookmarkRequestRef.current;
+    try {
+      const result = await recordingApi.getSamples(sessionId, sequence, 1);
+      if (activeSessionIdRef.current !== sessionId || request !== bookmarkRequestRef.current) return null;
+      const sample = result.samples.find((item) => item.sequence === sequence);
+      if (!sample) throw new Error("The recorded sample is unavailable.");
+      return sample;
+    } catch (error) {
+      if (activeSessionIdRef.current === sessionId && request === bookmarkRequestRef.current)
+        setLoadError(error instanceof Error ? error.message : "Unable to read the bookmark sample.");
+      return null;
+    }
   };
 
   const savedInvestigationBookmarks = useActiveInvestigationBookmarks(
@@ -2237,6 +2268,13 @@ export function RecordingDashboard({
           channels={channels}
           timestampOrigin={session.timestampOrigin}
           onJumpToSample={(sequence, channelId, range) => { void handleSeek(sequence, channelId, false, range); }}
+          onBookmark={(suggestion) => {
+            const sessionId = session.sessionId;
+            const sequence = suggestion.triggerSequence;
+            void readBookmarkSample(sessionId, sequence).then((sample) => {
+              if (sample) setAnomalyBookmark({ sessionId, sequence, timestamp: sample.timestampNanoseconds, title: suggestion.summary, channelId: suggestion.channelId });
+            });
+          }}
           onCreateBreakpoint={(draft) => {
             setBreakpointError(null);
             setBreakpointDraft(draft);
@@ -2793,6 +2831,20 @@ export function RecordingDashboard({
         onImported={handleWizardImported}
         onClose={closeCsvWizard}
         onFinish={completeCsvWizard}
+      />
+
+      <BookmarkEditorDialog
+        open={anomalyBookmark !== null && anomalyBookmark.sessionId === session?.sessionId}
+        title="Bookmark anomaly"
+        sampleLabel={anomalyBookmark ? "Sample " + anomalyBookmark.sequence + " Â· " + formatBookmarkTime(anomalyBookmark.timestamp, session?.timestampOrigin ?? "Unix") : undefined}
+        initialTitle={anomalyBookmark?.title}
+        busy={false}
+        onClose={() => setAnomalyBookmark(null)}
+        onSave={(title, annotation) => {
+          if (!anomalyBookmark || anomalyBookmark.sessionId !== activeSessionIdRef.current) return;
+          captureDraftBookmark({ sampleSequence: anomalyBookmark.sequence, timestampNanoseconds: anomalyBookmark.timestamp, title, annotation, channelId: anomalyBookmark.channelId });
+          setAnomalyBookmark(null);
+        }}
       />
 
       <BreakpointDialog

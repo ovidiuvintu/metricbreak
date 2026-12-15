@@ -1,8 +1,8 @@
 export function formatBookmarkTime(
-    timestampNanoseconds: number,
+    timestampNanoseconds: number | string,
     origin: "Unix" | "Elapsed" = "Unix",
 ): string {
-    const nanoseconds = BigInt(Math.trunc(timestampNanoseconds));
+    const nanoseconds = BigInt(typeof timestampNanoseconds === "string" ? timestampNanoseconds : Math.trunc(timestampNanoseconds));
 
     if (origin === "Elapsed") {
         const negative = nanoseconds < 0n;

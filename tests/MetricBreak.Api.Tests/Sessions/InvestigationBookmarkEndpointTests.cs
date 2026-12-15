@@ -63,6 +63,8 @@ public sealed class InvestigationBookmarkEndpointTests
             using var json = await ReadJsonAsync(createResponse);
             bookmarkId = json.RootElement.GetProperty("bookmarkId").GetGuid();
             Assert.Equal(1, json.RootElement.GetProperty("sampleSequence").GetInt64());
+            Assert.Equal(TelemetryTimestamp.FromDateTimeOffset(DateTimeOffset.Parse("2026-11-08T10:00:00Z")).UnixNanoseconds,
+                json.RootElement.GetProperty("timestampNanoseconds").GetInt64());
         }
 
         using (var updateResponse = await client.PutAsJsonAsync(

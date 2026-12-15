@@ -154,6 +154,12 @@ For a hidden-channel finding, returning to the same inspector previously require
 
 ### Investigations and projects
 
+An anomaly is a discovered observation to investigate. A breakpoint is a reusable condition that locates matches. A bookmark points to one recorded observation and can carry a title and notes.
+
+Use the chart sample menu or **Quick bookmark** to capture a sample, **Add with note…** to review it first, or **Bookmark anomaly** on a finding to capture its trigger sample. The **Previous bookmark** and **Next bookmark** buttons navigate in sample order without wrapping. Save the investigation to preserve these observations with its existing revisions and exports.
+
+See [Bookmark workflow and requirement assessment](docs/bookmark-evidence-workflow.md) for identity, duplicate handling, and validation scope.
+
 - Create or open a project before opening a recording; a new CSV becomes an investigation in the active project.
 - Local project manifests under `.metricbreak`. New projects are created under the projects folder configured in **Settings → Projects**; changing it does not move existing projects. Open lists projects immediately inside the selected folder; change the setting to find projects elsewhere. The Windows default is `C:\metricbreak\workspace`. Current project and investigation schema versions are required; older formats are not migrated.
 - Each saved investigation uses its project recording archive. If that archive is missing, restore the project archive before reopening the investigation.

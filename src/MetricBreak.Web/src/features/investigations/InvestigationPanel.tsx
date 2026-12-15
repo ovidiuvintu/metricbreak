@@ -29,6 +29,7 @@ import type {
     InvestigationSummary,
     InvestigationUiState,
 } from "./investigationTypes";
+import { formatBookmarkTime } from "./formatBookmarkTime";
 import { BookmarkEditorDialog } from "./BookmarkEditorDialog";
 import { InvestigationBookmarksList } from "./InvestigationBookmarksList";
 import {
@@ -142,7 +143,10 @@ export function InvestigationPanel({
     const [loading, setLoading] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [bookmarkTarget, setBookmarkTarget] = useState<{ sessionId: string | null; sequence: number; timestamp: number } | null>(null);
+    const [pendingBookmarkDelete, setPendingBookmarkDelete] = useState<{ id: string; sessionId: string | null; investigationId: string | null } | null>(null);
     const [editorOpen, setEditorOpen] = useState(false);
+    const [editorOwner, setEditorOwner] = useState<string | null>(null);
     const [editingBookmark, setEditingBookmark] = useState<InvestigationBookmark | null>(null);
     const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
     const [pendingInvestigationAction, setPendingInvestigationAction] = useState<
@@ -424,6 +428,8 @@ export function InvestigationPanel({
         requestInvestigationSwitch({ type: "select", investigationId: nextId });
     };
 
+    const bookmarkOwner = (sessionId ?? "") + ":" + (investigationId ?? "");
+
     const handleQuickBookmarkHere = () => {
         if (currentSequence == null || currentTimestampNanoseconds == null) return;
         if (!onCaptureBookmark) {
@@ -439,13 +445,13 @@ export function InvestigationPanel({
     };
 
     const handleCreateBookmark = async (title: string, annotation: string) => {
-        if (currentSequence == null || currentTimestampNanoseconds == null) return;
+        if (!bookmarkTarget || bookmarkTarget.sessionId !== sessionId || editorOwner !== bookmarkOwner || busy) return;
 
         if (onCaptureBookmark) {
             setError(null);
             onCaptureBookmark({
-                sampleSequence: currentSequence,
-                timestampNanoseconds: currentTimestampNanoseconds,
+                sampleSequence: bookmarkTarget.sequence,
+                timestampNanoseconds: bookmarkTarget.timestamp,
                 title: title || null,
                 annotation: annotation || null,
             });
@@ -463,8 +469,8 @@ export function InvestigationPanel({
             await investigationApi.createBookmark(
                 investigationId,
                 {
-                    sampleSequence: currentSequence,
-                    timestampNanoseconds: currentTimestampNanoseconds,
+                    sampleSequence: bookmarkTarget.sequence,
+                    timestampNanoseconds: bookmarkTarget.timestamp,
                     title: title || null,
                     annotation: annotation || null,
                 },
@@ -481,7 +487,7 @@ export function InvestigationPanel({
     };
 
     const handleUpdateBookmark = async (title: string, annotation: string) => {
-        if (!editingBookmark) return;
+        if (!editingBookmark || editorOwner !== bookmarkOwner || busy) return;
 
         if (onEditBookmark) {
             setError(null);
@@ -654,7 +660,7 @@ export function InvestigationPanel({
 
             {projects.length === 0 && (
                 <Typography variant="caption" color="text.secondary">
-                    Use Projects → New Project to create a project folder for investigations.
+                    Use Projects ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ New Project to create a project folder for investigations.
                 </Typography>
             )}
 
@@ -802,11 +808,14 @@ export function InvestigationPanel({
                         startIcon={<AddIcon />}
                         disabled={!canBookmark || busy || navigationBusy}
                         onClick={() => {
+                            if (currentSequence == null || currentTimestampNanoseconds == null) return;
+                            setBookmarkTarget({ sessionId, sequence: currentSequence, timestamp: currentTimestampNanoseconds });
                             setEditingBookmark(null);
+                            setEditorOwner(bookmarkOwner);
                             setEditorOpen(true);
                         }}
                     >
-                        Add with note…
+                        Add with noteÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦
                     </Button>
                 </Stack>
             </Box>
@@ -817,12 +826,14 @@ export function InvestigationPanel({
                 disabled={busy || navigationBusy}
                 saved={Boolean(investigationId)}
                 timestampOrigin={timestampOrigin}
+                currentSequence={currentSequence}
                 onSeek={onSeek}
                 onEdit={(bookmark) => {
                     setEditingBookmark(bookmark);
+                    setEditorOwner(bookmarkOwner);
                     setEditorOpen(true);
                 }}
-                onDelete={(bookmarkId) => { void handleDeleteBookmark(bookmarkId); }}
+                onDelete={(id) => setPendingBookmarkDelete({ id, sessionId, investigationId })}
             />
             </>}
 
@@ -888,10 +899,34 @@ export function InvestigationPanel({
                 </DialogActions>
             </Dialog>
 
+            <Dialog
+                open={pendingBookmarkDelete !== null && pendingBookmarkDelete.sessionId === sessionId &&
+                    pendingBookmarkDelete.investigationId === investigationId}
+                onClose={() => setPendingBookmarkDelete(null)}
+            >
+                <DialogTitle>Delete bookmark?</DialogTitle>
+                <DialogContent>Remove this observation from the investigation.</DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setPendingBookmarkDelete(null)}>Cancel</Button>
+                    <Button color="error" onClick={() => {
+                        if (!pendingBookmarkDelete || pendingBookmarkDelete.sessionId !== sessionId ||
+                            pendingBookmarkDelete.investigationId !== investigationId) return;
+                        const id = pendingBookmarkDelete.id;
+                        setPendingBookmarkDelete(null);
+                        void handleDeleteBookmark(id);
+                    }}>Delete bookmark</Button>
+                </DialogActions>
+            </Dialog>
+
             <BookmarkEditorDialog
-                open={editorOpen}
+                open={editorOpen && editorOwner === bookmarkOwner}
                 title={editingBookmark ? "Edit bookmark" : "Add bookmark"}
-                initialTitle={editingBookmark?.title ?? ""}
+                sampleLabel={editingBookmark
+                    ? "Sample " + editingBookmark.sampleSequence + " Ã‚Â· " + formatBookmarkTime(editingBookmark.timestampNanoseconds, timestampOrigin)
+                    : bookmarkTarget
+                        ? "Sample " + bookmarkTarget.sequence + " Ã‚Â· " + formatBookmarkTime(bookmarkTarget.timestamp, timestampOrigin)
+                        : undefined}
+                initialTitle={editingBookmark ? editingBookmark.title ?? "" : bookmarkTarget ? "Sample " + bookmarkTarget.sequence : ""}
                 initialAnnotation={editingBookmark?.annotation ?? ""}
                 busy={busy}
                 onClose={() => {

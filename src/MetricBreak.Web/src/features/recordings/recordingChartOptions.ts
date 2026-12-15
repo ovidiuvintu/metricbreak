@@ -68,27 +68,24 @@ export function buildFirstSeriesMarkLine(params: {
     });
   }
 
+  const bookmarksBySequence = new Map<number, InvestigationBookmark[]>();
   for (const bookmark of params.bookmarks) {
-    if (
-      bookmark.sampleSequence < params.pageStart ||
-      bookmark.sampleSequence >= params.pageEnd
-    ) {
-      continue;
-    }
-    if (
-      zoomClips &&
-      !sequenceInZoomedViewport(
-        bookmark.sampleSequence,
-        params.visibleMin!,
-        params.visibleMax!,
-      )
-    ) {
+    const sequence = bookmark.sampleSequence;
+    if (sequence < params.pageStart || sequence >= params.pageEnd ||
+        (zoomClips && !sequenceInZoomedViewport(sequence, params.visibleMin!, params.visibleMax!))) {
       continue;
     }
 
-    const label =
-      bookmark.title?.trim() ||
-      `Sample ${bookmark.sampleSequence.toLocaleString()}`;
+    const group = bookmarksBySequence.get(sequence);
+    if (group) group.push(bookmark);
+    else bookmarksBySequence.set(sequence, [bookmark]);
+  }
+
+  for (const [sequence, group] of bookmarksBySequence) {
+    const bookmark = group[0];
+    const label = group.length === 1
+      ? bookmark.title?.trim() || "Sample " + sequence.toLocaleString()
+      : group.length + " bookmarks at sample " + sequence.toLocaleString();
 
     data.push({
       xAxis: bookmark.sampleSequence,
@@ -343,7 +340,7 @@ function formatNumericTick(value: number): string {
   return value.toLocaleString();
 }
 
-/** Round up to a readable axis ceiling (1.2K, 1.5K, 2K, 5K, 10K, 12K, …). */
+/** Round up to a readable axis ceiling (1.2K, 1.5K, 2K, 5K, 10K, 12K, â€¦). */
 function niceCeilAxisMax(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return value;
 
@@ -424,7 +421,7 @@ function buildYAxisTitle(entries: PlottedSeriesMeta[]): string {
   ];
 
   if (units.length === 1) return units[0];
-  if (units.length > 1) return units.join(" · ");
+  if (units.length > 1) return units.join(" Â· ");
   return "";
 }
 
@@ -458,7 +455,7 @@ export function formatChannelSeriesLabel(
   if (!includeAxisSide) return base;
 
   const side = onRightAxis ? "Right Y-axis" : "Left Y-axis";
-  return `${base} — ${side}`;
+  return `${base} â€” ${side}`;
 }
 
 function getLineWidth(sampleCount: number): number {

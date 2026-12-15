@@ -256,9 +256,21 @@ internal static class InvestigationEndpoints
                 if (exportRequest.Bookmarks is not null ||
                     exportRequest.DeletedBookmarkIds is not null)
                 {
+                    var bookmarks = new List<ExportBookmarkSnapshot>();
+                    foreach (var bookmark in exportRequest.Bookmarks ?? [])
+                    {
+                        if (!InvestigationBookmarkMutations.TryValidateSequence(investigation, bookmark.SampleSequence, out var sequenceError))
+                            return Results.BadRequest(new { Error = sequenceError });
+
+                        if (!manager.TryGetSampleTimestamp(sessionId, bookmark.SampleSequence, out var timestamp))
+                            return Results.BadRequest(new { Error = "The bookmarked sample is unavailable in this recording." });
+
+                        bookmarks.Add(bookmark with { TimestampNanoseconds = timestamp });
+                    }
+
                     if (!InvestigationBookmarkMutations.TryApplyTransaction(
                             investigation,
-                            exportRequest.Bookmarks,
+                            exportRequest.Bookmarks is null ? null : bookmarks,
                             exportRequest.DeletedBookmarkIds,
                             out var withBookmarks,
                             out var bookmarkError)

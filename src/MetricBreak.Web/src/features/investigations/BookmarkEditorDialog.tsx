@@ -6,11 +6,13 @@ import {
     DialogContent,
     DialogTitle,
     TextField,
+    Typography,
 } from "@mui/material";
 
 interface BookmarkEditorDialogProps {
     open: boolean;
     title: string;
+    sampleLabel?: string;
     initialTitle?: string;
     initialAnnotation?: string;
     busy: boolean;
@@ -21,6 +23,7 @@ interface BookmarkEditorDialogProps {
 export function BookmarkEditorDialog({
     open,
     title,
+    sampleLabel,
     initialTitle = "",
     initialAnnotation = "",
     busy,
@@ -29,6 +32,8 @@ export function BookmarkEditorDialog({
 }: BookmarkEditorDialogProps) {
     const [bookmarkTitle, setBookmarkTitle] = useState(initialTitle);
     const [annotation, setAnnotation] = useState(initialAnnotation);
+    const titleTooLong = bookmarkTitle.trim().length > 200;
+    const annotationTooLong = annotation.trim().length > 10_000;
 
     useEffect(() => {
         if (!open) return;
@@ -40,10 +45,13 @@ export function BookmarkEditorDialog({
         <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
             <DialogTitle>{title}</DialogTitle>
             <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
+                {sampleLabel && <Typography variant="body2">{sampleLabel}</Typography>}
                 <TextField
                     label="Title"
                     value={bookmarkTitle}
                     onChange={(event) => setBookmarkTitle(event.target.value)}
+                    error={titleTooLong}
+                    helperText={titleTooLong ? "Use at most 200 characters." : undefined}
                     autoFocus
                     disabled={busy}
                 />
@@ -51,6 +59,8 @@ export function BookmarkEditorDialog({
                     label="Annotation"
                     value={annotation}
                     onChange={(event) => setAnnotation(event.target.value)}
+                    error={annotationTooLong}
+                    helperText={annotationTooLong ? "Use at most 10,000 characters." : undefined}
                     multiline
                     minRows={3}
                     disabled={busy}
@@ -60,7 +70,7 @@ export function BookmarkEditorDialog({
                 <Button onClick={onClose} disabled={busy}>Cancel</Button>
                 <Button
                     variant="contained"
-                    disabled={busy}
+                    disabled={busy || titleTooLong || annotationTooLong}
                     onClick={() => onSave(bookmarkTitle, annotation)}
                 >
                     Save
