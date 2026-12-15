@@ -64,6 +64,82 @@ describe("AnomalyScanPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("groups missing-data findings when every numeric channel is missing over the same samples", async () => {
+    const user = userEvent.setup();
+    const dropout = (id: string, channelId: string, channelName: string) => ({
+      ...result.suggestions[0],
+      id,
+      scope: "Channel" as const,
+      channelId,
+      channelName,
+      type: "Dropout",
+      startSequence: 20,
+      endSequence: 24,
+      triggerSequence: 24,
+      summary: `${channelName}: 5 consecutive missing or invalid samples.`,
+      evidenceType: "ChannelDropoutEvidence",
+      evidence: { channelId, invalidSampleCount: 5 },
+      suggestedBreakpoint: null,
+      suggestedBreakpointType: null,
+    });
+    scanAnomalies.mockResolvedValue({
+      ...result,
+      numericChannelsAnalyzed: 2,
+      suggestions: [dropout("dropout-pressure", "channel-1", "Pressure"),
+        dropout("dropout-rate", "channel-2", "Rate")],
+      countsByType: result.countsByType.map((count) => count.type === "Dropout"
+        ? { ...count, eligibleCount: 2, returnedCount: 2 }
+        : { ...count, eligibleCount: 0, returnedCount: 0 }),
+    });
+    const onJumpToSample = vi.fn();
+    render(<AnomalyScanPanel sessionId="session-dropout" onJumpToSample={onJumpToSample} />);
+
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+
+    expect(await screen.findByText("All channels · Missing data")).toBeInTheDocument();
+    expect(screen.getByText("All 2 numeric channels have 5 consecutive missing or invalid samples.")).toBeInTheDocument();
+    expect(screen.getByText("Missing-data findings affecting all numeric channels over the same samples are grouped into one entry.")).toBeInTheDocument();
+    expect(screen.getByText(/Missing data: 2 found, 1 shown/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(1);
+    await user.click(screen.getByText("Details"));
+    expect(screen.getByText("Affected channels: Pressure, Rate")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to event location 24" }));
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(24, undefined, { startSequence: 20, endSequence: 24 });
+  });
+
+  it("keeps missing-data findings separate when their sample ranges differ", async () => {
+    const user = userEvent.setup();
+    const dropout = (id: string, channelId: string, channelName: string, startSequence: number) => ({
+      ...result.suggestions[0],
+      id,
+      scope: "Channel" as const,
+      channelId,
+      channelName,
+      type: "Dropout",
+      startSequence,
+      endSequence: startSequence + 2,
+      triggerSequence: startSequence + 2,
+      summary: `${channelName}: 3 consecutive missing or invalid samples.`,
+      evidenceType: "ChannelDropoutEvidence",
+      evidence: { channelId, invalidSampleCount: 3 },
+      suggestedBreakpoint: null,
+      suggestedBreakpointType: null,
+    });
+    scanAnomalies.mockResolvedValue({
+      ...result,
+      numericChannelsAnalyzed: 2,
+      suggestions: [dropout("dropout-pressure", "channel-1", "Pressure", 20),
+        dropout("dropout-rate", "channel-2", "Rate", 21)],
+    });
+    render(<AnomalyScanPanel sessionId="session-different-dropouts" onJumpToSample={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+
+    expect(await screen.findByText("Pressure · Missing data")).toBeInTheDocument();
+    expect(screen.getByText("Rate · Missing data")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(2);
+  });
+
   it("starts the requested post-import scan for the current session", async () => {
     scanAnomalies.mockResolvedValue(result);
     const onInitialScan = vi.fn();
@@ -93,7 +169,7 @@ describe("AnomalyScanPanel", () => {
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
 
     expect(await screen.findByText("Pressure · Spike")).toBeInTheDocument();
-    expect(screen.getByText(/Showing 1 of 2 matching findings/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 entry for 2 matching findings/)).toBeInTheDocument();
     expect(screen.getByText(/Spike: 2 found, 1 shown/)).toBeInTheDocument();
     expect(screen.getByText(/Samples 10–12/)).toBeInTheDocument();
     expect(screen.getByText(/1 s elapsed/)).toBeInTheDocument();

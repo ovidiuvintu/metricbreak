@@ -145,6 +145,7 @@ function SuggestionCard({
   draft,
   onBookmark,
   onCreateBreakpoint,
+  groupedChannelNames,
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
@@ -152,10 +153,12 @@ function SuggestionCard({
   draft: BreakpointDialogDraft | null;
   onBookmark?: (suggestion: AnomalySuggestion) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
+  groupedChannelNames: string[] | null;
 }) {
+  const groupedAcrossChannels = groupedChannelNames !== null;
   const navigate = () => onJumpToSample(
     suggestion.triggerSequence,
-    suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined,
+    !groupedAcrossChannels && suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined,
     { startSequence: suggestion.startSequence, endSequence: suggestion.endSequence },
   );
   return (
@@ -166,14 +169,16 @@ function SuggestionCard({
           <Stack spacing={0.75}>
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
               <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-                {suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
+                {groupedAcrossChannels ? "All channels" : suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
                 Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
               </Typography>
             </Stack>
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-              {suggestion.summary}
+              {groupedAcrossChannels
+                ? `All ${groupedChannelNames.length} numeric channels have ${suggestion.endSequence - suggestion.startSequence + 1} consecutive missing or invalid samples.`
+                : suggestion.summary}
             </Typography>
             <Typography variant="caption" color="text.secondary">
               Confidence {(suggestion.confidence * 100).toFixed(0)}% · Samples {suggestion.startSequence.toLocaleString()}–{suggestion.endSequence.toLocaleString()}
@@ -192,7 +197,11 @@ function SuggestionCard({
             <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>
               Details
             </summary>
-            {suggestion.evidenceType === "StepChangeEvidence" ? (
+            {groupedAcrossChannels ? (
+              <Typography variant="caption" component="div" sx={{ mt: 0.75, overflowWrap: "anywhere" }}>
+                Affected channels: {groupedChannelNames.join(", ")}
+              </Typography>
+            ) : suggestion.evidenceType === "StepChangeEvidence" ? (
               <>
                 <StepChangeEvidenceExplanation evidence={suggestion.evidence} />
                 <details>
@@ -209,6 +218,10 @@ function SuggestionCard({
           {onBookmark && <Button size="small" onClick={() => onBookmark(suggestion)}>Bookmark anomaly</Button>}
           {draft && onCreateBreakpoint ? (
             <Button size="small" onClick={() => onCreateBreakpoint(draft)}>Create breakpoint</Button>
+          ) : groupedAcrossChannels ? (
+            <Typography variant="caption" color="text.secondary">
+              A single-channel breakpoint is not applicable to this all-channel finding.
+            </Typography>
           ) : (
             <Typography variant="caption" color="text.secondary">
               No compatible breakpoint condition is available for this finding.
@@ -220,8 +233,50 @@ function SuggestionCard({
   );
 }
 
-function ScanSummary({ result, filtered, onViewType, onClear }: {
+function groupSynchronizedDropouts(
+  suggestions: AnomalySuggestion[],
+  numericChannelsAnalyzed: number,
+): { suggestion: AnomalySuggestion; channelNames: string[] | null }[] {
+  const groups = new Map<string, AnomalySuggestion[]>();
+  for (const suggestion of suggestions) {
+    if (suggestion.type !== "Dropout" || suggestion.scope !== "Channel" || !suggestion.channelId) continue;
+    const key = `${suggestion.startSequence}:${suggestion.endSequence}`;
+    const group = groups.get(key);
+    if (group) group.push(suggestion);
+    else groups.set(key, [suggestion]);
+  }
+
+  const synchronizedGroups = new Map<string, string[]>();
+  if (numericChannelsAnalyzed > 1) {
+    for (const [key, group] of groups) {
+      const channels = new Map(group.map((suggestion) => [suggestion.channelId!, suggestion.channelName!]));
+      if (channels.size === numericChannelsAnalyzed) {
+        synchronizedGroups.set(key, [...channels.values()].sort((left, right) => left.localeCompare(right)));
+      }
+    }
+  }
+
+  const emittedGroups = new Set<string>();
+  const displayed: { suggestion: AnomalySuggestion; channelNames: string[] | null }[] = [];
+  for (const suggestion of suggestions) {
+    const key = `${suggestion.startSequence}:${suggestion.endSequence}`;
+    const channelNames = suggestion.type === "Dropout" && suggestion.scope === "Channel"
+      ? synchronizedGroups.get(key)
+      : undefined;
+    if (channelNames) {
+      if (emittedGroups.has(key)) continue;
+      emittedGroups.add(key);
+      displayed.push({ suggestion, channelNames });
+    } else {
+      displayed.push({ suggestion, channelNames: null });
+    }
+  }
+  return displayed;
+}
+
+function ScanSummary({ result, displayedSuggestions, filtered, onViewType, onClear }: {
   result: AnomalyScanResult;
+  displayedSuggestions: { suggestion: AnomalySuggestion; channelNames: string[] | null }[];
   filtered: boolean;
   onViewType: (type: AnomalyType) => void;
   onClear: () => void;
@@ -233,7 +288,7 @@ function ScanSummary({ result, filtered, onViewType, onClear }: {
       </Typography>
       {result.truncated && (
         <Alert severity="warning" sx={{ py: 0 }}>
-          Showing {result.suggestions.length.toLocaleString()} of {result.totalSuggestionCount.toLocaleString()} matching findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
+          Showing {displayedSuggestions.length.toLocaleString()} {displayedSuggestions.length === 1 ? "entry" : "entries"} for {result.totalSuggestionCount.toLocaleString()} matching findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
         </Alert>
       )}
       {!result.truncated && result.suggestions.length === 0 && (
@@ -242,15 +297,20 @@ function ScanSummary({ result, filtered, onViewType, onClear }: {
         </Alert>
       )}
       <Typography variant="caption" color="text.secondary">
-        {result.eligibleSuggestionCount.toLocaleString()} findings found · {result.suggestions.length.toLocaleString()} shown · {result.omittedSuggestionCount.toLocaleString()} not shown.
+        {result.eligibleSuggestionCount.toLocaleString()} findings found · {displayedSuggestions.length.toLocaleString()} entries shown · {result.omittedSuggestionCount.toLocaleString()} not shown.
         Signal strength is a guide, not a probability of equipment failure.
       </Typography>
+      {displayedSuggestions.some((item) => item.channelNames !== null) && (
+        <Typography variant="caption" color="text.secondary">
+          Missing-data findings affecting all numeric channels over the same samples are grouped into one entry.
+        </Typography>
+      )}
       {result.countsByType.some((count) => count.eligibleCount > 0) && (
         <Stack spacing={0.25}>
           {result.countsByType.filter((count) => count.eligibleCount > 0).map((count) => (
             <Stack key={count.type} direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
               <Typography variant="caption" color="text.secondary">
-                {anomalyTypeLabel(count.type)}: {count.eligibleCount.toLocaleString()} found, {count.returnedCount.toLocaleString()} shown
+                {anomalyTypeLabel(count.type)}: {count.eligibleCount.toLocaleString()} found, {displayedSuggestions.filter((item) => item.suggestion.type === count.type).length.toLocaleString()} shown
               </Typography>
               {!filtered && (
                 <Button size="small" onClick={() => onViewType(count.type)}>
@@ -343,6 +403,9 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     setChannelId(channel);
     if (started.current) void handleScan(type, channel);
   };
+  const displayedSuggestions = result
+    ? groupSynchronizedDropouts(result.suggestions, result.numericChannelsAnalyzed)
+    : [];
 
   const handleCancel = () => {
     requestController.current?.abort();
@@ -409,19 +472,20 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
       {error && <Alert severity="error">{error}</Alert>}
       {result && (
         <>
-          <ScanSummary result={result} filtered={!!anomalyType || !!channelId} onViewType={(type) => changeFilters(type, channelId)}
+          <ScanSummary result={result} displayedSuggestions={displayedSuggestions} filtered={!!anomalyType || !!channelId} onViewType={(type) => changeFilters(type, channelId)}
             onClear={() => changeFilters("", "")} />
           {result.suggestions.length > 0 && (
             <Box component="ol" aria-label="Findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
-              {result.suggestions.map((suggestion) => (
+              {displayedSuggestions.map(({ suggestion, channelNames }) => (
                 <SuggestionCard
                   key={suggestion.id}
                   suggestion={suggestion}
                   timestampOrigin={timestampOrigin}
                   onJumpToSample={onJumpToSample}
                   onBookmark={onBookmark}
-                  draft={anomalyBreakpointDraft(suggestion, channels)}
+                  draft={channelNames ? null : anomalyBreakpointDraft(suggestion, channels)}
                   onCreateBreakpoint={onCreateBreakpoint ? (draft) => onCreateBreakpoint({ ...draft, sourceSessionId: sessionId }) : undefined}
+                  groupedChannelNames={channelNames}
                 />
               ))}
             </Box>
