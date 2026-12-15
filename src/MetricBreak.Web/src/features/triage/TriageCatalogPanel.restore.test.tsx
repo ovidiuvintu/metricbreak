@@ -423,6 +423,41 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(names).toEqual(["a.csv", "b.csv"]);
   });
 
+  it("closes an uploaded chart and excludes it from later scans", async () => {
+    const user = userEvent.setup();
+    const uploadScan = (names: string[]): TriageScan => ({
+      ...createScan("upload"),
+      folderPath: null,
+      manifestId: null,
+      files: names.map((name) => ({
+        ...createScan("upload").files[0],
+        fileName: name,
+        filePath: name,
+      })),
+    });
+    triageApiMocks.scanFiles
+      .mockResolvedValueOnce(uploadScan(["a.csv"]))
+      .mockResolvedValueOnce(uploadScan(["a.csv", "b.csv"]))
+      .mockResolvedValueOnce(uploadScan(["b.csv", "c.csv"]));
+
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, new File(["a"], "a.csv", { type: "text/csv" }));
+    expect(await screen.findByText("a.csv")).toBeInTheDocument();
+    await user.upload(input, new File(["b"], "b.csv", { type: "text/csv" }));
+    expect(await screen.findByText("b.csv")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove a.csv" }));
+    expect(screen.queryByText("a.csv")).not.toBeInTheDocument();
+    expect(screen.getByText("b.csv")).toBeInTheDocument();
+
+    await user.upload(input, new File(["c"], "c.csv", { type: "text/csv" }));
+    expect(await screen.findByText("c.csv")).toBeInTheDocument();
+    const names = (triageApiMocks.scanFiles.mock.calls[2][0].getAll("files") as File[])
+      .map((file) => file.name);
+    expect(names).toEqual(["b.csv", "c.csv"]);
+  });
+
   it("warns and leaves out files once the upload reaches 512 MB", async () => {
     const user = userEvent.setup();
     triageApiMocks.scanFiles.mockResolvedValue({
