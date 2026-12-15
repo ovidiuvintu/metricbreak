@@ -21,7 +21,7 @@ import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
 import type { ChannelMetadata } from "./channelMetadata";
 import type { AxisPins } from "./chartAxisAssignment";
-import { assignChartSeriesColors, getSeriesColor } from "../../theme/chartTheme";
+import { assignChartSeriesColors } from "../../theme/chartTheme";
 
 interface ChannelSelectionPanelProps {
   channels: ChannelMetadata[];
@@ -48,30 +48,10 @@ export function ChannelSelectionPanel({
   const theme = useTheme();
   const [search, setSearch] = useState("");
 
-  const seriesColorById = useMemo(() => {
-    const right = new Set(effectiveRightAxisChannelIds);
-    const selected = new Set(selectedChannelIds);
-    const inputs = channels
-      .map((channel, channelIndex) => ({ channel, channelIndex }))
-      .filter(({ channel }) => selected.has(channel.channelId))
-      .map(({ channel, channelIndex }) => ({
-        channelId: channel.channelId,
-        channelName: channel.name,
-        channelIndex,
-        yAxisIndex: (right.has(channel.channelId) ? 1 : 0) as 0 | 1,
-      }));
-    const assigned = assignChartSeriesColors(
-      theme.palette.mode,
-      inputs,
-      right.size > 0,
-    );
-    const colors: Record<string, string> = {};
-    channels.forEach((channel, index) => {
-      colors[channel.channelId] =
-        assigned.get(channel.channelId) ?? getSeriesColor(theme.palette.mode, index);
-    });
-    return colors;
-  }, [channels, selectedChannelIds, effectiveRightAxisChannelIds, theme.palette.mode]);
+  const seriesColorById = useMemo(
+    () => Object.fromEntries(assignChartSeriesColors(theme.palette.mode, channels)),
+    [channels, theme.palette.mode],
+  );
 
   const filteredChannels = useMemo(
     () =>

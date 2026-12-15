@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { init, type EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../shared/api/httpClient";
+import { assignChartSeriesColors } from "../../theme/chartTheme";
 import { createMetricBreakTheme } from "../../theme/theme";
 import { InvestigationChartView } from "./InvestigationChartView";
 
@@ -59,7 +60,9 @@ describe("investigation chart view", () => {
   });
 
   it("replaces rendered series when switching from all channels to individual channels", async () => {
-    vi.mocked(apiRequest).mockResolvedValue(data);
+    const channelColorRoster = [{ channelId: "excluded", name: "Treating pressure" }, ...data.channels];
+    vi.mocked(apiRequest).mockResolvedValue({ ...data, channelColorRoster });
+    const expectedColors = assignChartSeriesColors("light", channelColorRoster);
     const url = "/overview?projectId=p";
     const { rerender } = render(<InvestigationChartView selection={{ url, channelId: null, channelName: null }} />);
     await screen.findByTestId("chart");
@@ -78,6 +81,8 @@ describe("investigation chart view", () => {
         updateChart();
         expect(chart.getOption().series).toMatchObject([{
           name: channel.name,
+          itemStyle: { color: expectedColors.get(channel.channelId) },
+          lineStyle: { color: expectedColors.get(channel.channelId) },
           data: channel.values.map((value, sample) => [sample, value]),
         }]);
         expect(chart.getOption().series).toHaveLength(1);

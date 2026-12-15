@@ -14,21 +14,10 @@ export function useRecordingChartChannels(channels: ChannelMetadata[]) {
   const [effectiveRightAxisIds, setEffectiveRightAxisIds] = useState<string[]>([]);
   const [seriesColors, setSeriesColors] = useState<Record<string, string>>({});
   const theme = useTheme();
-  const plottedSeriesColors = useMemo(() => {
-    const right = new Set(effectiveRightAxisIds);
-    const inputs = channels
-      .map((channel, channelIndex) => ({ channel, channelIndex }))
-      .filter(({ channel }) => selectedChannelIds.includes(channel.channelId))
-      .map(({ channel, channelIndex }) => ({
-        channelId: channel.channelId,
-        channelName: channel.name,
-        channelIndex,
-        yAxisIndex: (right.has(channel.channelId) ? 1 : 0) as 0 | 1,
-      }));
-    return Object.fromEntries(
-      assignChartSeriesColors(theme.palette.mode, inputs, right.size > 0),
-    );
-  }, [channels, selectedChannelIds, effectiveRightAxisIds, theme.palette.mode]);
+  const plottedSeriesColors = useMemo(
+    () => Object.fromEntries(assignChartSeriesColors(theme.palette.mode, channels)),
+    [channels, theme.palette.mode],
+  );
   const valueSeriesColors = { ...plottedSeriesColors, ...seriesColors };
 
   const setAxisPin = (channelId: string, pin: AxisPin) => {

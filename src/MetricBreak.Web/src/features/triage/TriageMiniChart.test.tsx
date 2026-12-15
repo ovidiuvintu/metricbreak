@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { assignChartSeriesColors } from "../../theme/chartTheme";
 import { TriageMiniChart } from "./TriageMiniChart";
 import type { TriageFile } from "./triageApi";
 
@@ -53,6 +54,33 @@ function createFile(): TriageFile {
 }
 
 describe("TriageMiniChart tooltip", () => {
+  it("uses the replay palette for the original columns and shows matching swatches", () => {
+    const file = createFile();
+    file.channels = [
+      { name: "Pump state", unit: null, valueType: "Categorical", missingCount: 0 },
+      { name: "Treating pressure", unit: "psi", valueType: "Numeric", missingCount: 0 },
+      { name: "Slurry rate", unit: "bpm", valueType: "Numeric", missingCount: 0 },
+      { name: "Slurry rate", unit: "bpm", valueType: "Numeric", missingCount: 0 },
+    ];
+    file.preview = [
+      { name: "Treating pressure", values: [] },
+      { name: "Slurry rate", values: [4, 6] },
+      { name: "Slurry rate", values: [5, 7] },
+    ];
+    const expected = assignChartSeriesColors("light", file.channels.map((channel, index) => ({
+      channelId: String(index),
+      name: channel.name,
+    })));
+
+    render(<TriageMiniChart file={file} onOpen={vi.fn()} />);
+    const option = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
+    expect(option.series.map((item: { lineStyle: { color: string } }) => item.lineStyle.color))
+      .toEqual([expected.get("2"), expected.get("3")]);
+    const labels = screen.getAllByText("Slurry rate");
+    expect(labels).toHaveLength(2);
+    expect(labels[0].querySelector("[aria-hidden]")).toHaveStyle({ backgroundColor: expected.get("2") });
+    expect(labels[1].querySelector("[aria-hidden]")).toHaveStyle({ backgroundColor: expected.get("3") });
+  });
   it("renders sequence-aware preview gaps without losing the endpoints", () => {
     const file = createFile();
     file.preview = [

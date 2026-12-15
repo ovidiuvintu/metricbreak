@@ -26,6 +26,8 @@ const bookmark: InvestigationBookmark = {
 function buildOptionsForChannels(
   channels: Array<{ channelId: string; name: string; unit: string | null }>,
   stackedByUnit?: boolean,
+  selectedChannelIds = channels.map((channel) => channel.channelId),
+  rightAxisSet = new Set<string>(),
 ) {
   return buildRecordingChartOption({
     channels,
@@ -41,9 +43,9 @@ function buildOptionsForChannels(
         channels: Object.fromEntries(channels.map((channel, index) => [channel.channelId, index + 11])),
       },
     ],
-    selectedChannelIds: channels.map((channel) => channel.channelId),
-    rightAxisSet: new Set<string>(),
-    hasRightAxis: false,
+    selectedChannelIds,
+    rightAxisSet,
+    hasRightAxis: rightAxisSet.size > 0,
     chartTheme: createChartTheme("light"),
     currentSequence: null,
     showCursor: false,
@@ -59,6 +61,22 @@ function buildOptionsForChannels(
 }
 
 describe("recording chart options", () => {
+  it("keeps recording colors when channels are hidden or move between axes", () => {
+    const channels = [
+      { channelId: "pressure", name: "Treating pressure", unit: "psi" },
+      { channelId: "rate", name: "Slurry rate", unit: "bpm" },
+      { channelId: "backup", name: "Slurry rate backup", unit: "bpm" },
+    ];
+    const full = buildOptionsForChannels(channels);
+    const narrowed = buildOptionsForChannels(channels, false, ["backup", "pressure"], new Set(["backup"]));
+
+    expect(narrowed.seriesColorByChannelId).toEqual(full.seriesColorByChannelId);
+    expect(narrowed.option.series).toContainEqual(expect.objectContaining({
+      id: "backup",
+      yAxisIndex: 1,
+      lineStyle: expect.objectContaining({ color: full.seriesColorByChannelId.get("backup"), type: [8, 5] }),
+    }));
+  });
   it("separates channel names from their axis labels", () => {
     const channel = { channelId: "pressure", name: "Pressure", unit: "psi" };
 

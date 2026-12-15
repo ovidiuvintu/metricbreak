@@ -181,39 +181,6 @@ function seriesLineStyleForAxis(
 
 const OVERLAP_MIN_POINTS = 12;
 const OVERLAP_SHARE = 0.45;
-const OVERLAP_CONTRAST_COLORS = {
-  dark: ["#4EA8FF", "#FF2D55", "#3DDC5A", "#FF9F0A", "#C792EA", "#22D3EE", "#E5C95C", "#F472B6", "#818CF8", "#FB7185"],
-  light: ["#1D4ED8", "#BE123C", "#047857", "#B45309", "#6D28D9", "#0E7490", "#A16207", "#BE185D", "#4F46E5", "#B91C1C"],
-} as const;
-
-function colorHueDegrees(color: string): number | null {
-  const raw = color.trim().replace("#", "");
-  const expanded = raw.length === 3 ? raw.split("").map((part) => part + part).join("") : raw;
-  if (!/^[0-9a-fA-F]{6}$/.test(expanded)) return null;
-  const value = Number.parseInt(expanded, 16);
-  const red = ((value >> 16) & 255) / 255;
-  const green = ((value >> 8) & 255) / 255;
-  const blue = (value & 255) / 255;
-  const max = Math.max(red, green, blue);
-  const min = Math.min(red, green, blue);
-  const delta = max - min;
-  if (delta === 0) return 0;
-  let hue: number;
-  if (max === red) hue = ((green - blue) / delta) % 6;
-  else if (max === green) hue = (blue - red) / delta + 2;
-  else hue = (red - green) / delta + 4;
-  return (hue * 60 + 360) % 360;
-}
-
-function colorsLackContrast(first: string, second: string): boolean {
-  if (first.trim().toLowerCase() === second.trim().toLowerCase()) return true;
-  const firstHue = colorHueDegrees(first);
-  const secondHue = colorHueDegrees(second);
-  if (firstHue === null || secondHue === null) return false;
-  const delta = Math.min(Math.abs(firstHue - secondHue), 360 - Math.abs(firstHue - secondHue));
-  return delta < 42;
-}
-
 function seriesMostlyOverlap(
   left: [number, number | null][],
   right: [number, number | null][],
@@ -242,22 +209,12 @@ function seriesMostlyOverlap(
 }
 
 function revealOverlappingSeries(
-  built: Array<{
-    config: {
-      id: string;
-      yAxisIndex: number;
-      data: [number, number | null][];
-      itemStyle: { color: string };
-      lineStyle: { color: string; opacity: number };
-      emphasis: {
-        lineStyle: { color: string; opacity: number };
-        itemStyle: { color: string };
-      };
-    };
-    meta: PlottedSeriesMeta;
-  }>,
-  mode: "light" | "dark",
-  colorsByChannelId: Map<string, string>,
+  built: { config: {
+    yAxisIndex: number;
+    data: [number, number | null][];
+    lineStyle: { opacity: number };
+    emphasis: { lineStyle: { opacity: number } };
+  } }[],
 ): void {
   const parent = built.map((_, index) => index);
   const find = (index: number): number => {
@@ -291,28 +248,13 @@ function revealOverlappingSeries(
     clusters.set(root, cluster);
   }
 
-  const palette = OVERLAP_CONTRAST_COLORS[mode];
   for (const cluster of clusters.values()) {
     if (cluster.length < 2) continue;
-    const taken = cluster.map((index) => built[index].config.lineStyle.color);
     cluster.forEach((seriesIndex, slot) => {
-      const item = built[seriesIndex];
-      let color = item.config.lineStyle.color;
-      if (taken.some((existing, index) => index !== slot && colorsLackContrast(color, existing))) {
-        color = palette.find((candidate) =>
-          taken.every((existing, index) => index === slot || !colorsLackContrast(candidate, existing)),
-        ) ?? palette[slot % palette.length];
-        taken[slot] = color;
-      }
+      const { config } = built[seriesIndex];
       const opacity = 0.88 - (slot / (cluster.length - 1)) * 0.4;
-      item.config.lineStyle.color = color;
-      item.config.lineStyle.opacity = opacity;
-      item.config.itemStyle.color = color;
-      item.config.emphasis.lineStyle.color = color;
-      item.config.emphasis.lineStyle.opacity = Math.min(0.92, opacity + 0.08);
-      item.config.emphasis.itemStyle.color = color;
-      item.meta.color = color;
-      colorsByChannelId.set(item.config.id, color);
+      config.lineStyle.opacity = opacity;
+      config.emphasis.lineStyle.opacity = Math.min(0.92, opacity + 0.08);
     });
   }
 }
@@ -551,16 +493,7 @@ export function buildRecordingChartOption({
     }
   }
 
-  const seriesColorByChannelId = assignChartSeriesColors(
-    paletteMode,
-    plotCandidates.map(({ channel, channelIndex }) => ({
-      channelId: channel.channelId,
-      channelName: channel.name,
-      channelIndex,
-      yAxisIndex: (rightAxisSet.has(channel.channelId) ? 1 : 0) as 0 | 1,
-    })),
-    hasRightAxis,
-  );
+  const seriesColorByChannelId = assignChartSeriesColors(paletteMode, channels);
 
   const builtSeries = plotCandidates.map(({ channel, channelIndex }) => {
       const yAxisIndex = stackedByUnit
@@ -632,7 +565,7 @@ export function buildRecordingChartOption({
       return { config, meta };
     });
 
-  revealOverlappingSeries(builtSeries, paletteMode, seriesColorByChannelId);
+  revealOverlappingSeries(builtSeries);
 
   const series = builtSeries.map((item) => item.config);
   const seriesMetaByYAxis = (axisIndex: number) =>

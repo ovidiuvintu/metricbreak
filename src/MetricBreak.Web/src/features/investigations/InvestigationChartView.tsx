@@ -3,7 +3,7 @@ import { Alert, Box, CircularProgress, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 import { apiRequest } from "../../shared/api/httpClient";
-import { getSeriesColor } from "../../theme/chartTheme";
+import { assignChartSeriesColors } from "../../theme/chartTheme";
 import type { ChartSelection, Overview } from "./InvestigationChannelCharts";
 
 export function InvestigationChartView({ selection }: { selection: ChartSelection }) {
@@ -28,6 +28,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
   if (error) return <Alert severity="error">{error}</Alert>;
   if (!data) return <CircularProgress aria-label="Loading chart" />;
   const selected = channelId === null ? data.channels : data.channels.filter((channel) => channel.channelId === channelId);
+  const colors = assignChartSeriesColors(theme.palette.mode, data.channelColorRoster ?? data.channels);
   const numeric = selected.filter((channel) => channel.valueType === "Numeric");
   const boundaries = new Set((data.discontinuities ?? []).map((gap) => gap.nextSequence));
   if (!selected.length) return <Alert severity="error">The selected channel is no longer available.</Alert>;
@@ -59,9 +60,11 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
       },
       yAxis: { type: "value", scale: true, axisLabel: { color: theme.palette.text.primary } },
       dataZoom: [{ type: "inside" }, { type: "slider", bottom: 10, height: 24, moveHandleIcon: "none" }],
-      series: numeric.map((channel, index) => ({
+      series: numeric.map((channel) => ({
+        id: channel.channelId,
         name: channel.name, type: "line", showSymbol: false, connectNulls: false,
-        lineStyle: { color: getSeriesColor(theme.palette.mode, index) },
+        itemStyle: { color: colors.get(channel.channelId) },
+        lineStyle: { color: colors.get(channel.channelId) },
         data: (channel.values ?? []).flatMap((value, sample) =>
           boundaries.has(sample) && sample > 0 ? [[sample, null], [sample, value]] : [[sample, value]]),
       })),
