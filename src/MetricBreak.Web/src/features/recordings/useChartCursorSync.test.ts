@@ -1,0 +1,100 @@
+import { act, renderHook } from "@testing-library/react";
+import { init, setPlatformAPI, type EChartsType } from "echarts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createChartTheme } from "../../theme/chartTheme";
+import { buildRecordingChartOption } from "./recordingChartOptions";
+import { useChartCursorSync } from "./useChartCursorSync";
+
+const samples = [{ sequence: 0, timestampNanoseconds: "0", channels: { pressure: 10 } }];
+const option = buildRecordingChartOption({
+  channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }], plotSamples: samples,
+  selectedChannelIds: ["pressure"], rightAxisSet: new Set(), hasRightAxis: false,
+  chartTheme: createChartTheme("light"), currentSequence: 0, showCursor: true,
+  cursorHovered: false, previewSequence: null, plotPageStart: 0, plotPageEnd: 10,
+  paletteMode: "light", investigationBookmarks: [], timelineEvents: [],
+}).option;
+
+setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+
+const instances: EChartsType[] = [];
+function fixture() {
+  const chart = init(document.createElement("div"), null, { renderer: "svg", width: 300, height: 200 });
+  chart.setOption(option);
+  instances.push(chart);
+  vi.spyOn(chart, "on");
+  vi.spyOn(chart, "off");
+  vi.spyOn(chart, "setOption").mockImplementation(() => {});
+  vi.spyOn(chart, "convertToPixel").mockImplementation((_finder, sequence) => Number(sequence) * 10);
+  const input: Parameters<typeof useChartCursorSync>[0] = {
+    chart, sessionId: "session", pageStart: 0, pageEnd: 10, sampleCount: 10,
+    samples, option, currentSequence: 0, previewSequence: null, playbackState: "paused",
+    showCursor: true, cursorHovered: false, paletteMode: "light", investigationBookmarks: [],
+    pageWindowRef: { current: { pageStart: 0, pageEnd: 10 } }, latestViewportRef: { current: null },
+    pendingChartViewportRef: { current: null }, dragRef: { current: null }, cursorHandleRef: { current: null },
+    setCursorLabelX: vi.fn(), setPlotFrame: vi.fn(),
+  };
+  return { chart, input, dispose: () => chart.dispose(), uninstall: () => {
+    const installed = chart.getOption();
+    return vi.spyOn(chart, "getOption").mockReturnValue({ ...installed, series: [] });
+  } };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+});
+afterEach(() => {
+  for (const chart of instances.splice(0)) if (!chart.isDisposed()) chart.dispose();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("chart cursor lifecycle", () => {
+  it("waits for a ready instance and does not create a missing series", () => {
+    const state = fixture();
+    const installedOption = state.uninstall();
+    const initialProps: typeof state.input = { ...state.input, chart: null };
+    const { rerender } = renderHook(input => useChartCursorSync(input), { initialProps });
+    expect(state.chart.on).not.toHaveBeenCalled();
+    rerender(state.input);
+    expect(state.chart.on).toHaveBeenCalledTimes(2);
+    act(() => { state.chart.trigger("finished"); vi.advanceTimersByTime(20); });
+    expect(state.chart.setOption).not.toHaveBeenCalled();
+    installedOption.mockRestore();
+    act(() => { state.chart.trigger("finished"); vi.advanceTimersByTime(20); });
+    expect(state.chart.setOption).toHaveBeenCalledOnce();
+  });
+
+  it("does not feed unchanged cursor updates back into finished events", () => {
+    const state = fixture();
+    renderHook(() => useChartCursorSync(state.input));
+    expect(state.chart.setOption).toHaveBeenCalledOnce();
+    for (let index = 0; index < 10; index++) {
+      act(() => { state.chart.trigger("finished"); vi.advanceTimersByTime(20); });
+    }
+    expect(state.chart.setOption).toHaveBeenCalledOnce();
+    expect(state.input.setCursorLabelX).toHaveBeenCalledWith(0);
+  });
+
+  it("cancels pending work without calling event APIs on a disposed instance", () => {
+    const state = fixture();
+    const { unmount } = renderHook(() => useChartCursorSync(state.input));
+    act(() => state.chart.trigger("finished"));
+    state.dispose();
+    unmount();
+    act(() => vi.runAllTimers());
+    expect(state.chart.off).not.toHaveBeenCalled();
+    expect(state.chart.setOption).toHaveBeenCalledOnce();
+  });
+
+  it("detaches listeners from the previous live instance on replacement", () => {
+    const first = fixture();
+    const second = fixture();
+    const { rerender, unmount } = renderHook(input => useChartCursorSync(input), { initialProps: first.input });
+    rerender(second.input);
+    expect(vi.mocked(first.chart.off).mock.calls.map(([event]) => event)).toEqual(["finished", "datazoom"]);
+    expect(second.chart.on).toHaveBeenCalledTimes(2);
+    unmount();
+    expect(second.chart.off).toHaveBeenCalledTimes(2);
+  });
+});

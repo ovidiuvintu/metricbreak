@@ -14,7 +14,7 @@ export type PendingChartViewport =
   | { kind: "restore"; sequence: number; visibleWidth: number; anchor: number };
 
 interface ChartCursorSyncInput {
-  chartRef: RefObject<{ getEchartsInstance(): EChartsType } | null>;
+  chart: EChartsType | null;
   sessionId: string;
   pageStart: number;
   pageEnd: number;
@@ -38,7 +38,7 @@ interface ChartCursorSyncInput {
 }
 
 export function useChartCursorSync({
-  chartRef, sessionId, pageStart, pageEnd, sampleCount, samples, option, currentSequence,
+  chart, sessionId, pageStart, pageEnd, sampleCount, samples, option, currentSequence,
   previewSequence, playbackState, showCursor, cursorHovered, paletteMode,
   investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
   dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
@@ -53,11 +53,22 @@ export function useChartCursorSync({
   // to run in that same pass: once zoomed, one sample is many pixels, and a
   // badge that moves on the next frame no longer sits on the cursor line.
   useLayoutEffect(() => {
-    const chart = chartRef.current?.getEchartsInstance();
     if (!chart || chart.isDisposed()) return;
 
     let disposed = false;
     let frame: number | null = null;
+    let lastMarkLineKey: string | null = null;
+    const updateMarkLine = (markLine: ReturnType<typeof buildFirstSeriesMarkLine>) => {
+      const seriesId = (option.series?.[0] as { id?: string } | undefined)?.id;
+      if (!seriesId || chart.isDisposed()) return;
+      const value = markLine ?? { data: [] };
+      const key = JSON.stringify([seriesId, value]);
+      if (key === lastMarkLineKey) return;
+      const series = chart.getOption().series as Array<{ id?: string; type?: string }> | undefined;
+      if (!series?.some(item => item.id === seriesId && item.type)) return;
+      chart.setOption({ series: [{ id: seriesId, markLine: value }] }, { lazyUpdate: true });
+      lastMarkLineKey = key;
+    };
     const previous = lastChartReplayRef.current;
     const replayMoved = previous?.sessionId === sessionId &&
       previous.pageStart === pageStart && previous.sequence !== currentSequence;
@@ -162,10 +173,7 @@ export function useChartCursorSync({
               paletteMode: paletteMode,
               bookmarks: investigationBookmarks,
             });
-            chart.setOption(
-              { series: [{ id: seriesId, markLine: markLine ?? { data: [] } }] },
-              { lazyUpdate: true },
-            );
+            updateMarkLine(markLine);
           }
         } catch {
           // Chart can throw while it is disposing.
@@ -225,15 +233,7 @@ export function useChartCursorSync({
               visibleMin,
               visibleMax,
             });
-            chart.setOption(
-              {
-                series: [{
-                  id: seriesId,
-                  markLine: markLine ?? { data: [] },
-                }],
-              },
-              { lazyUpdate: true },
-            );
+            updateMarkLine(markLine);
           }
         }
 
@@ -311,12 +311,14 @@ export function useChartCursorSync({
     return () => {
       disposed = true;
       if (frame !== null) cancelAnimationFrame(frame);
-      chart.off("finished", scheduleUpdate);
-      chart.off("datazoom", updateCursorNow);
       observer.disconnect();
+      if (!chart.isDisposed()) {
+        chart.off("finished", scheduleUpdate);
+        chart.off("datazoom", updateCursorNow);
+      }
     };
   // Hover, palette, bookmarks and refs are read when the effect runs. Re-running
   // the layout pass for each of them would reposition the cursor mid-interaction.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, sampleCount, samples, option]);
+  }, [chart, sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, sampleCount, samples, option]);
 }
