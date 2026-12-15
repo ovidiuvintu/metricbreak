@@ -1,10 +1,10 @@
-export const FIRST_INVESTIGATION_FILE = "first-investigation.csv";
-export const FIRST_INVESTIGATION_URL = "/samples/first-investigation.csv";
+export const FIRST_INVESTIGATION_FILE = "pump-trip.csv";
+export const FIRST_INVESTIGATION_URL = "/samples/pump-trip.csv";
 
 export const FIRST_INVESTIGATION_BREAKPOINT = {
-  channelName: "Pressure",
-  operator: "GreaterThan" as const,
-  threshold: 150,
+  channelName: "Slurry rate",
+  operator: "LessThan" as const,
+  threshold: 50,
 };
 
 export function firstInvestigationBreakpointRequest(

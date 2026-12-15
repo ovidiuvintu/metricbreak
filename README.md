@@ -63,7 +63,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Recording and ingestion
 
 - Typed CSV ingestion for numeric, Boolean, categorical, and missing values.
-- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation. If no project is active, it automatically creates **Sample project** in the configured projects folder, adding a number when that name is already used. Otherwise it uses the active project. The sample investigation is saved in that project; no local CSV is required.
+- **Try the sample** opens a three-minute simulated hydraulic fracturing stage with a pump trip. Choose **Find next hit** to stop when slurry rate falls below 50 barrels per minute. Step backward to see when the pump count falls, then bookmark the hit and save the investigation. If no project is active, it automatically creates **Sample project** in the configured projects folder, adding a number when that name is already used. Otherwise it uses the active project. The sample investigation is saved in that project; no local CSV is required.
 - After a recording is open, the dashboard keeps **Open CSV**, **Try the sample**, and the imported-recordings list beside the status cards, so another recording can be started from there.
 - Timestamp selection and format handling for ambiguous CSV files.
 - Preservation of source sample order, including duplicate timestamps.
