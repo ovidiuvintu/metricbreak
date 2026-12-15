@@ -1822,7 +1822,7 @@ export function RecordingDashboard({
 
   const requestCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
     if (file && !isCsvFile(file)) {
-      setLoadError("Drop a .csv file to open a session.");
+      setLoadError("Drop a .csv file to open a recording.");
       return;
     }
     if (wizardOpen || loading) return;

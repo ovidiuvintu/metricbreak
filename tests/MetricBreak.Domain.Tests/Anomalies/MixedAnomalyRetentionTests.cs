@@ -42,13 +42,19 @@ public sealed class MixedAnomalyRetentionTests
         Assert.Equal(full.Suggestions.Select(item => item.Id), repeated.Suggestions.Select(item => item.Id));
         Assert.Equal(full.Suggestions.Select(item => item.SeverityScore), repeated.Suggestions.Select(item => item.SeverityScore));
         Assert.Equal(fixture.Episodes.Count, Match(fixture.Episodes, full.Suggestions).Count);
+        var labeledRanks = fixture.Episodes.ToDictionary(episode => episode.Name,
+            episode => Array.FindIndex(full.Suggestions.ToArray(), item => Matches(episode, item)) + 1,
+            StringComparer.Ordinal);
+        Assert.All(fixture.Episodes, episode => Assert.InRange(labeledRanks[episode.Name], 1, 10));
+        _output.WriteLine($"  revised injected ranks: {string.Join(", ", labeledRanks.Select(item => $"{item.Key}={item.Value}"))}");
 
-        foreach (var limit in new[] { 1, 2, 100, 1000 })
+        foreach (var limit in new[] { 1, 2, 10, 50, 100, 1000 })
         {
             var bounded = scanner.Scan(fixture.Reader, fixture.Channels, new AnomalyScanOptions(maximumSuggestions: limit));
             Assert.True(bounded.Truncated);
             Assert.InRange(bounded.Suggestions.Count, 1, limit);
             Assert.Equal(full.TotalSuggestionCount, bounded.TotalSuggestionCount);
+            _output.WriteLine($"  bounded top {limit}: matched={Match(fixture.Episodes, bounded.Suggestions).Count}/{fixture.Episodes.Count}");
             var globalLeaders = full.Suggestions.Take((limit + 1) / 2).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             var allIds = full.Suggestions.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             Assert.All(bounded.Suggestions, item => Assert.Contains(item.Id, allIds));

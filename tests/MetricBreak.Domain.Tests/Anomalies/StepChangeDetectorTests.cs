@@ -23,6 +23,8 @@ public sealed class StepChangeDetectorTests
         Assert.Equal(100d * 50 / 11, finding.PercentageDifference!.Value, 10);
         Assert.Equal(StepChangeDirection.Upward, finding.Direction);
         Assert.True(finding.NormalizedDeviation > finding.DetectionThreshold);
+        Assert.Equal(StatisticalScaleMethod.MedianAbsoluteDeviation, finding.ScaleMethod);
+        Assert.True(finding.StatisticalScale > 0);
         Assert.Equal(12, finding.SamplesPerBaseline);
         Assert.Equal(8, finding.PersistenceSampleCount);
         Assert.Equal(19m, finding.PersistenceNanoseconds);
@@ -37,7 +39,7 @@ public sealed class StepChangeDetectorTests
         for (var i = 50; i < values.Length; i++) values[i] = 20 + i % 2;
         var down = Assert.Single(Detect(Reader(values)));
         Assert.Equal(StepChangeDirection.Downward, down.Direction);
-        Assert.InRange(down.AbsoluteBaselineDifference, 79.9, 80.1);
+        Assert.InRange(Assert.IsType<double>(down.AbsoluteBaselineDifference), 79.9, 80.1);
         var zero = Enumerable.Range(0, 70).Select(i => (double?)(i < 30 ? 0 : 10)).ToArray();
         var zeroFinding = Assert.Single(Detect(Reader(zero)));
         Assert.Equal(0, zeroFinding.PreviousBaseline);
@@ -117,9 +119,33 @@ public sealed class StepChangeDetectorTests
     {
         var values = Enumerable.Range(0, 60).Select(i => (double?)(i < 30 ? -double.MaxValue : double.MaxValue)).ToArray();
         var result = Assert.Single(Detect(Reader(values)));
-        Assert.True(double.IsPositiveInfinity(result.AbsoluteBaselineDifference));
-        Assert.Equal(double.MaxValue, result.NormalizedDeviation);
+        Assert.False(result.AbsoluteBaselineDifference.HasValue);
+        Assert.Null(result.NormalizedDeviation);
+        Assert.Null(result.StatisticalScale);
+        Assert.Equal(StatisticalScaleMethod.Unavailable, result.ScaleMethod);
+        var score = AnomalyScorer.Score(result, new AnomalyScanOptions());
+        Assert.True(double.IsFinite(score.Severity));
+        Assert.True(double.IsFinite(score.Confidence));
+        var json = System.Text.Json.JsonSerializer.Serialize(result);
+        Assert.Contains("\"AbsoluteBaselineDifference\":null", json);
         Assert.Empty(Detect(Reader([1, 2, 3, 100, 100, 100])));
+    }
+
+    [Fact]
+    public void OverflowingDifferenceUsesRepresentableNormalizedStrength()
+    {
+        var values = Enumerable.Range(0, 100)
+            .Select(i => (double?)((i < 40 ? -1e308 : 1e308) + (i % 2 == 0 ? -1e307 : 1e307)))
+            .ToArray();
+        var result = Assert.Single(Detect(Reader(values)));
+        Assert.Equal(40, result.TransitionSequence);
+        Assert.False(result.AbsoluteBaselineDifference.HasValue);
+        Assert.Equal(StatisticalScaleMethod.MedianAbsoluteDeviation, result.ScaleMethod);
+        var expectedStrength = (result.NewBaseline / 2 - result.PreviousBaseline / 2) / (result.StatisticalScale!.Value / 2);
+        Assert.Equal(expectedStrength, result.NormalizedDeviation!.Value, 10);
+        Assert.InRange(expectedStrength, 13, 14);
+        Assert.InRange(AnomalyScorer.Score(result, new AnomalyScanOptions()).Severity, 0.6, 0.7);
+        System.Text.Json.JsonSerializer.Serialize(result);
     }
 
     [Fact]

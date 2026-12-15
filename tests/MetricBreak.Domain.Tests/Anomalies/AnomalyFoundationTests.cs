@@ -101,6 +101,19 @@ public sealed class AnomalyFoundationTests
     }
 
     [Fact]
+    public void ProfilesRecurringQuantizedIncrementsButNotAnIsolatedTransition()
+    {
+        var recurring = Profile(10, 10.01, 10, 10.01, 10, 10.01, 10);
+        Assert.Equal(0.01, recurring.RecurringIncrementScale!.Value, 12);
+        Assert.Equal(6, recurring.RecurringIncrementSupportCount);
+        Assert.Equal(6, recurring.NonZeroIncrementSampleCount);
+
+        var isolated = Profile(10, 10, 10, 10.01, 10, 10, 10);
+        Assert.Null(isolated.RecurringIncrementScale);
+        Assert.Equal(2, isolated.NonZeroIncrementSampleCount);
+    }
+
+    [Fact]
     public void QuantileSamplingIsBoundedAndDeterministic()
     {
         var reader = Reader(Enumerable.Range(0, 9000).Select(i => (double?)i).ToArray());

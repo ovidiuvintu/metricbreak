@@ -159,7 +159,7 @@ function ruleSummary(rule: TriageRuleDraft): string {
   if (rule.channelName.trim()) parts.push(rule.channelName.trim());
   if (rule.kind === "Condition") {
     const mode = rule.conditionMode ?? "None";
-    if (mode === "Flatline") parts.push("Flatline", `tolerance ${rule.tolerance || "0"}`);
+    if (mode === "Flatline") parts.push("Frozen signal", `tolerance ${rule.tolerance || "0"}`);
     else {
       if (mode === "RateOfChange") parts.push("Rate of change");
       const operator = conditionOperators.find(option => option.value === rule.operator)?.label ?? rule.operator;
@@ -278,7 +278,7 @@ function RuleFields({
           }}>
           <MenuItem value="None">Threshold</MenuItem>
           <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
-          <MenuItem value="Flatline">Flatline (Stuck Sensor)</MenuItem>
+          <MenuItem value="Flatline">Frozen signal</MenuItem>
         </TextField>
       )}
       {rule.kind === "Condition" && (

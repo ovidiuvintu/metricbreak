@@ -253,7 +253,7 @@ export function BreakpointPanel({
                     : b.operator === "MissingLongerThan"
                     ? `missing > ${b.threshold}s`
                     : b.stateful?.kind === "Flatline"
-                    ? `Flatline · tolerance ${b.stateful.flatlineTolerance ?? 0}`
+                    ? `Frozen signal · tolerance ${b.stateful.flatlineTolerance ?? 0}`
                     : `${symbols[b.operator]} ${b.operator === "Changed" ? "" : b.value ?? b.threshold.toLocaleString()}${b.stateful?.kind === "RateOfChange" ? " /s" : ""}`}
                   {b.stateful?.minHoldSeconds ? ` · hold ${b.stateful.minHoldSeconds}s` : ""}
                 </Typography>

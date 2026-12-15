@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 2.8 validation is in progress. The current benchmark budget is a median below 4 seconds for a complete 100,000-row, 20-channel scan, superseding the provisional 2-second budget used in the original Phase 2.8 measurements. Those historical workload medians are retained below for comparison. Remaining validation work is needed before declaring the phase complete.
+Historical status: Phase 2.8 validation was in progress when these measurements were recorded. The 4-second median budget for a complete 100,000-row, 20-channel scan superseded the provisional 2-second budget used in the original measurements; historical workload medians are retained below for comparison. Later normalization work and current benchmark results are documented in [Phase 2.9.2 statistical normalization](phase-2.9.2-statistical-normalization.md).
 
 ## Synthetic validation suite
 
@@ -78,7 +78,9 @@ The freeze is detected but not visible under the default result cap in this reco
 
 These are limited statistical observations and do not establish diagnosis of equipment failures or screenout behavior. The test requires the freeze and pump-count evidence in the untruncated scan but does not require the pressure miss or default truncation omission to persist.
 
-### Retention investigation
+### Historical pre-2.9.2 retention investigation
+
+The measurements in this section describe the earlier Phase 2.8 scoring implementation, not the later 2.2.0, 2.3.0, or 2.3.1 scorers. For the immediate pre-change 2.2.0 measurements and revised production results, see [Phase 2.9.2 statistical normalization](phase-2.9.2-statistical-normalization.md).
 
 The complete-recording test prints reproducible ranking diagnostics for Balanced scans with limits of 100, 1,000 and 10,000. For this recording the freeze ranked **1,229 of 1,975**, with severity 0.9375 and confidence 0.95. The rank-1,000 cutoff severity was approximately 0.999997. Ranking compares severity first, then confidence, then sequence and identity; higher confidence cannot compensate for a lower severity. The existing inspector requests 100 findings, not the scanner's default 1,000, and warns when results are truncated. In this run the freeze was absent there too.
 
@@ -89,21 +91,21 @@ The complete-recording test prints reproducible ranking diagnostics for Balanced
 | Step changes | 150 | 97 | 97 |
 | Dropouts | 3 | 0 | 0 |
 
-Of the top 1,000, 278 spikes were on `Biocide_Rate_gpm`, 275 on `Scale_Inhibitor_Rate_gpm`, 237 on `Dry_Oxidizer_Breaker_Rate_lb_min`, and 109 on `Fluid_pH`. All 903 retained spikes had zero pooled MAD, so their modified Z-score was unavailable. The spike scorer substitutes a numerical scale floor of `max(abs(baseline), 1e-12) * 1e-9`; this is not an estimate of measurement noise. For example, a biocide value of 0.260 versus a pooled baseline of 0.262 had zero pooled MAD and received severity approximately 0.99999954. Step changes also use a small numerical floor for zero-MAD windows, producing large normalized deviations. These observations explain the cross-type ranking imbalance; they do not prove that every higher-ranked finding is false.
+In this historical Phase 2.8 run, 278 of the top 1,000 spikes were on `Biocide_Rate_gpm`, 275 on `Scale_Inhibitor_Rate_gpm`, 237 on `Dry_Oxidizer_Breaker_Rate_lb_min`, and 109 on `Fluid_pH`. All 903 retained spikes had zero pooled MAD, so their modified Z-score was unavailable. That earlier scorer substituted a numerical scale floor of `max(abs(baseline), 1e-12) * 1e-9`; this was not an estimate of measurement noise. For example, a biocide value of 0.260 versus a pooled baseline of 0.262 had zero pooled MAD and received severity approximately 0.99999954. Step changes also used a small numerical floor for zero-MAD windows, producing large normalized deviations. This paragraph records the historical Phase 2.8 behavior and does not describe the 2.2.0 or current production scorer; see the Phase 2.9.2 report for those results. These observations explain the earlier cross-type ranking imbalance; they do not prove that every higher-ranked finding is false.
 
-### Experimental zero-MAD scoring comparison
+### Historical pre-2.9.2 experimental zero-MAD scoring comparison
 
-`QuantizedSpikeScoringTests` and the complete-recording test compare three test-only rankings. They first run the existing Balanced scanner without truncation, then re-sort the same suggestions using the existing confidence and tie breakers. Only spikes whose pooled modified Z-score is unavailable are rescored; detection, all other scores and identities are unchanged. This is an offline comparison, **not** a production implementation or a benchmark of bounded retention.
+`QuantizedSpikeScoringTests` and the complete-recording test compare three test-only rankings. These are historical Phase 2.8 results: they ran that version's Balanced scanner without truncation, then re-sorted the same suggestions using the existing confidence and tie breakers. Only spikes whose pooled modified Z-score was unavailable were rescored; detection, all other scores and identities were unchanged. This is an offline comparison, **not** a production implementation or a benchmark of bounded retention.
 
-- **Current:** the existing numerical-floor fallback.
+- **Phase 2.8 baseline:** the numerical-floor fallback.
 - **Threshold fallback:** assign severity 0.5, equivalent to scoring a strength exactly at the detection threshold.
 - **Relative 1%:** `absolute deviation / (absolute deviation + max(0.01 * abs(baseline), 1e-12))`; 1% is an experimental reference, not a calibrated noise estimate.
 
-The synthetic fixtures contain 360 samples: small +0.01 fluctuations every 31 samples and labeled spikes at 120 and 220. In four variants the labeled spikes are +/-1 (scaled together with the fluctuation), and offsets 0, +100 and -100 and a tenfold amplitude are exercised. Each yields 13 suggestions, including both labeled spikes. For all four large-spike variants, Current and Relative 1% rank both labeled spikes in the top five; Threshold fallback ranks them fourth and ninth, retaining only one in the top five. When the labeled spikes are only +/-0.01 against the +100 baseline, all three rank them fourth and ninth: local evidence alone cannot distinguish the positive labeled spike from identical background fluctuations. These are labeled synthetic injections, not evidence that the fluctuations are real-world faults.
+The synthetic fixtures contain 360 samples: small +0.01 fluctuations every 31 samples and labeled spikes at 120 and 220. In four variants the labeled spikes are +/-1 (scaled together with the fluctuation), and offsets 0, +100 and -100 and a tenfold amplitude are exercised. Each yields 13 suggestions, including both labeled spikes. For all four large-spike variants, the Phase 2.8 baseline and Relative 1% rank both labeled spikes in the top five; Threshold fallback ranks them fourth and ninth, retaining only one in the top five. When the labeled spikes are only +/-0.01 against the +100 baseline, all three rank them fourth and ninth: local evidence alone cannot distinguish the positive labeled spike from identical background fluctuations. These are labeled synthetic injections, not evidence that the fluctuations are real-world faults.
 
 | Test-only ranking | Freeze rank in 3-hour recording | Pump-trip rank | Top 1,000 spikes | Top 1,000 flatlines | Top 1,000 dropouts |
 |---|---:|---:|---:|---:|---:|
-| Current | 1,229 | 32 | 903 | 0 | 0 |
+| Phase 2.8 baseline | 1,229 | 32 | 903 | 0 | 0 |
 | Threshold fallback | 167 | 32 | 438 | 409 | 3 |
 | Relative 1% | 167 | 32 | 414 | 433 | 3 |
 
@@ -121,20 +123,20 @@ Both alternatives would bring the freeze into the top 1,000 in this offline re-r
 | Channel dropout | 3900-3919 | 4100-4139 | 0 samples |
 | Upward / downward step | 4800 | 5000 | 8 samples |
 
-Both include four additional quantized channels with one-tick fluctuations every 23 or 26-29 samples. The analog channels use sine/cosine backgrounds. The test verifies the injected values, detection of all five labels in an untruncated Balanced scan, repeated deterministic ordering, and that actual bounded scans at 100 and 1,000 return the corresponding prefix of the full current ranking. Each label matches at most one same-channel, same-type suggestion overlapping its interval or within its stated tolerance; a suggestion is consumed at most once. The experimental scores are offline re-rankings of the complete current candidate set, not actual bounded scans under alternate implementations.
+Both include four additional quantized channels with one-tick fluctuations every 23 or 26-29 samples. The analog channels use sine/cosine backgrounds. The test verifies the injected values, detection of all five labels in an untruncated Balanced scan, repeated deterministic ordering, and that actual bounded scans at 100 and 1,000 return the corresponding prefix of the full Phase 2.8 ranking. Each label matches at most one same-channel, same-type suggestion overlapping its interval or within its stated tolerance; a suggestion is consumed at most once. The experimental scores are offline re-rankings of the complete current candidate set, not actual bounded scans under alternate implementations.
 
 | Scenario | Suggestions | Ranking | Labels in top 100 | Labels in top 1,000 | Small spike rank |
 |---|---:|---|---:|---:|---:|
-| 0 | 1,444 | Current | 0/5 | 0/5 | 1,215 |
+| 0 | 1,444 | Phase 2.8 baseline | 0/5 | 0/5 | 1,215 |
 | 0 | 1,444 | Threshold fallback | 4/5 | 5/5 | 270 |
 | 0 | 1,444 | Relative 1% | 4/5 | 4/5 | 1,219 |
-| 1 | 1,246 | Current | 0/5 | 0/5 | 1,017 |
+| 1 | 1,246 | Phase 2.8 baseline | 0/5 | 0/5 | 1,017 |
 | 1 | 1,246 | Threshold fallback | 4/5 | 5/5 | 269 |
 | 1 | 1,246 | Relative 1% | 4/5 | 4/5 | 1,021 |
 
-Under Current, all five were detected but ranked below 1,000 in both scenarios. Both alternatives put the analog spike, freeze, dropout and step in the top four; neither retained the small spike in the top 100. Relative 1% also omitted it from the top 1,000. Suggestions not matching the five injections are counted as unmatched, not necessarily false positives; the generated fluctuations are themselves statistically unusual. The comparisons do not measure true fault precision or performance and cannot generalize from these related, deliberately crowded recordings.
+Under the Phase 2.8 baseline, all five were detected but ranked below 1,000 in both scenarios. Both alternatives put the analog spike, freeze, dropout and step in the top four; neither retained the small spike in the top 100. Relative 1% also omitted it from the top 1,000. Suggestions not matching the five injections are counted as unmatched, not necessarily false positives; the generated fluctuations are themselves statistically unusual. The comparisons do not measure true fault precision or performance and cannot generalize from these related, deliberately crowded recordings.
 
-**Decision:** do not change production scoring or retention based on these experiments alone. The tests strengthen evidence of a visibility risk but the candidate rankings still lose labeled spikes in some circumstances. Before Phase 3 sign-off, decide whether to offer access to omitted findings or develop and validate a better ranking; do not silently treat truncation as an absence of anomalies. Additional independent signal families and less artificially repetitive backgrounds are needed. Any production change must preserve determinism, bounded memory and detection capabilities and be followed by quality and performance benchmarks.
+**Historical decision:** at the time of these Phase 2.8 experiments, do not change production scoring or retention based on these experiments alone. The later 2.9.2 change is documented separately and is supported by additional synthetic ranking and performance measurements; it does not establish independent calibration. The earlier tests showed a visibility risk but could not establish fault precision. Do not silently treat truncation as an absence of anomalies. Additional independent signal families and less artificially repetitive backgrounds remain necessary.
 
 ### Sustained-rise investigation
 

@@ -442,7 +442,7 @@ export function BreakpointDialog({
                 }}>
                 <MenuItem value="None">Threshold</MenuItem>
                 <MenuItem value="RateOfChange">Rate of Change (Δ/s)</MenuItem>
-                <MenuItem value="Flatline">Flatline (Stuck Sensor)</MenuItem>
+                <MenuItem value="Flatline">Frozen signal</MenuItem>
               </Select>
             </FormControl>
           )}

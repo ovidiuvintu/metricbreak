@@ -16,4 +16,7 @@ public sealed record ChannelStatistics(
     long ZeroValueCount,
     long ConsecutiveValueChangeCount,
     bool IsConstant,
-    bool QuantilesAreApproximate);
+    bool QuantilesAreApproximate,
+    double? RecurringIncrementScale = null,
+    int RecurringIncrementSupportCount = 0,
+    int NonZeroIncrementSampleCount = 0);

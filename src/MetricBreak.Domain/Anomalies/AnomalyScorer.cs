@@ -22,13 +22,24 @@ public static class AnomalyScorer
     private static (double, double) ScoreSpike(SpikeEvidence evidence, AnomalyScanOptions options)
     {
         var degenerateBaseline = evidence.ModifiedZScore is null;
-        var strength = degenerateBaseline
-            ? options.RobustZScoreThreshold
-            : Math.Abs(evidence.ModifiedZScore!.Value);
+        var strength = evidence.ModifiedZScore is double modifiedZ
+            ? Math.Abs(modifiedZ)
+            : evidence.StatisticalScale is double scale && scale > 0
+                ? evidence.AbsoluteDeviation is double deviation
+                    ? Ratio(deviation, scale)
+                    : Ratio(Math.Abs(evidence.PeakValue / 2 - evidence.BaselineMedian / 2), scale / 2)
+                : options.RobustZScoreThreshold;
         var severity = SaturatingScore(strength, options.RobustZScoreThreshold);
         var confidence = evidence.BaselineSampleCount /
             (double)(evidence.BaselineSampleCount + options.SpikeMinimumBaselineSamplesPerSide * 2);
-        return (severity, Clamp(confidence * (degenerateBaseline ? 0.5 : 0.9)));
+        var scaleConfidence = evidence.ScaleMethod switch
+        {
+            StatisticalScaleMethod.InterquartileRange => 0.8,
+            StatisticalScaleMethod.RecurringIncrement => 0.65,
+            StatisticalScaleMethod.Unavailable => 0.5,
+            _ => 0.9,
+        };
+        return (severity, Clamp(confidence * (degenerateBaseline ? scaleConfidence : 0.9)));
     }
 
     private static (double, double) ScoreFlatline(FlatlineEvidence evidence, AnomalyScanOptions options)
@@ -41,17 +52,24 @@ public static class AnomalyScorer
 
     private static (double, double) ScoreStep(StepChangeEvidence evidence, AnomalyScanOptions options)
     {
-        var degenerateBaseline = evidence.PreviousMedianAbsoluteDeviation == 0 &&
-            evidence.NewMedianAbsoluteDeviation == 0;
-        var strength = degenerateBaseline
-            ? options.StepChangeDeviationThreshold
-            : evidence.NormalizedDeviation;
+        var hasResolvedScale = evidence.StatisticalScale is > 0 &&
+            evidence.ScaleMethod != StatisticalScaleMethod.Unavailable;
+        var degenerateBaseline = !hasResolvedScale &&
+            evidence.PreviousMedianAbsoluteDeviation == 0 && evidence.NewMedianAbsoluteDeviation == 0;
+        var strength = hasResolvedScale || !degenerateBaseline
+            ? evidence.NormalizedDeviation ?? options.StepChangeDeviationThreshold
+            : options.StepChangeDeviationThreshold;
         var persistence = evidence.PersistenceSampleCount /
             (double)(evidence.PersistenceSampleCount + options.StepChangePersistenceSamples);
         var severity = SaturatingScore(strength, options.StepChangeDeviationThreshold) * (0.75 + persistence * 0.25);
         var confidence = 0.5 + persistence * 0.5;
-        if (degenerateBaseline)
-            confidence *= 0.65;
+        confidence *= evidence.ScaleMethod switch
+        {
+            StatisticalScaleMethod.InterquartileRange => 0.8,
+            StatisticalScaleMethod.RecurringIncrement => 0.7,
+            StatisticalScaleMethod.Unavailable => 0.65,
+            _ => 1,
+        };
         return (Clamp(severity), Clamp(confidence));
     }
 

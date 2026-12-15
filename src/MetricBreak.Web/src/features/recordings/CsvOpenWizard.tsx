@@ -140,7 +140,7 @@ export function CsvOpenWizard({
       const loaded = await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
       if (!loaded) {
-        setError("The file was imported, but the session could not be opened.");
+        setError("The file was imported, but the recording could not be opened.");
         setPhase("failed");
         return;
       }
