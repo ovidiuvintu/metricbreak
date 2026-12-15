@@ -16,6 +16,11 @@ test.beforeEach(async ({ request }, testInfo) => {
 test("preserves discovery context, promotes a finding, and reopens executable evidence", async ({ page }) => {
   test.setTimeout(120_000);
   let scanRequests = 0;
+  const chartErrors: string[] = [];
+  page.on("console", message => {
+    if (/\[ECharts\].*(disposed|Unknown series|DOM width or height)/i.test(message.text())) chartErrors.push(message.text());
+  });
+  page.on("pageerror", error => chartErrors.push(error.message));
   page.on("request", request => { if (request.url().endsWith("/anomaly-scan")) scanRequests++; });
   await page.goto("/");
   await page.locator('input[type="file"]').first().setInputFiles(anomalyCsv);
@@ -108,4 +113,5 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 307" })).toBeVisible();
   await page.getByRole("button", { name: "What changed before this hit?", exact: true }).click();
   await expect(page.getByRole("button", { name: "Previous sample", exact: true })).toBeVisible();
+  expect(chartErrors).toEqual([]);
 });

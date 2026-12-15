@@ -960,10 +960,8 @@ export function RecordingChart({
   }, [selectedChannelIds.length]);
 
   useEffect(() => {
-    const container = containerRef.current;
-
-    if (!container) return;
-
+    if (!readyChart || readyChart.isDisposed()) return;
+    const element = readyChart.getDom();
     let frameId: number | null = null;
 
     const observer = new ResizeObserver(() => {
@@ -973,16 +971,13 @@ export function RecordingChart({
 
       frameId = requestAnimationFrame(() => {
         frameId = null;
-
-        const chart = chartRef.current?.getEchartsInstance();
-
-        if (chart && !chart.isDisposed()) {
-          chart.resize();
+        if (!readyChart.isDisposed() && element.clientWidth > 0 && element.clientHeight > 0) {
+          readyChart.resize({ width: "auto", height: "auto" });
         }
       });
     });
 
-    observer.observe(container);
+    observer.observe(element);
 
     return () => {
       observer.disconnect();
@@ -991,7 +986,7 @@ export function RecordingChart({
         cancelAnimationFrame(frameId);
       }
     };
-  }, []);
+  }, [readyChart]);
 
   // Browsing another chart page must not seek or invalidate playback.
   // Keep the selected page visible until the user explicitly scrubs/seeks.
@@ -1099,7 +1094,7 @@ export function RecordingChart({
   }, [option, onSeriesColorsChange]);
 
   useChartCursorSync({
-    chartRef, sessionId, pageStart, pageEnd, sampleCount, samples, option, currentSequence,
+    chart: readyChart, sessionId, pageStart, pageEnd, sampleCount, samples, option, currentSequence,
     previewSequence, playbackState, showCursor, cursorHovered, paletteMode: theme.palette.mode,
     investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
     dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
@@ -1426,6 +1421,7 @@ export function RecordingChart({
       setReadyChart(chart);
       keepPointerVisible(chart);
       const chartDom = chart.getDom();
+      let wheelFrame: number | null = null;
 
       const handleWheel = (event: WheelEvent) => {
         if (chart.isDisposed()) return;
@@ -1458,7 +1454,9 @@ export function RecordingChart({
         const factor = event.deltaY < 0 ? 0.85 : 1.18;
         const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
         zoomViewportAtAnchor(chart, ps, pe, anchor, factor);
-        requestAnimationFrame(() => {
+        if (wheelFrame !== null) cancelAnimationFrame(wheelFrame);
+        wheelFrame = requestAnimationFrame(() => {
+          wheelFrame = null;
           if (chart.isDisposed() || dragRef.current) return;
           const seriesId = (
             chart.getOption().series as Array<{ id?: string }> | undefined
@@ -1652,9 +1650,13 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
       renderer.on("globalout", handleLeave);
       listenerCleanupRef.current = () => {
         chartDom.removeEventListener("wheel", handleWheel, true);
-        renderer.off("click", handleClick);
-        renderer.off("mousemove", handleMove);
-        renderer.off("globalout", handleLeave);
+        if (wheelFrame !== null) cancelAnimationFrame(wheelFrame);
+        wheelFrame = null;
+        if (!chart.isDisposed()) {
+          renderer.off("click", handleClick);
+          renderer.off("mousemove", handleMove);
+          renderer.off("globalout", handleLeave);
+        }
       };
     },
     [],
@@ -1833,6 +1835,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             notMerge={false}
             replaceMerge={["series", "yAxis", "xAxis", "grid"]}
             onChartReady={handleChartReady}
+            autoResize={false}
             onEvents={{
               click: (params: {
                 componentType?: string;
