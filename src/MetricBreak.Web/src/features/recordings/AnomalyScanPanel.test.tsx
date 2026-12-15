@@ -64,6 +64,21 @@ describe("AnomalyScanPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("starts the requested post-import scan for the current session", async () => {
+    scanAnomalies.mockResolvedValue(result);
+    const onInitialScan = vi.fn();
+    const onJumpToSample = vi.fn();
+    const { rerender } = render(<AnomalyScanPanel sessionId="imported-session" onJumpToSample={onJumpToSample} />);
+    expect(scanAnomalies).not.toHaveBeenCalled();
+
+    rerender(<AnomalyScanPanel sessionId="imported-session" onInitialScan={onInitialScan} onJumpToSample={onJumpToSample} />);
+    await screen.findByRole("list", { name: "Findings" });
+    expect(onInitialScan).toHaveBeenCalledOnce();
+    expect(scanAnomalies).toHaveBeenCalledOnce();
+    expect(scanAnomalies.mock.calls[0]?.[0]).toBe("imported-session");
+    expect(onJumpToSample).not.toHaveBeenCalled();
+  });
+
   it("scans with the selected sensitivity and displays findings, evidence and truncation", async () => {
     const user = userEvent.setup();
     scanAnomalies.mockResolvedValue(result);

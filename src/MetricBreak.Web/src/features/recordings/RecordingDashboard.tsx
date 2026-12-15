@@ -279,6 +279,9 @@ export function RecordingDashboard({
   const [saveInvestigationProjects, setSaveInvestigationProjects] = useState<ProjectSummary[]>([]);
   const [saveNewProjectName, setSaveNewProjectName] = useState("");
   const [firstInvestigationGuide, setFirstInvestigationGuide] = useState(false);
+  const [importGuideSessionId, setImportGuideSessionId] = useState<string | null>(null);
+  const [initialScanSessionId, setInitialScanSessionId] = useState<string | null>(null);
+  const clearInitialScan = useCallback(() => setInitialScanSessionId(null), []);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
@@ -2021,6 +2024,7 @@ export function RecordingDashboard({
     setBreakpointDraft(null);
     setCompositeDialogOpen(false);
     if (imported) {
+      if (session && !firstInvestigationGuide) setImportGuideSessionId(session.sessionId);
       void registerSessionInActiveProject().catch((error) => {
         setLoadError(error instanceof Error ? error.message : "Unable to save this recording in the active project.");
       });
@@ -2037,6 +2041,7 @@ export function RecordingDashboard({
     setBreakpointDialogOpen(false);
     setBreakpointDraft(null);
     setCompositeDialogOpen(false);
+    if (!firstInvestigationGuide) setImportGuideSessionId(session.sessionId);
     onSelectSection(mode === "investigate" ? "investigations" : "recordings");
     setReplayCursorVisible(true);
     setInspectorTab(breakpointCount > 0 ? 1 : 0);
@@ -2267,6 +2272,7 @@ export function RecordingDashboard({
           sessionId={session.sessionId}
           channels={channels}
           timestampOrigin={session.timestampOrigin}
+          onInitialScan={initialScanSessionId === session.sessionId ? clearInitialScan : undefined}
           onJumpToSample={(sequence, channelId, range) => { void handleSeek(sequence, channelId, false, range); }}
           onBookmark={(suggestion) => {
             const sessionId = session.sessionId;
@@ -2660,6 +2666,30 @@ export function RecordingDashboard({
           overflow: "hidden",
         }}
       >
+        {session && importGuideSessionId === session.sessionId && !wizardOpen &&
+          (section === "dashboard" || section === "recordings" || section === "investigations") && (
+          <Alert severity="info" sx={{ flexShrink: 0, mb: 0.5 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>What would you like to look for?</Typography>
+            <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap" }} spacing={1}>
+              <Button size="small" onClick={() => {
+                setImportGuideSessionId(null);
+                setInitialScanSessionId(session.sessionId);
+                setInspectorTab(4);
+                onSelectSection("recordings");
+              }}>Scan for anomalies</Button>
+              <Button size="small" onClick={() => {
+                setImportGuideSessionId(null);
+                setBreakpointError(null);
+                setBreakpointDraft(selectedChannelIds.length === 1 ? { channelId: selectedChannelIds[0] } : null);
+                setInspectorTab(1);
+                onSelectSection("recordings");
+                setBreakpointDialogOpen(true);
+              }}>Add a breakpoint</Button>
+              <Button size="small" color="inherit" onClick={() => setImportGuideSessionId(null)}>Dismiss</Button>
+            </Stack>
+          </Alert>
+        )}
+
         {firstInvestigationGuide && session && section === "recordings" && (
           <FirstInvestigationGuide
             step={firstInvestigationStep({
@@ -2747,6 +2777,7 @@ export function RecordingDashboard({
               toolbar={toolbar}
               chart={chart}
               channels={channelPanel}
+              revealInspector={initialScanSessionId === session.sessionId}
               replayControls={replayControls}
               details={details}
             />

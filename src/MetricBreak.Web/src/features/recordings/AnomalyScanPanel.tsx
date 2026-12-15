@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Autocomplete,
@@ -28,6 +28,7 @@ import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyT
 interface AnomalyScanPanelProps {
   sessionId: string;
   channels?: ChannelMetadata[];
+  onInitialScan?: () => void;
   timestampOrigin?: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number, channelId?: string, range?: ChartSequenceRange) => void;
   onBookmark?: (suggestion: AnomalySuggestion) => void;
@@ -273,7 +274,7 @@ export function AnomalyScanPanel(props: AnomalyScanPanelProps) {
   return <AnomalyScanSession key={props.sessionId} {...props} />;
 }
 
-function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onJumpToSample, onBookmark, onCreateBreakpoint }: AnomalyScanPanelProps) {
+function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onInitialScan, onJumpToSample, onBookmark, onCreateBreakpoint }: AnomalyScanPanelProps) {
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
   const [channelId, setChannelId] = useState("");
@@ -296,7 +297,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     if (selected) setSensitivity(selected);
   };
 
-  const handleScan = async (selectedType = anomalyType, selectedChannelId = channelId) => {
+  const handleScan = useCallback(async (selectedType = anomalyType, selectedChannelId = channelId) => {
     started.current = true;
     requestController.current?.abort();
     const controller = new AbortController();
@@ -329,7 +330,13 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
         setLoading(false);
       }
     }
-  };
+  }, [anomalyType, channelId, sensitivity, sessionId]);
+
+  useEffect(() => {
+    if (!onInitialScan) return;
+    onInitialScan();
+    void handleScan();
+  }, [handleScan, onInitialScan]);
 
   const changeFilters = (type: AnomalyType | "", channel: string) => {
     setAnomalyType(type);
