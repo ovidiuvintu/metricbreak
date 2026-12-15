@@ -181,9 +181,7 @@ public sealed class InvestigationBookmarkWorkbookService
         if (series.Count == 0 || samples.Count == 0)
             return null;
 
-        var title = string.IsNullOrWhiteSpace(bookmark.Title)
-            ? $"Sample {bookmark.SampleSequence.ToString(CultureInfo.InvariantCulture)}"
-            : bookmark.Title.Trim();
+        var title = $"Bookmark at sample {bookmark.SampleSequence.ToString("N0", CultureInfo.InvariantCulture)}";
 
         return new BookmarkChartRequest(
             sheetName,
@@ -192,8 +190,9 @@ public sealed class InvestigationBookmarkWorkbookService
             row - 1,
             bookmarkRow,
             CategoryColumn: 1,
-            AnchorColumn: lastColumn,
+            AnchorColumn: lastColumn + 1,
             series,
+            samples[0].Sequence,
             samples[^1].Sequence);
     }
 
