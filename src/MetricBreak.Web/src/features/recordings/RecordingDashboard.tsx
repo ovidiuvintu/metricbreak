@@ -2867,7 +2867,7 @@ export function RecordingDashboard({
       <BookmarkEditorDialog
         open={anomalyBookmark !== null && anomalyBookmark.sessionId === session?.sessionId}
         title="Bookmark anomaly"
-        sampleLabel={anomalyBookmark ? "Sample " + anomalyBookmark.sequence + " Â· " + formatBookmarkTime(anomalyBookmark.timestamp, session?.timestampOrigin ?? "Unix") : undefined}
+        sampleLabel={anomalyBookmark ? "Sample " + anomalyBookmark.sequence + " · " + formatBookmarkTime(anomalyBookmark.timestamp, session?.timestampOrigin ?? "Unix") : undefined}
         initialTitle={anomalyBookmark?.title}
         busy={false}
         onClose={() => setAnomalyBookmark(null)}

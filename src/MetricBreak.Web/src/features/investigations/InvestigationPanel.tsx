@@ -651,7 +651,7 @@ export function InvestigationPanel({
 
             {projects.length === 0 && (
                 <Typography variant="caption" color="text.secondary">
-                    Use Projects ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ New Project to create a project folder for investigations.
+                    Use Projects → New Project to create a project folder for investigations.
                 </Typography>
             )}
 
@@ -806,7 +806,7 @@ export function InvestigationPanel({
                             setEditorOpen(true);
                         }}
                     >
-                        Add with noteÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦
+                        Add with note
                     </Button>
                 </Stack>
             </Box>
@@ -944,9 +944,9 @@ export function InvestigationPanel({
                 open={editorOpen && editorOwner === bookmarkOwner}
                 title={editingBookmark ? "Edit bookmark" : "Add bookmark"}
                 sampleLabel={editingBookmark
-                    ? "Sample " + editingBookmark.sampleSequence + " Ã‚Â· " + formatBookmarkTime(editingBookmark.timestampNanoseconds, timestampOrigin)
+                    ? "Sample " + editingBookmark.sampleSequence + " · " + formatBookmarkTime(editingBookmark.timestampNanoseconds, timestampOrigin)
                     : bookmarkTarget
-                        ? "Sample " + bookmarkTarget.sequence + " Ã‚Â· " + formatBookmarkTime(bookmarkTarget.timestamp, timestampOrigin)
+                        ? "Sample " + bookmarkTarget.sequence + " · " + formatBookmarkTime(bookmarkTarget.timestamp, timestampOrigin)
                         : undefined}
                 initialTitle={editingBookmark ? editingBookmark.title ?? "" : bookmarkTarget ? "Sample " + bookmarkTarget.sequence : ""}
                 initialAnnotation={editingBookmark?.annotation ?? ""}
