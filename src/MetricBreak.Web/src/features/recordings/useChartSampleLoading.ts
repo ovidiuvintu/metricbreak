@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { alignedPageStarts, PAGE_SIZE } from "./chartPaging";
 import { recordingApi } from "./recordingApi";
-import type { SampleRangeItem } from "./sampleTypes";
+import type { RecordingDiscontinuity, SampleRangeItem } from "./sampleTypes";
 
 class ChartPageCache {
   private readonly pages = new Map<number, SampleRangeItem[]>();
+  private readonly boundaries = new Map<number, RecordingDiscontinuity[]>();
   private readonly pending = new Map<number, Promise<SampleRangeItem[]>>();
   private readonly sessionId: string;
   private readonly sampleCount: number;
@@ -22,15 +23,29 @@ class ChartPageCache {
     const promise = recordingApi.getSamples(this.sessionId, start, Math.min(PAGE_SIZE, this.sampleCount - start))
       .then((result) => {
         this.pages.set(start, result.samples);
+        this.boundaries.set(start, result.discontinuities ?? []);
         if (this.pages.size > 5) {
           const oldest = this.pages.keys().next().value;
-          if (oldest !== undefined) this.pages.delete(oldest);
+          if (oldest !== undefined) {
+            this.pages.delete(oldest);
+            this.boundaries.delete(oldest);
+          }
         }
         return result.samples;
       })
       .finally(() => { this.pending.delete(start); });
     this.pending.set(start, promise);
     return promise;
+  }
+
+  discontinuities(start: number, end: number): RecordingDiscontinuity[] {
+    const unique = new Map<number, RecordingDiscontinuity>();
+    for (const page of alignedPageStarts(start, end)) {
+      for (const boundary of this.boundaries.get(page) ?? []) {
+        if (boundary.nextSequence >= start && boundary.previousSequence < end) unique.set(boundary.nextSequence, boundary);
+      }
+    }
+    return [...unique.values()].sort((left, right) => left.nextSequence - right.nextSequence);
   }
 
   stitch(start: number, end: number): SampleRangeItem[] | null {
@@ -69,6 +84,8 @@ export function useChartSampleLoading({
   const cache = useMemo(() => new ChartPageCache(sessionId, sampleCount), [sessionId, sampleCount]);
   const onWindowChangeRef = useRef(onWindowChange);
   onWindowChangeRef.current = onWindowChange;
+  const [context, setContext] = useState<{ key: string; discontinuities: RecordingDiscontinuity[] } | null>(null);
+  const contextKey = `${sessionId}:${sampleCount}:${pageStart}:${pageEnd}`;
 
   useLayoutEffect(() => {
     let cancelled = false;
@@ -87,6 +104,7 @@ export function useChartSampleLoading({
       if (!cancelled) {
         samplesWindowRef.current = { start: pageStart, end: windowEnd };
         setSamples(stitched);
+        setContext({ key: contextKey, discontinuities: cache.discontinuities(pageStart, windowEnd) });
         setLoading(false);
         setError("");
       }
@@ -120,5 +138,6 @@ export function useChartSampleLoading({
       }
     }
     return () => { cancelled = true; };
-  }, [cache, pageStart, pageEnd, sampleCount, stageKey, selectedChannelCount, playbackState, samplesRef, samplesWindowRef, setSamples, setLoading, setError]);
+  }, [cache, contextKey, pageStart, pageEnd, sampleCount, stageKey, selectedChannelCount, playbackState, samplesRef, samplesWindowRef, setSamples, setLoading, setError]);
+  return context?.key === contextKey ? context : null;
 }

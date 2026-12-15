@@ -11,6 +11,9 @@ public sealed class ImportedCsvRecording
 
     public ITelemetryReader Reader { get; }
 
+    private readonly Lazy<RecordingContinuity> _continuity;
+    public RecordingContinuity Continuity => _continuity.Value;
+
     public TimestampOrigin TimestampOrigin { get; }
 
     public RecordingTimeline Timeline { get; }
@@ -42,6 +45,7 @@ public sealed class ImportedCsvRecording
         Recording = recording;
         Channels = Array.AsReadOnly(channels.ToArray());
         Reader = reader;
+        _continuity = new Lazy<RecordingContinuity>(() => RecordingContinuity.Analyze(reader));
         TimestampOrigin = timestampOrigin;
         Timeline = timeline ?? RecordingTimeline.Empty;
         TimestampMapping = timestampMapping;

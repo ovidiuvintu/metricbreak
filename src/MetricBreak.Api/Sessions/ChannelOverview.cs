@@ -10,7 +10,10 @@ public sealed record ChannelOverviewItem(
     IReadOnlyList<ChannelOverviewBucket> Buckets,
     IReadOnlyList<double?>? Values = null);
 
-public sealed record ChannelOverviewResponse(long TotalSamples, IReadOnlyList<ChannelOverviewItem> Channels);
+public sealed record ChannelOverviewResponse(long TotalSamples, IReadOnlyList<ChannelOverviewItem> Channels)
+{
+    public IReadOnlyList<RecordingDiscontinuityResponse> Discontinuities { get; init; } = [];
+}
 
 public static class ChannelOverview
 {
@@ -32,6 +35,7 @@ public static class ChannelOverview
         var count = (int)Math.Min(total, BucketCount);
         var buckets = channels.Select(_ => new ChannelOverviewBucket[count]).ToArray();
         var values = includeSamples ? channels.Select(_ => new List<double?>()).ToArray() : null;
+        var discontinuities = new List<RecordingDiscontinuityResponse>();
         for (var channel = 0; channel < channels.Count; channel++)
             for (var bucket = 0; bucket < count; bucket++)
                 buckets[channel][bucket] = new ChannelOverviewBucket(null, null, false);
@@ -40,6 +44,9 @@ public static class ChannelOverview
         {
             if (!sessions.TryGetSampleRange(sessionId, start, PageSize, out var page) || page is null)
                 return null;
+
+            if (includeSamples)
+                discontinuities.AddRange(page.Discontinuities.Where(gap => gap.NextSequence >= start && gap.NextSequence < start + page.Count));
 
             for (var offset = 0; offset < page.Samples.Count; offset++)
             {
@@ -67,6 +74,9 @@ public static class ChannelOverview
         }
 
         return new ChannelOverviewResponse(total, channels.Select((channel, index) =>
-            new ChannelOverviewItem(channel.ChannelId, channel.Name, channel.Unit, channel.ValueType, buckets[index], values?[index])).ToArray());
+            new ChannelOverviewItem(channel.ChannelId, channel.Name, channel.Unit, channel.ValueType, buckets[index], values?[index])).ToArray())
+        {
+            Discontinuities = discontinuities,
+        };
     }
 }

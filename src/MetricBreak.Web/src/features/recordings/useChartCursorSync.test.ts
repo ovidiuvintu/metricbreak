@@ -5,6 +5,7 @@ import { createChartTheme } from "../../theme/chartTheme";
 import { buildRecordingChartOption } from "./recordingChartOptions";
 import { useChartCursorSync } from "./useChartCursorSync";
 
+
 const samples = [{ sequence: 0, timestampNanoseconds: "0", channels: { pressure: 10 } }];
 const option = buildRecordingChartOption({
   channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }], plotSamples: samples,
@@ -74,6 +75,28 @@ describe("chart cursor lifecycle", () => {
     }
     expect(state.chart.setOption).toHaveBeenCalledOnce();
     expect(state.input.setCursorLabelX).toHaveBeenCalledWith(0);
+  });
+
+  it("positions the cursor at its sample and preserves sequence zoom width when following", () => {
+    const state = fixture();
+    const timeSamples = [0, 1000, 62_000].map((time, sequence) => ({
+      sequence, timestampNanoseconds: String(BigInt(time) * 1_000_000n), channels: { pressure: 10 + sequence },
+    }));
+    vi.mocked(state.chart.setOption).mockRestore();
+    state.chart.setOption({ xAxis: { type: "value", min: 0, max: 2 }, dataZoom: [{ start: 0, end: 50 }] });
+    const timeOption = state.chart.getOption();
+    vi.spyOn(state.chart, "getOption").mockReturnValue(timeOption);
+    const setOption = vi.spyOn(state.chart, "setOption").mockImplementation(() => {});
+    const dispatch = vi.spyOn(state.chart, "dispatchAction").mockImplementation(() => {});
+    const input = { ...state.input, samples: timeSamples, pageEnd: 3, sampleCount: 3,
+      pageWindowRef: { current: { pageStart: 0, pageEnd: 3 } }, currentSequence: 1 };
+    const { rerender } = renderHook(props => useChartCursorSync(props), { initialProps: input });
+    expect(state.chart.convertToPixel).toHaveBeenCalledWith({ xAxisIndex: 0 }, 1);
+    expect(setOption).toHaveBeenCalledWith(expect.objectContaining({ series: [expect.objectContaining({
+      markLine: expect.objectContaining({ data: [expect.objectContaining({ xAxis: 1 })] }),
+    })] }), expect.anything());
+    rerender({ ...input, currentSequence: 2 });
+    expect(dispatch).toHaveBeenCalledWith({ type: "dataZoom", dataZoomIndex: 0, start: 50, end: 100 });
   });
 
   it("cancels pending work without calling event APIs on a disposed instance", () => {

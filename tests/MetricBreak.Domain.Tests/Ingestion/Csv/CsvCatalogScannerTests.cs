@@ -85,6 +85,60 @@ public sealed class CsvCatalogScannerTests
     }
 
     [Fact]
+    public void Preview_PreservesGapEndpointsAndSkippedMissingRuns()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var rows = Enumerable.Range(0, 200).Select(index =>
+                $"{DateTimeOffset.UnixEpoch.AddSeconds(index + (index >= 101 ? 10 : 0) - (index == 151 ? 2 : 0)):O},{(index == 77 ? "" : index.ToString())},{(index is 80 or 101 ? "" : (index * 2).ToString())}");
+            File.WriteAllText(Path.Combine(folder, "recording.csv"), "Timestamp,Pressure,Rate\n" + string.Join("\n", rows));
+            var scan = new CsvCatalogScanner().ScanFolder(folder);
+            var options = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+            var json = System.Text.Json.JsonSerializer.Serialize(scan, options);
+            var restored = System.Text.Json.JsonSerializer.Deserialize<CsvCatalogScan>(json, options)!;
+            var previews = Assert.Single(restored.Files).Preview!;
+            Assert.Equal(2, previews.Count);
+            foreach (var preview in previews)
+            {
+                var points = preview.Points!;
+                Assert.Equal(points.Count, points.Select(point => point.Sequence).Distinct().Count());
+                Assert.Equal(points.Select(point => point.Sequence).Order(), points.Select(point => point.Sequence));
+                Assert.All(points, point => Assert.InRange(point.Sequence, 0, 199));
+                Assert.Equal(points.Select(point => point.Value), preview.Values);
+                Assert.Equal(new long[] { 101, 151 }, points.Where(point => point.BreakBefore).Select(point => point.Sequence));
+                Assert.Contains(points, point => point.Sequence == 100);
+                Assert.Contains(points, point => point.Sequence == 150);
+            }
+            var pressure = previews[0].Points!;
+            Assert.All(pressure, point => Assert.Equal(point.Sequence == 77 ? null : (double?)point.Sequence, point.Value));
+            Assert.Contains(pressure, point => point.Sequence == 101 && point.Value == 101 && point.BreakBefore);
+            Assert.Contains(pressure, point => point.Sequence == 151 && point.Value == 151 && point.BreakBefore);
+            Assert.Contains(pressure, point => point.Sequence == 77 && point.Value is null && !point.BreakBefore);
+            Assert.Contains(pressure, point => point.Sequence == 76 && point.Value == 76);
+            Assert.Contains(pressure, point => point.Sequence == 78 && point.Value == 78);
+            var rate = previews[1].Points!;
+            Assert.All(rate, point => Assert.Equal(point.Sequence is 80 or 101 ? null : (double?)(point.Sequence * 2), point.Value));
+            Assert.Contains(rate, point => point.Sequence == 101 && point.Value is null && point.BreakBefore);
+            Assert.Contains(rate, point => point.Sequence == 80 && point.Value is null && !point.BreakBefore);
+            Assert.Contains(rate, point => point.Sequence == 79 && point.Value == 158);
+            Assert.Contains(rate, point => point.Sequence == 81 && point.Value == 162);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PreviewPoint_DeserializesLegacyJsonWithoutBoundaryFlag()
+    {
+        var point = System.Text.Json.JsonSerializer.Deserialize<CsvCatalogPreviewPoint>("{\"Sequence\":11,\"Value\":2}");
+        Assert.Equal(new CsvCatalogPreviewPoint(11, 2), point);
+        Assert.False(point!.BreakBefore);
+    }
+
+    [Fact]
     public void FolderScan_StopsAfterTheFileLimit()
     {
         var folder = CreateFolder();

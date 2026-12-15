@@ -303,16 +303,78 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   expect((await savedOther.json()).metadata.description).toBe("Other saved notes");
 });
 
-test("creates a project before opening the sample", async ({ page }) => {
+for (const existingName of [null, "sAMPLE PROJECT"]) {
+  test(`automatically creates a project for the sample${existingName ? " with an unused name" : ""}`, async ({ page, request }) => {
+    test.setTimeout(60_000);
+    if (existingName) {
+      const created = await request.post("/api/projects", { data: { projectName: existingName } });
+      expect(created.status()).toBe(201);
+      const existing = await created.json() as { projectId: string };
+      expect((await request.post(`/api/projects/${existing.projectId}/close`)).ok()).toBe(true);
+    }
+    const projectName = existingName ? "Sample project 2" : "Sample project";
+    await page.goto("/");
+    const saved = page.waitForResponse(response => response.request().method() === "POST" && /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
+    await page.getByRole("button", { name: "Try the sample" }).first().click();
+    expect((await saved).ok()).toBe(true);
+    await expect(page.getByRole("dialog", { name: "Choose a project" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: new RegExp(`^Project - ${projectName}(?:,|$)`) })).toBeVisible();
+    await expect(page.getByText("Current sample: 0")).toBeVisible();
+    await page.getByRole("button", { name: "Investigations", exact: true }).click();
+    const project = page.getByRole("region", { name: projectName, exact: true });
+    await expect(project.getByRole("listitem")).toHaveCount(1);
+    await page.reload();
+    await expect(page.getByText("Current sample: 0")).toBeVisible();
+    await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
+    await expect(page.getByRole("switch", { name: /Toggle Pressure/ })).toBeChecked();
+    await page.getByRole("button", { name: "Investigations", exact: true }).click();
+    await expect(project.getByRole("listitem")).toHaveCount(1);
+    const opened = await request.get("/api/projects/open");
+    expect(opened.ok()).toBe(true);
+    expect(await opened.json()).toMatchObject([{ projectName, investigationCount: 1 }]);
+  });
+}
+
+test("uses the active project for the sample", async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto("/");
+  await page.getByRole("button", { name: /^Project - / }).click();
+  await page.getByRole("menuitem", { name: "New project…" }).click();
+  const create = page.getByRole("dialog", { name: "Create Project" });
+  await create.getByRole("textbox", { name: "Project Name" }).fill("Existing sample destination");
+  await create.getByRole("button", { name: "Create Project", exact: true }).click();
+  await expect(create).toBeHidden();
+  let projectCreations = 0;
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/projects") projectCreations++;
+  });
+  const saved = page.waitForResponse(response => response.request().method() === "POST" && /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Try the sample" }).first().click();
-  const create = page.getByRole("dialog", { name: "Choose a project" });
-  await expect(create).toBeVisible();
-  await create.getByRole("textbox", { name: "New project name" }).fill("Sample project");
-  await create.getByRole("button", { name: "Create project" }).click();
+  expect((await saved).ok()).toBe(true);
+  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Existing sample destination", exact: true }).getByRole("listitem")).toHaveCount(1);
+  expect(projectCreations).toBe(0);
+});
+
+test("reports sample project creation failure and allows retry", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  await page.route(/\/api\/projects$/, route => route.fulfill({
+    status: 500, contentType: "application/json", body: JSON.stringify({ error: "Sample project creation failed" }),
+  }), { times: 1 });
+  let imports = 0;
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.includes("/import")) imports++;
+  });
+  const sample = page.getByRole("button", { name: "Try the sample" }).first();
+  await sample.click();
+  await expect(page.getByRole("alert")).toContainText("Sample project creation failed");
+  await expect(sample).toBeEnabled();
+  expect(imports).toBe(0);
+  const saved = page.waitForResponse(response => response.request().method() === "POST" && /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
+  await sample.click();
+  expect((await saved).ok()).toBe(true);
   await expect(page.getByRole("button", { name: /^Project - Sample project(?:,|$)/ })).toBeVisible();
-  await page.getByRole("button", { name: "Investigations" }).click();
-  const project = page.getByRole("region", { name: "Sample project" });
-  await expect(project.getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Sample project", exact: true }).getByRole("listitem")).toHaveCount(1);
 });

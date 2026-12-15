@@ -5,7 +5,10 @@ public sealed record SampleRangeResponse(
     long Start,
     int Count,
     long TotalSamples,
-    IReadOnlyList<SampleRangeItemResponse> Samples);
+    IReadOnlyList<SampleRangeItemResponse> Samples)
+{
+    public IReadOnlyList<RecordingDiscontinuityResponse> Discontinuities { get; init; } = [];
+}
 
 public sealed record SampleRangeItemResponse(
     long Sequence,

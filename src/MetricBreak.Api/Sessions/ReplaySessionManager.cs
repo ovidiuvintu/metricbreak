@@ -1462,7 +1462,11 @@ public sealed class ReplaySessionManager
                 Start: start,
                 Count: samples.Count,
                 TotalSamples: totalSamples,
-                Samples: samples);
+                Samples: samples)
+            {
+                Discontinuities = entry.Imported.Continuity.InRange(start, start + available)
+                    .Select(RecordingDiscontinuityResponse.From).ToArray()
+            };
 
             return true;
         }

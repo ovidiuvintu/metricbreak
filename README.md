@@ -22,7 +22,7 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 ## The core workflow
 
-1. Create or open a project, then open a CSV or try the bundled sample from Dashboard. Alternatively, enter from Triage for multi-file intake.
+1. Try the bundled sample from Dashboard to start automatically in a project, or create or open a project and open a CSV. Alternatively, enter from Triage for multi-file intake.
 2. Select the channels to inspect.
 3. Run **Anomalies** to discover suspicious behavior, or add a breakpoint manually when you already know the condition.
 4. Inspect a finding and jump to its exact trigger sample. For supported findings, choose **Create breakpoint**, review or edit the proposed condition, and confirm.
@@ -63,7 +63,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Recording and ingestion
 
 - Typed CSV ingestion for numeric, Boolean, categorical, and missing values.
-- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation. Create a project when prompted; no local CSV is required.
+- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation. If no project is active, it automatically creates **Sample project** in the configured projects folder, adding a number when that name is already used. Otherwise it uses the active project. The sample investigation is saved in that project; no local CSV is required.
 - After a recording is open, the dashboard keeps **Open CSV**, **Try the sample**, and the imported-recordings list beside the status cards, so another recording can be started from there.
 - Timestamp selection and format handling for ambiguous CSV files.
 - Preservation of source sample order, including duplicate timestamps.
@@ -127,9 +127,9 @@ The usability review identified inspector remounts that discarded anomaly result
 - Collapse the **Inspector** to give charts more space; expand it to restore the active view, filters, findings, and expanded details. Moving between Dashboard, Recordings, and Investigations retains an already-open debugger workspace for the same session.
 - **Find anomalies** is optional and appears before configuration. Balanced remains the default; expand **Sensitivity: Balanced** only to change it. Type and channel filters remain directly available.
 - Going to a channel-specific finding reveals its channel without removing your other channels. Navigation uses the exact sample sequence, including duplicate timestamps. Contextual sample navigation pauses active playback rather than resuming it; chart click and drag retain their existing playback-aware behavior.
-- Clicking an anomaly finding or **Go to event location** moves to its exact trigger sample and zooms the chart to the finding's sample range with surrounding context (20% of its span, at least 20 samples per side, within the current page and stage). Other navigation keeps an already-visible target in the current viewport; offscreen targets are revealed without changing the zoom width. Recording pages and stage boundaries retain their existing rules.
-- **Sample actions** opens the existing inspect/bookmark menu by pointer or keyboard. Chart clicks move the cursor; drag zooms, Shift+drag pans, the wheel zooms at the pointer, and **Reset zoom** restores the viewport. Chart shortcuts do not consume text-field or dialog input.
-- Step tooltips explicitly say **one sample**; **Find next hit** searches enabled breakpoints. Individual breakpoint controls still navigate previous and next occurrences. Breakpoint summaries include time/sample holds, flatline windows, and disabled state.
+- Clicking an anomaly finding or **Go to event location** moves to its exact trigger sample and zooms the chart to the finding's sample range with surrounding context (20% of its span, at least 20 samples per side, within the current page and stage). Other navigation keeps an already-visible target in the current viewport; offscreen targets are revealed with surrounding context without forcing a different zoom width. Recording pages and stage boundaries retain their existing rules.
+- Right-click the chart or current sample label to inspect, bookmark, or copy sample details. Keyboard users can focus the current sample label and press **Shift+F10** or the **Menu** key to open the same menu. Chart clicks move the cursor; drag zooms, Shift+drag pans, the wheel zooms at the pointer, and **Reset zoom** restores the viewport. Chart shortcuts do not consume text-field or dialog input.
+- Step tooltips explicitly say **one sample**; **Find next hit** searches enabled breakpoints. If no breakpoints are enabled or no match is found, feedback appears in a dismissible floating notification without resizing the chart or moving replay controls. Individual breakpoint controls still navigate previous and next occurrences. Breakpoint summaries include time/sample holds, flatline windows, and disabled state.
 - At a hit, **What changed before this hit?** opens the existing deterministic previous-sample comparison. Bookmarking and saving remain explicit actions using the existing investigation workflow.
 - Explanatory project-field tooltips no longer intercept clicks, and individual channel checkboxes are keyboard reachable.
 
@@ -138,10 +138,12 @@ For a hidden-channel finding, returning to the same inspector previously require
 ### Inspection and visualization
 
 - Numeric channel plotting with channel selection, series colors, and a left or right Y axis. Use **Layout: By unit** to stack synchronized plots by recorded unit. If unit metadata is absent, the chart recognizes `_bpm`, `_psi`, `_lbs`, and `_gpt` name suffixes and labels those units as inferred; other channels without a unit get separate plots. **Layout: Overlay** returns to the original axis assignments. The layout is a temporary view and is not saved with investigations or exported charts.
-- Paginated sample windows and chart zooming. During playback, a sliding window follows the replay cursor. Page buttons stay available when that window is turned off.
+- Recording charts use a **Sequence** X-axis. Adjacent recorded samples stay adjacent even across long elapsed intervals; duplicate timestamps retain distinct sample positions. Clicking or dragging selects a real recorded sample, never a rendering separator. Paginated sample windows and chart zooming remain available. During playback, a sliding window follows the replay cursor. Page buttons stay available when that window is turned off.
 - Switch the chart between **Full treatment** and **Current stage**. The stage follows the replay cursor and runs from its marker up to the next stage; long stages remain paginated. If there is no active stage, the full treatment is shown.
 - Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.
-- Replay cursor and scrubber.
+- Recording discontinuities break numeric traces and appear as narrow dashed boundaries, not intervals drawn to scale. Labels show **Recording gap: 1m 1s** for a 61-second elapsed interval; with a 1-second representative cadence, the **estimated excess interval** is 60 seconds, not 61 seconds of known missing data. Inspect a marker or **Inspect discontinuities** for exact boundary samples/timestamps, cadence, estimated excess, and explicit boundary navigation. Inspection alone does not move the replay cursor.
+- Gap classification reuses the recording-gap detector at a stable Balanced policy: an interval strictly greater than 3× the median positive adjacent interval, at least eight positive intervals, and at least 80% within ±20% of that median. Classification is cached once per recording and independent of anomaly scans, sensitivity, filters, and chart page size. Irregular or insufficient cadence does not establish that observations are missing; backward timestamps are identified separately. Missing channel values break only the affected trace and display **N/A** during inspection, without interpolation or zero filling. See [Recording discontinuities](docs/recording-discontinuities.md) for details, validation, and limitations.
+- Replay cursor and scrubber. Stepping crosses a recording gap directly between adjacent recorded samples; time-based **Play** retains its existing recorded-time wait across the interval.
 - Values, channels, breakpoint, timeline, and **Anomalies** inspection tabs.
 - Before/after value inspection around the current sample.
 - On a breakpoint hit, **What changed before this hit?** compares the previous sample on the watched channels and can bookmark that change.
@@ -200,7 +202,7 @@ Choose CSV files uploads them from this computer. Another selection adds charts,
 
 Each chart:
 
-- Shows the file name and a short numeric trace.
+- Shows the file name and a short numeric trace. Preview downsampling retains recording-gap boundaries and channel missing-value transitions so traces do not reconnect across them; preserving these boundaries can exceed the nominal 64-point preview size.
 - Uses a red outline when a rule matched.
 - Uses a green outline when every rule ran and none matched. Missing values and gaps do not change that outline.
 - Uses a gray outline when the file failed, no rules were configured, or a rule could not be evaluated.
@@ -224,7 +226,7 @@ Rules:
 
 After a scan, channel rules offer the scanned names in a dropdown. A saved name that is not in the latest scan stays selectable.
 
-The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload.
+The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload. Older saved previews remain readable but need a rescan to include sequence-aware recording discontinuities.
 
 Scan manifests are stored with other local MetricBreak data. A manifest left in the temporary directory is moved there the next time the API starts.
 
