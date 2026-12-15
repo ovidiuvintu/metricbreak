@@ -98,13 +98,54 @@ describe("AnomalyScanPanel", () => {
 
     expect(await screen.findByText("All channels · Missing data")).toBeInTheDocument();
     expect(screen.getByText("All 2 numeric channels have 5 consecutive missing or invalid samples.")).toBeInTheDocument();
-    expect(screen.getByText("Missing-data findings affecting all numeric channels over the same samples are grouped into one entry.")).toBeInTheDocument();
+    expect(screen.getByText(/Missing-data and frozen-signal findings affecting all numeric channels over the same samples are grouped into one entry/)).toBeInTheDocument();
     expect(screen.getByText(/Missing data: 2 found, 1 shown/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(1);
     await user.click(screen.getByText("Details"));
     expect(screen.getByText("Affected channels: Pressure, Rate")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Go to event location 24" }));
     expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(24, undefined, { startSequence: 20, endSequence: 24 });
+  });
+
+  it("groups all-channel flatlines and warns that steady process conditions can look similar", async () => {
+    const user = userEvent.setup();
+    const flatline = (id: string, channelId: string, channelName: string) => ({
+      ...result.suggestions[0],
+      id,
+      scope: "Channel" as const,
+      channelId,
+      channelName,
+      type: "Flatline",
+      startSequence: 40,
+      endSequence: 59,
+      triggerSequence: 49,
+      summary: `${channelName}: unusually stable for 20 samples.`,
+      evidenceType: "FlatlineEvidence",
+      evidence: { channelId, sampleCount: 20 },
+    });
+    scanAnomalies.mockResolvedValue({
+      ...result,
+      numericChannelsAnalyzed: 2,
+      suggestions: [flatline("flatline-pressure", "channel-1", "Pressure"),
+        flatline("flatline-rate", "channel-2", "Rate")],
+      countsByType: result.countsByType.map((count) => count.type === "Flatline"
+        ? { ...count, eligibleCount: 2, returnedCount: 2 }
+        : { ...count, eligibleCount: 0, returnedCount: 0 }),
+    });
+    const onJumpToSample = vi.fn();
+    render(<AnomalyScanPanel sessionId="session-flatline" onJumpToSample={onJumpToSample} />);
+
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+
+    expect(await screen.findByText("Possible recording-wide freeze · Frozen signal")).toBeInTheDocument();
+    expect(screen.getByText(/All 2 numeric channels were unusually stable over 20 samples/)).toBeInTheDocument();
+    expect(screen.getByText(/steady process conditions can also cause this/)).toBeInTheDocument();
+    expect(screen.getByText(/Frozen signal: 2 found, 1 shown/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Zoom to possible recording-wide freeze/ })).toHaveLength(1);
+    await user.click(screen.getByText("Details"));
+    expect(screen.getByText("Affected channels: Pressure, Rate")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to event location 49" }));
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(49, undefined, { startSequence: 40, endSequence: 59 });
   });
 
   it("keeps missing-data findings separate when their sample ranges differ", async () => {
@@ -137,6 +178,37 @@ describe("AnomalyScanPanel", () => {
 
     expect(await screen.findByText("Pressure · Missing data")).toBeInTheDocument();
     expect(screen.getByText("Rate · Missing data")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(2);
+  });
+
+  it("keeps synchronized flatline findings separate when their sample ranges differ", async () => {
+    const user = userEvent.setup();
+    const flatline = (id: string, channelId: string, channelName: string, startSequence: number) => ({
+      ...result.suggestions[0],
+      id,
+      scope: "Channel" as const,
+      channelId,
+      channelName,
+      type: "Flatline",
+      startSequence,
+      endSequence: startSequence + 19,
+      triggerSequence: startSequence + 9,
+      summary: `${channelName}: unusually stable for 20 samples.`,
+      evidenceType: "FlatlineEvidence",
+      evidence: { channelId, sampleCount: 20 },
+    });
+    scanAnomalies.mockResolvedValue({
+      ...result,
+      numericChannelsAnalyzed: 2,
+      suggestions: [flatline("flatline-pressure", "channel-1", "Pressure", 40),
+        flatline("flatline-rate", "channel-2", "Rate", 41)],
+    });
+    render(<AnomalyScanPanel sessionId="session-different-flatlines" onJumpToSample={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+
+    expect(await screen.findByText("Pressure · Frozen signal")).toBeInTheDocument();
+    expect(screen.getByText("Rate · Frozen signal")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(2);
   });
 
