@@ -141,8 +141,9 @@ For a hidden-channel finding, returning to the same inspector previously require
 - Recording charts use a **Sequence** X-axis. Adjacent recorded samples stay adjacent even across long elapsed intervals; duplicate timestamps retain distinct sample positions. Clicking or dragging selects a real recorded sample, never a rendering separator. Paginated sample windows and chart zooming remain available. During playback, a sliding window follows the replay cursor. Page buttons stay available when that window is turned off.
 - Switch the chart between **Full treatment** and **Current stage**. The stage follows the replay cursor and runs from its marker up to the next stage; long stages remain paginated. If there is no active stage, the full treatment is shown.
 - Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.
-- Recording discontinuities break numeric traces and appear as narrow dashed boundaries, not intervals drawn to scale. Labels show **Recording gap: 1m 1s** for a 61-second elapsed interval. Inspect a marker or **Inspect discontinuities** for exact boundary samples/timestamps, representative cadence, estimated excess interval, and explicit boundary navigation. Classification reuses the recording-gap detector at a stable Balanced policy (>3× median, at least eight positive intervals and 80% regularity), cached once per recording and independent of anomaly scans or page size. Irregular/insufficient cadence does not invent missing observations; backward timestamps are identified separately. Missing channel values break only the affected trace. See [Recording discontinuities](docs/recording-discontinuities.md) for details and limitations.
-- Replay cursor and scrubber.
+- Recording discontinuities break numeric traces and appear as narrow dashed boundaries, not intervals drawn to scale. Labels show **Recording gap: 1m 1s** for a 61-second elapsed interval; with a 1-second representative cadence, the **estimated excess interval** is 60 seconds, not 61 seconds of known missing data. Inspect a marker or **Inspect discontinuities** for exact boundary samples/timestamps, cadence, estimated excess, and explicit boundary navigation. Inspection alone does not move the replay cursor.
+- Gap classification reuses the recording-gap detector at a stable Balanced policy: an interval strictly greater than 3× the median positive adjacent interval, at least eight positive intervals, and at least 80% within ±20% of that median. Classification is cached once per recording and independent of anomaly scans, sensitivity, filters, and chart page size. Irregular or insufficient cadence does not establish that observations are missing; backward timestamps are identified separately. Missing channel values break only the affected trace and display **N/A** during inspection, without interpolation or zero filling. See [Recording discontinuities](docs/recording-discontinuities.md) for details, validation, and limitations.
+- Replay cursor and scrubber. Stepping crosses a recording gap directly between adjacent recorded samples; time-based **Play** retains its existing recorded-time wait across the interval.
 - Values, channels, breakpoint, timeline, and **Anomalies** inspection tabs.
 - Before/after value inspection around the current sample.
 - On a breakpoint hit, **What changed before this hit?** compares the previous sample on the watched channels and can bookmark that change.
@@ -201,7 +202,7 @@ Choose CSV files uploads them from this computer. Another selection adds charts,
 
 Each chart:
 
-- Shows the file name and a short numeric trace.
+- Shows the file name and a short numeric trace. Preview downsampling retains recording-gap boundaries and channel missing-value transitions so traces do not reconnect across them; preserving these boundaries can exceed the nominal 64-point preview size.
 - Uses a red outline when a rule matched.
 - Uses a green outline when every rule ran and none matched. Missing values and gaps do not change that outline.
 - Uses a gray outline when the file failed, no rules were configured, or a rule could not be evaluated.
@@ -225,7 +226,7 @@ Rules:
 
 After a scan, channel rules offer the scanned names in a dropdown. A saved name that is not in the latest scan stays selectable.
 
-The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload.
+The scan snapshot keeps file identity, last-write time, a rule-set version, scan time, and parser version. Reopening Triage restores the charts from that snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload. Older saved previews remain readable but need a rescan to include sequence-aware recording discontinuities.
 
 Scan manifests are stored with other local MetricBreak data. A manifest left in the temporary directory is moved there the next time the API starts.
 
