@@ -109,7 +109,7 @@ for (const fixture of [
       await expect(page.getByText("Current sample: 0")).toBeVisible();
       await page.getByRole("button", { name: "Inspect discontinuity between samples 7199 and 7200", exact: true }).click();
       await expect(page.getByText("Current sample: 0")).toBeVisible();
-      const evidence = page.getByRole("alert");
+      const evidence = page.getByRole("alert").filter({ hasText: "7199 → 7200" });
       await expect(evidence).toContainText("Recording gap: 1m 1s elapsed");
       await expect(evidence).toContainText("2026-11-22T09:59:59.000Z");
       await expect(evidence).toContainText("2026-11-22T10:01:00.000Z");
