@@ -147,6 +147,11 @@ export function TriageMiniChart({
           {outcome.reason}
         </Typography>
       )}
+      {file.status === "Scanned" && (
+        <Typography variant="caption" color="primary.main" sx={{ mt: 0.5, fontWeight: 600 }}>
+          {file.firstRuleSampleSequence === null ? "Open from start" : "Open at first match"}
+        </Typography>
+      )}
       {results.length > 0 && (
         <Typography variant="caption" sx={{ mt: 0.5, color: outlineColor(outcome.verdict) }}>
           {summary}

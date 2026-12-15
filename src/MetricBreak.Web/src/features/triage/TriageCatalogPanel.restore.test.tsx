@@ -549,6 +549,15 @@ describe("TriageCatalogPanel restore flow", () => {
         ...createScan(manifestId).files[0],
         fileName: name,
         filePath: name,
+        ruleResults: [{
+          ruleIndex: 0,
+          summary: "Pressure > 500",
+          status: "Unmatched",
+          matchCount: 0,
+          firstSampleSequence: null,
+          firstTimestamp: null,
+          detail: null,
+        }],
       })),
     });
     triageApiMocks.scanFiles.mockResolvedValue(uploadScan(["a.csv", "b.csv"]));
@@ -580,11 +589,13 @@ describe("TriageCatalogPanel restore flow", () => {
     render(<TriageCatalogPanel onOpened={onOpened} />);
     expect(await screen.findByText("Restored from last scan snapshot.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "b.csv, not evaluated" }));
+    const card = screen.getByRole("button", { name: "b.csv, no match" });
+    expect(card).toHaveTextContent("Open from start");
+    await user.click(card);
 
     await waitFor(() => {
       expect(recordingApiMocks.importCsv).toHaveBeenCalledTimes(1);
-      expect(onOpened).toHaveBeenCalledWith(opened, null);
+      expect(onOpened).toHaveBeenCalledWith(opened, 0);
     });
     expect(recordingApiMocks.importCsv.mock.calls[0][0]).toMatchObject({ name: "b.csv" });
   });

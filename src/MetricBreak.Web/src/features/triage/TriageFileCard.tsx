@@ -38,7 +38,7 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
   const hasFirstMatch = firstMatchSample !== null;
   const isStale = file.isStale === true;
   const fileChanged = file.staleReason === "SizeChanged" || file.staleReason === "LastWriteChanged";
-  const canOpen = file.status === "Scanned" && hasFirstMatch && !isStale;
+  const canOpen = file.status === "Scanned" && !isStale;
   const canOpenAnyway = file.status === "Scanned" && isStale && fileChanged;
   const openHint = isStale
     ? fileChanged
@@ -113,7 +113,7 @@ export function TriageFileCard({ file, review, onReview, onOpen, onOpenAnyway, o
             disabled={!canOpen || openBusy}
             sx={{ flexShrink: 0, height: 40 }}
           >
-            Open at first match
+            {hasFirstMatch ? "Open at first match" : "Open from start"}
           </Button>
         )}
         {canOpenAnyway && onOpenAnyway && (
