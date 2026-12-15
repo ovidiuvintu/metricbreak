@@ -73,7 +73,7 @@ export function ReplayControls({
           </span>
         </Tooltip>
 
-        <Tooltip title="Step backward">
+        <Tooltip title="Step backward one sample">
           <span>
             <IconButton
               size="small"
@@ -86,7 +86,7 @@ export function ReplayControls({
           </span>
         </Tooltip>
 
-        <Tooltip title="Step forward">
+        <Tooltip title="Step forward one sample">
           <span>
             <IconButton
               size="small"
@@ -124,7 +124,7 @@ export function ReplayControls({
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title="Search forward for the next hit across enabled breakpoints">
+        <Tooltip title="Continue to the next matching enabled breakpoint, not just one sample">
           <span>
             <Button
               size="small"

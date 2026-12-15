@@ -1,5 +1,5 @@
 import { Box, Tab, Tabs } from "@mui/material";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 export type InspectorTab = 0 | 1 | 2 | 3 | 4;
 
@@ -19,10 +19,12 @@ export function RecordingInspector({
   activeTab, onTabChange, channels, breakpoints, values, timeline, anomalies,
 }: RecordingInspectorProps) {
   const panels = [channels, breakpoints, values, timeline, anomalies];
+  const id = useId();
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <Tabs
+        aria-label="Recording inspector"
         value={activeTab}
         onChange={(_, value: InspectorTab) => onTabChange(value)}
         variant="fullWidth"
@@ -38,12 +40,16 @@ export function RecordingInspector({
           },
         }}
       >
-        {tabLabels.map((label) => <Tab key={label} label={label} />)}
+        {tabLabels.map((label, index) => (
+          <Tab key={label} label={label} id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} />
+        ))}
       </Tabs>
       {panels.map((panel, index) => (
         <Box
           key={tabLabels[index]}
           role="tabpanel"
+          id={`${id}-panel-${index}`}
+          aria-labelledby={`${id}-tab-${index}`}
           hidden={activeTab !== index}
           sx={{
             flex: "1 1 0%",

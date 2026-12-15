@@ -275,7 +275,6 @@ export function ChannelSelectionPanel({
               <Checkbox
                 size="small"
                 checked={checked}
-                tabIndex={-1}
                 onClick={(event) => event.stopPropagation()}
                 onChange={() => toggleChannel(channel.channelId)}
                 slotProps={{

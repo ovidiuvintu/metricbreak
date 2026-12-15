@@ -82,7 +82,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography color="text.secondary">Choose where to save this investigation, or create a new project.</Typography>
-          <Tooltip describeChild title="Search projects in the configured projects folder and currently open projects. Change the projects folder in Settings to find projects elsewhere.">
+          <Tooltip describeChild disableInteractive title="Search projects in the configured projects folder and currently open projects. Change the projects folder in Settings to find projects elsewhere.">
             <Autocomplete
               options={projects}
               value={selected}
@@ -111,7 +111,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
             </span>
           </Tooltip>
           <Divider>or</Divider>
-          <Tooltip describeChild title="Enter a name for a new project in the configured projects folder.">
+          <Tooltip describeChild disableInteractive title="Enter a name for a new project in the configured projects folder.">
             <TextField label="New project name" value={name} disabled={busy} onChange={(event) => { setName(event.target.value); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && !busy) { event.preventDefault(); void submit("create"); } }} fullWidth />
           </Tooltip>
           <Tooltip describeChild title={busy ? "A project operation is in progress." : name.trim() ? "Create the project and use it for this investigation." : "Enter a project name first."}>

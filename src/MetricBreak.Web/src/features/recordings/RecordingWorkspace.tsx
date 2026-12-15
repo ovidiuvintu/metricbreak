@@ -352,23 +352,20 @@ export function RecordingWorkspace({
             </Tooltip>
           </Box>
 
-          {!channelsCollapsed && (
-            <>
-              <Divider />
-
-              <Box
-                sx={{
-                  flex: 1,
-                  minHeight: 0,
-                  // The active inspector tab owns vertical scrolling.
-                  overflow: "hidden",
-                  p: 1,
-                }}
-              >
-                {channels}
-              </Box>
-            </>
-          )}
+          <Box
+            hidden={channelsCollapsed}
+            sx={{
+              display: channelsCollapsed ? "none" : "flex",
+              flexDirection: "column",
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
+            <Divider />
+            <Box sx={{ flex: 1, minHeight: 0, overflow: "hidden", p: 1 }}>
+              {channels}
+            </Box>
+          </Box>
         </Box>
       </Paper>
 
