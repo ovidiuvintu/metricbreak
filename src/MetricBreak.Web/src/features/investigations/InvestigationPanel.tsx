@@ -44,6 +44,8 @@ import {
 } from "./investigationDraft";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 
+type ExportFormat = "excel" | "html";
+
 interface InvestigationPanelProps {
     view?: "all" | "analysis" | "bookmarks";
     sessionId: string | null;
@@ -142,6 +144,11 @@ export function InvestigationPanel({
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
     const [loading, setLoading] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [exportChoice, setExportChoice] = useState<{
+        format: ExportFormat;
+        sessionId: string | null;
+        investigationId: string;
+    } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [bookmarkTarget, setBookmarkTarget] = useState<{ sessionId: string | null; sequence: number; timestamp: number } | null>(null);
     const [pendingBookmarkDelete, setPendingBookmarkDelete] = useState<{ id: string; sessionId: string | null; investigationId: string | null } | null>(null);
@@ -567,55 +574,39 @@ export function InvestigationPanel({
     const bookmarksAreUnsaved = Boolean(
         pendingBookmarks && hasPendingBookmarkChanges(pendingBookmarks),
     );
-    const canExportWorkbook = Boolean(sessionId) && visibleBookmarks.length > 0;
-    const exportHint = visibleBookmarks.length === 0
-        ? "Bookmark a sample before exporting."
-        : !investigationId || bookmarksAreUnsaved
-            ? "Excel saves this investigation, then downloads one sheet per bookmark."
-            : "One sheet per bookmark, with a chart of the samples in its window.";
-    const investigationDirty = Boolean(
-        isInvestigationDirty?.() || isUiStateDirty?.(),
-    );
+    const canExportCurrentWorkbook = Boolean(sessionId) && visibleBookmarks.length > 0;
+    const canExportSavedWorkbook = Boolean(investigationId) && bookmarks.length > 0;
+    const canExportWorkbook = canExportCurrentWorkbook || canExportSavedWorkbook;
+    const canExportHtml = Boolean(sessionId || investigationId);
+    const exportNeedsSave = !investigationId || bookmarksAreUnsaved ||
+        Boolean(isInvestigationDirty?.() || isUiStateDirty?.());
+    const activeExportChoice = exportChoice?.sessionId === sessionId &&
+        exportChoice.investigationId === investigationId ? exportChoice : null;
 
-    const exportWorkbook = async () => {
-        if (!canExportWorkbook) return;
+    const exportInvestigation = async (format: ExportFormat, saveFirst: boolean) => {
+        setExportChoice(null);
         setBusy(true);
         setError(null);
         try {
-            let id = investigationId;
-            if (!id || bookmarksAreUnsaved) {
-                const savedId = await saveInvestigation();
-                if (!savedId) return;
-                id = savedId;
+            const id = saveFirst ? await saveInvestigation() : investigationId;
+            if (!id) return;
+            if (format === "excel") {
+                await investigationApi.downloadBookmarkWorkbook(id, projectId || null);
+            } else {
+                await investigationApi.downloadHtmlReport(id, projectId || null);
             }
-            await investigationApi.downloadBookmarkWorkbook(
-                id,
-                projectId || null,
-            );
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to export the workbook.");
+            setError(err instanceof Error ? err.message : "Unable to download the investigation export.");
         } finally {
             setBusy(false);
         }
     };
 
-    const canExportHtml = Boolean(sessionId || investigationId);
-    const exportHtml = async () => {
-        if (!canExportHtml) return;
-        setBusy(true);
-        setError(null);
-        try {
-            let id = investigationId;
-            if (!id || investigationDirty || bookmarksAreUnsaved) {
-                const savedId = await saveInvestigation();
-                if (!savedId) return;
-                id = savedId;
-            }
-            await investigationApi.downloadHtmlReport(id, projectId || null);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to export the HTML report.");
-        } finally {
-            setBusy(false);
+    const requestExport = (format: ExportFormat) => {
+        if (exportNeedsSave) {
+            setExportChoice({ format, sessionId, investigationId });
+        } else {
+            void exportInvestigation(format, false);
         }
     };
 
@@ -770,12 +761,12 @@ export function InvestigationPanel({
                     <Typography variant="subtitle2">
                         Bookmarks ({visibleBookmarks.length})
                     </Typography>
-                    <Tooltip title={exportHint}>
+                    <Tooltip title={canExportWorkbook ? "Download an Excel workbook with one sheet per bookmark." : "Bookmark a sample before exporting."}>
                         <span>
                             <Button
                                 size="small"
                                 disabled={!canExportWorkbook || busy || navigationBusy}
-                                onClick={() => void exportWorkbook()}
+                                onClick={() => requestExport("excel")}
                             >
                                 Excel
                             </Button>
@@ -787,7 +778,7 @@ export function InvestigationPanel({
                                 size="small"
                                 variant="outlined"
                                 disabled={!canExportHtml || busy || navigationBusy}
-                                onClick={() => void exportHtml()}
+                                onClick={() => requestExport("html")}
                             >
                                 HTML report
                             </Button>
@@ -896,6 +887,37 @@ export function InvestigationPanel({
                     >
                         Discard and continue
                     </Button>
+                </DialogActions>
+            </Dialog>
+
+            <Dialog open={activeExportChoice !== null} onClose={() => setExportChoice(null)} aria-labelledby="investigation-export-title">
+                <DialogTitle id="investigation-export-title">
+                    {activeExportChoice?.format === "excel" ? "Export Excel workbook" : "Export HTML report"}
+                </DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        {investigationId
+                            ? "This investigation has unsaved changes. Choose which revision to export."
+                            : "Save this investigation to create a revision for the export."}
+                    </DialogContentText>
+                    {activeExportChoice?.format === "excel" && !canExportCurrentWorkbook && (
+                        <DialogContentText>The current draft has no bookmarks to export.</DialogContentText>
+                    )}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setExportChoice(null)}>Cancel</Button>
+                    {activeExportChoice && investigationId &&
+                        (activeExportChoice.format === "html" || canExportSavedWorkbook) && (
+                            <Button onClick={() => void exportInvestigation(activeExportChoice.format, false)}>
+                                Export last saved revision
+                            </Button>
+                        )}
+                    {activeExportChoice && sessionId &&
+                        (activeExportChoice.format === "html" || canExportCurrentWorkbook) && (
+                            <Button variant="contained" onClick={() => void exportInvestigation(activeExportChoice.format, true)}>
+                                Save and export
+                            </Button>
+                        )}
                 </DialogActions>
             </Dialog>
 

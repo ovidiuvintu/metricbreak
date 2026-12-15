@@ -35,8 +35,9 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await wizard.getByRole("button", { name: /^Debug/ }).click();
 
   await expect(page.getByText("Current sample: 0")).toBeVisible();
-  await page.getByRole("tab", { name: "Anomalies" }).click();
-  await page.getByRole("button", { name: "Find anomalies" }).click();
+  await page.getByRole("button", { name: "Collapse inspector" }).click();
+  await page.getByRole("button", { name: "Scan for anomalies", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Anomalies" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Find anomalies" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
   await page.getByRole("combobox", { name: "Finding type" }).click();

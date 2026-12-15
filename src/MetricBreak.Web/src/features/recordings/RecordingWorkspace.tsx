@@ -1,5 +1,5 @@
 
-import { useRef, useState, type ReactNode, type PointerEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent, type KeyboardEvent } from "react";
 
 import {
   Box,
@@ -19,6 +19,7 @@ interface RecordingWorkspaceProps {
   toolbar: ReactNode;
   chart: ReactNode;
   channels: ReactNode;
+  revealInspector?: boolean;
   replayControls?: ReactNode;
   currentValues?: ReactNode;
   details?: ReactNode;
@@ -28,10 +29,15 @@ export function RecordingWorkspace({
   toolbar,
   chart,
   channels,
+  revealInspector,
   replayControls,
   currentValues,
   details,
 }: RecordingWorkspaceProps) {
+  useEffect(() => {
+    if (revealInspector) setChannelsCollapsed(false);
+  }, [revealInspector]);
+
   const [channelsCollapsed, setChannelsCollapsed] =
     useState(false);
 

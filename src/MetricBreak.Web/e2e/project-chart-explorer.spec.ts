@@ -239,6 +239,20 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await expect(page.getByRole("button", { name: "Job" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Investigation name", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Quick bookmark", exact: true }).click();
+  await page.getByRole("button", { name: "Excel", exact: true }).click();
+  const excelExport = page.getByRole("dialog", { name: "Export Excel workbook" });
+  await expect(excelExport.getByRole("button", { name: "Save and export" })).toBeVisible();
+  await expect(excelExport.getByRole("button", { name: "Export last saved revision" })).toHaveCount(0);
+  await excelExport.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.getByRole("button", { name: "HTML report", exact: true }).click();
+  const htmlExport = page.getByRole("dialog", { name: "Export HTML report" });
+  await expect(htmlExport.getByRole("button", { name: "Save and export" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await htmlExport.getByRole("button", { name: "Export last saved revision" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.html$/i);
+  await expect(activeRow.getByText(/Unsaved changes/)).toBeVisible();
+
   await activeRow.getByRole("button", { name: "Breakpoints", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
   await activeRow.getByRole("button", { name: "Charts", exact: true }).click();

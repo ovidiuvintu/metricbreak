@@ -188,10 +188,9 @@ test("explains unsuccessful next-hit searches", async ({ page }) => {
   await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoints" })).toBeVisible();
   await expect(page.getByText("Current sample: 0")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add breakpoint", exact: true }).click();
+  await page.getByRole("button", { name: "Add a breakpoint", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add Breakpoint" });
-  await dialog.getByRole("combobox").nth(1).click();
-  await page.getByRole("option", { name: "Pressure" }).click();
+  await expect(dialog.getByRole("combobox").nth(1)).toContainText("Pressure");
   await dialog.getByRole("spinbutton", { name: "Threshold" }).fill("9999");
   await dialog.getByRole("button", { name: "Create Breakpoint" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "No enabled breakpoints" })).toHaveCount(0);
