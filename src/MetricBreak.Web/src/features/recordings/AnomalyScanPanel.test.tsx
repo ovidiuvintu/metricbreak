@@ -180,7 +180,8 @@ describe("AnomalyScanPanel", () => {
 
     expect(signal?.aborted).toBe(true);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument());
-    expect(screen.getByRole("alert")).toHaveTextContent("Scan cancelled.");
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Scan cancelled\.$/);
+    expect(screen.getByRole("button", { name: "Find anomalies" })).toBeEnabled();
   });
 
   it("surfaces scan failures", async () => {

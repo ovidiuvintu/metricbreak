@@ -30,6 +30,7 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
   await expect(page.getByText("Current sample: 0")).toBeVisible();
   await page.getByRole("tab", { name: "Anomalies" }).click();
   await page.getByRole("button", { name: "Find anomalies" }).click();
+  await expect(page.getByRole("button", { name: "Find anomalies" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
   await page.getByRole("combobox", { name: "Finding type" }).click();
   await page.getByRole("option", { name: "Sudden change" }).click();
@@ -43,6 +44,11 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
     { exact: true },
   ).locator("xpath=ancestor::li[1]");
   await expect(finding).toContainText("Scale_Inhibitor_Concentration_gpt · Sudden change");
+  await finding.getByText("Details", { exact: true }).click();
+  await finding.getByText("Technical details (JSON)", { exact: true }).click();
+  await expect(finding).toContainText('"transitionSequence": 300');
+  await expect(finding).toContainText('"confirmationSequence": 319');
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
   await finding.getByRole("button", { name: "Create breakpoint" }).click();
   const editor = page.getByRole("dialog", { name: "Add Breakpoint" });
   await expect(editor).toContainText("Review before saving");
