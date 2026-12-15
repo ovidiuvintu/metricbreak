@@ -36,6 +36,14 @@ describe("investigation chart view", () => {
     expect(apiRequest).toHaveBeenCalledWith("/overview?projectId=p&includeSamples=true", expect.anything());
   });
 
+  it("breaks every series at an authoritative discontinuity without dropping samples", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ ...data, discontinuities: [{ previousSequence: 0, nextSequence: 1 }] });
+    render(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: null, channelName: null }} />);
+    const option = JSON.parse((await screen.findByTestId("chart")).textContent ?? "{}");
+    expect(option.series[1].data).toEqual([[0, 10], [1, null], [1, 20], [2, 30]]);
+    expect(option.series[0].data).toEqual([[0, 1], [1, null], [1, null], [2, 3]]);
+  });
+
   it.each(["light", "dark"] as const)("uses readable Y-axis labels in %s mode", async (mode) => {
     vi.mocked(apiRequest).mockResolvedValue(data);
     const theme = createMetricBreakTheme(mode);

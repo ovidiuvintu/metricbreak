@@ -8,7 +8,7 @@
 
 ## 1. Open the sample
 
-1. On **Dashboard**, select **Try the sample**. If no project is open, enter a project name and folder. The sample opens in **Recordings**, with an on-screen guide.
+1. On **Dashboard**, select **Try the sample**. If no project is active, MetricBreak automatically creates **Sample project** in the configured projects folder (with a numbered name if needed). Otherwise it uses the active project. The sample opens in **Recordings**, with an on-screen guide, and is saved in that project.
 2. In the **Channels** tab, check that **Pressure** and **Rate** are selected for the chart.
 3. Optionally open **Anomalies**, choose a sensitivity, and select **Scan recording**. Review any candidate's evidence and use **Jump to sample** to inspect its trigger in replay. Scans are suggestions, not diagnoses; no findings does not mean the sample is healthy. This sample is small and the scan is not needed to complete the breakpoint exercise.
 4. In the **Breakpoints** tab, check for **Pressure > 150**. The sample normally creates this breakpoint for you. If it is absent, choose **Add**, select **Value comparison**, choose **Pressure**, set the operator to **>** and the threshold to **150**, then select **Create Breakpoint**.

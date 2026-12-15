@@ -29,6 +29,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
   if (!data) return <CircularProgress aria-label="Loading chart" />;
   const selected = channelId === null ? data.channels : data.channels.filter((channel) => channel.channelId === channelId);
   const numeric = selected.filter((channel) => channel.valueType === "Numeric");
+  const boundaries = new Set((data.discontinuities ?? []).map((gap) => gap.nextSequence));
   if (!selected.length) return <Alert severity="error">The selected channel is no longer available.</Alert>;
   return <Box sx={{ p: 2, minWidth: 0 }}>
     <Typography variant="h6">{title}</Typography>
@@ -52,7 +53,8 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
       series: numeric.map((channel, index) => ({
         name: channel.name, type: "line", showSymbol: false, connectNulls: false,
         lineStyle: { color: getSeriesColor(theme.palette.mode, index) },
-        data: (channel.values ?? []).map((value, sample) => [sample, value]),
+        data: (channel.values ?? []).flatMap((value, sample) =>
+          boundaries.has(sample) && sample > 0 ? [[sample, null], [sample, value]] : [[sample, value]]),
       })),
     }} /> : <Typography color="text.secondary">No numeric channels to plot.</Typography>}
   </Box>;

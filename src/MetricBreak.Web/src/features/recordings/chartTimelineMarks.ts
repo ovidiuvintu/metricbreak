@@ -83,8 +83,8 @@ export function buildTimelineEventScatterSeries(options: {
   markerY: number;
   yAxisIndex: 0 | 1;
   darkMode: boolean;
-}): Record<string, unknown> | null {
-  const { events, markerY, yAxisIndex, darkMode } = options;
+  }): Record<string, unknown> | null {
+    const { events, markerY, yAxisIndex, darkMode } = options;
   if (events.length === 0) return null;
 
   const dotColor = darkMode ? "#2DD4BF" : "#0D9488";
@@ -92,6 +92,7 @@ export function buildTimelineEventScatterSeries(options: {
 
   const data: TimelineEventScatterPoint[] = events.map((event) => ({
     value: [event.sampleSequence, markerY],
+    sampleSequence: event.sampleSequence,
     eventName: event.name,
     eventDescription: event.description,
   }));

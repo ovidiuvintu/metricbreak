@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Box, Button, Checkbox, ListItemText, Menu, MenuItem, Typography } from "@mui/material";
 import ZoomInOutlinedIcon from "@mui/icons-material/ZoomInOutlined";
 import ZoomOutOutlinedIcon from "@mui/icons-material/ZoomOutOutlined";
@@ -14,7 +14,7 @@ interface RecordingChartToolbarProps {
   currentSequence: number | null;
   currentTimestampNanoseconds?: number | string | null;
   timestampOrigin: "Unix" | "Elapsed";
-  onCursorContextMenu: (event: MouseEvent<HTMLElement>) => void;
+  onCursorContextMenu: (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
   selectedChannelIds: string[];
   hasRightAxis: boolean;
   axisPins: AxisPins;
@@ -63,6 +63,14 @@ export function RecordingChartToolbar({
           variant="body2"
           noWrap
           onContextMenu={onCursorContextMenu}
+          tabIndex={currentSequence == null ? -1 : 0}
+          aria-haspopup="menu"
+          aria-keyshortcuts="Shift+F10 ContextMenu"
+          onKeyDown={(event) => {
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+              onCursorContextMenu(event);
+            }
+          }}
           sx={{
             fontWeight: 400,
             color: "warning.main",
@@ -71,7 +79,7 @@ export function RecordingChartToolbar({
             mr: "auto",
             cursor: "context-menu",
           }}
-          title="Replay cursor. Right-click for actions at this sample."
+          title="Replay cursor. Right-click or press Shift+F10 for actions at this sample."
         >
           Current sample: {currentSequence?.toLocaleString() ?? "—"}
           {currentTimestampNanoseconds != null && (() => {
@@ -85,14 +93,6 @@ export function RecordingChartToolbar({
             } catch { return ""; }
           })()}
         </Typography>
-      )}
-      {sampleCount > 0 && (
-        <Button size="small" variant="outlined" onClick={onCursorContextMenu}
-          disabled={currentSequence == null} aria-haspopup="menu"
-          title="Inspect or bookmark the current replay sample"
-          sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}>
-          Sample actions
-        </Button>
       )}
       <Button
         size="small"

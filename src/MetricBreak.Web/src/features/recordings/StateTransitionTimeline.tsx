@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Box, Tooltip, Typography } from "@mui/material";
 import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
+import type { ChartSamplingGap } from "./chartSamplingGaps";
 import { buildStateTransitionRuns, type StateTransitionRun } from "./stateTransitionRuns";
 
 const STATE_COLORS = ["#4EA8FF", "#49D6C5", "#C792EA", "#E5C95C", "#F97316", "#78D47C", "#FF6B8A"];
@@ -31,6 +32,7 @@ interface StateTransitionTimelineProps {
   channels: ChannelMetadata[];
   selectedChannelIds: string[];
   samples: SampleRangeItem[];
+  samplingGaps?: ChartSamplingGap[];
   pageStart: number;
   pageEnd: number;
   currentSequence: number | null;
@@ -42,6 +44,7 @@ export function StateTransitionTimeline({
   channels,
   selectedChannelIds,
   samples,
+  samplingGaps = [],
   pageStart,
   pageEnd,
   currentSequence,
@@ -66,7 +69,7 @@ export function StateTransitionTimeline({
   if (tracks.length === 0 || samples.length === 0) return null;
 
   const min = plotFrame?.min ?? pageStart;
-  const max = Math.max(min + 0.001, plotFrame?.max ?? pageEnd - 1);
+  const max = Math.max(min + 0.001, plotFrame?.max ?? Math.max(pageStart + 1, pageEnd - 1));
   const span = max - min;
   const plotLeft = plotFrame?.left ?? 150;
   const plotWidth = plotFrame?.width ?? 0;
@@ -156,6 +159,15 @@ export function StateTransitionTimeline({
                       {width > 5 ? run.value : ""}
                     </Box>
                   </Tooltip>
+                );
+              })}
+              {samplingGaps.filter(gap => gap.afterSequence >= min && gap.beforeSequence <= max).map(gap => {
+                const left = Math.max(0, Math.min(100, ((gap.beforeSequence + 0.5 - min) / span) * 100));
+                return (
+                  <Box key={`${gap.beforeSequence}-${gap.afterSequence}`} title="Timestamp gap between samples" aria-label="Timestamp gap between samples"
+                    sx={{ position: "absolute", left: `${left}%`, top: 0, bottom: 0,
+                      width: 3, transform: "translateX(-50%)", bgcolor: "background.paper", borderInline: "1px dashed",
+                      borderColor: "text.secondary", pointerEvents: "none", zIndex: 2 }} />
                 );
               })}
               {currentSequence != null && currentSequence >= min && currentSequence <= max && (

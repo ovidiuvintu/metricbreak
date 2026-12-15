@@ -224,7 +224,7 @@ public sealed class InvestigationHtmlReportService(
         if (series.Count == 0)
             Element(html, "p", "No numeric values are available for a chart in this window.");
         else
-            WriteChart(html, window.Samples, series, sequence);
+            WriteChart(html, window.Samples, series, sequence, window.Discontinuities);
 
         error = null;
         return true;
@@ -234,8 +234,10 @@ public sealed class InvestigationHtmlReportService(
         StringBuilder html,
         IReadOnlyList<SampleRangeItemResponse> samples,
         IReadOnlyList<ReportSeries> series,
-        long focusSequence)
+        long focusSequence,
+        IReadOnlyList<RecordingDiscontinuityResponse> discontinuities)
     {
+        var boundaries = discontinuities.Select(gap => gap.NextSequence).ToHashSet();
         const int left = 72, right = 828, top = 22, bottom = 270;
         var first = samples[0].Sequence;
         var last = samples[^1].Sequence;
@@ -288,6 +290,8 @@ public sealed class InvestigationHtmlReportService(
             var previousPresent = false;
             for (var point = 0; point < item.Values.Length; point++)
             {
+                if (boundaries.Contains(samples[point].Sequence))
+                    previousPresent = false;
                 if (item.Values[point] is not double value)
                 {
                     previousPresent = false;
@@ -298,7 +302,7 @@ public sealed class InvestigationHtmlReportService(
                 var x = Coordinate(X(samples[point].Sequence));
                 var position = Coordinate(y);
                 path.Append(previousPresent ? 'L' : 'M').Append(x).Append(' ').Append(position);
-                if (!previousPresent && (point + 1 == item.Values.Length || !item.Values[point + 1].HasValue))
+                if (!previousPresent && (point + 1 == item.Values.Length || !item.Values[point + 1].HasValue || boundaries.Contains(samples[point + 1].Sequence)))
                     html.Append($"""<circle cx="{x}" cy="{position}" r="3" fill="{color}" />""");
 
                 previousPresent = true;
