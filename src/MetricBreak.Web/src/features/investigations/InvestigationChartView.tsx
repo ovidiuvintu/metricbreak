@@ -38,7 +38,16 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
     {numeric.length > 0 ? <ReactECharts notMerge style={{ height: 420, width: "100%" }} option={{
       animation: false,
       tooltip: { trigger: "axis" },
-      legend: { data: numeric.map((channel) => channel.name), type: "scroll" },
+      legend: {
+        type: "scroll",
+        data: numeric.map((channel) => channel.name),
+        top: 8,
+        left: 70,
+        right: 30,
+        textStyle: { color: theme.palette.text.primary },
+        pageTextStyle: { color: theme.palette.text.primary },
+        pageIconColor: theme.palette.text.secondary,
+      },
       grid: { left: 70, right: 30, top: 50, bottom: 100 },
       xAxis: {
         type: "value", show: true, name: "Sequence", nameLocation: "middle", nameGap: 32,
