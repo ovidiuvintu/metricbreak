@@ -651,7 +651,7 @@ export function InvestigationPanel({
 
             {projects.length === 0 && (
                 <Typography variant="caption" color="text.secondary">
-                    Use Projects ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ New Project to create a project folder for investigations.
+                    Use Projects → New Project to create a project folder for investigations.
                 </Typography>
             )}
 
