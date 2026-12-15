@@ -80,7 +80,7 @@ These are limited statistical observations and do not establish diagnosis of equ
 
 ### Historical pre-2.9.2 retention investigation
 
-The measurements in this section describe the earlier Phase 2.8 scoring implementation, not the current 2.2.0 or 2.3.0 scorer. For the immediate pre-change 2.2.0 measurements and revised production results, see [Phase 2.9.2 statistical normalization](phase-2.9.2-statistical-normalization.md).
+The measurements in this section describe the earlier Phase 2.8 scoring implementation, not the later 2.2.0, 2.3.0, or 2.3.1 scorers. For the immediate pre-change 2.2.0 measurements and revised production results, see [Phase 2.9.2 statistical normalization](phase-2.9.2-statistical-normalization.md).
 
 The complete-recording test prints reproducible ranking diagnostics for Balanced scans with limits of 100, 1,000 and 10,000. For this recording the freeze ranked **1,229 of 1,975**, with severity 0.9375 and confidence 0.95. The rank-1,000 cutoff severity was approximately 0.999997. Ranking compares severity first, then confidence, then sequence and identity; higher confidence cannot compensate for a lower severity. The existing inspector requests 100 findings, not the scanner's default 1,000, and warns when results are truncated. In this run the freeze was absent there too.
 

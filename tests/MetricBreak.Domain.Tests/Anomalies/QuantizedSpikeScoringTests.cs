@@ -35,6 +35,52 @@ public sealed class QuantizedSpikeScoringTests
     }
 
     [Theory]
+    [InlineData(100d, 0.01d)]
+    [InlineData(-100d, -0.01d)]
+    public void NearResolutionMadDoesNotInflateSpikeSeverity(double baseline, double deviation)
+    {
+        var below = Math.BitDecrement(baseline);
+        var above = Math.BitIncrement(baseline);
+        var index = new ChannelIndex([Channel.Id]);
+        var samples = Enumerable.Range(0, 100).Select(sequence =>
+            new TelemetrySample(sequence, new TelemetryTimestamp(sequence), index,
+                [(double?)(sequence == 50 ? baseline + deviation : sequence % 2 == 0 ? below : above)])).ToArray();
+        var reader = new InMemoryTelemetryReader(RecordingId, samples);
+        var result = new AnomalyScanner().Scan(reader, [Channel]);
+        var suggestion = Assert.Single(result.Suggestions, item => item.AnomalyType == AnomalyType.Spike &&
+            item.StartSequence <= 50 && item.EndSequence >= 50);
+        var evidence = Assert.IsType<SpikeEvidence>(suggestion.Evidence);
+
+        Assert.True(evidence.MedianAbsoluteDeviation > 0);
+        Assert.Null(evidence.ModifiedZScore);
+        Assert.Null(evidence.StatisticalScale);
+        Assert.Equal(StatisticalScaleMethod.Unavailable, evidence.ScaleMethod);
+        Assert.Equal(0.5, suggestion.SeverityScore);
+        Assert.InRange(suggestion.Confidence, 0, 0.5);
+    }
+
+    [Fact]
+    public void SmallButMeaningfulMadRetainsModifiedZScore()
+    {
+        const double amplitude = 1e-200;
+        var index = new ChannelIndex([Channel.Id]);
+        var samples = Enumerable.Range(0, 100).Select(sequence =>
+            new TelemetrySample(sequence, new TelemetryTimestamp(sequence), index,
+                [(double?)(sequence == 50 ? 10 * amplitude : (sequence % 4 - 1) * amplitude)])).ToArray();
+        var result = new AnomalyScanner().Scan(new InMemoryTelemetryReader(RecordingId, samples), [Channel]);
+        var suggestion = Assert.Single(result.Suggestions, item => item.AnomalyType == AnomalyType.Spike &&
+            item.StartSequence <= 50 && item.EndSequence >= 50);
+        var evidence = Assert.IsType<SpikeEvidence>(suggestion.Evidence);
+
+        Assert.Equal(StatisticalScaleMethod.MedianAbsoluteDeviation, evidence.ScaleMethod);
+        Assert.True(evidence.MedianAbsoluteDeviation > 0);
+        Assert.Equal(0.6745 * (evidence.PeakValue - evidence.BaselineMedian) / evidence.MedianAbsoluteDeviation,
+            evidence.ModifiedZScore!.Value, 10);
+        Assert.InRange(suggestion.SeverityScore, 0, 1);
+        Assert.InRange(suggestion.Confidence, 0, 1);
+    }
+
+    [Theory]
     [InlineData(0, 1, 1)]
     [InlineData(100, 1, 1)]
     [InlineData(-100, 1, 1)]
@@ -111,8 +157,9 @@ internal static class ExperimentalSpikeScoring
             return suggestion.SeverityScore;
         if (strategy == Strategy.ThresholdFallback)
             return 0.5;
+        var deviation = spike.AbsoluteDeviation ?? throw new InvalidOperationException("The experimental score requires a representable deviation.");
         var scale = Math.Max(Math.Abs(spike.BaselineMedian) * 0.01, 1e-12);
-        return spike.AbsoluteDeviation / (spike.AbsoluteDeviation + scale);
+        return deviation / (deviation + scale);
     }
 
     internal static AnomalySuggestion[] Rank(IEnumerable<AnomalySuggestion> suggestions, Strategy strategy) => suggestions

@@ -25,7 +25,9 @@ public static class AnomalyScorer
         var strength = evidence.ModifiedZScore is double modifiedZ
             ? Math.Abs(modifiedZ)
             : evidence.StatisticalScale is double scale && scale > 0
-                ? Ratio(evidence.AbsoluteDeviation, scale)
+                ? evidence.AbsoluteDeviation is double deviation
+                    ? Ratio(deviation, scale)
+                    : Ratio(Math.Abs(evidence.PeakValue / 2 - evidence.BaselineMedian / 2), scale / 2)
                 : options.RobustZScoreThreshold;
         var severity = SaturatingScore(strength, options.RobustZScoreThreshold);
         var confidence = evidence.BaselineSampleCount /

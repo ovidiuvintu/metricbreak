@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MetricBreak.Domain.Anomalies;
+using MetricBreak.Domain.Recordings;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Tests.Sessions;
@@ -102,6 +103,33 @@ public sealed class AnomalyScanEndpointTests
 
         Assert.Contains(nameof(SpikeEvidence), evidenceTypes);
         Assert.Contains(nameof(StepChangeEvidence), evidenceTypes);
+    }
+
+    [Fact]
+    public async Task Scan_ExtremeChangesReturnSerializableUnavailableDifferences()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var maximum = double.MaxValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var rows = Enumerable.Range(0, 80).Select(i =>
+            $"2026-01-01T00:{i / 60:D2}:{i % 60:D2}Z,{(i == 40 ? maximum : "-" + maximum)},{(i < 40 ? "-" + maximum : maximum)}");
+        var csv = "Timestamp,Spike,Step\n" + string.Join("\n", rows);
+        using var text = new StringReader(csv);
+        var parsed = new CsvTelemetryParser().Parse(text);
+        var id = Guid.NewGuid();
+        var recording = new Recording(id, "Extreme test", new RecordingSource("test.csv", "test-hash", csv.Length), DateTimeOffset.UtcNow);
+        var sessionId = factory.SessionManager.Create(new ImportedCsvRecording(recording, parsed.Channels, new CsvTelemetryReader(id, parsed)));
+
+        using var response = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/anomaly-scan", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        var suggestions = json.RootElement.GetProperty("suggestions").EnumerateArray().ToArray();
+        var spike = Assert.Single(suggestions, item => item.GetProperty("type").GetString() == "Spike");
+        var step = Assert.Single(suggestions, item => item.GetProperty("type").GetString() == "StepChange");
+        Assert.Equal(JsonValueKind.Null, spike.GetProperty("evidence").GetProperty("absoluteDeviation").ValueKind);
+        Assert.Equal(JsonValueKind.Null, step.GetProperty("evidence").GetProperty("absoluteBaselineDifference").ValueKind);
+        Assert.InRange(spike.GetProperty("severityScore").GetDouble(), 0, 1);
+        Assert.InRange(step.GetProperty("severityScore").GetDouble(), 0, 1);
     }
 
     [Fact]

@@ -84,8 +84,14 @@ public sealed class SpikeDetectorTests
         var finding = Assert.Single(Detect(Reader(values)));
         Assert.Equal(40, finding.PeakSequence);
         Assert.Equal(SpikeDirection.AboveBaseline, finding.Direction);
-        Assert.True(double.IsPositiveInfinity(finding.AbsoluteDeviation));
+        Assert.False(finding.AbsoluteDeviation.HasValue);
         Assert.Null(finding.ModifiedZScore);
+        Assert.Null(finding.StatisticalScale);
+        var score = AnomalyScorer.Score(finding, new AnomalyScanOptions());
+        Assert.True(double.IsFinite(score.Severity));
+        Assert.True(double.IsFinite(score.Confidence));
+        var json = System.Text.Json.JsonSerializer.Serialize(finding);
+        Assert.Contains("\"AbsoluteDeviation\":null", json);
     }
 
     [Fact]

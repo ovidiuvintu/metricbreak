@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-Measured against the repository's synthetic mixed-anomaly fixtures and bundled synthetic hydraulic-fracturing recording. This is a deterministic scoring correction, not independent industry validation, fault diagnosis, or a detector redesign. The scanner algorithm version is **2.3.0**. Existing detector types, result-selection policy, replay behavior, and breakpoint behavior remain in place.
+Measured against the repository's synthetic mixed-anomaly fixtures and bundled synthetic hydraulic-fracturing recording. This is a deterministic scoring correction, not independent industry validation, fault diagnosis, or a detector redesign. The original measurements below describe scanner version **2.3.0**; the subsequent extreme-value correction uses **2.3.1**. Existing detector types, result-selection policy, replay behavior, and breakpoint behavior remain in place.
 
 ## Root cause and prior behavior
 
@@ -29,11 +29,15 @@ A spike against zero-MAD or otherwise unquantifiable local data remains eligible
 
 When a scale is available, severity ordering follows normalized deviation. Confidence remains a separate bounded heuristic: it considers baseline sample count and reduces support for IQR, recurring-increment, and unavailable scales. Step confidence also reflects persistence and scale support. Neither score is a probability of equipment failure. Scores remain finite and within [0, 1].
 
-Spike and step evidence now expose the nullable statistical scale, estimator, and support count; spike evidence also retains nullable modified Z-score. These are additive fields. No API/domain type names or enum values were renamed. Missing statistical measurements stay null rather than being encoded as invented numeric values.
+Spike and step evidence expose the nullable statistical scale, estimator, and support count; spike evidence also retains nullable modified Z-score. No API/domain type names or enum values were renamed. Missing statistical measurements stay null rather than being encoded as invented numeric values.
+
+Version 2.3.1 also represents an absolute spike or step difference that exceeds the finite `double` range as null in evidence, rather than emitting infinity and failing JSON serialization. These two evidence properties are now nullable; API consumers must accept null for such extreme values. When a step's absolute difference is unrepresentable but its normalized ratio is representable, normalization uses scaled operands. The step detector also computes its compactness and persistence allowance with scaled operands, so an overflowing difference does not grant an infinite tolerance. This change does not replace the source values. Suggestion identities change with the algorithm version.
+
+A regression checks positive and negative baselines whose nonzero MAD is at floating-point resolution: unavailable scales produce bounded severity rather than a numerical-floor ratio. The two-ULP guard only identifies values too close to representable spacing; it does not prove that every larger MAD is a reliable measurement of noise. Further validation on independently labeled near-constant signals is still needed.
 
 ## Mixed-anomaly results
 
-Each fixture has 7,000 samples, nine channels, and five injected episodes. The two scenarios are independently generated but share a deliberately crowded, quantized-background design; they are stress fixtures, not a prevalence study. In the immediate pre-change 2.2.0 baseline, all five labels ranked within the top 100: the four non-small episodes occupied ranks 1–4, and the small quantized spikes ranked 270 and 269. The exact ordering among ranks 1–4 was not archived. The still-earlier Phase 2.8 numerical-floor experiment had different results (small-spike ranks 1,215 and 1,017, with no labels in its top 1,000); those historical measurements must not be conflated with the 2.2.0 baseline.
+Each fixture has 7,000 samples, nine channels, and five injected episodes. The two scenarios are independently generated but share a deliberately crowded, quantized-background design; they are stress fixtures, not a prevalence study. In the immediate pre-change 2.2.0 baseline, the four non-small episodes occupied ranks 1–4 in the full results, and the small quantized spikes ranked 270 and 269. The exact ordering among ranks 1–4 was not archived. Bounded results apply the diversity-aware selection policy described below and are not necessarily prefixes of the full ranking. The still-earlier Phase 2.8 numerical-floor experiment had different results (small-spike ranks 1,215 and 1,017, with no labels in its top 1,000); those historical measurements must not be conflated with the 2.2.0 baseline.
 
 | Scenario | Suggestions | Small quantized spike: 2.2.0 → 2.3.0 | Other four labels in 2.2.0 | After: ranks (freeze, analog spike, dropout, step) | Labels retained, top 10 / 50 / 100 / 1,000 / full |
 |---|---:|---:|---|---|---|
@@ -77,7 +81,20 @@ Measured using `dotnet run -c Release --project benchmarks\MetricBreak.Benchmark
 | Near-constant | 1,296.89 | 1,418.80 | 177,734,392 | 300,524,048 | Met |
 | Larger supported scan (100 channels) | 7,926.78 | 8,212.40 | 698,280,352 | 1,303,917,704 | Not applicable; outside 20-channel target |
 
-Clean-channel profiling measured 530.65 ms median (2,628,192 allocated bytes). The separately measured serial spike detector took 3,180.26 ms median (48,020,512 bytes) and step detector 1,194.02 ms (48,012,192 bytes); these isolated stages are not directly comparable with the parallel complete scan. Scoring is included in complete-scan timing and allocations but was not isolated as a separate benchmark stage, and no before/after benchmark comparison was retained. The former 1.5-second target is not met by every 20-channel workload; the current 4-second median target was met by all seven primary workloads. The 30%-missing case allocates substantially more than the others and merits further performance work if that workload becomes common.
+Clean-channel profiling measured 530.65 ms median (2,628,192 allocated bytes). The separately measured serial spike detector took 3,180.26 ms median (48,020,512 bytes) and step detector 1,194.02 ms (48,012,192 bytes); these isolated stages are not directly comparable with the parallel complete scan. Scoring is included in complete-scan timing and allocations but was not isolated as a separate benchmark stage. The former 1.5-second target is not met by every 20-channel workload; the current 4-second median target was met by all seven primary workloads. The 30%-missing case allocates substantially more than the others and merits further performance work if that workload becomes common.
+
+### Repeat before-and-after comparison
+
+A separate run compared immediate pre-normalization commit `81bb3c3` (2.2.0) with the 2.3.1 working tree. Both used `dotnet run --project benchmarks\MetricBreak.Benchmarks --configuration Release --no-restore -- --anomaly-scan` after restoring the historical checkout's missing build assets. Measurements were sequential on Windows 10.0.26300, .NET 10.0.15, on an Intel Core i7-1165G7 with 8 logical processors, one warm-up and five measurements. The four workloads below use the same generator in both versions. Input construction and I/O are excluded; allocations are process-wide managed bytes. Results reflect one run per version, not a statistically controlled benchmark study.
+
+| 100,000 x 20 workload | 2.2.0 median ms | 2.3.1 median ms | 2.2.0 median bytes | 2.3.1 median bytes |
+|---|---:|---:|---:|---:|
+| Clean | 1,579.58 | 1,538.47 | 103,537,952 | 104,854,048 |
+| Typical | 1,446.72 | 1,428.55 | 126,984,640 | 128,298,384 |
+| Anomaly-heavy | 1,294.06 | 1,298.87 | 165,218,248 | 166,612,112 |
+| 30% missing | 841.46 | 894.80 | 523,807,432 | 525,123,640 |
+
+All four measured medians met the current four-second budget. The clean workload exceeded the original 1.5-second target in both runs. These results compare the combined normalization and extreme-value changes with 2.2.0, not either change in isolation; serial detector-stage timings differ in profiling setup and are not directly comparable.
 
 ## Retention and compatibility notes
 

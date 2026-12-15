@@ -19,7 +19,7 @@ public sealed record StepChangeEvidence(
     double NewBaseline,
     double PreviousMedianAbsoluteDeviation,
     double NewMedianAbsoluteDeviation,
-    double AbsoluteBaselineDifference,
+    double? AbsoluteBaselineDifference,
     double? PercentageDifference,
     double? NormalizedDeviation,
     StepChangeDirection Direction,
@@ -103,14 +103,19 @@ public static class StepChangeDetector
                 window, null);
             var resolvedScale = SelectScale(oldScale, newScale);
             double? normalized = resolvedScale.Scale is double scale
-                ? Normalize(absoluteDifference, scale)
+                ? double.IsFinite(absoluteDifference)
+                    ? Normalize(absoluteDifference, scale)
+                    : Normalize(Math.Abs(newStats.Median / 2 - oldStats.Median / 2), scale / 2)
                 : null;
+            var shiftAllowance = double.IsFinite(absoluteDifference)
+                ? absoluteDifference * 0.25
+                : Math.Abs(newStats.Median / 4 - oldStats.Median / 4);
             if ((resolvedScale.Method is StatisticalScaleMethod.MedianAbsoluteDeviation or StatisticalScaleMethod.InterquartileRange) &&
                     normalized is double strength && strength <= options.StepChangeDeviationThreshold ||
-                !IsCompact(before, oldStats.Median, oldStats.Mad, absoluteDifference) ||
-                !IsCompact(after, newStats.Median, newStats.Mad, absoluteDifference) ||
+                !IsCompact(before, oldStats.Median, oldStats.Mad, shiftAllowance) ||
+                !IsCompact(after, newStats.Median, newStats.Mad, shiftAllowance) ||
                 !ReadWindow(values, timestamps, sequence + window, persistence, verify, gapLimit, cancellationToken) ||
-                !Persists(verify, persistence, newStats.Median, newStats.Mad, absoluteDifference))
+                !Persists(verify, persistence, newStats.Median, newStats.Mad, shiftAllowance))
             {
                 sequence++;
                 continue;
@@ -125,7 +130,7 @@ public static class StepChangeDetector
             cancellationToken.ThrowIfCancellationRequested();
             report(new StepChangeEvidence(channel.Id, sequence, transitionTimestamp,
                 confirmationIndex, new TelemetryTimestamp(timestamps[confirmationIndex]), oldStats.Median, newStats.Median,
-                oldStats.Mad, newStats.Mad, absoluteDifference, percentage, normalized,
+                oldStats.Mad, newStats.Mad, double.IsFinite(absoluteDifference) ? absoluteDifference : null, percentage, normalized,
                 baselineDifference > 0 ? StepChangeDirection.Upward : StepChangeDirection.Downward,
                 window, persistence, Math.Max(0, elapsed), options.StepChangeDeviationThreshold,
                 resolvedScale.Scale, resolvedScale.Method, resolvedScale.SupportCount));
@@ -173,9 +178,9 @@ public static class StepChangeDetector
         return (median, RobustStatistics.MedianSorted(work, count), iqr);
     }
 
-    private static bool IsCompact(double[] values, double median, double mad, double shift)
+    private static bool IsCompact(double[] values, double median, double mad, double shiftAllowance)
     {
-        var allowance = Math.Max(mad * 3, shift * 0.25);
+        var allowance = Math.Max(mad * 3, shiftAllowance);
         for (var index = 0; index < values.Length; index++)
         {
             if (Math.Abs(values[index] - median) > allowance)
@@ -184,9 +189,9 @@ public static class StepChangeDetector
         return true;
     }
 
-    private static bool Persists(double[] values, int count, double median, double mad, double shift)
+    private static bool Persists(double[] values, int count, double median, double mad, double shiftAllowance)
     {
-        var allowance = Math.Max(mad * 3, shift * 0.25);
+        var allowance = Math.Max(mad * 3, shiftAllowance);
         for (var index = 0; index < count; index++)
         {
             if (!double.IsFinite(values[index]) || Math.Abs(values[index] - median) > allowance)

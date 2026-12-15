@@ -22,7 +22,7 @@ public sealed record SpikeEvidence(
     double PeakValue,
     double BaselineMedian,
     double MedianAbsoluteDeviation,
-    double AbsoluteDeviation,
+    double? AbsoluteDeviation,
     double? ModifiedZScore,
     SpikeDirection Direction,
     int BaselineSampleCount,
@@ -116,7 +116,8 @@ public static class SpikeDetector
             var total = leftCount + rightCount;
             var baseline = Summarize(combined, total, work);
             var direction = leftDirection > 0 ? SpikeDirection.AboveBaseline : SpikeDirection.BelowBaseline;
-            var deviation = Math.Abs(observed - baseline.Median);
+            var difference = Math.Abs(observed - baseline.Median);
+            double? deviation = double.IsFinite(difference) ? difference : null;
             var resolvedScale = StatisticalScaleResolver.Resolve(baseline.Median, baseline.Mad, baseline.Iqr,
                 total, statistics);
             var score = StatisticalScaleResolver.IsMeaningfulMad(baseline.Median, baseline.Mad)
@@ -183,8 +184,8 @@ public static class SpikeDetector
     {
         public long StartSequence, EndSequence, PeakSequence;
         public TelemetryTimestamp StartTimestamp, EndTimestamp, PeakTimestamp;
-        public double PeakValue, BaselineMedian, Mad, Deviation;
-        public double? Score, StatisticalScale;
+        public double PeakValue, BaselineMedian, Mad;
+        public double? Deviation, Score, StatisticalScale;
         public StatisticalScaleMethod ScaleMethod;
         public SpikeDirection Direction;
         public int BaselineCount, ScaleSupportCount;
