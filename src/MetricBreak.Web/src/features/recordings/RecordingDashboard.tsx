@@ -1910,17 +1910,22 @@ export function RecordingDashboard({
     return loaded !== null;
   };
 
-  const launchSampleRecording = async (projectReady = false) => {
-    if (!activeProject && !projectReady) {
-      pendingProjectAction.current = { run: () => { void launchSampleRecording(true); } };
-      setProjectPromptOpen(true);
-      return;
-    }
+  const launchSampleRecording = async () => {
     if (sampleRecordingBusy) return;
     setSampleRecordingBusy(true);
     setLoadError(null);
     setFirstInvestigationGuide(false);
     try {
+      if (!activeProject) {
+        const projects = await projectApi.getAvailableProjects();
+        const names = new Set(projects.map((project) => project.projectName.toLowerCase()));
+        let projectName = "Sample project";
+        for (let suffix = 2; names.has(projectName.toLowerCase()); suffix++) {
+          projectName = `Sample project ${suffix}`;
+        }
+        const project = await projectApi.createProject({ projectName });
+        setActiveProject(project, { keepSession: true });
+      }
       const response = await fetch(FIRST_INVESTIGATION_URL);
       if (!response.ok) {
         throw new Error("The sample recording could not be loaded.");

@@ -22,7 +22,7 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 ## The core workflow
 
-1. Create or open a project, then open a CSV or try the bundled sample from Dashboard. Alternatively, enter from Triage for multi-file intake.
+1. Try the bundled sample from Dashboard to start automatically in a project, or create or open a project and open a CSV. Alternatively, enter from Triage for multi-file intake.
 2. Select the channels to inspect.
 3. Run **Anomalies** to discover suspicious behavior, or add a breakpoint manually when you already know the condition.
 4. Inspect a finding and jump to its exact trigger sample. For supported findings, choose **Create breakpoint**, review or edit the proposed condition, and confirm.
@@ -63,7 +63,7 @@ The initial product is deliberately offline-first and does not require cloud ser
 ### Recording and ingestion
 
 - Typed CSV ingestion for numeric, Boolean, categorical, and missing values.
-- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation. Create a project when prompted; no local CSV is required.
+- **Try the sample** opens a bundled recording with a Pressure > 150 breakpoint and guides the first investigation. If no project is active, it automatically creates **Sample project** in the configured projects folder, adding a number when that name is already used. Otherwise it uses the active project. The sample investigation is saved in that project; no local CSV is required.
 - After a recording is open, the dashboard keeps **Open CSV**, **Try the sample**, and the imported-recordings list beside the status cards, so another recording can be started from there.
 - Timestamp selection and format handling for ambiguous CSV files.
 - Preservation of source sample order, including duplicate timestamps.
