@@ -9,6 +9,7 @@ const chartUnderlineColor = "#38BDF8";
 
 export interface Overview {
   totalSamples: number;
+  channelColorRoster?: { channelId: string; name: string }[] | null;
   discontinuities?: { previousSequence: number; nextSequence: number }[];
   channels: { channelId: string; name: string; unit: string | null; valueType: string; values?: (number | null)[] }[];
 }

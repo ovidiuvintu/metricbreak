@@ -4,7 +4,7 @@ import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconBut
 import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
-import { getSeriesColor } from "../../theme/chartTheme";
+import { assignChartSeriesColors, getSeriesStyle } from "../../theme/chartTheme";
 import type { TriageFile, TriageRuleResult } from "./triageApi";
 import { sortedResults, triageVerdict, type TriageVerdict } from "./triageVerdict";
 
@@ -55,14 +55,30 @@ export function TriageMiniChart({
     unmatched > 0 ? `${unmatched} no match` : null,
     unevaluated > 0 ? `${unevaluated} not evaluated` : null,
   ].filter(Boolean).join(" · ");
-  const series = (file.preview ?? []).filter((item) => item.values.length > 0);
+  const channelIdsByName = new Map<string, string[]>();
+  const channels = file.channels.map((channel, index) => {
+    const channelId = String(index);
+    if (channel.valueType === "Numeric") {
+      const matchingIds = channelIdsByName.get(channel.name) ?? [];
+      matchingIds.push(channelId);
+      channelIdsByName.set(channel.name, matchingIds);
+    }
+    return { channelId, name: channel.name };
+  });
+  const seriesColors = assignChartSeriesColors(theme.palette.mode, channels);
+  const series = (file.preview ?? []).map((item, index) => {
+    const channelId = channelIdsByName.get(item.name)?.shift();
+    const color = (channelId && seriesColors.get(channelId)) ||
+      getSeriesStyle(theme.palette.mode, item.name, index).color;
+    return { ...item, color, key: channelId ?? `preview-${index}` };
+  }).filter((item) => item.values.length > 0);
   const option = {
     animation: false,
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
     tooltip: { trigger: "axis" },
     xAxis: { type: "value", show: false },
     yAxis: { type: "value", show: false, scale: true },
-    series: series.map((item, index) => ({
+    series: series.map((item) => ({
       name: item.name,
       type: "line",
       showSymbol: false,
@@ -71,7 +87,8 @@ export function TriageMiniChart({
         point.breakBefore && index > 0
           ? [[point.sequence - 0.5, null], [point.sequence, point.value]]
           : [[point.sequence, point.value]]) : item.values.map((value, sequence) => [sequence, value]),
-      lineStyle: { width: 1.5, color: getSeriesColor(theme.palette.mode, index) },
+      itemStyle: { color: item.color },
+      lineStyle: { width: 1.5, color: item.color },
     })),
   };
 
@@ -141,6 +158,18 @@ export function TriageMiniChart({
         <Typography variant="caption" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
           {file.status === "Failed" ? outcome.reason ?? "This file could not be read." : "No numeric trace."}
         </Typography>
+      )}
+      {series.length > 0 && (
+        <Box component="span" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+          {series.map(({ key, name, color }) => (
+            <Typography key={key} component="span" variant="caption" color="text.primary"
+              sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, overflowWrap: "anywhere" }}>
+              <Box component="span" aria-hidden="true"
+                sx={{ width: 10, height: 2, flexShrink: 0, bgcolor: color }} />
+              {name}
+            </Typography>
+          ))}
+        </Box>
       )}
       {results.length === 0 && outcome.reason && file.status !== "Failed" && (
         <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>

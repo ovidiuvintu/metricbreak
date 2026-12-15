@@ -87,15 +87,6 @@ const lightWarmAxisColors = [
   "#F43F5E",
 ];
 
-const DOMAIN_CHART_ORDER: ChannelDomain[] = [
-  "rate",
-  "volume",
-  "pressure",
-  "density",
-  "chemical",
-  "diagnostic",
-];
-
 export type AxisColorTemperature = "cool" | "warm";
 
 /**
@@ -321,67 +312,22 @@ function pickDistinctColor(
   return candidates[0] ?? getAxisTemperatureSeriesColor(mode, temperature, fallbackStart);
 }
 
-export type ChartChannelColorInput = {
-  channelId: string;
-  channelName: string;
-  channelIndex: number;
-  yAxisIndex: 0 | 1;
-};
-
-/**
- * Assigns perceptually distinct colors. Dual Y-axis mode uses domain slots within
- * cool (left) and warm (right) families and deduplicates hues across the whole chart.
- */
+/** Assign from the full recording roster in original column order. */
 export function assignChartSeriesColors(
   mode: PaletteMode,
-  channels: ChartChannelColorInput[],
-  dualYAxis: boolean,
+  channels: readonly { channelId: string; name: string }[],
 ): Map<string, string> {
   const result = new Map<string, string>();
   const used: string[] = [];
-
-  if (dualYAxis) {
-    for (const yAxisIndex of [0, 1] as const) {
-      const temperature: AxisColorTemperature = yAxisIndex === 0 ? "cool" : "warm";
-      const group = channels
-        .filter((channel) => channel.yAxisIndex === yAxisIndex)
-        .sort((a, b) => {
-          const domainA = inferChannelDomain(a.channelName);
-          const domainB = inferChannelDomain(b.channelName);
-          const orderA = DOMAIN_CHART_ORDER.indexOf(domainA);
-          const orderB = DOMAIN_CHART_ORDER.indexOf(domainB);
-          if (orderA !== orderB) return orderA - orderB;
-          return a.channelName.localeCompare(b.channelName);
-        });
-
-      const domainCounts = new Map<ChannelDomain, number>();
-
-      for (const channel of group) {
-        const domain = inferChannelDomain(channel.channelName);
-        const rank = domainCounts.get(domain) ?? 0;
-        domainCounts.set(domain, rank + 1);
-
-        const pool = domainColorCandidates(mode, temperature, domain);
-        const rotated = [...pool.slice(rank), ...pool, ...pool];
-        const color = pickDistinctColor(mode, temperature, rotated, rank + group.length, used);
-        result.set(channel.channelId, color);
-        used.push(color);
-      }
-    }
-
-    return result;
-  }
-
-  const sorted = [...channels].sort((a, b) => a.channelIndex - b.channelIndex);
-  for (const channel of sorted) {
-    const domain = inferChannelDomain(channel.channelName);
-    const style = getSeriesStyle(mode, channel.channelName, channel.channelIndex);
+  for (const [channelIndex, channel] of channels.entries()) {
+    const domain = inferChannelDomain(channel.name);
+    const style = getSeriesStyle(mode, channel.name, channelIndex);
     const candidates = [
       style.color,
       ...domainColorCandidates(mode, "cool", domain),
       ...domainColorCandidates(mode, "warm", domain),
     ];
-    const color = pickDistinctColor(mode, "cool", candidates, channel.channelIndex, used);
+    const color = pickDistinctColor(mode, "cool", candidates, channelIndex, used);
     result.set(channel.channelId, color);
     used.push(color);
   }

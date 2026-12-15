@@ -12,6 +12,7 @@ public sealed record ChannelOverviewItem(
 
 public sealed record ChannelOverviewResponse(long TotalSamples, IReadOnlyList<ChannelOverviewItem> Channels)
 {
+    public IReadOnlyList<ChannelMetadataResponse>? ChannelColorRoster { get; init; }
     public IReadOnlyList<RecordingDiscontinuityResponse> Discontinuities { get; init; } = [];
 }
 
@@ -73,9 +74,14 @@ public static class ChannelOverview
             }
         }
 
+        IReadOnlyList<ChannelMetadataResponse>? channelColorRoster = null;
+        if (includeSamples && !sessions.TryGetChannels(sessionId, out channelColorRoster))
+            return null;
+
         return new ChannelOverviewResponse(total, channels.Select((channel, index) =>
             new ChannelOverviewItem(channel.ChannelId, channel.Name, channel.Unit, channel.ValueType, buckets[index], values?[index])).ToArray())
         {
+            ChannelColorRoster = channelColorRoster,
             Discontinuities = discontinuities,
         };
     }
