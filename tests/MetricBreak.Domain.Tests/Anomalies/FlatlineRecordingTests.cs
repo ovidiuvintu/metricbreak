@@ -30,4 +30,32 @@ public sealed class FlatlineRecordingTests
         Assert.Equal(position, replay.Position);
         Assert.Same(original, imported.Reader.Read(2520));
     }
+
+    [Fact]
+    public void SynchronizedFreezeDemoContainsGroupedAndChannelSpecificEvents()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "MetricBreak.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var path = Path.Combine(root.FullName, "samples", "synchronized_freeze_demo.csv");
+        var imported = new CsvRecordingImporter().Import(path, null,
+            Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99"));
+
+        var result = new AnomalyScanner().Scan(imported.Reader, imported.Channels);
+        var synchronized = result.Suggestions
+            .Where(item => item.AnomalyType == AnomalyType.Flatline &&
+                item.StartSequence == 40 && item.EndSequence == 59)
+            .ToArray();
+        Assert.Equal(4, synchronized.Length);
+        Assert.Equal(imported.Channels.Select(channel => channel.Id).Order(),
+            synchronized.Select(item => item.ChannelId!.Value).Order());
+
+        var pressure = Assert.Single(imported.Channels, channel => channel.Name == "Pressure_psi");
+        var rate = Assert.Single(imported.Channels, channel => channel.Name == "Rate_bpm");
+        Assert.Contains(result.Suggestions, item => item.AnomalyType == AnomalyType.Dropout &&
+            item.ChannelId == pressure.Id && item.StartSequence == 70 && item.EndSequence == 74);
+        Assert.Contains(result.Suggestions, item => item.AnomalyType == AnomalyType.Flatline &&
+            item.ChannelId == rate.Id && item.StartSequence == 85 && item.EndSequence == 104);
+    }
 }
