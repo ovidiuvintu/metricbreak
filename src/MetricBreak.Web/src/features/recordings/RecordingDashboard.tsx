@@ -1194,6 +1194,10 @@ export function RecordingDashboard({
   const executeBreakpointMutation = async (
     mutation: (sessionId: string) => Promise<void>,
   ) => {
+    if (breakpointDraft?.sourceSessionId && (!session || breakpointDraft.sourceSessionId !== session.sessionId)) {
+      setBreakpointError("This proposal belongs to a previous session. Cancel and select a finding in the current recording.");
+      return false;
+    }
     if (
       !session ||
       loading ||
@@ -1275,10 +1279,14 @@ export function RecordingDashboard({
       },
     );
 
-    if (succeeded) {
+    if (succeeded && (!breakpointDraft?.sourceSessionId || activeSessionIdRef.current === breakpointDraft.sourceSessionId)) {
       setBreakpointDialogOpen(false);
+      if (breakpointDraft?.sourceSessionId) {
+        setBookmarkSnackMessage("Breakpoint created.");
+        setBookmarkSnackPrompt(false);
+        setBookmarkSnackOpen(true);
+      } else setInspectorTab(1);
       setBreakpointDraft(null);
-      setInspectorTab(1);
       if (createdBreakpointId) {
         setFocusedBreakpointId(createdBreakpointId);
         if (options?.jumpToNext) {
@@ -1312,13 +1320,18 @@ export function RecordingDashboard({
       },
     );
 
-    if (succeeded) {
+    if (succeeded && (!breakpointDraft?.sourceSessionId || activeSessionIdRef.current === breakpointDraft.sourceSessionId)) {
       setBreakpointDialogOpen(false);
+      if (breakpointDraft?.sourceSessionId) {
+        setBookmarkSnackMessage("Breakpoint created.");
+        setBookmarkSnackPrompt(false);
+        setBookmarkSnackOpen(true);
+      } else setInspectorTab(1);
+      const promoted = !!breakpointDraft?.sourceSessionId;
       setBreakpointDraft(null);
-      setInspectorTab(1);
       if (createdBreakpointId) {
         setFocusedBreakpointId(createdBreakpointId);
-        await handleRunToBreakpoint(createdBreakpointId, "forward");
+        if (!promoted) await handleRunToBreakpoint(createdBreakpointId, "forward");
       }
     }
   };
@@ -2197,6 +2210,11 @@ export function RecordingDashboard({
           channels={channels}
           timestampOrigin={session.timestampOrigin}
           onJumpToSample={(sequence) => { void handleSeek(sequence); }}
+          onCreateBreakpoint={(draft) => {
+            setBreakpointError(null);
+            setBreakpointDraft(draft);
+            setBreakpointDialogOpen(true);
+          }}
         />
       ) : null}
     />
@@ -2746,6 +2764,7 @@ export function RecordingDashboard({
         channelExtents={channelExtents}
         seriesColors={valueSeriesColors}
         busy={breakpointBusy}
+        error={breakpointError}
         draft={breakpointDraft}
         timeline={recordingTimeline}
         onClose={() => {

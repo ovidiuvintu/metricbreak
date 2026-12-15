@@ -35,7 +35,7 @@ const result: AnomalyScanResult = {
     evidenceType: "SpikeEvidence",
     evidence: { peakValue: 50, direction: "AboveBaseline" },
     suggestedBreakpointType: "ConditionalBreakpoint",
-    suggestedBreakpoint: { operator: "GreaterThan", threshold: 25 },
+    suggestedBreakpoint: { channelId: "channel-1", operator: "GreaterThan", threshold: 25 },
   }],
   totalSuggestionCount: 2,
   maximumSeverity: 0.95,
@@ -68,7 +68,9 @@ describe("AnomalyScanPanel", () => {
     const user = userEvent.setup();
     scanAnomalies.mockResolvedValue(result);
     const onJumpToSample = vi.fn();
-    render(<AnomalyScanPanel sessionId="session-1" timestampOrigin="Elapsed" onJumpToSample={onJumpToSample} />);
+    const onCreateBreakpoint = vi.fn();
+    render(<AnomalyScanPanel sessionId="session-1" timestampOrigin="Elapsed" channels={[{ channelId: "channel-1", name: "Pressure", unit: "psi" }]}
+      onCreateBreakpoint={onCreateBreakpoint} onJumpToSample={onJumpToSample} />);
 
     await user.click(screen.getByRole("combobox", { name: "Sensitivity" }));
     await user.click(screen.getByRole("option", { name: "Sensitive" }));
@@ -80,7 +82,10 @@ describe("AnomalyScanPanel", () => {
     expect(screen.getByText(/Samples 10–12/)).toBeInTheDocument();
     expect(screen.getByText(/1 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText(/3 s elapsed/)).toBeInTheDocument();
-    expect(screen.getByText("Suggested action: Create breakpoint")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create breakpoint" }));
+    expect(onCreateBreakpoint).toHaveBeenCalledWith(expect.objectContaining({ channelId: "channel-1", operator: "GreaterThan", threshold: 25, sourceSessionId: "session-1" }));
+    expect(onJumpToSample).not.toHaveBeenCalled();
+    expect(scanAnomalies).toHaveBeenCalledTimes(1);
     expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined, undefined);
 
     await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
@@ -103,6 +108,18 @@ describe("AnomalyScanPanel", () => {
 
     expect(await screen.findByText(/No findings match these filters/)).toBeInTheDocument();
     expect(scanAnomalies).toHaveBeenCalledWith("session-filter", "Balanced", 100, expect.any(AbortSignal), "Flatline", undefined);
+  });
+
+  it("keeps unsupported findings navigable without a creation action", async () => {
+    const user = userEvent.setup();
+    scanAnomalies.mockResolvedValue({ ...result, suggestions: [{ ...result.suggestions[0], suggestedBreakpoint: null, suggestedBreakpointType: null }] });
+    const onJumpToSample = vi.fn();
+    render(<AnomalyScanPanel sessionId="session-unsupported" onJumpToSample={onJumpToSample} onCreateBreakpoint={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+    expect(await screen.findByText("No compatible breakpoint condition is available for this finding.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create breakpoint" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
+    expect(onJumpToSample).toHaveBeenCalledWith(11);
   });
 
   it("explains step-change evidence and keeps the raw JSON available", async () => {
@@ -163,7 +180,7 @@ describe("AnomalyScanPanel", () => {
 
     expect(signal?.aborted).toBe(true);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument());
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Scan cancelled.");
   });
 
   it("surfaces scan failures", async () => {

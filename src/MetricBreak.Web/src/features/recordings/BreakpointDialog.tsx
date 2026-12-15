@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -39,6 +40,8 @@ export interface BreakpointDialogDraft {
   threshold?: number;
   caption?: string;
   breakpointId?: string;
+  sourceSessionId?: string;
+  missing?: CreateMissingDataBreakpointRequest;
   stateful?: StatefulBreakpointOptions | null;
   value?: string;
   timeline?: {
@@ -55,6 +58,7 @@ interface BreakpointDialogProps {
   /** Chart series colors keyed by channel id. Missing channels use the palette by index. */
   seriesColors?: Record<string, string>;
   busy: boolean;
+  error?: string | null;
   draft?: BreakpointDialogDraft | null;
   timeline?: RecordingTimeline | null;
   onClose: () => void;
@@ -140,6 +144,7 @@ export function BreakpointDialog({
   channelExtents = {},
   seriesColors = {},
   busy,
+  error,
   draft,
   timeline = null,
   onClose,
@@ -155,6 +160,7 @@ export function BreakpointDialog({
     useState<ComparisonOperator>("GreaterThan");
   const [mode, setMode] = useState<StatefulConditionKind>("None");
   const [hold, setHold] = useState("");
+  const [holdSamples, setHoldSamples] = useState("");
   const [tolerance, setTolerance] = useState("0");
   const [lookback, setLookback] = useState("1");
   const [windowSamples, setWindowSamples] = useState("10");
@@ -167,7 +173,7 @@ export function BreakpointDialog({
 
   useEffect(() => {
     if (!open) return;
-    setKind(draft?.timeline ? "timeline" : "comparison");
+    setKind(draft?.missing ? "missing" : draft?.timeline ? "timeline" : "comparison");
     setChannelId(draft?.channelId ?? "");
     setOperator(draft?.operator ?? "GreaterThan");
     setThreshold(
@@ -177,12 +183,13 @@ export function BreakpointDialog({
     );
     setMode(draft?.stateful?.kind ?? "None");
     setHold(draft?.stateful?.minHoldSeconds?.toString() ?? "");
+    setHoldSamples(draft?.stateful?.minHoldSamples?.toString() ?? "");
     setTolerance(draft?.stateful?.flatlineTolerance?.toString() ?? "0");
     setLookback(draft?.stateful?.lookbackSamples?.toString() ?? "1");
     setWindowSamples(draft?.stateful?.minWindowSamples?.toString() ?? "10");
     setTypedValue(draft?.value ?? "");
-    setMissingSeconds("5");
-    setMissingChannelId("recording");
+    setMissingSeconds(draft?.missing?.minimumSeconds.toString() ?? "5");
+    setMissingChannelId(draft?.missing?.channelId ?? "recording");
     const events = timeline?.events ?? [];
     const stages = timeline?.stages ?? [];
     const preferredKind = draft?.timeline?.kind
@@ -205,7 +212,7 @@ export function BreakpointDialog({
   const allowedOperators = operators.filter(o => selectedType === "Numeric" ||
     (selectedType === "Boolean" && ["Equal", "NotEqual", "Changed", "RisingEdge", "FallingEdge"].includes(o.value)) ||
     (selectedType === "Categorical" && ["Equal", "NotEqual", "Changed"].includes(o.value)))
-    .filter(o => conditionMode === "None" && !hold.trim() || !edgeOperators.includes(o.value));
+    .filter(o => conditionMode === "None" && !hold.trim() && !holdSamples.trim() || !edgeOperators.includes(o.value));
   const needsThreshold = selectedType === "Numeric" && conditionMode !== "Flatline" && operator !== "Changed";
   const numericThreshold = needsThreshold ? Number(threshold) : 0;
 
@@ -223,6 +230,7 @@ export function BreakpointDialog({
     (!needsThreshold || threshold.trim() !== "") &&
     Number.isFinite(numericThreshold) &&
     Number.isFinite(Number(hold)) && Number(hold) >= 0 &&
+    (!holdSamples.trim() || Number.isInteger(Number(holdSamples)) && Number(holdSamples) > 0 && Number(holdSamples) <= 2147483647) &&
     (conditionMode !== "Flatline" || Number.isFinite(Number(tolerance)) && Number(tolerance) >= 0 &&
       Number.isInteger(Number(windowSamples)) && Number(windowSamples) >= 1 && Number(windowSamples) <= 2147483647) &&
     (conditionMode !== "RateOfChange" ||
@@ -272,11 +280,12 @@ export function BreakpointDialog({
       channelId,
       operator: conditionMode === "Flatline" ? "Equal" : operator,
       threshold: numericThreshold,
-      ...(conditionMode !== "None" || hold.trim() || draft?.stateful?.minHoldSamples != null ? {
+      ...(conditionMode !== "None" || hold.trim() || holdSamples.trim() ? {
         stateful: {
           ...(conditionMode === (draft?.stateful?.kind ?? "None") ? draft?.stateful : {}),
           kind: conditionMode,
           minHoldSeconds: hold.trim() ? Number(hold) : null,
+          minHoldSamples: holdSamples.trim() ? Number(holdSamples) : null,
           ...(conditionMode === "Flatline" ? {
             flatlineTolerance: Number(tolerance), minWindowSamples: Number(windowSamples),
           } : {}),
@@ -294,6 +303,7 @@ export function BreakpointDialog({
 
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
+          {error && <Alert severity="error">{error}</Alert>}
           {draft?.caption && (
             <Typography variant="caption" color="text.secondary">
               {draft.caption}
@@ -460,6 +470,8 @@ export function BreakpointDialog({
                 onChange={(event) => setWindowSamples(event.target.value)} />
             </Stack>
           )}
+          <TextField label="Minimum hold samples" type="number" size="small" value={holdSamples}
+            onChange={(event) => setHoldSamples(event.target.value)} />
           {conditionMode === "RateOfChange" && (
             <TextField label="Lookback Samples" type="number" size="small" value={lookback}
               onChange={(event) => setLookback(event.target.value)} />
