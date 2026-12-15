@@ -2663,11 +2663,17 @@ export function RecordingDashboard({
           </Stack>
         )}
 
-        {section === "recordings" && replaySearchNotice && replaySearchNotice.sessionId === session?.sessionId && (
-          <Alert severity="info" onClose={() => setReplaySearchNotice(null)} sx={{ flexShrink: 0, mb: 0.5 }}>
-            {replaySearchNotice.message}
+        <Snackbar
+          open={section === "recordings" && replaySearchNotice !== null && replaySearchNotice.sessionId === session?.sessionId}
+          anchorOrigin={{ vertical: "top", horizontal: "center" }}
+          onClose={(_event, reason) => {
+            if (reason !== "clickaway") setReplaySearchNotice(null);
+          }}
+        >
+          <Alert severity="info" onClose={() => setReplaySearchNotice(null)} sx={{ width: "100%" }}>
+            {replaySearchNotice?.message}
           </Alert>
-        )}
+        </Snackbar>
 
         {(loadError || importSuccess) && (
           <Box sx={{ flexShrink: 0, mb: 0.5 }}>
