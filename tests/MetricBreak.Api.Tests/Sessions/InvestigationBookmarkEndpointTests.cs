@@ -503,25 +503,37 @@ public sealed class InvestigationBookmarkEndpointTests
                 "Timestamp,Pressure\n" + string.Join("\n", rows));
             using var created = await client.PostAsJsonAsync(
                 $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
-                new { sampleSequence = 15, timestampNanoseconds = 25_000_000_000L, title = "Gap", chart = new { windowStart = 0, windowCount = 30, channelNames = new[] { "Pressure" } } });
+                new { sampleSequence = 15, timestampNanoseconds = 25_000_000_000L, title = "Gap", chart = new { windowStart = 10, windowCount = 20, channelNames = new[] { "Pressure" } } });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             using var response = await client.GetAsync($"/api/investigations/{investigationId}/bookmarks.xlsx?projectId={projectId}");
             response.EnsureSuccessStatusCode();
             var bytes = await response.Content.ReadAsByteArrayAsync();
             using var workbook = new XLWorkbook(new MemoryStream(bytes));
             var sheet = workbook.Worksheet("Gap");
-            Assert.Equal(14, sheet.Cell(21, 1).GetDouble());
-            Assert.True(sheet.Cell(22, 1).IsEmpty());
-            Assert.True(sheet.Cell(22, 4).IsEmpty());
-            Assert.Equal(15, sheet.Cell(23, 1).GetDouble());
-            Assert.Equal(15, sheet.Cell(23, 4).GetDouble());
-            Assert.True(sheet.Row(23).Style.Font.Bold);
+            Assert.Equal(14, sheet.Cell(11, 1).GetDouble());
+            Assert.True(sheet.Cell(12, 1).IsEmpty());
+            Assert.True(sheet.Cell(12, 4).IsEmpty());
+            Assert.Equal(15, sheet.Cell(13, 1).GetDouble());
+            Assert.Equal(15, sheet.Cell(13, 4).GetDouble());
+            Assert.True(sheet.Row(13).Style.Font.Bold);
             using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
             var formulas = ChartFormulas(package, "Gap");
-            Assert.Contains(formulas, formula => formula.Contains("$D$7:$D$37", StringComparison.Ordinal));
-            Assert.Equal(Chart.DisplayBlanksAsValues.Gap,
-                package.WorkbookPart!.WorksheetParts.Single().DrawingsPart!.ChartParts.Single().ChartSpace!
-                    .Descendants<Chart.DisplayBlanksAs>().Single().Val!.Value);
+            Assert.Contains(formulas, formula => formula.Contains("$D$7:$D$27", StringComparison.Ordinal));
+            var chartSpace = package.WorkbookPart!.WorksheetParts.Single().DrawingsPart!.ChartParts.Single().ChartSpace!;
+            Assert.Equal(Chart.DisplayBlanksAsValues.Gap, chartSpace.Descendants<Chart.DisplayBlanksAs>().Single().Val!.Value);
+            var layout = Assert.Single(chartSpace.Descendants<Chart.ManualLayout>());
+            Assert.Equal(Chart.LayoutTargetValues.Inner, layout.GetFirstChild<Chart.LayoutTarget>()!.Val!.Value);
+            Assert.Equal(0.12, layout.GetFirstChild<Chart.Top>()!.Val!.Value);
+            Assert.Equal(0.60, layout.GetFirstChild<Chart.Height>()!.Val!.Value);
+            var legend = Assert.Single(chartSpace.Descendants<Chart.Legend>());
+            Assert.Equal(Chart.LegendPositionValues.Bottom, legend.LegendPosition!.Val!.Value);
+            Assert.False(legend.GetFirstChild<Chart.Overlay>()!.Val!.Value);
+            var axis = chartSpace.Descendants<Chart.ValueAxis>()
+                .Single(item => item.AxisPosition?.Val?.Value == Chart.AxisPositionValues.Bottom);
+            Assert.Equal(10, axis.Scaling!.GetFirstChild<Chart.MinAxisValue>()!.Val!.Value);
+            Assert.Equal(30, axis.Scaling!.GetFirstChild<Chart.MaxAxisValue>()!.Val!.Value);
+            Assert.Equal("Bookmark at sample 15", chartSpace.Descendants<Chart.Title>().Single().InnerText);
+            Assert.Equal("Gap", sheet.Cell(1, 2).GetString());
             using var report = await client.GetAsync($"/api/investigations/{investigationId}/report.html?projectId={projectId}");
             report.EnsureSuccessStatusCode();
             var html = await report.Content.ReadAsStringAsync();

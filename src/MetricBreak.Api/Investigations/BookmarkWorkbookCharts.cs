@@ -19,6 +19,7 @@ internal sealed record BookmarkChartRequest(
     int CategoryColumn,
     int AnchorColumn,
     IReadOnlyList<BookmarkChartSeries> Series,
+    long FirstSequence,
     long LastSequence);
 
 /// <summary>
@@ -64,7 +65,7 @@ internal static class BookmarkWorkbookCharts
         var topRow = Math.Max(0, chart.FirstDataRow - 1);
         var anchor = new Xdr.TwoCellAnchor { EditAs = Xdr.EditAsValues.OneCell };
         anchor.Append(Marker<Xdr.FromMarker>(chart.AnchorColumn, topRow));
-        anchor.Append(Marker<Xdr.ToMarker>(chart.AnchorColumn + 10, topRow + 18));
+        anchor.Append(Marker<Xdr.ToMarker>(chart.AnchorColumn + 14, topRow + 26));
         anchor.Append(GraphicFrame(drawingsPart.GetIdOfPart(chartPart)));
         anchor.Append(new Xdr.ClientData());
 
@@ -135,7 +136,7 @@ internal static class BookmarkWorkbookCharts
         if (right.Length > 0)
             plot.Append(ScatterChart(chart, right, xAxisId: 1U, yAxisId: 4U, ref nextIndex));
 
-        plot.Append(HorizontalAxis(1U, 2U, chart.LastSequence));
+        plot.Append(HorizontalAxis(1U, 2U, chart.FirstSequence, chart.LastSequence));
         plot.Append(ValueAxis(2U, 1U, right: false));
         if (right.Length > 0)
             plot.Append(ValueAxis(4U, 1U, right: true));
@@ -144,7 +145,7 @@ internal static class BookmarkWorkbookCharts
         chartElement.Append(Title(chart.Title));
         chartElement.Append(plot);
         var legend = new C.Legend(
-            new C.LegendPosition { Val = C.LegendPositionValues.Top },
+            new C.LegendPosition { Val = C.LegendPositionValues.Bottom },
             new C.Overlay { Val = false });
         chartElement.Append(legend);
         chartElement.Append(new C.PlotVisibleOnly { Val = true });
@@ -204,10 +205,6 @@ internal static class BookmarkWorkbookCharts
         return plot;
     }
 
-    /// <summary>
-    /// Keeps the title at the top of the chart frame, which starts on the first
-    /// data row, and leaves the bottom open for the sample labels.
-    /// </summary>
     private static C.Layout PlotLayout()
     {
         var manual = new C.ManualLayout(
@@ -216,24 +213,24 @@ internal static class BookmarkWorkbookCharts
             new C.TopMode { Val = C.LayoutModeValues.Edge },
             new C.WidthMode { Val = C.LayoutModeValues.Edge },
             new C.HeightMode { Val = C.LayoutModeValues.Edge },
-            new C.Left { Val = 0.08 },
-            new C.Top { Val = 0.04 },
-            new C.Width { Val = 0.88 },
-            new C.Height { Val = 0.78 });
+            new C.Left { Val = 0.10 },
+            new C.Top { Val = 0.12 },
+            new C.Width { Val = 0.80 },
+            new C.Height { Val = 0.60 });
         return new C.Layout(manual);
     }
 
-    private static C.ValueAxis HorizontalAxis(uint id, uint crosses, long lastSequence)
+    private static C.ValueAxis HorizontalAxis(uint id, uint crosses, long firstSequence, long lastSequence)
     {
-        var lastSample = Math.Max(1, lastSequence);
-        var step = NiceStep(lastSample);
-        var axisMax = Math.Ceiling(lastSample / step) * step;
+        var step = NiceStep(lastSequence - firstSequence);
+        var axisMin = Math.Floor(firstSequence / step) * step;
+        var axisMax = Math.Max(axisMin + step, Math.Ceiling(lastSequence / step) * step);
         return new C.ValueAxis(
             new C.AxisId { Val = id },
             new C.Scaling(
                 new C.Orientation { Val = C.OrientationValues.MinMax },
                 new C.MaxAxisValue { Val = axisMax },
-                new C.MinAxisValue { Val = 0 }),
+                new C.MinAxisValue { Val = axisMin }),
             new C.Delete { Val = false },
             new C.AxisPosition { Val = C.AxisPositionValues.Bottom },
             new C.NumberingFormat { FormatCode = "#,##0", SourceLinked = false },
@@ -247,9 +244,9 @@ internal static class BookmarkWorkbookCharts
     }
 
     /// <summary>A 1-2-5 step so the sample axis lands on round numbers.</summary>
-    private static double NiceStep(long lastSample)
+    private static double NiceStep(long span)
     {
-        var rough = Math.Max(1d, lastSample / 6d);
+        var rough = Math.Max(1d, span / 6d);
         var magnitude = Math.Pow(10, Math.Floor(Math.Log10(rough)));
         var residual = rough / magnitude;
         var nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 5 ? 5 : 10;
@@ -258,18 +255,22 @@ internal static class BookmarkWorkbookCharts
 
     private static C.ValueAxis ValueAxis(uint id, uint crosses, bool right)
     {
-        return new C.ValueAxis(
+        var axis = new C.ValueAxis(
             new C.AxisId { Val = id },
             new C.Scaling(new C.Orientation { Val = C.OrientationValues.MinMax }),
             new C.Delete { Val = false },
-            new C.AxisPosition { Val = right ? C.AxisPositionValues.Right : C.AxisPositionValues.Left },
-            new C.MajorGridlines(),
+            new C.AxisPosition { Val = right ? C.AxisPositionValues.Right : C.AxisPositionValues.Left });
+        if (!right)
+            axis.Append(new C.MajorGridlines());
+
+        axis.Append(
             new C.MajorTickMark { Val = C.TickMarkValues.Outside },
             new C.MinorTickMark { Val = C.TickMarkValues.None },
             new C.TickLabelPosition { Val = C.TickLabelPositionValues.NextTo },
             new C.CrossingAxis { Val = crosses },
             new C.Crosses { Val = right ? C.CrossesValues.Maximum : C.CrossesValues.AutoZero },
             new C.CrossBetween { Val = C.CrossBetweenValues.Between });
+        return axis;
     }
 
     private static C.Title Title(string text)
