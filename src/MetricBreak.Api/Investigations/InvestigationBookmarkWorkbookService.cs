@@ -82,7 +82,7 @@ public sealed class InvestigationBookmarkWorkbookService
             }
 
             var columns = ResolveColumns(bookmark.Chart, investigation, window.Channels);
-            var chart = WriteTable(sheet, bookmark, sheetName, window.Samples, columns);
+            var chart = WriteTable(sheet, bookmark, sheetName, window.Samples, columns, window.Discontinuities);
             if (chart is not null)
                 charts.Add(chart);
         }
@@ -116,7 +116,8 @@ public sealed class InvestigationBookmarkWorkbookService
         InvestigationBookmarkSnapshot bookmark,
         string sheetName,
         IReadOnlyList<SampleRangeItemResponse> samples,
-        IReadOnlyList<SheetColumn> columns)
+        IReadOnlyList<SheetColumn> columns,
+        IReadOnlyList<RecordingDiscontinuityResponse> discontinuities)
     {
         sheet.Cell(_headerRow, 1).Value = "Sample";
         sheet.Cell(_headerRow, 2).Value = "Timestamp";
@@ -128,8 +129,12 @@ public sealed class InvestigationBookmarkWorkbookService
         sheet.Range(_headerRow, 1, _headerRow, lastColumn).Style.Font.Bold = true;
 
         var row = _headerRow + 1;
+        var bookmarkRow = -1;
+        var boundarySequences = discontinuities.Select(gap => gap.NextSequence).ToHashSet();
         foreach (var sample in samples)
         {
+            if (row > _headerRow + 1 && boundarySequences.Contains(sample.Sequence))
+                row++;
             sheet.Cell(row, 1).Value = sample.Sequence;
             var timestamp = sheet.Cell(row, 2);
             timestamp.Style.NumberFormat.Format = "@";
@@ -144,7 +149,10 @@ public sealed class InvestigationBookmarkWorkbookService
             }
 
             if (sample.Sequence == bookmark.SampleSequence)
+            {
                 sheet.Row(row).Style.Font.Bold = true;
+                bookmarkRow = row;
+            }
 
             row++;
         }
@@ -173,16 +181,6 @@ public sealed class InvestigationBookmarkWorkbookService
         if (series.Count == 0 || samples.Count == 0)
             return null;
 
-        var bookmarkRow = -1;
-        for (var index = 0; index < samples.Count; index++)
-        {
-            if (samples[index].Sequence == bookmark.SampleSequence)
-            {
-                bookmarkRow = _headerRow + 1 + index;
-                break;
-            }
-        }
-
         var title = string.IsNullOrWhiteSpace(bookmark.Title)
             ? $"Sample {bookmark.SampleSequence.ToString(CultureInfo.InvariantCulture)}"
             : bookmark.Title.Trim();
@@ -191,11 +189,12 @@ public sealed class InvestigationBookmarkWorkbookService
             sheetName,
             title,
             _headerRow + 1,
-            _headerRow + samples.Count,
+            row - 1,
             bookmarkRow,
             CategoryColumn: 1,
             AnchorColumn: lastColumn,
-            series);
+            series,
+            samples[^1].Sequence);
     }
 
     private static bool HasNumericValue(

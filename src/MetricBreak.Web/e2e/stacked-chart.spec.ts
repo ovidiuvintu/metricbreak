@@ -58,7 +58,9 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   await expect.poll(async () => (await chartState()).grids).toBe(3);
   const initial = await chartState();
   expect(initial.zoom.xAxisIndex).toEqual([0, 1, 2]);
-  expect(initial.axes.map((axis) => [axis.min, axis.max])).toEqual([[0, 19], [0, 19], [0, 19]]);
+  expect(initial.axes.map((axis) => [axis.min, axis.max])).toEqual(
+    Array.from({ length: 3 }, () => [0, 19]),
+  );
 
   const rect = await plot.boundingBox();
   if (!rect) throw new Error("Plot has no bounding box");

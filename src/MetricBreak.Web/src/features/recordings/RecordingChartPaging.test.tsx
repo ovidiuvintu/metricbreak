@@ -4,10 +4,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { RecordingChart } from "./RecordingChart";
 import { recordingApi } from "./recordingApi";
 
+const renderedOptions = vi.hoisted(() => new Set<unknown>());
 vi.mock("echarts-for-react", () => ({
-  default: ({ option }: { option: { xAxis: { min: number; max: number } } }) => (
-    <div data-testid="chart-axis" data-min={option.xAxis.min} data-max={option.xAxis.max} />
-  ),
+  default: ({ option }: { option: { xAxis: { min: number; max: number } } }) => {
+    renderedOptions.add(option);
+    return <div data-testid="chart-axis" data-min={option.xAxis.min} data-max={option.xAxis.max} />;
+  },
 }));
 vi.mock("./BreakpointHitTimeline", () => ({ BreakpointHitTimeline: () => null }));
 vi.mock("./useChartCursorSync", () => ({ CURSOR_LABEL_PAGE_HOLD: 128, useChartCursorSync: () => {} }));
@@ -51,8 +53,10 @@ describe("recording chart paging", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await expectAxis(5000, 9999);
     expect(props.onSeek).not.toHaveBeenCalled();
+    const optionsBeforeCursorMove = renderedOptions.size;
     rerender(<RecordingChart {...props} currentSequence={11} />);
     await expectAxis(5000, 9999);
+    expect(renderedOptions.size).toBe(optionsBeforeCursorMove);
     rerender(<RecordingChart {...props} currentSequence={10001} />);
     await expectAxis(10000, 11999);
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();

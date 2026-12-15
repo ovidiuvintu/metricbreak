@@ -15,7 +15,10 @@ public sealed record RecordingSampleWindowResponse(
     int Count,
     long TotalSamples,
     IReadOnlyList<RecordingSampleChannelResponse> Channels,
-    IReadOnlyList<SampleRangeItemResponse> Samples);
+    IReadOnlyList<SampleRangeItemResponse> Samples)
+{
+    public IReadOnlyList<RecordingDiscontinuityResponse> Discontinuities { get; init; } = [];
+}
 
 public sealed class RecordingSampleWindowService
 {
@@ -126,7 +129,11 @@ public sealed class RecordingSampleWindowService
                         channel.Name,
                         channel.Unit))
                     .ToArray(),
-                samples);
+                samples)
+            {
+                Discontinuities = imported.Continuity.InRange(start, start + available)
+                    .Select(RecordingDiscontinuityResponse.From).ToArray(),
+            };
             return true;
         }
     }

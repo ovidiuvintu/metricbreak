@@ -4,6 +4,7 @@ import { PAGE_SIZE, pageStartForSequence, slidingWindowStart } from "./chartPagi
 import { useChartSampleLoading } from "./useChartSampleLoading";
 import { CURSOR_LABEL_PAGE_HOLD, useChartCursorSync, type PendingChartViewport } from "./useChartCursorSync";
 import { buildFirstSeriesMarkLine, buildRecordingChartOption, formatChannelSeriesLabel } from "./recordingChartOptions";
+import { type ChartSamplingGap, mapRecordingDiscontinuities, recordingGapDescription, formatGapDuration } from "./chartSamplingGaps";
 import {
   useCallback,
   useEffect,
@@ -182,6 +183,9 @@ type HoverDetails = {
 
 const CHART_TOOLTIP_WIDTH = 340;
 const EMPTY_PLOT_SAMPLES: SampleRangeItem[] = [];
+const EMPTY_SAMPLING_GAPS: ChartSamplingGap[] = [];
+const EMPTY_BOOKMARKS: InvestigationBookmark[] = [];
+const EMPTY_TIMELINE: ChartTimelineEntry[] = [];
 
 function plotGridAt(chart: EChartsType, x: number, y: number): number | null {
   const grids = chart.getOption().grid;
@@ -234,9 +238,9 @@ export function RecordingChart({
   onScrubEnd,
   onOpenBreakpointDialog,
   onQuickBookmarkSample,
-  investigationBookmarks = [],
-  timelineEvents = [],
-  timelineStages = [],
+  investigationBookmarks = EMPTY_BOOKMARKS,
+  timelineEvents = EMPTY_TIMELINE,
+  timelineStages = EMPTY_TIMELINE,
   viewportFocusRequestId = 0,
   viewportFocusSequence = null,
   restoreChartViewport = null,
@@ -274,6 +278,8 @@ export function RecordingChart({
   const BOX_ZOOM_DRAG_THRESHOLD_PX = 8;
 
   const [samples, setSamples] = useState<SampleRangeItem[]>([]);
+  const timestampOriginRef = useRef(timestampOrigin);
+  timestampOriginRef.current = timestampOrigin;
   const suggestedRight = useMemo(
     () => suggestRightAxisChannelIds(channels, selectedChannelIds, samples),
     [channels, selectedChannelIds, samples],
@@ -441,11 +447,9 @@ export function RecordingChart({
     if (gridIndex === null) return;
     const coordinates = chart.convertFromPixel({ gridIndex }, [x, y]) as number[];
     if (!Number.isFinite(coordinates?.[0]) || samples.length === 0) return;
-    const nearest = samples.reduce((best, item) =>
-      Math.abs(item.sequence - coordinates[0]) < Math.abs(best.sequence - coordinates[0])
-        ? item : best,
-      samples[0],
-    );
+    const sequence = nearestLoadedSampleSequence(samples, coordinates[0]);
+    const nearest = samples.find(sample => sample.sequence === sequence);
+    if (!nearest) return;
     setHover(null);
     setInspectedSample(null);
     setChartMenu({
@@ -622,19 +626,8 @@ export function RecordingChart({
       return false;
     }
 
-    const minBound = loaded[0].sequence;
-    const maxBound = loaded[loaded.length - 1].sequence;
-    const minSequence = Math.max(
-      minBound,
-      Math.min(maxBound, Math.round(Math.min(startCoord[0], endCoord[0]))),
-    );
-    const maxSequence = Math.max(
-      minBound,
-      Math.min(maxBound, Math.round(Math.max(startCoord[0], endCoord[0]))),
-    );
-
     const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
-    const percents = sequencesToViewportPercents(ps, pe, minSequence, maxSequence);
+    const percents = sequencesToViewportPercents(ps, pe, startCoord[0], endCoord[0]);
     applyViewportPercents(chart, percents.startPercent, percents.endPercent);
     suppressClickRef.current = true;
     return true;
@@ -754,10 +747,11 @@ export function RecordingChart({
   const pendingChartViewportRef = useRef<PendingChartViewport | null>(null);
   const pendingViewportRestoreRef = useRef<ChartViewportSnapshot | null>(null);
   const latestViewportRef = useRef<ChartViewportSnapshot | null>(null);
-  const chartViewRef = useRef<{ pageStart: number; pageEnd: number; samples: SampleRangeItem[] }>({
+  const chartViewRef = useRef<{ pageStart: number; pageEnd: number; samples: SampleRangeItem[]; gaps: ChartSamplingGap[] }>({
     pageStart: 0,
     pageEnd: 0,
     samples: [],
+    gaps: [],
   });
   const chartViewSessionRef = useRef(sessionId);
   const edgeScrollAtRef = useRef(0);
@@ -938,7 +932,7 @@ export function RecordingChart({
   }, [slidingWindow, currentSequence, sampleCount, pageStart, rangeStart, rangeEnd, pageForSequence, setPageStart]);
 
   const samplesWindowRef = useRef<{ start: number; end: number } | null>(null);
-  useChartSampleLoading({
+  const chartContext = useChartSampleLoading({
     sessionId, sampleCount, pageStart, pageEnd, stageKey,
     selectedChannelCount: selectedChannelIds.length,
     playbackState, samplesRef, samplesWindowRef, setSamples, setLoading, setError,
@@ -1008,9 +1002,9 @@ export function RecordingChart({
     (!stageKey || (samplesWindowRef.current?.start === pageStart && samplesWindowRef.current.end === pageEnd));
   if (chartViewSessionRef.current !== sessionId) {
     chartViewSessionRef.current = sessionId;
-    chartViewRef.current = { pageStart: 0, pageEnd: 0, samples: [] };
-  } else if (samplesMatchWindow) {
-    chartViewRef.current = { pageStart, pageEnd, samples };
+    chartViewRef.current = { pageStart: 0, pageEnd: 0, samples: [], gaps: [] };
+  } else if (samplesMatchWindow && chartContext && chartViewRef.current.samples !== samples) {
+    chartViewRef.current = { pageStart, pageEnd, samples, gaps: mapRecordingDiscontinuities(chartContext.discontinuities) };
   }
   const plotPageStart = chartViewRef.current.pageStart;
   const plotPageEnd = chartViewRef.current.pageEnd;
@@ -1066,20 +1060,27 @@ export function RecordingChart({
     );
   }, [samples, channels, selectedChannelIds, rightAxisSet, axisPins]);
 
+  const samplingGaps = plotSamples.length ? chartViewRef.current.gaps : EMPTY_SAMPLING_GAPS;
+  const [gapInspection, setGapInspection] = useState<{ sessionId: string; sequence: number } | null>(null);
+  const inspectedGap = gapInspection?.sessionId === sessionId
+    ? samplingGaps.find(gap => gap.afterSequence === gapInspection.sequence) : undefined;
+
+  const cursorVisualRef = useRef({ currentSequence, showCursor, cursorHovered, previewSequence });
+  cursorVisualRef.current = { currentSequence, showCursor, cursorHovered, previewSequence };
   const option = useMemo(() => {
     const result = buildRecordingChartOption({
       channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
-      chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
+      chartTheme, ...cursorVisualRef.current,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
-      investigationBookmarks, timelineEvents, stackedByUnit,
+      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
     });
     seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
     eventMarkerRef.current = result.eventMarker;
     return result.option;
   }, [
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
-    chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
-    plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit,
+    chartTheme,
+    plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
   ]);
   const groupCount = Array.isArray(option.grid) ? option.grid.length : 1;
 
@@ -1135,13 +1136,9 @@ export function RecordingChart({
     // echarts-for-react replaces its temporary instance before onChartReady.
     // Restoring earlier loses the zoom when the final instance is initialized.
     pendingViewportRestoreRef.current = null;
-    applyViewportPercents(
-      readyChart,
-      pending.dataZoomStartPercent,
-      pending.dataZoomEndPercent,
-    );
+    applyViewportPercents(readyChart, pending.dataZoomStartPercent, pending.dataZoomEndPercent);
     manualPageRef.current = false;
-  }, [loading, samples, pageStart, readyChart, restoreChartViewportRequestId]);
+  }, [loading, samples, pageStart, readyChart, restoreChartViewportRequestId, sampleCount]);
 
   useEffect(() => {
     if (!registerChartViewportReader) return;
@@ -1310,8 +1307,8 @@ export function RecordingChart({
       return;
     }
 
-    const sequence = Math.max(loaded[0].sequence,
-      Math.min(loaded[loaded.length - 1].sequence, Math.round(rawSequence)));
+    const sequence = nearestLoadedSampleSequence(loaded, rawSequence);
+    if (sequence === null) return;
     dragRef.current.sequence = sequence;
 
     // Pixel position follows the pointer, clamped to the loaded sample range.
@@ -1599,16 +1596,9 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         }
 
         // Find the nearest loaded sample, without assuming contiguous sequences.
-        let closest = loaded[0];
-        let distance = Math.abs(closest.sequence - rawSequence);
-        for (let i = 1; i < loaded.length; i++) {
-          const candidate = loaded[i];
-          const nextDistance = Math.abs(candidate.sequence - rawSequence);
-          if (nextDistance < distance) {
-            closest = candidate;
-            distance = nextDistance;
-          }
-        }
+        const sequence = nearestLoadedSampleSequence(loaded, rawSequence);
+        const closest = loaded.find(sample => sample.sequence === sequence);
+        if (!closest) return;
         const selected = new Set(selectedIdsRef.current);
         const values = channelsRef.current
           .filter((channel) => selected.has(channel.channelId))
@@ -1623,7 +1613,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           }));
         setHover({
           sequence: closest.sequence,
-          timestamp: formatTimestamp(closest.timestampNanoseconds, timestampOrigin),
+          timestamp: formatTimestamp(closest.timestampNanoseconds, timestampOriginRef.current),
           x: event.offsetX,
           y: event.offsetY,
           values,
@@ -1746,6 +1736,27 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           Grouped by unit · Left/right axis pins apply in overlay layout
         </Typography>
       )}
+      {samplingGaps.length > 0 && (
+        <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, flexShrink: 0 }}>
+          {samplingGaps.length} recording {samplingGaps.length === 1 ? "discontinuity" : "discontinuities"} on this page · markers are not to time scale
+          <Button size="small" onClick={() => setGapInspection({ sessionId, sequence: samplingGaps[0].afterSequence })}>Inspect discontinuities</Button>
+        </Typography>
+      )}
+      {inspectedGap && (
+        <Alert severity="info" icon={false} onClose={() => setGapInspection(null)} sx={{ flexShrink: 0, maxHeight: 200, overflow: "auto" }}>
+          <select aria-label="Recording discontinuity" value={inspectedGap.afterSequence}
+            onChange={event => setGapInspection({ sessionId, sequence: Number(event.target.value) })}>
+            {samplingGaps.map(gap => <option key={gap.afterSequence} value={gap.afterSequence}>
+              {gap.beforeSequence} → {gap.afterSequence}: {gap.classification === "RecordingGap" ? `${formatGapDuration(gap.observedIntervalNanoseconds)} elapsed` : "Backward timestamp"}
+            </option>)}
+          </select>
+          <Typography variant="caption" component="div" sx={{ whiteSpace: "pre-line" }}>
+            {recordingGapDescription(inspectedGap, timestampOrigin)}
+          </Typography>
+          <Button size="small" onClick={() => onSeek(inspectedGap.beforeSequence)}>Go to previous sample</Button>
+          <Button size="small" onClick={() => onSeek(inspectedGap.afterSequence)}>Go to next sample</Button>
+        </Alert>
+      )}
 
       {hasRightAxis && !stackedByUnit && sampleCount > 0 && (
         <Typography
@@ -1842,11 +1853,12 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                 seriesId?: string;
                 data?: {
                   bookmarkSequence?: number;
+                  sampleSequence?: number;
                   value?: [number, number];
                 };
               }) => {
                 if (params.seriesId === TIMELINE_EVENTS_SERIES_ID) {
-                  const sequence = params.data?.value?.[0];
+                  const sequence = params.data?.sampleSequence;
                   if (sequence == null || !Number.isFinite(sequence)) return;
                   manualPageRef.current = false;
                   onSeekRef.current(sequence);
@@ -1865,6 +1877,22 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               cursor: "default",
             }}
           />
+          {plotFrame && samplingGaps.map(gap => {
+            const boundary = Math.max(plotPageStart + 0.25, Math.min(Math.max(plotPageStart + 1, plotPageEnd - 1) - 0.25, gap.beforeSequence + 0.5));
+            if (boundary < plotFrame.min || boundary > plotFrame.max) return null;
+            const left = plotFrame.left + (boundary - plotFrame.min) / Math.max(1, plotFrame.max - plotFrame.min) * plotFrame.width;
+            return <Box component="button" type="button" key={gap.afterSequence}
+              aria-label={`Inspect discontinuity between samples ${gap.beforeSequence} and ${gap.afterSequence}`}
+              title={recordingGapDescription(gap, timestampOrigin)}
+              onPointerDown={event => event.stopPropagation()}
+              onPointerMove={event => event.stopPropagation()}
+              onPointerUp={event => event.stopPropagation()}
+              onDoubleClick={event => event.stopPropagation()}
+              onClick={event => { event.stopPropagation(); setGapInspection({ sessionId, sequence: gap.afterSequence }); }}
+              sx={{ position: "absolute", left, top: plotFrame.plotTop, height: 18,
+                width: 10, transform: "translateX(-50%)", p: 0, border: 0, bgcolor: "transparent", zIndex: 7,
+                cursor: "help", "&:focus-visible": { outline: "2px dashed", outlineColor: "text.secondary" } }} />;
+          })}
           {stackedByUnit && showCursor && cursorLabelX !== null && dragRef.current === null && (
             <Box
               ref={stackedCursorLineRef}
@@ -2250,6 +2278,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             channels={channels}
             selectedChannelIds={selectedChannelIds}
             samples={plotSamples}
+            samplingGaps={samplingGaps}
             pageStart={plotPageStart}
             pageEnd={plotPageEnd}
             currentSequence={currentSequence}

@@ -22,8 +22,8 @@ function useTestLoader(props: Props) {
   const samplesRef = useRef(samples);
   const samplesWindowRef = useRef<{ start: number; end: number } | null>(null);
   samplesRef.current = samples;
-  useChartSampleLoading({ ...props, pageEnd: props.pageEnd ?? Math.min(props.sampleCount, props.pageStart + 5000), stageKey: props.stageKey ?? null, playbackState: "paused", samplesRef, samplesWindowRef, setSamples, setLoading, setError, onWindowChange: () => {} });
-  return { samples, loading, error, samplesWindowRef };
+  const context = useChartSampleLoading({ ...props, pageEnd: props.pageEnd ?? Math.min(props.sampleCount, props.pageStart + 5000), stageKey: props.stageKey ?? null, playbackState: "paused", samplesRef, samplesWindowRef, setSamples, setLoading, setError, onWindowChange: () => {} });
+  return { samples, loading, error, samplesWindowRef, context };
 }
 const initial: Props = { sessionId: "one", pageStart: 0, selectedChannelCount: 1, sampleCount: 10001 };
 
@@ -35,8 +35,10 @@ describe("useChartSampleLoading", () => {
     const { result, rerender } = renderHook(useTestLoader, { initialProps: initial });
     await waitFor(() => expect(result.current.samples).toHaveLength(5000));
     await waitFor(() => expect(recordingApi.getSamples).toHaveBeenCalledWith("one", 5000, 5000));
+    expect(result.current.context?.discontinuities).toEqual([]);
     rerender({ ...initial, pageStart: 1 });
     await waitFor(() => expect(result.current.samples[0]?.sequence).toBe(1));
+    expect(result.current.context?.key).toBe("one:10001:1:5001");
     expect(result.current.samples.at(-1)?.sequence).toBe(5000);
     expect(vi.mocked(recordingApi.getSamples).mock.calls.filter((call) => call[1] === 5000)).toHaveLength(1);
     expect(result.current.error).toBe("");
@@ -63,8 +65,15 @@ describe("useChartSampleLoading", () => {
     rerender({ ...initial, sessionId: "new", sampleCount: 1 });
     await waitFor(() => expect(result.current.samples).toHaveLength(1));
     const newSample = result.current.samples[0];
-    await act(async () => { resolveOld({ ...response("old", 0, 1), samples: [{ sequence: 0, timestampNanoseconds: "0", channels: { pressure: 99 } }] }); });
+    await act(async () => { resolveOld({ ...response("old", 0, 1),
+      discontinuities: [{ classification: "BackwardTimestamp", previousSequence: 0, nextSequence: 1,
+        previousTimestampNanoseconds: "1", nextTimestampNanoseconds: "0", observedIntervalNanoseconds: "-1",
+        expectedIntervalNanoseconds: null, estimatedExcessIntervalNanoseconds: null }],
+      samples: [{ sequence: 0, timestampNanoseconds: "0", channels: { pressure: 99 } }],
+    }); });
     expect(result.current.samples[0]).toEqual(newSample);
+    expect(result.current.context?.key).toBe("new:1:0:1");
+    expect(result.current.context?.discontinuities).toEqual([]);
   });
 
   it("ignores a late response from a page that is no longer visible", async () => {
@@ -76,6 +85,26 @@ describe("useChartSampleLoading", () => {
     await waitFor(() => expect(result.current.samples[0]?.sequence).toBe(5000));
     await act(async () => { resolveFirst(response("one", 0, 5000)); });
     expect(result.current.samples[0]?.sequence).toBe(5000);
+  });
+
+  it("stitches and deduplicates authoritative boundaries, retaining either touching edge", async () => {
+    const gap = { classification: "RecordingGap" as const, previousSequence: 4999, nextSequence: 5000,
+      previousTimestampNanoseconds: "4999000000000", nextTimestampNanoseconds: "5060000000000",
+      observedIntervalNanoseconds: "61000000000", expectedIntervalNanoseconds: "1000000000", estimatedExcessIntervalNanoseconds: "60000000000" };
+    vi.mocked(recordingApi.getSamples).mockImplementation(async (id, start, count) => ({
+      ...response(id, start, count), discontinuities: [gap],
+    }));
+    const { result, rerender } = renderHook(useTestLoader, { initialProps: initial });
+    await waitFor(() => expect(result.current.context?.discontinuities).toEqual([gap]));
+    rerender({ ...initial, pageStart: 1 });
+    await waitFor(() => expect(result.current.samples[0]?.sequence).toBe(1));
+    expect(result.current.context?.discontinuities).toEqual([gap]);
+    rerender({ ...initial, pageStart: 5000 });
+    await waitFor(() => expect(result.current.samples[0]?.sequence).toBe(5000));
+    expect(result.current.context?.discontinuities).toEqual([gap]);
+    rerender({ ...initial, pageStart: 5001 });
+    await waitFor(() => expect(result.current.samples[0]?.sequence).toBe(5001));
+    expect(result.current.context?.discontinuities).toEqual([]);
   });
 
   it("reports load errors and clears the chart when no channels are selected", async () => {

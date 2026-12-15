@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
@@ -17,6 +17,31 @@ function WorkingSurface({ mounted }: { mounted: () => void }) {
 }
 
 describe("debugger working surface", () => {
+  it("uses the wider default while retaining resizing, reset and collapse behavior", async () => {
+    const user = userEvent.setup();
+    render(<RecordingWorkspace toolbar={<div>Toolbar</div>} chart={<div>Recording chart</div>}
+      channels={<div>Channel selection</div>} />);
+    const inspector = screen.getByRole("complementary");
+    const splitter = screen.getByRole("separator", { name: "Resize chart and inspector" });
+    const workspace = splitter.parentElement;
+    if (!workspace) throw new Error("Workspace container not found");
+    vi.spyOn(workspace, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 600));
+    expect(inspector).toHaveStyle({ width: "320px" });
+    splitter.focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(inspector).toHaveStyle({ width: "280px" });
+    await user.keyboard("{Home}");
+    expect(inspector).toHaveStyle({ width: "320px" });
+    await user.keyboard("{ArrowLeft}");
+    expect(inspector).toHaveStyle({ width: "330px" });
+    await user.click(screen.getByRole("button", { name: "Collapse inspector" }));
+    expect(inspector).toHaveStyle({ width: "48px" });
+    await user.click(screen.getByRole("button", { name: "Expand inspector" }));
+    expect(inspector).toHaveStyle({ width: "330px" });
+    fireEvent.doubleClick(screen.getByRole("separator", { name: "Resize chart and inspector" }));
+    expect(inspector).toHaveStyle({ width: "320px" });
+  });
+
   it("preserves inspector state and chart mounting through collapse and restoration", async () => {
     const user = userEvent.setup();
     const mounted = vi.fn();
