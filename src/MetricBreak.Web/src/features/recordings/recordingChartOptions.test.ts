@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createChartTheme } from "../../theme/chartTheme";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import { TIMELINE_EVENTS_SERIES_ID } from "./chartTimelineMarks";
-import { buildFirstSeriesMarkLine, buildRecordingChartOption } from "./recordingChartOptions";
+import { buildFirstSeriesMarkLine, buildRecordingChartOption, formatChannelSeriesLabel } from "./recordingChartOptions";
 import type { ChartSamplingGap } from "./chartSamplingGaps";
 
 function gap(beforeSequence: number, afterSequence: number): ChartSamplingGap {
@@ -59,6 +59,13 @@ function buildOptionsForChannels(
 }
 
 describe("recording chart options", () => {
+  it("separates channel names from their axis labels", () => {
+    const channel = { channelId: "pressure", name: "Pressure", unit: "psi" };
+
+    expect(formatChannelSeriesLabel(channel, true, true)).toBe("Pressure (psi) \u2014 Right Y-axis");
+    expect(formatChannelSeriesLabel(channel, false, true)).toBe("Pressure (psi) \u2014 Left Y-axis");
+  });
+
   it("keeps cursor, bookmarks, gaps, and event markers aligned to the sequence axis", () => {
     const { option, eventMarker, seriesColorByChannelId, groupCount } = buildRecordingChartOption({
       channels: [
