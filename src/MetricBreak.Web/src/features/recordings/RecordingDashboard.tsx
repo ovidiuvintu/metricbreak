@@ -308,7 +308,7 @@ export function RecordingDashboard({
   const [bookmarkSnackMessage, setBookmarkSnackMessage] = useState("");
   const [bookmarkSnackPrompt, setBookmarkSnackPrompt] = useState(false);
   const {
-    viewportFocusRequestId, viewportFocusSequence, restoreChartViewportRequestId,
+    viewportFocusRequestId, viewportFocusSequence, viewportFocusRange, restoreChartViewportRequestId,
     restoreChartViewport, focusViewport, restoreViewport, readViewport,
     retainViewport, registerChartViewportReader,
   } = useRecordingChartViewport();
@@ -852,7 +852,7 @@ export function RecordingDashboard({
   // Chart click-to-seek uses the same playback-aware transaction as dragging.
   // A running recording resumes from the selected sample; a paused or stopped
   // recording stays in its previous playback state.
-  const handleSeek = async (sequence: number, channelId?: string, resumePlayback = true) => {
+  const handleSeek = async (sequence: number, channelId?: string, resumePlayback = true, range?: { startSequence: number; endSequence: number }) => {
     if (!session || scrubRef.current || seekInProgressRef.current ||
         playbackBusyRef.current || breakpointInProgressRef.current || loading) {
       return;
@@ -863,7 +863,7 @@ export function RecordingDashboard({
     const succeeded = await handleScrubEnd(sequence);
     if (succeeded && activeSessionIdRef.current === session.sessionId && !resumePlayback) {
       revealChannel(channelId);
-      focusViewport(sequence);
+      focusViewport(sequence, range);
     }
   };
 
@@ -2090,6 +2090,7 @@ export function RecordingDashboard({
             timelineStages={recordingTimeline?.stages ?? []}
             viewportFocusRequestId={viewportFocusRequestId}
             viewportFocusSequence={viewportFocusSequence}
+            viewportFocusRange={viewportFocusRange}
             restoreChartViewport={restoreChartViewport}
             restoreChartViewportRequestId={restoreChartViewportRequestId}
             registerChartViewportReader={registerChartViewportReader}
@@ -2235,7 +2236,7 @@ export function RecordingDashboard({
           sessionId={session.sessionId}
           channels={channels}
           timestampOrigin={session.timestampOrigin}
-          onJumpToSample={(sequence, channelId) => { void handleNavigateToSample(sequence, channelId); }}
+          onJumpToSample={(sequence, channelId, range) => { void handleSeek(sequence, channelId, false, range); }}
           onCreateBreakpoint={(draft) => {
             setBreakpointError(null);
             setBreakpointDraft(draft);

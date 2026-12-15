@@ -23,6 +23,8 @@ export type SequenceViewport = {
   visibleWidth: number;
 };
 
+export type ChartSequenceRange = { startSequence: number; endSequence: number };
+
 const MIN_ZOOM_SPAN_PERCENT = 1.5;
 
 export function viewportToRevealSequence(viewport: SequenceViewport, sequence: number): { startPercent: number; endPercent: number } | null {
@@ -193,6 +195,13 @@ export function sequencesToViewportPercents(
     startPercent: Math.max(0, Math.min(100, startPercent)),
     endPercent: Math.max(0, Math.min(100, endPercent)),
   };
+}
+
+export function viewportToFocusRange(pageStart: number, pageEnd: number, range: ChartSequenceRange) {
+  const start = Math.min(range.startSequence, range.endSequence);
+  const end = Math.max(range.startSequence, range.endSequence);
+  const padding = Math.max(20, (end - start) * 0.2);
+  return sequencesToViewportPercents(pageStart, pageEnd, start - padding, end + padding);
 }
 
 export function zoomViewportByFactor(

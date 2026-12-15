@@ -45,6 +45,8 @@ import {
   zoomViewportByFactor,
   zoomViewportToSequence,
   viewportToRevealSequence,
+  viewportToFocusRange,
+  type ChartSequenceRange,
 } from "./chartDataZoom";
 import type {
   Breakpoint,
@@ -158,6 +160,7 @@ interface RecordingChartProps {
   /** Bumped when the parent wants the chart viewport zoomed (not the replay cursor). */
   viewportFocusRequestId?: number;
   viewportFocusSequence?: number | null;
+  viewportFocusRange?: ChartSequenceRange | null;
   restoreChartViewport?: ChartViewportSnapshot | null;
   restoreChartViewportRequestId?: number;
   registerChartViewportReader?: (reader: ChartViewportReader | null) => void;
@@ -243,6 +246,7 @@ export function RecordingChart({
   timelineStages = EMPTY_TIMELINE,
   viewportFocusRequestId = 0,
   viewportFocusSequence = null,
+  viewportFocusRange = null,
   restoreChartViewport = null,
   restoreChartViewportRequestId = 0,
   registerChartViewportReader,
@@ -1112,10 +1116,13 @@ export function RecordingChart({
       const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
       const viewport = readSequenceViewport(chart, ps, pe);
       if (!viewport) return;
-      const next = viewportToRevealSequence(viewport, viewportFocusSequence);
+      if (viewportFocusSequence < ps || viewportFocusSequence >= pe) return;
+      const next = viewportFocusRange
+        ? viewportToFocusRange(ps, pe, viewportFocusRange)
+        : viewportToRevealSequence(viewport, viewportFocusSequence);
       if (next) applyViewportPercents(chart, next.startPercent, next.endPercent);
     });
-  }, [viewportFocusRequestId, viewportFocusSequence, pageStart, pageEnd, loading, readyChart]);
+  }, [viewportFocusRequestId, viewportFocusSequence, viewportFocusRange, pageStart, pageEnd, loading, readyChart]);
 
   useEffect(() => {
     if (restoreChartViewportRequestId <= 0 || !restoreChartViewport) return;
