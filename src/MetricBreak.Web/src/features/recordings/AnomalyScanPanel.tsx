@@ -19,6 +19,8 @@ import type { SelectChangeEvent } from "@mui/material/Select";
 import { ApiError } from "../../shared/api/httpClient";
 import type { ChannelMetadata } from "./channelMetadata";
 import { replayApi } from "./replayApi";
+import { anomalyBreakpointDraft } from "./anomalyBreakpointDraft";
+import type { BreakpointDialogDraft } from "./BreakpointDialog";
 import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
 
 interface AnomalyScanPanelProps {
@@ -26,6 +28,7 @@ interface AnomalyScanPanelProps {
   channels?: ChannelMetadata[];
   timestampOrigin?: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number) => void;
+  onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }
 
 const sensitivities: AnomalySensitivity[] = ["Conservative", "Balanced", "Sensitive"];
@@ -135,10 +138,14 @@ function SuggestionCard({
   suggestion,
   timestampOrigin,
   onJumpToSample,
+  draft,
+  onCreateBreakpoint,
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number) => void;
+  draft: BreakpointDialogDraft | null;
+  onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }) {
   return (
     <Card variant="outlined" component="li" sx={{ listStyle: "none" }}>
@@ -184,9 +191,11 @@ function SuggestionCard({
               <EvidenceJson evidence={suggestion.evidence} />
             )}
           </details>
-          {suggestion.suggestedBreakpointType && (
+          {draft && onCreateBreakpoint ? (
+            <Button size="small" onClick={() => onCreateBreakpoint(draft)}>Create breakpoint</Button>
+          ) : (
             <Typography variant="caption" color="text.secondary">
-              Suggested action: Create breakpoint
+              No compatible breakpoint condition is available for this finding.
             </Typography>
           )}
         </Stack>
@@ -249,7 +258,7 @@ export function AnomalyScanPanel(props: AnomalyScanPanelProps) {
   return <AnomalyScanSession key={props.sessionId} {...props} />;
 }
 
-function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onJumpToSample }: AnomalyScanPanelProps) {
+function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onJumpToSample, onCreateBreakpoint }: AnomalyScanPanelProps) {
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
   const [channelId, setChannelId] = useState("");
@@ -386,6 +395,8 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
                   suggestion={suggestion}
                   timestampOrigin={timestampOrigin}
                   onJumpToSample={onJumpToSample}
+                  draft={anomalyBreakpointDraft(suggestion, channels)}
+                  onCreateBreakpoint={onCreateBreakpoint ? (draft) => onCreateBreakpoint({ ...draft, sourceSessionId: sessionId }) : undefined}
                 />
               ))}
             </Box>

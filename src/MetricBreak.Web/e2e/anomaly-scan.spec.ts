@@ -20,7 +20,7 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
 
   const projectDialog = page.getByRole("dialog", { name: "Choose a project" });
   await projectDialog.getByRole("textbox", { name: "New project name" }).fill("Anomaly scan project");
-  await projectDialog.getByRole("button", { name: "Create project" }).click();
+  await projectDialog.getByRole("button", { name: "Create project" }).press("Enter");
   const wizard = page.getByRole("dialog", { name: /synthetic_frac_job_log_3hr_anomalies\.csv/ });
   await wizard.getByRole("checkbox", { name: "Treating_Pressure_psi" }).check();
   await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
@@ -31,6 +31,13 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
   await page.getByRole("tab", { name: "Anomalies" }).click();
   await page.getByRole("button", { name: "Find anomalies" }).click();
   await expect(page.getByRole("button", { name: "Find anomalies" })).toBeEnabled({ timeout: 90_000 });
+  await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("combobox", { name: "Finding type" }).click();
+  await page.getByRole("option", { name: "Sudden change" }).click();
+  await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("combobox", { name: "Channel" }).fill("Scale_Inhibitor_Concentration_gpt");
+  await page.getByRole("option", { name: "Scale_Inhibitor_Concentration_gpt" }).click();
+  await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
 
   const finding = page.getByText(
     "Scale_Inhibitor_Concentration_gpt: persistent Upward change from 0 to 0.15.",
@@ -42,7 +49,37 @@ test("scans anomaly evidence and jumps to its trigger sample", async ({ page }) 
   await expect(finding).toContainText('"transitionSequence": 300');
   await expect(finding).toContainText('"confirmationSequence": 319');
   await expect(page.getByText("Current sample: 0")).toBeVisible();
-
+  await finding.getByRole("button", { name: "Create breakpoint" }).click();
+  const editor = page.getByRole("dialog", { name: "Add Breakpoint" });
+  await expect(editor).toContainText("Review before saving");
+  await expect(editor.getByRole("spinbutton", { name: "Threshold", exact: true })).toHaveValue("0.075");
+  await editor.getByRole("spinbutton", { name: "Threshold", exact: true }).fill("0.1");
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  const createdResponse = page.waitForResponse(response => response.request().method() === "POST" && /\/breakpoints$/.test(response.url()));
+  await editor.getByRole("button", { name: "Create Breakpoint", exact: true }).click();
+  const created = await createdResponse;
+  expect(created.ok()).toBe(true);
+  const breakpoint = await created.json() as { breakpointId: string; threshold: number };
+  expect(breakpoint.threshold).toBe(0.1);
+  await expect(editor).toHaveCount(0);
+  await expect(finding).toBeVisible();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  const sessionPath = new URL(created.url()).pathname.replace(/\/breakpoints$/, "");
+  const next = await page.request.post(`${sessionPath}/breakpoints/${breakpoint.breakpointId}/run`, { data: { direction: "Forward" } });
+  expect(next.ok()).toBe(true);
+  const nextResult = await next.json() as { hitBreakpoint: boolean; session: { currentSample: { sequence: number } } };
+  expect(nextResult.hitBreakpoint).toBe(true);
+  expect(nextResult.session.currentSample.sequence).toBe(307);
   await finding.getByRole("button", { name: "Go to event location 300" }).click();
   await expect(page.getByText("Current sample: 300")).toBeVisible();
+  await page.getByRole("button", { name: "Save investigation", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save investigation", exact: true });
+  await save.getByRole("button", { name: "Save investigation", exact: true }).click();
+  await expect(save).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Current sample: 300")).toBeVisible();
+  await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
+  await expect(page.getByRole("switch", { name: /Toggle Scale_Inhibitor_Concentration_gpt/ })).toBeVisible();
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  await expect(page.getByText("Current sample: 307")).toBeVisible();
 });
