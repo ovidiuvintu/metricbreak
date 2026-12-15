@@ -1,4 +1,5 @@
-import { Box, CircularProgress, Divider, IconButton, ListItemButton, Stack, Tooltip, Typography } from "@mui/material";
+import { useState } from "react";
+import { Box, Button, CircularProgress, Divider, IconButton, ListItemButton, Stack, Tooltip, Typography } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { formatBookmarkTime } from "./formatBookmarkTime";
@@ -10,14 +11,24 @@ interface InvestigationBookmarksListProps {
   disabled: boolean;
   saved: boolean;
   timestampOrigin: "Unix" | "Elapsed";
+  currentSequence?: number | null;
   onSeek: (sequence: number) => void;
   onEdit: (bookmark: InvestigationBookmark) => void;
   onDelete: (bookmarkId: string) => void;
 }
 
 export function InvestigationBookmarksList({
-  bookmarks, loading, disabled, saved, timestampOrigin, onSeek, onEdit, onDelete,
+  bookmarks, loading, disabled, saved, timestampOrigin, currentSequence, onSeek, onEdit, onDelete,
 }: InvestigationBookmarksListProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const ordered = [...bookmarks].sort((left, right) =>
+    left.sampleSequence - right.sampleSequence || left.bookmarkId.localeCompare(right.bookmarkId));
+  const previous = currentSequence == null ? undefined : ordered.findLast(item => item.sampleSequence < currentSequence);
+  const next = currentSequence == null ? undefined : ordered.find(item => item.sampleSequence > currentSequence);
+  const navigate = (bookmark: InvestigationBookmark) => {
+    setSelectedId(bookmark.bookmarkId);
+    onSeek(bookmark.sampleSequence);
+  };
   if (loading) {
     return <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}><CircularProgress size={24} /></Box>;
   }
@@ -32,9 +43,15 @@ export function InvestigationBookmarksList({
   }
   return (
     <Stack divider={<Divider flexItem />} spacing={0}>
-      {bookmarks.map((bookmark) => (
+      {currentSequence != null && (
+        <Stack direction="row">
+          <Button size="small" disabled={disabled || !previous} onClick={() => previous && navigate(previous)}>Previous bookmark</Button>
+          <Button size="small" disabled={disabled || !next} onClick={() => next && navigate(next)}>Next bookmark</Button>
+        </Stack>
+      )}
+      {ordered.map((bookmark) => (
         <Box key={bookmark.bookmarkId} sx={{ display: "flex", alignItems: "flex-start", gap: 0.5 }}>
-          <ListItemButton dense disabled={disabled} onClick={() => onSeek(bookmark.sampleSequence)}
+          <ListItemButton dense disabled={disabled} selected={bookmark.bookmarkId === selectedId} onClick={() => navigate(bookmark)}
             sx={{ flex: 1, alignItems: "flex-start", flexDirection: "column" }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {bookmark.title?.trim() || `Sample ${bookmark.sampleSequence.toLocaleString()}`}

@@ -254,6 +254,19 @@ describe("recording chart options", () => {
     expect(plotSamples[1].channels.pressure).toBeNull();
   });
 
+  it("combines one marker per sequence without merging different samples at the same timestamp", () => {
+    const markLine = buildFirstSeriesMarkLine({
+      cursorSequence: null, pageStart: 100, pageEnd: 104, seriesLength: 1,
+      cursorHovered: false, previewSequence: null, paletteMode: "light",
+      bookmarks: [bookmark, { ...bookmark, bookmarkId: "second" },
+        { ...bookmark, bookmarkId: "next", sampleSequence: 103 }],
+    });
+    expect(markLine?.data).toMatchObject([
+      { xAxis: 102, bookmarkSequence: 102, emphasis: { label: { formatter: "2 bookmarks at sample 102" } } },
+      { xAxis: 103, bookmarkSequence: 103 },
+    ]);
+  });
+
   it("clips the replay cursor to the zoom viewport while keeping visible bookmarks", () => {
     const markLine = buildFirstSeriesMarkLine({
       cursorSequence: 100,

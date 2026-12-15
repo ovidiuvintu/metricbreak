@@ -21,6 +21,16 @@ internal static class InvestigationBookmarkMutations
             .ToArray();
     }
 
+    internal static string? ValidateText(string? title, string? annotation)
+    {
+        if (title?.Trim().Length > 200)
+            return "Bookmark titles must be at most 200 characters.";
+        if (annotation?.Trim().Length > 10_000)
+            return "Bookmark notes must be at most 10,000 characters.";
+
+        return null;
+    }
+
     public static bool TryValidateSequence(
         ExportedInvestigation investigation,
         long sampleSequence,
@@ -207,6 +217,10 @@ internal static class InvestigationBookmarkMutations
             }
         }
 
+        var prior = new Dictionary<Guid, InvestigationBookmarkSnapshot>();
+        foreach (var bookmark in investigation.Bookmarks!)
+            prior.TryAdd(bookmark.BookmarkId, bookmark);
+
         var upsertList = upserts ?? Array.Empty<ExportBookmarkSnapshot>();
         var seen = new HashSet<Guid>();
         foreach (var upsert in upsertList)
@@ -232,6 +246,11 @@ internal static class InvestigationBookmarkMutations
             if (!TryValidateSequence(investigation, upsert.SampleSequence, out error))
                 return false;
 
+            if ((!prior.TryGetValue(upsert.BookmarkId, out var existing) ||
+                 existing.Title != upsert.Title || existing.Annotation != upsert.Annotation) &&
+                (error = ValidateText(upsert.Title, upsert.Annotation)) is not null)
+                return false;
+
             if (upsert.Chart is not null &&
                 !TryNormalizeChart(
                     upsert.Chart,
@@ -242,10 +261,6 @@ internal static class InvestigationBookmarkMutations
                 return false;
             }
         }
-
-        var prior = new Dictionary<Guid, InvestigationBookmarkSnapshot>();
-        foreach (var bookmark in investigation.Bookmarks!)
-            prior.TryAdd(bookmark.BookmarkId, bookmark);
 
         var now = DateTimeOffset.UtcNow;
         var bookmarks = new Dictionary<Guid, InvestigationBookmarkSnapshot>();

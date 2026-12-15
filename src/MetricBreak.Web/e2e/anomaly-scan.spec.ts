@@ -127,8 +127,15 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await expect(page.getByRole("menuitem", { name: "Bookmark this sample", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await sampleLabel.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Bookmark this sample", exact: true }).click();
+  await finding.getByRole("button", { name: "Bookmark anomaly" }).click();
+  const bookmarkEditor = page.getByRole("dialog", { name: "Bookmark anomaly" });
+  await expect(bookmarkEditor.getByText(/Sample 300/)).toBeVisible();
+  await bookmarkEditor.getByRole("button", { name: "Cancel" }).click();
+  await finding.getByRole("button", { name: "Bookmark anomaly" }).click();
+  await bookmarkEditor.getByRole("textbox", { name: "Annotation" }).fill("Reviewed the recorded change.");
+  await bookmarkEditor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sampleLabel).toBeVisible();
+  expect(scanRequests).toBe(scansBeforeNavigation);
   await expect(page.getByText(/1 bookmark/)).toBeVisible();
   await page.getByRole("button", { name: "Save investigation", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save investigation", exact: true });

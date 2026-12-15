@@ -392,7 +392,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
     }
   }
 
-  function removeRestoredFile(filePath: string) {
+  function removeFile(filePath: string) {
     if (!scan) return;
     const files = scan.files.filter((file) => file.filePath !== filePath);
     setUploadedFiles((current) => {
@@ -410,7 +410,9 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       return;
     }
 
-    setRemovedFilePaths((current) => current.includes(filePath) ? current : [...current, filePath]);
+    if (restoredFromLastScan) {
+      setRemovedFilePaths((current) => current.includes(filePath) ? current : [...current, filePath]);
+    }
     setScan({ ...scan, files });
   }
 
@@ -602,7 +604,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
                     file={file}
                     busy={openingKey === file.filePath}
                     onOpen={() => void openFile(file)}
-                    onRemove={restoredFromLastScan ? () => removeRestoredFile(file.filePath) : undefined}
+                    onRemove={() => removeFile(file.filePath)}
                   />
                 ))}
               </Box>

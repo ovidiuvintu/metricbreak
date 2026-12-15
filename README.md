@@ -127,7 +127,7 @@ The usability review identified inspector remounts that discarded anomaly result
 - Collapse the **Inspector** to give charts more space; expand it to restore the active view, filters, findings, and expanded details. Moving between Dashboard, Recordings, and Investigations retains an already-open debugger workspace for the same session.
 - **Find anomalies** is optional and appears before configuration. Balanced remains the default; expand **Sensitivity: Balanced** only to change it. Type and channel filters remain directly available.
 - Going to a channel-specific finding reveals its channel without removing your other channels. Navigation uses the exact sample sequence, including duplicate timestamps. Contextual sample navigation pauses active playback rather than resuming it; chart click and drag retain their existing playback-aware behavior.
-- Clicking an anomaly finding or **Go to event location** moves to its exact trigger sample and zooms the chart to the finding's sample range with surrounding context (20% of its span, at least 20 samples per side, within the current page and stage). Other navigation keeps an already-visible target in the current viewport; offscreen targets are revealed with surrounding context without forcing a different zoom width. Recording pages and stage boundaries retain their existing rules.
+- Clicking an anomaly finding or **Go to event location** moves to its exact trigger sample and zooms the chart to the finding's sample range with surrounding context (20% of its span, at least 20 samples per side, within the current page and stage). Other navigation keeps an already-visible target in the current viewport; offscreen targets are revealed without changing the zoom width. Recording pages and stage boundaries retain their existing rules.
 - Right-click the chart or current sample label to inspect, bookmark, or copy sample details. Keyboard users can focus the current sample label and press **Shift+F10** or the **Menu** key to open the same menu. Chart clicks move the cursor; drag zooms, Shift+drag pans, the wheel zooms at the pointer, and **Reset zoom** restores the viewport. Chart shortcuts do not consume text-field or dialog input.
 - Step tooltips explicitly say **one sample**; **Find next hit** searches enabled breakpoints. If no breakpoints are enabled or no match is found, feedback appears in a dismissible floating notification without resizing the chart or moving replay controls. Individual breakpoint controls still navigate previous and next occurrences. Breakpoint summaries include time/sample holds, flatline windows, and disabled state.
 - At a hit, **What changed before this hit?** opens the existing deterministic previous-sample comparison. Bookmarking and saving remain explicit actions using the existing investigation workflow.
@@ -153,6 +153,12 @@ For a hidden-channel finding, returning to the same inspector previously require
 - Boolean and categorical values remain inspectable even when they are not plotted as numeric series.
 
 ### Investigations and projects
+
+An anomaly is a discovered observation to investigate. A breakpoint is a reusable condition that locates matches. A bookmark points to one recorded observation and can carry a title and notes.
+
+Use the chart sample menu or **Quick bookmark** to capture a sample, **Add with note…** to review it first, or **Bookmark anomaly** on a finding to capture its trigger sample. The **Previous bookmark** and **Next bookmark** buttons navigate in sample order without wrapping. Save the investigation to preserve these observations with its existing revisions and exports.
+
+See [Bookmark workflow and requirement assessment](docs/bookmark-evidence-workflow.md) for identity, duplicate handling, and validation scope.
 
 - Create or open a project before opening a recording; a new CSV becomes an investigation in the active project.
 - Local project manifests under `.metricbreak`. New projects are created under the projects folder configured in **Settings → Projects**; changing it does not move existing projects. Open lists projects immediately inside the selected folder; change the setting to find projects elsewhere. The Windows default is `C:\metricbreak\workspace`. Current project and investigation schema versions are required; older formats are not migrated.

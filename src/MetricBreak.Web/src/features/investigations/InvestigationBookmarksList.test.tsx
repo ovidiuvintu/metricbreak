@@ -31,6 +31,20 @@ describe("InvestigationBookmarksList", () => {
     expect(handlers.onDelete).toHaveBeenCalledWith("bookmark-1");
   });
 
+  it("navigates duplicate timestamps by sequence and stops at the ends", async () => {
+    const handlers = props();
+    const user = userEvent.setup();
+    const later = { ...bookmark, bookmarkId: "bookmark-2", sampleSequence: 11, title: "Second observation" };
+    const { rerender } = render(<InvestigationBookmarksList {...handlers} bookmarks={[later, bookmark]} currentSequence={10} />);
+    expect(screen.getByRole("button", { name: "Previous bookmark" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next bookmark" }));
+    expect(handlers.onSeek).toHaveBeenLastCalledWith(11);
+    rerender(<InvestigationBookmarksList {...handlers} bookmarks={[later, bookmark]} currentSequence={11} />);
+    expect(screen.getByRole("button", { name: "Next bookmark" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Previous bookmark" }));
+    expect(handlers.onSeek).toHaveBeenLastCalledWith(10);
+  });
+
   it("disables all actions while busy", () => {
     render(<InvestigationBookmarksList {...props()} disabled />);
     expect(screen.getByRole("button", { name: /Pressure rise/ })).toHaveAttribute("aria-disabled", "true");

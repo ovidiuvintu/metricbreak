@@ -1,4 +1,5 @@
 using MetricBreak.Api.Workspaces;
+using MetricBreak.Api.Recordings;
 
 namespace MetricBreak.Api.Investigations;
 
@@ -6,9 +7,15 @@ public sealed class InvestigationBookmarkService
 {
     private readonly ProjectWorkspaceStore _projectStore;
 
-    public InvestigationBookmarkService(ProjectWorkspaceStore projectStore)
+    private readonly InvestigationExportData _exportData;
+    private readonly RecordingSampleWindowService _samples;
+
+    public InvestigationBookmarkService(ProjectWorkspaceStore projectStore,
+        InvestigationExportData exportData, RecordingSampleWindowService samples)
     {
         _projectStore = projectStore;
+        _exportData = exportData;
+        _samples = samples;
     }
 
     public bool TryList(
@@ -48,6 +55,12 @@ public sealed class InvestigationBookmarkService
 
         ArgumentNullException.ThrowIfNull(request);
 
+        if (InvestigationBookmarkMutations.ValidateText(request.Title, request.Annotation) is { } textError)
+        {
+            error = new ProjectStoreError("InvalidBookmarkText", textError);
+            return false;
+        }
+
         if (!TryLoad(projectId, investigationId, out var investigation, out error)
             || investigation is null)
         {
@@ -79,12 +92,32 @@ public sealed class InvestigationBookmarkService
             return false;
         }
 
+        if (!_exportData.TryResolveRecording(investigation, out var recordingId, out _, out error))
+            return false;
+
+        if (!_samples.TryRead(recordingId, request.SampleSequence, 1, out var window, out _, out _) ||
+            window?.Samples.FirstOrDefault() is not { } sample ||
+            !long.TryParse(sample.TimestampNanoseconds, out var timestamp))
+        {
+            error = new ProjectStoreError("RecordingNotFound", "The bookmarked sample is unavailable in this recording.");
+            return false;
+        }
+
         var snapshot = InvestigationBookmarkMutations.Create(
             request.SampleSequence,
-            request.TimestampNanoseconds,
+            timestamp,
             request.Title,
             request.Annotation,
             chart);
+
+        var existing = investigation.Bookmarks!.FirstOrDefault(item =>
+            item.SampleSequence == snapshot.SampleSequence &&
+            item.Title == snapshot.Title && item.Annotation == snapshot.Annotation);
+        if (existing is not null)
+        {
+            bookmark = ToResponse(investigation.InvestigationId, existing);
+            return true;
+        }
 
         var updated = InvestigationBookmarkMutations.Add(investigation, snapshot);
 
@@ -107,6 +140,12 @@ public sealed class InvestigationBookmarkService
         error = null;
 
         ArgumentNullException.ThrowIfNull(request);
+
+        if (InvestigationBookmarkMutations.ValidateText(request.Title, request.Annotation) is { } textError)
+        {
+            error = new ProjectStoreError("InvalidBookmarkText", textError);
+            return false;
+        }
 
         if (!TryLoad(projectId, investigationId, out var investigation, out error)
             || investigation is null)
