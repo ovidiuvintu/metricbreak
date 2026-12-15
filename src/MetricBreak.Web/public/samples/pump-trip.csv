@@ -180,3 +180,13 @@ Timestamp,Treating pressure,Slurry rate,Active pumps
 2026-11-08T10:02:58Z,8657.0,72.10,4
 2026-11-08T10:02:59Z,8668.0,72.23,4
 2026-11-08T10:03:00Z,8677.7,72.34,4
+
+Timestamp,Type,Name,Description
+2026-11-08T10:00:00Z,Stage,Steady pumping,Four pumps hold slurry rate near 72 barrels per minute.
+2026-11-08T10:01:30Z,Stage,Reduced pumping,Three pumps remain online while treating pressure and slurry rate fall.
+2026-11-08T10:01:30Z,Event,Pump trips,Active pump count drops from four to three.
+2026-11-08T10:01:32Z,Event,Low slurry rate,The first reading below 50 barrels per minute is 48.40.
+2026-11-08T10:02:10Z,Stage,Rate recovery,The fourth pump returns and slurry rate ramps back up.
+2026-11-08T10:02:10Z,Event,Pump returns,Active pump count returns to four and the rate starts recovering.
+2026-11-08T10:02:26Z,Stage,Stable pumping restored,Slurry rate is back near 72 barrels per minute.
+2026-11-08T10:02:26Z,Event,Target rate restored,The recovery ramp reaches the original operating rate.

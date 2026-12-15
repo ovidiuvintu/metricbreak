@@ -16,7 +16,7 @@ const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = 
   },
   bookmark: {
     title: "Bookmark the evidence",
-    detail: "Step backward to see the pump count fall from four to three before the rate crosses the threshold. Choose Bookmark hit to preserve the low-rate sample.",
+    detail: "Open Timeline and choose Pump trips to jump to the drop from four pumps to three. Choose Bookmark hit to preserve the low-rate sample.",
   },
   save: {
     title: "Save the investigation",

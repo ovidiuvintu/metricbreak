@@ -365,6 +365,11 @@ test("uses the active project for the sample", async ({ page }) => {
   const saved = page.waitForResponse(response => response.request().method() === "POST" && /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Try the sample" }).first().click();
   expect((await saved).ok()).toBe(true);
+  await page.getByRole("tab", { name: "Timeline", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "Timeline" }).getByText("Pump trips", { exact: true }).click();
+  await expect(page.getByText("Current sample: 90")).toBeVisible();
+  await page.getByRole("tab", { name: "Stages (4)", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Rate recovery/ })).toBeVisible();
   await page.getByRole("button", { name: "Find next hit", exact: true }).click();
   await expect(page.getByText(/Breakpoint hit at sample 92/)).toBeVisible();
   await page.getByRole("button", { name: "Step backward", exact: true }).click();
