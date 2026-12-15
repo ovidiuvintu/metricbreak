@@ -39,6 +39,10 @@ public sealed class MixedAnomalyRetentionTests
         var repeated = scanner.Scan(fixture.Reader, fixture.Channels, new AnomalyScanOptions(maximumSuggestions: 10_000));
         Assert.False(full.Truncated);
         Assert.True(full.Suggestions.Count > 1000);
+        Assert.Equal(full.Suggestions.Count, full.TotalSuggestionCount);
+        Assert.Equal(full.Suggestions.Count, full.Suggestions.Select(item => item.Id).Distinct().Count());
+        Assert.Equal(full.TotalSuggestionCount, full.DetectedSuggestionCount);
+        Assert.Equal(full.TotalSuggestionCount, full.ChannelCountsByType.Values.Sum());
         Assert.Equal(full.Suggestions.Select(item => item.Id), repeated.Suggestions.Select(item => item.Id));
         Assert.Equal(full.Suggestions.Select(item => item.SeverityScore), repeated.Suggestions.Select(item => item.SeverityScore));
         Assert.Equal(fixture.Episodes.Count, Match(fixture.Episodes, full.Suggestions).Count);

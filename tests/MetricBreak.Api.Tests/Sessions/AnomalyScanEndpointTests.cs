@@ -51,6 +51,9 @@ public sealed class AnomalyScanEndpointTests
             Assert.Equal(totalCount > returnedCount, truncated);
             Assert.True(returnedCount <= 1000);
             Assert.Equal(totalCount, scan.GetProperty("eligibleSuggestionCount").GetInt64());
+            Assert.Equal(totalCount, scan.GetProperty("detectedSuggestionCount").GetInt64());
+            Assert.Equal(totalCount, scan.GetProperty("channelCountsByType").EnumerateArray().Sum(item => item.GetProperty("count").GetInt64()));
+            Assert.Equal(returnedCount, scan.GetProperty("suggestions").EnumerateArray().Select(item => item.GetProperty("id").GetString()).Distinct().Count());
             Assert.Equal(totalCount - returnedCount, scan.GetProperty("omittedSuggestionCount").GetInt64());
             var typeCounts = scan.GetProperty("countsByType").EnumerateArray().ToArray();
             Assert.Equal(totalCount, typeCounts.Sum(item => item.GetProperty("eligibleCount").GetInt64()));

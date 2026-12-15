@@ -1,6 +1,6 @@
 # Phase 2.9 anomaly ranking baseline
 
-Status: implementation and test validation in progress. Filtered retrieval, diversity-aware retention, and result metadata are implemented. The current primary scan target is a median below 4 seconds; the latest 100k x 20 workloads meet it, though performance remains slower than the historical Phase 2.8 baseline.
+Historical report: measurements and implementation descriptions below record earlier ranking work. Current finalized-episode count semantics and detector review are documented in [Deterministic anomaly detection](anomaly-profiling.md#finalized-episode-counts); references below to raw-emission count limitations are historical, not the current public count contract. Filtered retrieval, diversity-aware retention, and result metadata are implemented. The current primary scan target is a median below 4 seconds; the latest 100k x 20 workloads meet it, though performance remains slower than the historical Phase 2.8 baseline.
 
 ## Reproduced detection baseline
 
