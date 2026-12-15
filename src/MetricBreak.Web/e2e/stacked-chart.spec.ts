@@ -62,9 +62,12 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
     Array.from({ length: 3 }, () => [0, 19]),
   );
 
+  await plot.evaluate((element, y) => {
+    const scrollArea = element.parentElement;
+    if (scrollArea) scrollArea.scrollTop = y - scrollArea.clientHeight / 2;
+  }, initial.position[1]);
   const rect = await plot.boundingBox();
   if (!rect) throw new Error("Plot has no bounding box");
-  await plot.evaluate((element) => element.parentElement?.scrollTo(0, 0));
   await page.mouse.move(rect.x + initial.position[0], rect.y + initial.position[1]);
   await page.mouse.wheel(0, -120);
   await expect.poll(async () => (await chartState()).zoom.end - (await chartState()).zoom.start).toBeLessThan(100);
