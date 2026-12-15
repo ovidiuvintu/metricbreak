@@ -73,7 +73,7 @@ The result constructor now rejects repeated returned identities and explicit per
 
 Count regression validation: 80 missing runs with limit 100 return 80 episodes, zero omissions, and no truncation; 150 runs with limit 100 return 100 episodes, 50 omissions, and truncation; limit 150 returns all 150. Filtering onto a different channel retains the recording-wide detected total but reports zero matching episodes and no truncation. Duplicate timestamps preserve exact dropout triggers. Separate recording-gap episodes and all four type-filtered views preserve count and evidence semantics. These scan counts were already correct before the constructor fix; the demonstrated defects were acceptance of duplicate returned identities and inconsistent explicit per-type counts, not fragmented detector output.
 
-Executed validation: `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj --no-restore --filter "FullyQualifiedName~Anomalies"` passed 125 tests, including the two mixed-anomaly fixtures and their unchanged injected-event assertions. `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj --no-restore --filter "FullyQualifiedName~AnomalyScanEndpointTests"` passed three tests, including the bundled synthetic three-hour recording. New unrelated server-load telemetry tests passed as part of the domain suite. No new performance measurements were executed for this metadata/result-validation correction; earlier benchmark results below are not an after-change comparison.
+Executed validation: `dotnet test tests\MetricBreak.Domain.Tests\MetricBreak.Domain.Tests.csproj --no-restore --filter "FullyQualifiedName~Anomalies"` passed 125 tests, including the two mixed-anomaly fixtures and their unchanged injected-event assertions. `dotnet test tests\MetricBreak.Api.Tests\MetricBreak.Api.Tests.csproj --no-restore --filter "FullyQualifiedName~AnomalyScanEndpointTests"` passed three tests, including the bundled synthetic three-hour recording. New unrelated server-load telemetry tests passed as part of the domain suite. The later paired performance comparison is documented below.
 
 ## Reproducible benchmarks
 
@@ -100,3 +100,156 @@ Example on an Intel i7-1165G7, Windows 10.0.26300, .NET SDK 11.0.100 targeting .
 | 3 | 320.40 ms | 16.04 ms | 336.43 ms | 7,484,264 bytes |
 
 These profiling-only measurements are local observations, not a performance guarantee. The separate `--anomaly-scan` mode reports full-scan and per-detector elapsed time, process-wide allocations and finding counts for clean and synthetic anomaly-heavy 5,000-sample, four-channel recordings. Individual detector measurements reuse precomputed cadence and channel profiles; complete-scan measurements include profiling and result construction. It also measures cancellation after the first completed channel. Those synthetic benchmark timings are not a performance guarantee or calibration study.
+
+## Paired 100k x 20 comparison
+
+A local follow-up compared `bdf3f661d845b68389a03390894319aae2a960a5` (before, algorithm 2.3.1) with `3fc9a217b8c76b4ee4d8f25ec2b190ee495ff72c` (after, 2.3.2). The main working tree was clean at the latter revision. Both domain assemblies and the same temporary harness were freshly rebuilt in Release, targeting .NET 10.0.15 with SDK 11.0.100, on Windows 10.0.26300, Intel i7-1165G7 (4 cores, 8 logical processors; `Environment.ProcessorCount` 8). The inherited runtime environment included `DOTNET_gcConcurrent=0`, `DOTNET_GCHeapCount=2`, `DOTNET_GCNoAffinitize=1`, `DOTNET_TC_CallCountThreshold=1000`, `DOTNET_ThreadPool_UnfairSemaphoreSpinLimit=0`, `DOTNET_MULTILEVEL_LOOKUP=0`, `COMPlus_ThreadPool_UsePortableThreadPool=0`, and `COMPLUS_FusionEnableForcedFullClosureWalk=1`.
+
+There were four paired batches per workload, five measured scans per version per batch (20 per version/workload). Each version/workload/batch ran in a separate process, constructed and validated input before timing, warmed up once, and forced full GC before each scan. `Stopwatch` measures the complete scan including profiling, detection, retention and result construction. `GC.GetTotalAllocatedBytes(true)` measures process-wide allocations during each scan; it is not retained memory or peak heap. The reader permits parallel scans and no progress callback was used. Both workloads use 100,000 rows, 20 channels, Balanced defaults, no filters, one-second intervals, and `maximumSuggestions: 1000`. Batch version order was before/after, after/before, before/after, after/before; workload order was heavy/independent, independent/heavy, heavy/independent, independent/heavy. Runs were sequential on a shared machine, not isolated from background load.
+
+The heavy generator reproduces the checked-in `CreatePrimaryReader` mode 2 with 3% seeded missing values. It produced 58,678 findings, matching the documented primary workload. The independent generator was reconstructed from the episode-count test's two missing samples followed by recovery, repeated every 100 samples on every sinusoidal channel: 20,000 distinct dropout episodes. The earlier temporary harness is unavailable, so its independent workload, and exact equivalence to its heavy workload beyond the available evidence, cannot be verified. Earlier single-run medians supplied for context were heavy 1,372.7/1,566.1 ms and independent 1,663.1/1,908.8 ms; they must not be treated as directly comparable to this reconstruction. Unlike the checked-in primary benchmark, this harness does not run a peak-heap sampler.
+
+### Results
+
+The table lists the five elapsed times in run order, and the median allocation for each batch in bytes. B = before, A = after. Each row represents a paired batch; all scans within a workload had identical detected/eligible/returned/omitted counts: heavy **58,678/58,678/1,000/57,678**; independent **20,000/20,000/1,000/19,000**.
+
+| Workload | Batch | Order | B elapsed ms | A elapsed ms | Median allocated B / A (bytes) |
+|---|---:|---|---|---|---:|
+| Heavy | 1 | B/A | 1375.370, 1358.877, 1405.751, 1462.515, 1426.763 | 1326.250, 1284.542, 1306.407, 1312.891, 1249.226 | 166664096 / 166779992 |
+| Heavy | 2 | A/B | 1344.687, 1317.707, 1374.561, 1324.213, 1305.367 | 1413.016, 1365.918, 1371.344, 1358.380, 1322.575 | 166665504 / 166733168 |
+| Heavy | 3 | B/A | 1411.711, 1396.105, 1410.659, 1391.894, 1536.030 | 1425.622, 1466.531, 1413.104, 1349.670, 1380.900 | 166567880 / 166815032 |
+| Heavy | 4 | A/B | 1464.735, 1445.899, 1412.674, 1421.438, 1365.152 | 1332.035, 1513.548, 1446.768, 1467.625, 1482.138 | 166604592 / 166787128 |
+| Independent | 1 | B/A | 1493.134, 1436.756, 1470.685, 1483.287, 1680.700 | 1745.858, 1608.751, 1532.144, 1584.015, 1507.981 | 128140544 / 128195136 |
+| Independent | 2 | A/B | 1520.287, 1596.797, 1481.802, 1404.621, 1425.738 | 1528.915, 1524.062, 1458.126, 1513.032, 1548.345 | 128158512 / 128224984 |
+| Independent | 3 | B/A | 1620.085, 1635.250, 1491.980, 1473.270, 1461.942 | 1555.540, 1441.695, 1464.209, 1466.022, 1439.883 | 128172328 / 128228040 |
+| Independent | 4 | A/B | 1580.695, 1596.199, 1536.948, 1555.453, 1510.725 | 1715.116, 1572.357, 1522.011, 1502.750, 1528.973 | 128134144 / 128200016 |
+
+Per-batch allocation ranges, B / A, in bytes:
+
+| Workload | Batch | B range | A range |
+|---|---:|---:|---:|
+| Heavy | 1 | 166609088–166747584 | 166693208–166830344 |
+| Heavy | 2 | 166511592–166724080 | 166620288–166798440 |
+| Heavy | 3 | 166538056–166612624 | 166763320–166847544 |
+| Heavy | 4 | 166573232–166717288 | 166638432–166817072 |
+| Independent | 1 | 128040152–128242776 | 128066584–128314288 |
+| Independent | 2 | 128105448–128231128 | 128065672–128320568 |
+| Independent | 3 | 128081064–128269024 | 128067552–128270864 |
+| Independent | 4 | 127985944–128137272 | 128100320–128324512 |
+
+Aggregate medians pool all 20 scans per cell; standard deviation is the sample standard deviation, not an estimate of batch-to-batch uncertainty. Allocations report the median and full observed range in bytes.
+
+| Workload / version | Median ms | Mean ms | SD ms | Range ms | Median allocated bytes | Allocation range bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Heavy B | 1400.928 | 1397.605 | 55.718 | 1305.367–1536.030 | 166610856 | 166511592–166747584 |
+| Heavy A | 1368.631 | 1379.424 | 71.977 | 1249.226–1513.548 | 166778120 | 166620288–166847544 |
+| Independent B | 1501.930 | 1522.818 | 75.188 | 1404.621–1680.700 | 128137208 | 127985944–128269024 |
+| Independent A | 1526.488 | 1537.989 | 80.333 | 1439.883–1745.858 | 128218668 | 128065672–128324512 |
+
+Pooled median changes were **−2.31% heavy** and **+1.64% independent**; allocation medians increased 0.100% and 0.064%, respectively. Heavy batch median differences (A minus B) were −99.344, +41.705, +2.445 and +46.187 ms; independent differences were +100.728, +42.260, −27.771 and −26.480 ms. These are not independent scan pairs, and the four process-level pairs are too few to establish a confidence interval or exclude a smaller regression. GC counts during measured heavy scans varied between 1 and 9 Gen 0, 0 and 2 Gen 1, and 0 Gen 2; independent scans showed 1 or 2 Gen 0, 0 or 1 Gen 1, and 0 Gen 2.
+
+**Acceptance:** the 4,000 ms median budget is met for both versions and workloads; every observed scan was below it. The previously reported roughly 14–15% slowdown was not reproduced in these pooled results, but this does not prove that a material regression is absent: the reconstructed independent workload differs in unknown ways and the batch differences are noisy. Regression acceptance therefore remains **inconclusive**, separate from the budget pass. No persistent slowdown of the earlier magnitude was established, so conditional CPU profiling was not undertaken; no source-level cause is claimed. These synthetic measurements do not establish production performance.
+
+### Reproduction of this comparison
+
+From the repository root in PowerShell, create detached worktrees and save the two files below at the indicated paths. The temporary harness was removed after measurement; its SHA-256 was `2860186C18D0E225D4D6B029DC5BAADB8C63300D961AB835C2230920DDCB47F7` (file encoding and line endings affect this hash). Use an otherwise idle machine and record runtime settings; they influence the results.
+
+```powershell
+git worktree add --detach artifacts\anomaly-perf-session\before bdf3f661d845b68389a03390894319aae2a960a5
+git worktree add --detach artifacts\anomaly-perf-session\after 3fc9a217b8c76b4ee4d8f25ec2b190ee495ff72c
+# Save Harness.cs below once in artifacts\anomaly-perf-session\.
+# Save PerfSession.csproj below in benchmarks\PerfSession\ within EACH worktree.
+dotnet build artifacts\anomaly-perf-session\before\benchmarks\PerfSession\PerfSession.csproj -c Release -t:Rebuild --nologo
+dotnet build artifacts\anomaly-perf-session\after\benchmarks\PerfSession\PerfSession.csproj -c Release -t:Rebuild --nologo
+foreach ($batch in 1..4) {
+    $versions = if ($batch % 2 -eq 1) { @('before','after') } else { @('after','before') }
+    $workloads = if ($batch % 2 -eq 1) { @('heavy','independent') } else { @('independent','heavy') }
+    foreach ($workload in $workloads) {
+        foreach ($version in $versions) {
+            Write-Host "batch=$batch version=$version workload=$workload"
+            dotnet "artifacts\anomaly-perf-session\$version\benchmarks\PerfSession\bin\Release\net10.0\PerfSession.dll" $workload
+        }
+    }
+}
+# After retaining results, remove only these two worktrees and the session directory:
+git worktree remove --force artifacts\anomaly-perf-session\before
+git worktree remove --force artifacts\anomaly-perf-session\after
+Remove-Item -Recurse -Force artifacts\anomaly-perf-session
+```
+
+`PerfSession.csproj` (identical in both worktrees):
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MetricBreak.Domain/MetricBreak.Domain.csproj" />
+    <Compile Include="../../../Harness.cs" Link="Program.cs" />
+  </ItemGroup>
+</Project>
+```
+
+`Harness.cs` (CSV columns: workload, iteration, elapsed milliseconds, allocated bytes, detected, eligible, returned, omitted, Gen 0, Gen 1, Gen 2):
+
+```csharp
+using System.Diagnostics;
+using System.Globalization;
+using MetricBreak.Domain.Anomalies;
+using MetricBreak.Domain.Recordings;
+using MetricBreak.Domain.Tests.TestDoubles;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var workload = args[0];
+var channels = Enumerable.Range(1, 20).Select(i => new ChannelDefinition(
+    Guid.Parse($"50000000-0000-0000-0000-{i:D12}"), $"Channel{i:D3}", "unit")).ToArray();
+var random = new Random(1729);
+var index = new ChannelIndex(channels.Select(c => c.Id));
+var samples = new TelemetrySample[100_000];
+for (var sequence = 0; sequence < samples.Length; sequence++)
+{
+    var values = new double?[channels.Length];
+    for (var channel = 0; channel < channels.Length; channel++)
+    {
+        double? value = 100 + channel * 3 + Math.Sin(sequence * 0.013 + channel) * 2;
+        if (workload == "heavy")
+        {
+            if (channel == 0 && sequence is >= 20_000 and < 20_030) value = 500;
+            if (channel == 1 && sequence >= 55_000) value += 40;
+            if (channel == 2 && sequence is >= 70_000 and < 70_060) value = 250;
+            if (channel == 3 && sequence is 10_000 or 40_000 or 80_000) value += 300;
+            if (random.NextDouble() < 0.03) value = null;
+        }
+        else if (workload == "independent")
+        {
+            if (sequence % 100 < 2) value = null;
+        }
+        else throw new ArgumentException("Unknown workload");
+        values[channel] = value;
+    }
+    samples[sequence] = new TelemetrySample(sequence, new TelemetryTimestamp(sequence * 1_000_000_000L), index, values);
+}
+var reader = new InMemoryTelemetryReader(Guid.Parse("40000000-0000-0000-0000-000000000001"), samples);
+var scanner = new AnomalyScanner();
+var options = new AnomalyScanOptions(maximumSuggestions: 1000);
+_ = scanner.Scan(reader, channels, options);
+for (var iteration = 1; iteration <= 5; iteration++)
+{
+    GC.Collect();
+    GC.WaitForPendingFinalizers();
+    GC.Collect();
+    var gen0 = GC.CollectionCount(0);
+    var gen1 = GC.CollectionCount(1);
+    var gen2 = GC.CollectionCount(2);
+    var allocated = GC.GetTotalAllocatedBytes(precise: true);
+    var start = Stopwatch.GetTimestamp();
+    var result = scanner.Scan(reader, channels, options);
+    var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    allocated = GC.GetTotalAllocatedBytes(precise: true) - allocated;
+    Console.WriteLine($"{workload},{iteration},{elapsed:F3},{allocated},{result.DetectedSuggestionCount},{result.TotalSuggestionCount},{result.Suggestions.Count},{result.OmittedSuggestionCount},{GC.CollectionCount(0)-gen0},{GC.CollectionCount(1)-gen1},{GC.CollectionCount(2)-gen2}");
+}
+```
