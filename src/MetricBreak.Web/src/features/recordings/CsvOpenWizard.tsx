@@ -443,7 +443,7 @@ export function CsvOpenWizard({
           <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
             <Typography variant="body2" color="text.secondary">
               {guide
-                ? "Select Pressure and Rate. Pressure holds at 100, then steps to 200. Rate stays at 10."
+                ? "Select Treating pressure, Slurry rate, and Active pumps. During the simulated pump trip, all three fall."
                 : "Select the channels to display."}
               {created
                 ? ` This file has ${created.sampleCount.toLocaleString()} samples and ${channels.length} channels.`
@@ -464,7 +464,7 @@ export function CsvOpenWizard({
           <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
             <Typography variant="body2" color="text.secondary">
               {guide
-                ? "Add a breakpoint on Pressure, operator >, threshold 150. Run will stop where pressure steps from 100 to 200. You can also add it after setup."
+                ? "Add a breakpoint on Slurry rate with the Less Than operator and a threshold of 50 barrels per minute. You can also add it after setup."
                 : "Add breakpoints if playback should stop on a value, a change, or missing data. This step can be skipped."}
             </Typography>
             <Box sx={{ height: 340, overflow: "auto" }}>
@@ -489,12 +489,12 @@ export function CsvOpenWizard({
           <Stack spacing={1.5}>
             {guide && breakpointCount > 0 && (
               <Typography variant="body2" color="text.secondary">
-                Choose Run. It jumps to the first sample where Pressure is above 150. Then bookmark the stop and save the investigation.
+                Choose Run to jump to the first sample where slurry rate falls below 50 barrels per minute. Then bookmark the stop and save the investigation.
               </Typography>
             )}
             {guide && breakpointCount === 0 && (
               <Typography variant="body2" color="text.secondary">
-                Go back and add Pressure &gt; 150, or add it later with Add breakpoint. Then use Find next hit to find the hit.
+                Go back and add Slurry rate &lt; 50, or add it later with Add breakpoint. Then choose Find next hit.
               </Typography>
             )}
             <Typography variant="body2" color="text.secondary">

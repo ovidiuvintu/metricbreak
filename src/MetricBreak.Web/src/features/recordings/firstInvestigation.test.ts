@@ -29,14 +29,14 @@ describe("firstInvestigationStep", () => {
     expect(firstInvestigationStep(ready)).toBe("done");
   });
 
-  it("builds the sample breakpoint on Pressure", () => {
+  it("builds the sample breakpoint on Slurry rate", () => {
     expect(firstInvestigationBreakpointRequest([
       { channelId: "rate", name: "Rate" },
-      { channelId: "pressure", name: "pressure" },
+      { channelId: "slurry", name: "slurry rate" },
     ])).toEqual({
-      channelId: "pressure",
-      operator: "GreaterThan",
-      threshold: 150,
+      channelId: "slurry",
+      operator: "LessThan",
+      threshold: 50,
     });
     expect(firstInvestigationBreakpointRequest([
       { channelId: "rate", name: "Rate" },

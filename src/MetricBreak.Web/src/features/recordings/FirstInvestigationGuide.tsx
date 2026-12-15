@@ -8,15 +8,15 @@ import {
 const copy: Record<FirstInvestigationStep, { title: string; detail: string }> = {
   breakpoint: {
     title: "Add a breakpoint",
-    detail: "Choose Add breakpoint. Leave the type on Value comparison, pick Pressure, set the operator to >, and set the threshold to 150.",
+    detail: "Choose Add breakpoint. Select Slurry rate and set it to stop below 50 barrels per minute.",
   },
   hit: {
     title: "Find the hit",
-    detail: "Pressure > 150 is already set. Choose Find next hit. Pressure stays at 100, then steps to 200, so the run stops on that sample.",
+    detail: "A pump trips during this simulated fracturing stage. Choose Find next hit to stop when slurry rate falls below 50 barrels per minute.",
   },
   bookmark: {
     title: "Bookmark the evidence",
-    detail: "Choose Bookmark hit on the stop notice. That marks the sample where the run stopped.",
+    detail: "Step backward to see the pump count fall from four to three before the rate crosses the threshold. Choose Bookmark hit to preserve the low-rate sample.",
   },
   save: {
     title: "Save the investigation",

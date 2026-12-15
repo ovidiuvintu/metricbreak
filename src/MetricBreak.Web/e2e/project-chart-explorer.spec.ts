@@ -340,7 +340,7 @@ for (const existingName of [null, "sAMPLE PROJECT"]) {
     await page.reload();
     await expect(page.getByText("Current sample: 0")).toBeVisible();
     await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
-    await expect(page.getByRole("switch", { name: /Toggle Pressure/ })).toBeChecked();
+    await expect(page.getByRole("switch", { name: /Toggle Slurry rate/ })).toBeChecked();
     await page.getByRole("button", { name: "Investigations", exact: true }).click();
     await expect(project.getByRole("listitem")).toHaveCount(1);
     const opened = await request.get("/api/projects/open");
@@ -365,6 +365,12 @@ test("uses the active project for the sample", async ({ page }) => {
   const saved = page.waitForResponse(response => response.request().method() === "POST" && /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Try the sample" }).first().click();
   expect((await saved).ok()).toBe(true);
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  await expect(page.getByText(/Breakpoint hit at sample 92/)).toBeVisible();
+  await page.getByRole("button", { name: "Step backward", exact: true }).click();
+  await expect(page.getByText("Current sample: 91")).toBeVisible();
+  await page.getByRole("button", { name: "Bookmark hit", exact: true }).click();
+  await expect(page.getByText("Save the investigation", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Investigations", exact: true }).click();
   await expect(page.getByRole("region", { name: "Existing sample destination", exact: true }).getByRole("listitem")).toHaveCount(1);
   expect(projectCreations).toBe(0);
