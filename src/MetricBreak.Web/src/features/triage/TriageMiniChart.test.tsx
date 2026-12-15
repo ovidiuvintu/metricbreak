@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { TriageMiniChart } from "./TriageMiniChart";
 import type { TriageFile } from "./triageApi";
 
+vi.mock("echarts-for-react", () => ({ default: ({ option }: { option: unknown }) => <pre data-testid="chart">{JSON.stringify(option)}</pre> }));
+
 function createFile(): TriageFile {
   return {
     fileName: "pump.csv",
@@ -51,6 +53,45 @@ function createFile(): TriageFile {
 }
 
 describe("TriageMiniChart tooltip", () => {
+  it("renders sequence-aware preview gaps without losing the endpoints", () => {
+    const file = createFile();
+    file.preview = [
+      { name: "Pressure", values: [1, 2, null, 4], points: [
+        { sequence: 10, value: 1 }, { sequence: 11, value: 2, breakBefore: true },
+        { sequence: 12, value: null }, { sequence: 13, value: 4, breakBefore: true },
+      ] },
+      { name: "Rate", values: [5, null, 7, 8], points: [
+        { sequence: 10, value: 5 }, { sequence: 11, value: null, breakBefore: true },
+        { sequence: 12, value: 7 }, { sequence: 13, value: 8, breakBefore: true },
+      ] },
+    ];
+    render(<TriageMiniChart file={file} onOpen={vi.fn()} />);
+    const option = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
+    expect(option.xAxis.type).toBe("value");
+    expect(option.series[0].data).toEqual([[10, 1], [10.5, null], [11, 2], [12, null], [12.5, null], [13, 4]]);
+    expect(option.series[1].data).toEqual([[10, 5], [10.5, null], [11, null], [12, 7], [12.5, null], [13, 8]]);
+    expect(option.series[0].connectNulls).toBe(false);
+    expect(file.preview[0].points).toHaveLength(4);
+  });
+
+  it("renders legacy values without point metadata", () => {
+    const file = createFile();
+    file.preview = [{ name: "Pressure", values: [1, null, 3] }];
+    render(<TriageMiniChart file={file} onOpen={vi.fn()} />);
+    const option = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
+    expect(option.series[0].data).toEqual([[0, 1], [1, null], [2, 3]]);
+  });
+
+  it("renders older points without boundary flags", () => {
+    const file = createFile();
+    file.preview = [{ name: "Pressure", values: [1, null, 2], points: [
+      { sequence: 10, value: 1 }, { sequence: 11, value: null }, { sequence: 11, value: 2 },
+    ] }];
+    render(<TriageMiniChart file={file} onOpen={vi.fn()} />);
+    const option = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
+    expect(option.series[0].data).toEqual([[10, 1], [11, null], [11, 2]]);
+  });
+
   it("lists each rule and whether it was violated", async () => {
     const user = userEvent.setup();
     render(

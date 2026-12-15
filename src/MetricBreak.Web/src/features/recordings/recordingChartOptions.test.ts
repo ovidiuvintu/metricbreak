@@ -3,6 +3,14 @@ import { createChartTheme } from "../../theme/chartTheme";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import { TIMELINE_EVENTS_SERIES_ID } from "./chartTimelineMarks";
 import { buildFirstSeriesMarkLine, buildRecordingChartOption } from "./recordingChartOptions";
+import type { ChartSamplingGap } from "./chartSamplingGaps";
+
+function gap(beforeSequence: number, afterSequence: number): ChartSamplingGap {
+  return { classification: "RecordingGap", beforeSequence, afterSequence,
+    previousTimestampNanoseconds: "1000000000", nextTimestampNanoseconds: "32000000000",
+    observedIntervalNanoseconds: "31000000000", expectedIntervalNanoseconds: "1000000000",
+    estimatedExcessIntervalNanoseconds: "30000000000" };
+}
 
 const bookmark: InvestigationBookmark = {
   bookmarkId: "bookmark",
@@ -101,6 +109,29 @@ describe("recording chart options", () => {
     expect(eventMarker?.yAxisIndex).toBe(0);
   });
 
+  it.each([false, true])("breaks numeric traces and marks timestamp gaps in every plot (stacked: %s)", (stackedByUnit) => {
+    const plotSamples = Array.from({ length: 30 }, (_, sequence) => ({
+      sequence,
+      timestampNanoseconds: String((sequence + (sequence >= 15 ? 30 : 0)) * 1000000000),
+      channels: { pressure: sequence + 100, rate: sequence + 20 },
+    }));
+    const { option } = buildRecordingChartOption({
+      channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }, { channelId: "rate", name: "Rate", unit: "bpm" }],
+      plotSamples, selectedChannelIds: ["pressure", "rate"], rightAxisSet: new Set(), hasRightAxis: false,
+      chartTheme: createChartTheme("light"), currentSequence: 15, showCursor: true, cursorHovered: false,
+      previewSequence: null, plotPageStart: 0, plotPageEnd: 30, paletteMode: "light",
+      investigationBookmarks: [], timelineEvents: [], stackedByUnit, samplingGaps: [gap(14, 15)],
+    });
+    const gapArea = [[{
+      xAxis: 14.25, itemStyle: { borderWidth: 2 }, label: { show: true, formatter: "Recording gap: 31s" },
+    }, { xAxis: 14.75 }]];
+    expect(option.series[0]).toMatchObject({ connectNulls: false, markLine: { data: [{ xAxis: 15 }] },
+      markArea: { data: gapArea },
+      data: expect.arrayContaining([[14.5, null], [15, 115]]) });
+    expect(option.series[1]).toMatchObject({ data: expect.arrayContaining([[14.5, null]]) });
+    if (stackedByUnit) expect(option.series[1]).toMatchObject({ markArea: { data: gapArea } });
+  });
+
   it("stacks channels by trimmed case-insensitive units and routes each series to its group", () => {
     const channels = [
       { channelId: "pressure", name: "Pressure", unit: " psi " },
@@ -178,6 +209,49 @@ describe("recording chart options", () => {
       { id: "unknown1", xAxisIndex: 1, yAxisIndex: 1 },
       { id: "unknown2", xAxisIndex: 2, yAxisIndex: 2 },
     ]);
+  });
+
+  it.each(["Unix", "Elapsed"] as const)("preserves sequence coordinates regardless of %s timestamp origin", (origin) => {
+    const epoch = origin === "Unix" ? BigInt(Date.parse("2026-11-22T09:59:58Z")) * 1_000_000n : 0n;
+    const plotSamples = [0n, 1_000_000_000n, 62_000_000_000n].map((offset, index) => ({
+      sequence: 100 + index, timestampNanoseconds: String(epoch + offset), channels: { pressure: 100 + index },
+    }));
+    const { option } = buildRecordingChartOption({
+      channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }],
+      plotSamples, selectedChannelIds: ["pressure"], rightAxisSet: new Set(), hasRightAxis: false,
+      chartTheme: createChartTheme("light"), currentSequence: 101, showCursor: true, cursorHovered: false,
+      previewSequence: null, plotPageStart: 100, plotPageEnd: 103, paletteMode: "light",
+      investigationBookmarks: [bookmark], timelineEvents: [{ sampleSequence: 102, name: "Resume", description: null }],
+      samplingGaps: [gap(101, 102)],
+    });
+    expect(option.xAxis).toMatchObject({ type: "value", name: "Sequence", min: 100, max: 102 });
+    expect(option.series[0]).toMatchObject({
+      data: [[100, 100], [101, 101], [101.5, null], [102, 102]],
+      markArea: { data: [[{ xAxis: 101.25 }, { xAxis: 101.75 }]] },
+      markLine: { data: [{ xAxis: 101 }, { xAxis: 102, bookmarkSequence: 102 }] },
+    });
+    expect(option.series[1]).toMatchObject({ data: [{ value: [102, expect.any(Number)], sampleSequence: 102 }] });
+  });
+
+  it.each(["light", "dark"] as const)("keeps channel dropouts separate from shared gaps in %s mode", (paletteMode) => {
+    const plotSamples = [10, null, 20, 30].map((pressure, sequence) => ({
+      sequence, timestampNanoseconds: String(sequence === 0 ? 0 : sequence === 1 ? 0 : sequence * 1000000000),
+      channels: { pressure, rate: sequence + 2 },
+    }));
+    const input = {
+      channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }, { channelId: "rate", name: "Rate", unit: "bpm" }],
+      plotSamples, selectedChannelIds: ["pressure", "rate"], rightAxisSet: new Set<string>(), hasRightAxis: false,
+      chartTheme: createChartTheme(paletteMode), currentSequence: 1, showCursor: true, cursorHovered: false,
+      previewSequence: null, plotPageStart: 0, plotPageEnd: 4, paletteMode, investigationBookmarks: [], timelineEvents: [],
+    };
+    const continuous = buildRecordingChartOption(input).option;
+    expect(continuous.series[0]).toMatchObject({ connectNulls: false, data: [[0, 10], [1, null], [2, 20], [3, 30]], markArea: { data: [] } });
+    expect(continuous.series[1]).toMatchObject({ data: [[0, 2], [1, 3], [2, 4], [3, 5]] });
+    const discontinuous = buildRecordingChartOption({ ...input, samplingGaps: [gap(2, 3)] }).option;
+    expect(discontinuous.series[0]).toMatchObject({ data: [[0, 10], [1, null], [2, 20], [2.5, null], [3, 30]] });
+    expect(discontinuous.series[1]).toMatchObject({ data: [[0, 2], [1, 3], [2, 4], [2.5, null], [3, 5]] });
+    expect(discontinuous.series).toHaveLength(2);
+    expect(plotSamples[1].channels.pressure).toBeNull();
   });
 
   it("clips the replay cursor to the zoom viewport while keeping visible bookmarks", () => {

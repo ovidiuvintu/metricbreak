@@ -3,6 +3,7 @@ import type { SampleRangeItem } from "./sampleTypes";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import { AXIS_RANGE_MIN_SCALE, isNumericChartChannel, numericPlotValue } from "./chartAxisAssignment";
 import { sequenceInZoomedViewport } from "./chartDataZoom";
+import { recordingSeriesPoints, formatGapDuration, type ChartSamplingGap } from "./chartSamplingGaps";
 import {
   buildTimelineEventScatterSeries,
   timelineEventMarkerY,
@@ -35,7 +36,7 @@ export function buildFirstSeriesMarkLine(params: {
   bookmarks: InvestigationBookmark[];
   visibleMin?: number;
   visibleMax?: number;
-}): ChartMarkLine | undefined {
+  }): ChartMarkLine | undefined {
   const bookmarkColor = params.paletteMode === "dark" ? "#C792EA" : "#6D28D9";
   const data: Array<Record<string, unknown>> = [];
   const zoomClips =
@@ -507,20 +508,20 @@ interface RecordingChartOptionInput {
   investigationBookmarks: InvestigationBookmark[];
   timelineEvents: ChartTimelineEntry[];
   stackedByUnit?: boolean;
+  samplingGaps?: ChartSamplingGap[];
 }
 
 export function buildRecordingChartOption({
   channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
   chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
   plotPageStart, plotPageEnd, paletteMode, investigationBookmarks, timelineEvents,
-  stackedByUnit = false,
+  stackedByUnit = false, samplingGaps = [],
 }: RecordingChartOptionInput) {
   const pageStart = plotPageStart;
   const pageEnd = plotPageEnd;
   const samples = plotSamples;
   const selectedIds = new Set(selectedChannelIds);
   const lineWidth = getLineWidth(samples.length);
-
   const plotCandidates = channels
     .map((channel, channelIndex) => ({
       channel,
@@ -576,6 +577,9 @@ export function buildRecordingChartOption({
         lineWidth,
       );
       const legendName = formatChannelSeriesLabel(channel, yAxisIndex === 1, false);
+      const points = recordingSeriesPoints(samples.map(sample => ({
+        sequence: sample.sequence, value: numericPlotValue(sample, channel.channelId),
+      })), samplingGaps);
 
       const config = {
         id: channel.channelId,
@@ -618,13 +622,7 @@ export function buildRecordingChartOption({
           show: false,
         },
 
-        data: samples.map(
-          (sample) =>
-            [
-              sample.sequence,
-              numericPlotValue(sample, channel.channelId),
-            ] as [number, number | null],
-        ),
+        data: points,
       };
 
       const meta: PlottedSeriesMeta = {
@@ -730,7 +728,25 @@ export function buildRecordingChartOption({
 
   const noDataWindows = findNoDataWindows(samples, series.map((item) => item.id));
   const darkChart = paletteMode === "dark";
-  const noDataArea = noDataWindows.length === 0 ? undefined : {
+  let lastLabel = Number.NEGATIVE_INFINITY;
+  const gapAreas = samplingGaps.map(gap => {
+    const first = pageStart;
+    const last = Math.max(pageStart + 1, pageEnd - 1);
+    const middle = Math.max(first + 0.25, Math.min(last - 0.25, gap.beforeSequence + 0.5));
+    const showLabel = middle - lastLabel >= Math.max(1, (pageEnd - pageStart) * 0.18);
+    if (showLabel) lastLabel = middle;
+    return [
+      {
+        xAxis: middle - 0.25,
+        itemStyle: { borderWidth: 2, color: darkChart ? "rgba(148,163,184,0.22)" : "rgba(100,116,139,0.16)",
+          borderColor: darkChart ? "#94A3B8" : "#64748B", borderType: "dashed" as const },
+        label: { show: showLabel, formatter: gap.classification === "BackwardTimestamp"
+          ? "Backward timestamp" : `Recording gap: ${formatGapDuration(gap.observedIntervalNanoseconds)}` },
+      },
+      { xAxis: middle + 0.25 },
+    ];
+  });
+  const noDataArea = noDataWindows.length === 0 && gapAreas.length === 0 ? undefined : {
     silent: true,
     animation: false,
     z: 3,
@@ -750,21 +766,26 @@ export function buildRecordingChartOption({
       borderRadius: 2,
       formatter: "No Data",
     },
-    data: noDataWindows.map(({ start, end }) => {
+    data: [...noDataWindows.map(({ start, end }) => {
       const [left, right] = noDataAxisSpan(start, end, pageStart, pageEnd);
       const label = noDataLabelFits(start, end, pageStart, pageEnd)
         ? undefined
         : { show: false };
       return [{ xAxis: left, label }, { xAxis: right }];
-    }),
+    }), ...gapAreas],
   };
 
-  const chartSeries = series.map((item, index) =>
-    index === 0
-      ? { ...item, ...(seriesMarkLine ? { markLine: seriesMarkLine } : {}),
-          ...(noDataArea ? { markArea: noDataArea } : {}) }
-      : item,
-  );
+  const markedGroups = new Set<number>();
+  const chartSeries = series.map((item, index) => {
+    const group = stackedByUnit ? item.yAxisIndex : 0;
+    const markGroup = !markedGroups.has(group);
+    markedGroups.add(group);
+    return {
+      ...item,
+      ...(index === 0 && seriesMarkLine ? { markLine: seriesMarkLine } : {}),
+      markArea: markGroup && noDataArea ? noDataArea : { data: [] },
+    };
+  });
 
   const primaryYAxisIndex: 0 | 1 =
     builtSeries.some((item) => item.meta.yAxisIndex === 0) ? 0 : 1;

@@ -488,6 +488,51 @@ public sealed class InvestigationBookmarkEndpointTests
     }
 
     [Fact]
+    public async Task ExportWorkbook_BreaksChartsAtRecordingBoundaries()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var rows = Enumerable.Range(0, 30).Select(index =>
+                $"{DateTimeOffset.UnixEpoch.AddSeconds(index + (index >= 15 ? 10 : 0)):O},{index}");
+            var (projectId, investigationId) = await ExportInvestigationAsync(client, rootPath,
+                "Timestamp,Pressure\n" + string.Join("\n", rows));
+            using var created = await client.PostAsJsonAsync(
+                $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
+                new { sampleSequence = 15, timestampNanoseconds = 25_000_000_000L, title = "Gap", chart = new { windowStart = 0, windowCount = 30, channelNames = new[] { "Pressure" } } });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var response = await client.GetAsync($"/api/investigations/{investigationId}/bookmarks.xlsx?projectId={projectId}");
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            using var workbook = new XLWorkbook(new MemoryStream(bytes));
+            var sheet = workbook.Worksheet("Gap");
+            Assert.Equal(14, sheet.Cell(21, 1).GetDouble());
+            Assert.True(sheet.Cell(22, 1).IsEmpty());
+            Assert.True(sheet.Cell(22, 4).IsEmpty());
+            Assert.Equal(15, sheet.Cell(23, 1).GetDouble());
+            Assert.Equal(15, sheet.Cell(23, 4).GetDouble());
+            Assert.True(sheet.Row(23).Style.Font.Bold);
+            using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+            var formulas = ChartFormulas(package, "Gap");
+            Assert.Contains(formulas, formula => formula.Contains("$D$7:$D$37", StringComparison.Ordinal));
+            Assert.Equal(Chart.DisplayBlanksAsValues.Gap,
+                package.WorkbookPart!.WorksheetParts.Single().DrawingsPart!.ChartParts.Single().ChartSpace!
+                    .Descendants<Chart.DisplayBlanksAs>().Single().Val!.Value);
+            using var report = await client.GetAsync($"/api/investigations/{investigationId}/report.html?projectId={projectId}");
+            report.EnsureSuccessStatusCode();
+            var html = await report.Content.ReadAsStringAsync();
+            var paths = System.Text.RegularExpressions.Regex.Matches(html, "<path d=\"([^\"]*)\" fill=\"none\" stroke=\"#[0-9a-fA-F]+\" stroke-width=\"2\"");
+            Assert.Contains(paths.Cast<System.Text.RegularExpressions.Match>(), match => match.Groups[1].Value.Count(ch => ch == 'M') > 1);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
+    [Fact]
     public async Task ExportHtml_EmbedsHitChartAndEscapesInvestigationNotes()
     {
         using var factory = new MetricBreakApiFactory();

@@ -18,7 +18,8 @@ internal sealed record BookmarkChartRequest(
     int BookmarkRow,
     int CategoryColumn,
     int AnchorColumn,
-    IReadOnlyList<BookmarkChartSeries> Series);
+    IReadOnlyList<BookmarkChartSeries> Series,
+    long LastSequence);
 
 /// <summary>
 /// Adds a line chart beside each bookmark table. ClosedXML writes the
@@ -134,8 +135,7 @@ internal static class BookmarkWorkbookCharts
         if (right.Length > 0)
             plot.Append(ScatterChart(chart, right, xAxisId: 1U, yAxisId: 4U, ref nextIndex));
 
-        var pointCount = Math.Max(1, chart.LastDataRow - chart.FirstDataRow + 1);
-        plot.Append(HorizontalAxis(1U, 2U, pointCount));
+        plot.Append(HorizontalAxis(1U, 2U, chart.LastSequence));
         plot.Append(ValueAxis(2U, 1U, right: false));
         if (right.Length > 0)
             plot.Append(ValueAxis(4U, 1U, right: true));
@@ -223,9 +223,9 @@ internal static class BookmarkWorkbookCharts
         return new C.Layout(manual);
     }
 
-    private static C.ValueAxis HorizontalAxis(uint id, uint crosses, int pointCount)
+    private static C.ValueAxis HorizontalAxis(uint id, uint crosses, long lastSequence)
     {
-        var lastSample = Math.Max(1, pointCount - 1);
+        var lastSample = Math.Max(1, lastSequence);
         var step = NiceStep(lastSample);
         var axisMax = Math.Ceiling(lastSample / step) * step;
         return new C.ValueAxis(
@@ -247,7 +247,7 @@ internal static class BookmarkWorkbookCharts
     }
 
     /// <summary>A 1-2-5 step so the sample axis lands on round numbers.</summary>
-    private static double NiceStep(int lastSample)
+    private static double NiceStep(long lastSample)
     {
         var rough = Math.Max(1d, lastSample / 6d);
         var magnitude = Math.Pow(10, Math.Floor(Math.Log10(rough)));

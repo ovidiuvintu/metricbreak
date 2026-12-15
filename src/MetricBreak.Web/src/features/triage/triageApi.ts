@@ -63,6 +63,7 @@ export interface TriageRuleResult {
 export interface TriagePreviewSeries {
   name: string;
   values: Array<number | null>;
+  points?: Array<{ sequence: number; value: number | null; breakBefore?: boolean }> | null;
 }
 
 export interface TriageFile {

@@ -325,19 +325,49 @@ public sealed class CsvCatalogScanner
             return [];
 
         var pointCount = (int)Math.Min(PreviewPointCount, sampleCount);
+        var sequences = new SortedSet<long>();
+        for (var point = 0; point < pointCount; point++)
+            sequences.Add(pointCount == 1 ? 0 : (long)Math.Round(point * (sampleCount - 1) / (double)(pointCount - 1)));
+        var boundaries = imported.Continuity.Discontinuities;
+        foreach (var boundary in boundaries)
+        {
+            sequences.Add(boundary.PreviousSequence);
+            sequences.Add(boundary.NextSequence);
+        }
+
+        // Preserve missing runs even when uniform sampling would skip them.
+        var previousMissing = new bool[channels.Count];
+        for (long sequence = 0; sequence < sampleCount; sequence++)
+        {
+            var sample = imported.Reader.Read(sequence);
+            for (var channel = 0; channel < channels.Count; channel++)
+            {
+                var value = sample.GetValue(channels[channel].Id);
+                var missing = value is null || !double.IsFinite(value.Value);
+                if (sequence > 0 && missing != previousMissing[channel])
+                {
+                    sequences.Add(sequence - 1);
+                    sequences.Add(sequence);
+                }
+                previousMissing[channel] = missing;
+            }
+        }
+
+        var boundarySequences = boundaries.Select(boundary => boundary.NextSequence).ToHashSet();
         var series = new CsvCatalogPreviewSeries[channels.Count];
         for (var channelIndex = 0; channelIndex < channels.Count; channelIndex++)
         {
-            var values = new double?[pointCount];
-            for (var point = 0; point < pointCount; point++)
+            var points = new List<CsvCatalogPreviewPoint>();
+            foreach (var sequence in sequences)
             {
-                var sequence = pointCount == 1
-                    ? 0
-                    : (long)Math.Round(point * (sampleCount - 1) / (double)(pointCount - 1));
-                values[point] = imported.Reader.Read(sequence).GetValue(channels[channelIndex].Id);
+                var value = imported.Reader.Read(sequence).GetValue(channels[channelIndex].Id);
+                points.Add(new CsvCatalogPreviewPoint(sequence, value is double number && double.IsFinite(number) ? number : null,
+                    boundarySequences.Contains(sequence)));
             }
-
-            series[channelIndex] = new CsvCatalogPreviewSeries(channels[channelIndex].Name, values);
+            series[channelIndex] = new CsvCatalogPreviewSeries(channels[channelIndex].Name, points.Select(point => point.Value).ToArray())
+            {
+                Points = points,
+            };
         }
 
         return series;
@@ -419,7 +449,12 @@ public sealed record CsvCatalogFile(
 
 public sealed record CsvCatalogPreviewSeries(
     string Name,
-    IReadOnlyList<double?> Values);
+    IReadOnlyList<double?> Values)
+{
+    public IReadOnlyList<CsvCatalogPreviewPoint>? Points { get; init; }
+}
+
+public sealed record CsvCatalogPreviewPoint(long Sequence, double? Value, bool BreakBefore = false);
 
 public sealed record CsvCatalogChannel(
     string Name,

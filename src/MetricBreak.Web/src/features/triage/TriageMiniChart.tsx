@@ -60,14 +60,17 @@ export function TriageMiniChart({
     animation: false,
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
     tooltip: { trigger: "axis" },
-    xAxis: { type: "category", show: false, data: series[0]?.values.map((_, index) => index) ?? [] },
+    xAxis: { type: "value", show: false },
     yAxis: { type: "value", show: false, scale: true },
     series: series.map((item, index) => ({
       name: item.name,
       type: "line",
       showSymbol: false,
       connectNulls: false,
-      data: item.values,
+      data: item.points ? item.points.flatMap((point, index) =>
+        point.breakBefore && index > 0
+          ? [[point.sequence - 0.5, null], [point.sequence, point.value]]
+          : [[point.sequence, point.value]]) : item.values.map((value, sequence) => [sequence, value]),
       lineStyle: { width: 1.5, color: getSeriesColor(theme.palette.mode, index) },
     })),
   };
