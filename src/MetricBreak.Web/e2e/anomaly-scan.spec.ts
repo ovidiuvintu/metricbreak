@@ -57,6 +57,23 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await expect(finding).toContainText('"confirmationSequence": 319');
   await expect(page.getByText("Current sample: 0")).toBeVisible();
   const scansBeforeNavigation = scanRequests;
+  const chartViewport = () => page.locator('[data-chart-plot="true"]').evaluate(async element => {
+    const path = performance.getEntriesByType("resource").map(entry => entry.name)
+      .find(name => name.includes("/echarts-for-react.js"));
+    if (!path) throw new Error("Loaded chart module not found");
+    const module: typeof import("echarts-for-react") = await import(path);
+    const chartElement = element.querySelector<HTMLElement>(".echarts-for-react");
+    if (!chartElement) throw new Error("Chart element not found");
+    const wrapper = new module.default({ option: {} });
+    wrapper.ele = chartElement;
+    const option = wrapper.getEchartsInstance().getOption();
+    const axis = (option.xAxis as { min: number; max: number }[])[0];
+    const zoom = (option.dataZoom as { start: number; end: number }[])[0];
+    const min = axis.min + (axis.max - axis.min) * zoom.start / 100;
+    const max = axis.min + (axis.max - axis.min) * zoom.end / 100;
+    return { min, max, width: max - min };
+  });
+  const fullViewport = await chartViewport();
   await page.getByRole("button", { name: "Collapse inspector", exact: true }).click();
   await expect(finding).not.toBeVisible();
   await page.getByRole("button", { name: "Expand inspector", exact: true }).click();
@@ -88,8 +105,16 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   const nextResult = await next.json() as { hitBreakpoint: boolean; session: { currentSample: { sequence: number } } };
   expect(nextResult.hitBreakpoint).toBe(true);
   expect(nextResult.session.currentSample.sequence).toBe(307);
-  await finding.getByRole("button", { name: "Go to event location 300" }).click();
+  await finding.getByText("Scale_Inhibitor_Concentration_gpt: persistent Upward change from 0 to 0.15.", { exact: true }).click();
   await expect(page.getByText("Current sample: 300")).toBeVisible();
+  await expect.poll(async () => (await chartViewport()).width).toBeLessThan(fullViewport.width / 2);
+  const focusedViewport = await chartViewport();
+  expect(focusedViewport.min).toBeLessThan(300);
+  expect(focusedViewport.max).toBeGreaterThan(319);
+  await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+  await expect.poll(async () => (await chartViewport()).width).toBeCloseTo(fullViewport.width, 0);
+  await finding.getByRole("button", { name: "Go to event location 300" }).click();
+  await expect.poll(async () => (await chartViewport()).width).toBeCloseTo(focusedViewport.width, 0);
   await page.getByRole("tab", { name: "Channels", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Scale_Inhibitor_Concentration_gpt", exact: true })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Treating_Pressure_psi", exact: true })).toBeChecked();

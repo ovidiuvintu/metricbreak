@@ -90,10 +90,18 @@ describe("AnomalyScanPanel", () => {
     expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined, undefined);
 
     await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
-    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11, "channel-1");
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11, "channel-1", { startSequence: 10, endSequence: 12 });
 
     await user.click(screen.getByText("Details"));
     expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
+    expect(onJumpToSample).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByText("Pressure: AboveBaseline spike; peak 50 psi."));
+    expect(onJumpToSample).toHaveBeenCalledTimes(2);
+    const finding = screen.getByRole("button", { name: "Zoom to Pressure Spike at sample 11" });
+    finding.focus();
+    await user.keyboard("{Enter}");
+    expect(onJumpToSample).toHaveBeenLastCalledWith(11, "channel-1", { startSequence: 10, endSequence: 12 });
+    expect(onJumpToSample).toHaveBeenCalledTimes(3);
   });
 
   it("finds anomalies with Balanced defaults without opening settings or scanning on mount", async () => {
@@ -117,7 +125,7 @@ describe("AnomalyScanPanel", () => {
     render(<AnomalyScanPanel sessionId="session-gap" onJumpToSample={onJumpToSample} />);
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
     await user.click(await screen.findByRole("button", { name: "Go to event location 12" }));
-    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(12, undefined);
+    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(12, undefined, { startSequence: 10, endSequence: 12 });
   });
 
   it("rescans by type and identifies an empty filtered result", async () => {
@@ -144,7 +152,7 @@ describe("AnomalyScanPanel", () => {
     expect(await screen.findByText("No compatible breakpoint condition is available for this finding.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create breakpoint" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
-    expect(onJumpToSample).toHaveBeenCalledWith(11, "channel-1");
+    expect(onJumpToSample).toHaveBeenCalledWith(11, "channel-1", { startSequence: 10, endSequence: 12 });
   });
 
   it("explains step-change evidence and keeps the raw JSON available", async () => {

@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Card,
+  CardActionArea,
   CardContent,
   CircularProgress,
   FormControl,
@@ -18,6 +19,7 @@ import {
 import type { SelectChangeEvent } from "@mui/material/Select";
 import { ApiError } from "../../shared/api/httpClient";
 import type { ChannelMetadata } from "./channelMetadata";
+import type { ChartSequenceRange } from "./chartDataZoom";
 import { replayApi } from "./replayApi";
 import { anomalyBreakpointDraft } from "./anomalyBreakpointDraft";
 import type { BreakpointDialogDraft } from "./BreakpointDialog";
@@ -27,7 +29,7 @@ interface AnomalyScanPanelProps {
   sessionId: string;
   channels?: ChannelMetadata[];
   timestampOrigin?: "Unix" | "Elapsed";
-  onJumpToSample: (sequence: number, channelId?: string) => void;
+  onJumpToSample: (sequence: number, channelId?: string, range?: ChartSequenceRange) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }
 
@@ -143,33 +145,42 @@ function SuggestionCard({
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
-  onJumpToSample: (sequence: number, channelId?: string) => void;
+  onJumpToSample: (sequence: number, channelId?: string, range?: ChartSequenceRange) => void;
   draft: BreakpointDialogDraft | null;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }) {
+  const navigate = () => onJumpToSample(
+    suggestion.triggerSequence,
+    suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined,
+    { startSequence: suggestion.startSequence, endSequence: suggestion.endSequence },
+  );
   return (
     <Card variant="outlined" component="li" sx={{ listStyle: "none" }}>
       <CardContent sx={{ p: 1.25, "&:last-child": { pb: 1.25 } }}>
         <Stack spacing={0.75}>
-          <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-            <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-              {suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
+          <CardActionArea onClick={navigate} aria-label={`Zoom to ${suggestion.channelName ?? "Recording"} ${anomalyTypeLabel(suggestion.type)} at sample ${suggestion.triggerSequence}`}>
+          <Stack spacing={0.75}>
+            <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+              <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
+                {suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+                Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
+              </Typography>
+            </Stack>
+            <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+              {suggestion.summary}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-              Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
+            <Typography variant="caption" color="text.secondary">
+              Confidence {(suggestion.confidence * 100).toFixed(0)}% · Samples {suggestion.startSequence.toLocaleString()}–{suggestion.endSequence.toLocaleString()}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+              {formatTimestamp(suggestion.startTimestampNanoseconds, timestampOrigin)} – {formatTimestamp(suggestion.endTimestampNanoseconds, timestampOrigin)}
             </Typography>
           </Stack>
-          <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-            {suggestion.summary}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            Confidence {(suggestion.confidence * 100).toFixed(0)}% · Samples {suggestion.startSequence.toLocaleString()}–{suggestion.endSequence.toLocaleString()}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-            {formatTimestamp(suggestion.startTimestampNanoseconds, timestampOrigin)} – {formatTimestamp(suggestion.endTimestampNanoseconds, timestampOrigin)}
-          </Typography>
+          </CardActionArea>
           <Box>
-            <Button size="small" onClick={() => onJumpToSample(suggestion.triggerSequence, suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined)}>
+            <Button size="small" onClick={navigate}>
               Go to event location {suggestion.triggerSequence.toLocaleString()}
             </Button>
           </Box>

@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import type { InvestigationUiState } from "../investigations/investigationTypes";
 import type { ChartViewportReader } from "./RecordingChart";
+import type { ChartSequenceRange } from "./chartDataZoom";
 
 export function useRecordingChartViewport() {
   const [viewportFocusRequestId, setViewportFocusRequestId] = useState(0);
   const [viewportFocusSequence, setViewportFocusSequence] = useState<number | null>(null);
+  const [viewportFocusRange, setViewportFocusRange] = useState<ChartSequenceRange | null>(null);
   const [restoreChartViewportRequestId, setRestoreChartViewportRequestId] =
     useState(0);
   const [restoreChartViewport, setRestoreChartViewport] =
@@ -19,8 +21,9 @@ export function useRecordingChartViewport() {
   const retainViewport = useCallback((viewport: InvestigationUiState["chartViewport"]) => {
     retainedChartViewportRef.current = viewport ?? null;
   }, []);
-  const focusViewport = (sequence: number) => {
+  const focusViewport = (sequence: number, range?: ChartSequenceRange) => {
     setViewportFocusSequence(sequence);
+    setViewportFocusRange(range ?? null);
     setViewportFocusRequestId((value) => value + 1);
   };
   const restoreViewport = (viewport: InvestigationUiState["chartViewport"]) => {
@@ -40,7 +43,7 @@ export function useRecordingChartViewport() {
   );
 
   return {
-    viewportFocusRequestId, viewportFocusSequence, restoreChartViewportRequestId,
+    viewportFocusRequestId, viewportFocusSequence, viewportFocusRange, restoreChartViewportRequestId,
     restoreChartViewport, focusViewport, restoreViewport, readViewport,
     retainViewport, registerChartViewportReader,
   };
