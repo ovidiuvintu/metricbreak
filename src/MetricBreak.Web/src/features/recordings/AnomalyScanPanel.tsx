@@ -165,20 +165,24 @@ function SuggestionCard({
     <Card variant="outlined" component="li" sx={{ listStyle: "none" }}>
       <CardContent sx={{ p: 1.25, "&:last-child": { pb: 1.25 } }}>
         <Stack spacing={0.75}>
-          <CardActionArea onClick={navigate} aria-label={`Zoom to ${suggestion.channelName ?? "Recording"} ${anomalyTypeLabel(suggestion.type)} at sample ${suggestion.triggerSequence}`}>
+          <CardActionArea onClick={navigate} aria-label={`Zoom to ${groupedAcrossChannels && suggestion.type === "Flatline" ? "possible recording-wide freeze" : groupedAcrossChannels ? "all channels" : suggestion.channelName ?? "Recording"} ${anomalyTypeLabel(suggestion.type)} at sample ${suggestion.triggerSequence}`}>
           <Stack spacing={0.75}>
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
               <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-                {groupedAcrossChannels ? "All channels" : suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
+                {groupedAcrossChannels && suggestion.type === "Flatline"
+                  ? "Possible recording-wide freeze"
+                  : groupedAcrossChannels ? "All channels" : suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
                 Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
               </Typography>
             </Stack>
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-              {groupedAcrossChannels
+              {groupedAcrossChannels && suggestion.type === "Dropout"
                 ? `All ${groupedChannelNames.length} numeric channels have ${suggestion.endSequence - suggestion.startSequence + 1} consecutive missing or invalid samples.`
-                : suggestion.summary}
+                : groupedAcrossChannels && suggestion.type === "Flatline"
+                  ? `All ${groupedChannelNames.length} numeric channels were unusually stable over ${suggestion.endSequence - suggestion.startSequence + 1} samples. This may indicate a recording-wide freeze, but steady process conditions can also cause this.`
+                  : suggestion.summary}
             </Typography>
             <Typography variant="caption" color="text.secondary">
               Confidence {(suggestion.confidence * 100).toFixed(0)}% · Samples {suggestion.startSequence.toLocaleString()}–{suggestion.endSequence.toLocaleString()}
@@ -233,14 +237,15 @@ function SuggestionCard({
   );
 }
 
-function groupSynchronizedDropouts(
+function groupSynchronizedFindings(
   suggestions: AnomalySuggestion[],
   numericChannelsAnalyzed: number,
 ): { suggestion: AnomalySuggestion; channelNames: string[] | null }[] {
   const groups = new Map<string, AnomalySuggestion[]>();
   for (const suggestion of suggestions) {
-    if (suggestion.type !== "Dropout" || suggestion.scope !== "Channel" || !suggestion.channelId) continue;
-    const key = `${suggestion.startSequence}:${suggestion.endSequence}`;
+    if ((suggestion.type !== "Dropout" && suggestion.type !== "Flatline") ||
+        suggestion.scope !== "Channel" || !suggestion.channelId) continue;
+    const key = `${suggestion.type}:${suggestion.startSequence}:${suggestion.endSequence}`;
     const group = groups.get(key);
     if (group) group.push(suggestion);
     else groups.set(key, [suggestion]);
@@ -259,8 +264,8 @@ function groupSynchronizedDropouts(
   const emittedGroups = new Set<string>();
   const displayed: { suggestion: AnomalySuggestion; channelNames: string[] | null }[] = [];
   for (const suggestion of suggestions) {
-    const key = `${suggestion.startSequence}:${suggestion.endSequence}`;
-    const channelNames = suggestion.type === "Dropout" && suggestion.scope === "Channel"
+    const key = `${suggestion.type}:${suggestion.startSequence}:${suggestion.endSequence}`;
+    const channelNames = suggestion.scope === "Channel"
       ? synchronizedGroups.get(key)
       : undefined;
     if (channelNames) {
@@ -302,7 +307,7 @@ function ScanSummary({ result, displayedSuggestions, filtered, onViewType, onCle
       </Typography>
       {displayedSuggestions.some((item) => item.channelNames !== null) && (
         <Typography variant="caption" color="text.secondary">
-          Missing-data findings affecting all numeric channels over the same samples are grouped into one entry.
+          Missing-data and frozen-signal findings affecting all numeric channels over the same samples are grouped into one entry. A grouped frozen signal may reflect a recording-wide freeze or steady process conditions.
         </Typography>
       )}
       {result.countsByType.some((count) => count.eligibleCount > 0) && (
@@ -404,7 +409,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     if (started.current) void handleScan(type, channel);
   };
   const displayedSuggestions = result
-    ? groupSynchronizedDropouts(result.suggestions, result.numericChannelsAnalyzed)
+    ? groupSynchronizedFindings(result.suggestions, result.numericChannelsAnalyzed)
     : [];
 
   const handleCancel = () => {
