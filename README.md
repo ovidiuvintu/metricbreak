@@ -1,11 +1,11 @@
 # MetricBreak
 
 **A debugger for recorded time-series telemetry**  
-*Find the event. Replay the evidence. Understand what changed before it.*
+*Discover anomalies. Set breakpoints. Replay the evidence.*
 
-MetricBreak helps engineers investigate long, multichannel recordings. Instead of only viewing a chart, you can define conditions, jump to matching samples, replay forward or backward, inspect related channels, and preserve the investigation.
+MetricBreak helps engineers investigate long, multichannel recordings. Instead of manually searching charts, discover statistical anomalies or define your own conditions, turn supported findings into editable breakpoints, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status:** Active development. The CSV investigation workflow is usable on one machine: import a recording, set a breakpoint, replay forward or backward, bookmark the evidence, and save the investigation. Excel charts the window saved with each bookmark. Multi-file triage charts up to eight chosen CSV files, applies rules, and opens one recording at its first match. Import and anomaly scans enforce a maximum of 32,400 samples and 100 channels; only one full anomaly scan runs at a time. The Release benchmark fails when a maximum-size recording misses its time or memory budgets. Offline launch validation on a clean Windows machine is still needed before a public CSV MVP release.
+> **Status: 0.1.0-beta.1 — active development.** The project-based CSV investigation workflow, deterministic replay, anomaly discovery, anomaly-to-breakpoint promotion, evidence exports, and eight-file rule-based triage are implemented. Public beta validation is still in progress: full frontend regression reliability, anomaly ranking validation, and offline launch on a clean Windows machine remain outstanding. Import and anomaly scans support up to 32,400 samples and 100 channels; only one full anomaly scan runs at a time.
 
 ## The problem
 
@@ -22,14 +22,14 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 ## The core workflow
 
-1. Start from Dashboard: open a CSV, try the bundled sample, or enter from Triage for multi-file intake.
+1. Create or open a project, then open a CSV or try the bundled sample from Dashboard. Alternatively, enter from Triage for multi-file intake.
 2. Select the channels to inspect.
-3. Add a breakpoint for a channel condition, missing data, a timeline marker, or a combination of conditions.
-4. Run or debug the recording.
-5. Stop at a matching event.
-6. Traverse forward or backward through the recorded samples.
-7. Inspect values before and after the event.
-8. Bookmark the finding immediately (draft-first), then save the investigation when ready. The bookmark keeps that view: its channels, axis pins, and visible window. On Investigations, **Excel** draws that view, one sheet per bookmark.
+3. Run **Anomalies** to discover suspicious behavior, or add a breakpoint manually when you already know the condition.
+4. Inspect a finding and jump to its exact trigger sample. For supported findings, choose **Create breakpoint**, review or edit the proposed condition, and confirm.
+5. Use breakpoint navigation or playback to locate matching events.
+6. Traverse forward or backward through the recorded samples and inspect related values.
+7. Use **What changed before this hit?** to compare watched channels with the preceding sample.
+8. Bookmark the evidence, then save the investigation when ready. Bookmarks preserve channels, axis pins, and the visible window; Excel exports one chart sheet per bookmark.
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
 
@@ -102,6 +102,24 @@ In **Recordings**, choose **Add breakpoint**, select a numeric channel, and set 
 
 A composite containing stateful clauses fires when its combined `AND` or `OR` condition first becomes satisfied, and rearms when that combined condition becomes false. For example, if pressure stays above 8,000 psi from 0 seconds and requires a 10-second hold, then flow drops below 50 at 15 seconds, the `AND` breakpoint fires at 15 seconds. For `OR`, overlapping satisfied clauses form one continuous qualifying period, not separate hits as each clause qualifies. This replaces the earlier simultaneous-stateful-hit semantics for saved composite rules too. Stateless-only composites still match every qualifying sample. `Changed`, `RisingEdge`, and `FallingEdge` remain sample-local events: they are never latched, and each matching edge can fire the composite even during a sustained qualifying period.
 
+### Automated anomaly discovery
+
+- On-demand deterministic detection of spikes, flatlines, step changes, channel dropouts, and recording timestamp gaps.
+- Conservative, Balanced, and Sensitive presets; filter by anomaly type and numeric channel before result retention.
+- Detector-level episode finalization, distinct episode counts, and explicit reporting of omitted matching findings when the result limit is reached.
+- Bounded representative retention balances high-ranked findings with anomaly-type and channel representation.
+- Inspect typed evidence and jump to the exact trigger sample, including recordings with duplicate timestamps.
+- **Create breakpoint** opens the existing editor with a supported proposed condition. Review, edit, and confirm it before creation; then use ordinary breakpoint navigation to find similar behavior.
+- Supported proposals include directional spike thresholds, flatline conditions, step-change thresholds with persistence, and duration-based missing-data conditions where applicable.
+- Opening, cancelling, or saving a proposal preserves replay position, findings, and active anomaly filters. Creation does not start playback, run to a hit, or rescan the recording.
+- Unsupported findings remain inspectable and navigable without a creation action. Creation errors remain visible in the editor without discarding edits; pending submissions are guarded, and proposals cannot be saved to a different session.
+- Anomaly scores are statistical heuristics, not fault probabilities. A proposed breakpoint approximates similar behavior and need not reproduce the detector exactly. No findings does not establish that a recording is healthy.
+- Scans do not modify source telemetry and are not persisted. Saving a promoted breakpoint uses the existing investigation workflow.
+
+Promoted breakpoints use ordinary channel/operator labels: editable breakpoint names and persistent anomaly provenance are not currently supported. Recording import and investigation saving still require a project in the UI.
+
+See the [anomaly detection reference](docs/anomaly-profiling.md) and [ranking validation report](docs/phase-2.9-anomaly-ranking-validation.md).
+
 ### Inspection and visualization
 
 - Numeric channel plotting with channel selection, series colors, and a left or right Y axis. Use **Layout: By unit** to stack synchronized plots by recorded unit. If unit metadata is absent, the chart recognizes `_bpm`, `_psi`, `_lbs`, and `_gpt` name suffixes and labels those units as inferred; other channels without a unit get separate plots. **Layout: Overlay** returns to the original axis assignments. The layout is a temporary view and is not saved with investigations or exported charts.
@@ -110,9 +128,6 @@ A composite containing stateful clauses fires when its combined `AND` or `OR` co
 - Consecutive samples where every plotted channel is blank are shaded as **No Data**. The shade covers only those samples, and the label appears when the blank span is wide enough to read.
 - Replay cursor and scrubber.
 - Values, channels, breakpoint, timeline, and **Anomalies** inspection tabs.
-- Run an on-demand statistical scan for spikes, flatlines, sustained step changes, channel dropouts, and recording timestamp gaps. Choose Conservative, Balanced, or Sensitive; inspect typed evidence and heuristic severity/confidence; jump directly to a finding's trigger sample.
-- Anomaly scans are not persisted, do not move replay until you choose a finding to inspect, and do not modify source telemetry. A missing finding is not evidence that the recording is healthy; scores are not fault probabilities.
-- Use **Create breakpoint** on a supported finding to review and edit its proposed condition in the existing editor. Nothing is created until you confirm. Saving preserves replay position and anomaly filters; use existing breakpoint navigation to find similar behavior. The condition is an approximation, not a replay of the statistical detector.
 - Before/after value inspection around the current sample.
 - On a breakpoint hit, **What changed before this hit?** compares the previous sample on the watched channels and can bookmark that change.
 - Under **Analysis**, compare shared channels with a known-good recording. Channels with differing value types or unit labels are flagged and excluded from value comparisons; unit labels are trimmed and compared case-sensitively, and missing units on both sides are treated as compatible (not verified). Timestamp alignment compares elapsed time from each recording's first sample and selects the nearest reference timestamp, choosing the earlier timestamp on a tie. Samples outside the reference timestamp range are unmatched; optionally set a maximum time difference in whole milliseconds (inclusive, with zero requiring an exact timestamp). Leave it blank for no additional limit. Results count unmatched subject samples and reference samples never selected; one reference sample can match multiple subject samples.
@@ -205,14 +220,16 @@ The CSV investigation workflow is complete enough to use. The release checklist 
 | Area | Current assessment |
 | --- | --- |
 | Replay and breakpoint engine | Implemented |
+| Automated anomaly discovery | Implemented: typed evidence, sensitivity presets, filters, distinct episode counts, and bounded representative retention. Final ranking validation remains open |
+| Anomaly-to-breakpoint promotion | Implemented using the existing editor and breakpoint engine; focused tests cover editing, creation, save/reopen, and restored execution. Reverse-navigation, stale-session, and repeated-save integration coverage remains open |
 | CSV investigation workflow | Implemented with project-based investigations |
 | Investigation persistence | Implemented. Saved investigations use schema version 3, and older documents are upgraded on load. Excel charts the window saved with each bookmark |
 | Multi-file CSV triage | Implemented: up to eight CSV charts, rules, red matched, green no-match, and gray not-evaluated outlines, open at the first match, return to triage, and restore of the scan snapshot. The CSVs you chose stay with that scan, so clicking a chart opens the recording after a reload |
-| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. Playwright covers the main CSV investigation workflow and anomaly scanning with typed evidence and trigger-sample navigation. Triage is not yet covered end to end |
+| Browser and end-to-end validation | Domain, API, and web tests cover individual parts of the workflow, including fixture-backed anomaly scans and the Anomalies panel. Playwright covers the main CSV investigation workflow and anomaly evidence, promotion, persistence, and restored breakpoint execution. Triage is not yet covered end to end |
 | Large-file and performance validation | Import and anomaly scans enforce a maximum of 32,400 samples and 100 channels (9 hours at one sample per second); only one full anomaly scan runs at a time. The Release benchmark fails if import, chart pages, page JSON, or retained memory miss their budgets |
 | Packaging and installation | A self-contained Windows package and Docker Compose launch are available. Offline launch on a clean Windows machine still needs validation |
 
-A CSV MVP release still needs a clean Windows launch check. Automated tests cover malformed CSV handling and investigation save and reopen. Import and anomaly scans enforce recording dimensions; the Release benchmark enforces performance budgets.
+A public CSV MVP release still needs a clean Windows launch check, a fully passing frontend regression baseline, final anomaly ranking validation, and release packaging verification. Automated tests cover malformed CSV handling and investigation save and reopen. Import and anomaly scans enforce recording dimensions; the Release benchmark enforces performance budgets.
 
 ## Intended first users
 
@@ -253,7 +270,8 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Deterministic forward and reverse replay.
 - [x] Numeric, Boolean, categorical, composite, missing-data, and timeline breakpoints. Stateful modes include minimum hold, rate of change, and flatline.
 - [x] Recording dashboard with chart and sample inspection.
-- [x] Quick CSV workflow without requiring a project.
+- [x] Project-based CSV investigation workflow with draft-first bookmarks.
+- [ ] Complete project-free recording import and investigation persistence in the UI.
 - [x] Investigation persistence foundation, bookmarks, an Excel workbook that charts each bookmark window, notes, and layout restoration.
 - [x] Choose up to eight CSV files and chart each one.
 - [x] Apply deterministic triage rules across the catalog.
@@ -276,12 +294,26 @@ These products validate that the problem exists. MetricBreak needs to win on inv
 - [x] Add categorical and Boolean state-transition timelines alongside numeric charts, with click-to-seek state segments.
 - [ ] Improve portability of projects between machines.
 
-### After the CSV MVP
+### Investigation capabilities already implemented
 
 - [x] Expose recording comparison in the UI, including sample-number, elapsed-timestamp, and event-relative alignment for shared channels.
 - [x] Add deterministic on-demand statistical anomaly candidates to the API and replay inspector, with typed evidence and trigger-sample navigation.
-- [ ] Calibrate anomaly thresholds and scoring against operationally labeled recordings; expand data-quality diagnostics and telemetry search.
+- [x] Filter anomaly findings by type and channel; retain representative distinct episodes with accurate result counts.
+- [x] Create editable breakpoints from supported anomaly findings.
 - [x] Detect divergence from a known-good recording.
+
+### Public beta release gates
+
+- [ ] Resolve frontend test failures and establish a repeatable passing full-suite baseline.
+- [ ] Complete anomaly ranking validation on labeled and unrelated recordings.
+- [ ] Extend promotion regression coverage for reverse navigation, stale sessions, and repeated submissions.
+- [ ] Simplify the existing debugger workflow without adding new panels or features.
+- [ ] Validate offline launch on a clean Windows machine.
+- [ ] Build and verify release archives from a clean commit.
+
+### After the CSV MVP
+
+- [ ] Calibrate anomaly thresholds and scoring against operationally labeled recordings; expand data-quality diagnostics and telemetry search.
 - [ ] Evaluate Parquet, database, and other recording formats.
 - [ ] Evaluate streaming sources only after the recorded-data workflow is validated.
 - [ ] Add optional issue-tracker references and integrations.
@@ -293,7 +325,7 @@ The next validation goal is not broad advertising. It is to work with 5–10 eng
 A useful evaluation asks whether a new user can:
 
 1. Import a recording without assistance.
-2. Define a useful condition.
+2. Discover an anomaly or define a useful condition, then create a breakpoint.
 3. Find an event and traverse backward.
 4. Identify a plausible preceding change.
 5. Save and explain the evidence.
@@ -440,7 +472,11 @@ npm --prefix src/MetricBreak.Web run check
 
 `check` runs ESLint and then the Vitest suite. `npm run lint` and `npm run test:run` still run each half on its own.
 
-The browser tests cover the main investigation workflow (CSV import, breakpoint, bookmark, save, and reopen) and the anomaly workflow (scan a bundled regression recording, inspect typed step-change evidence, and jump to its trigger sample). The investigation test also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. The E2E runner starts its own API and web server on ports 5169 and 5273, and stores data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run the suite:
+The focused promotion validation passed 14 frontend tests, 65 selected API anomaly/breakpoint tests, and one Playwright workflow. Frontend and workspace builds passed. After merging `main`, the 14 frontend tests, Playwright workflow, and workspace build passed again. These are targeted results, not a full-suite release sign-off. See the [promotion validation details](docs/anomaly-profiling.md#create-a-breakpoint-from-a-finding).
+
+The historical full frontend run documented in the [ranking validation report](docs/phase-2.9-anomaly-ranking-validation.md) passed 155 of 158 tests; three workflow tests timed out. Focused passing tests do not establish a passing full-suite baseline.
+
+The browser tests cover the main investigation workflow (CSV import, breakpoint, bookmark, save, and reopen) and the anomaly workflow (scan a bundled regression recording, inspect typed step-change evidence, and jump to its trigger sample), as well as promotion of a supported anomaly to a breakpoint and reopening the saved investigation. The investigation test also checks that reloading preserves the saved zoom without a false unsaved-changes prompt, while a genuine zoom change still requires confirmation. The E2E runner starts its own API and web server on ports 5169 and 5273, and stores data in a temporary folder through `METRICBREAK_DATA_DIR`, so it never touches your workspace. Install the browser once, then run the suite:
 
 ```powershell
 npm --prefix src/MetricBreak.Web run e2e:install
