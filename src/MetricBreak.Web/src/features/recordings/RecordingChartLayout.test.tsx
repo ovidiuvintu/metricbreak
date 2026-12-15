@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { RecordingChart } from "./RecordingChart";
@@ -16,7 +16,7 @@ beforeAll(() => {
 });
 
 describe("recording chart layout", () => {
-  it("switches between overlay and grouped plots without changing axis pins", async () => {
+  it("preserves sample context-menu access and axis pins when switching layouts", async () => {
     vi.mocked(recordingApi.getSamples).mockResolvedValue({
       sessionId: "recording", start: 0, count: 2, totalSamples: 2,
       samples: [
@@ -25,6 +25,8 @@ describe("recording chart layout", () => {
       ],
     });
     const onAxisPinChange = vi.fn();
+    const onSeek = vi.fn();
+    const onQuickBookmarkSample = vi.fn();
     const user = userEvent.setup();
     render(<RecordingChart
       sessionId="recording"
@@ -38,12 +40,33 @@ describe("recording chart layout", () => {
       axisPins={{ pressure: "right" }}
       onAxisPinChange={onAxisPinChange}
       currentSequence={0}
-      onSeek={vi.fn()}
+      onSeek={onSeek}
+      onQuickBookmarkSample={onQuickBookmarkSample}
       onScrubStart={vi.fn()}
       onScrubEnd={vi.fn()}
     />);
 
     await screen.findByTestId("chart-option");
+    expect(screen.queryByRole("button", { name: "Sample actions" })).not.toBeInTheDocument();
+    const sampleLabel = screen.getByText("Current sample: 0", { exact: true });
+    expect(sampleLabel).toHaveAttribute("tabindex", "0");
+    sampleLabel.focus();
+    await user.keyboard("{F10}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(await screen.findByRole("menuitem", { name: "Bookmark this sample" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    sampleLabel.focus();
+    fireEvent.keyDown(sampleLabel, { key: "ContextMenu" });
+    expect(await screen.findByRole("menuitem", { name: "Bookmark this sample" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    fireEvent.contextMenu(sampleLabel, { clientX: 100, clientY: 50 });
+    await user.click(await screen.findByRole("menuitem", { name: "Bookmark this sample" }));
+    expect(onQuickBookmarkSample).toHaveBeenCalledWith(expect.objectContaining({ sequence: 0, timestampNanoseconds: "0" }));
+    expect(onSeek).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     const readOption = () => JSON.parse(screen.getByTestId("chart-option").textContent ?? "{}");
     expect(screen.getByRole("button", { name: "Layout: Overlay" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "Configure Y axes" })).toBeEnabled();

@@ -14,7 +14,7 @@ import {
   type PointerEvent,
   useState,
 } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 
 import ReactECharts from "echarts-for-react";
 import type { EChartsType } from "echarts/core";
@@ -406,7 +406,7 @@ export function RecordingChart({
   };
 
   const openSampleContextMenu = (
-    event: ReactMouseEvent,
+    event: ReactMouseEvent | ReactKeyboardEvent,
     sequence: number,
     anchor: { x: number; y: number },
   ) => {
@@ -420,11 +420,12 @@ export function RecordingChart({
         ? formatTimestamp(String(currentTimestampNanoseconds), timestampOrigin)
         : "";
 
+    const bounds = event.currentTarget.getBoundingClientRect();
     setHover(null);
     setInspectedSample(null);
     setChartMenu({
-      clientX: event.clientX,
-      clientY: event.clientY,
+      clientX: "clientX" in event ? event.clientX : bounds.left,
+      clientY: "clientY" in event ? event.clientY : bounds.bottom,
       sequence,
       timestamp,
       x: anchor.x,
