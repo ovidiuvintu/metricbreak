@@ -35,9 +35,7 @@ public sealed class AnomalyScanner
         var numericChannels = channelSnapshot.Where(static channel => channel.ValueType == ChannelValueType.Numeric).ToArray();
         if (options.ChannelId is Guid filterChannelId && !numericChannels.Any(channel => channel.Id == filterChannelId))
             throw new ArgumentException("The filter must reference a numeric channel in the recording.", nameof(options));
-        var channelsToScan = options.ChannelId is Guid selectedChannelId
-            ? numericChannels.Where(channel => channel.Id == selectedChannelId).ToArray()
-            : numericChannels;
+        var channelsToScan = numericChannels;
 
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.ProfilingCadence, 0, channelsToScan.Length));
@@ -60,8 +58,10 @@ public sealed class AnomalyScanner
         var recordingCandidates = new SortedSet<Candidate>(CandidateComparer.Instance);
         var retainedGate = new object();
         long totalCount = 0;
+        long detectedCount = 0;
         long recordingLevelCount = 0;
         var eligibleCountsByType = Enum.GetValues<AnomalyType>().ToDictionary(static type => type, static _ => 0L);
+        var channelCountsByType = Enum.GetValues<AnomalyType>().ToDictionary(static type => type, static _ => 0L);
         double? maximumSeverity = null;
 
         void Add(AnomalyScope scope, Guid? channelId, string? channelName, AnomalyType type,
@@ -70,14 +70,20 @@ public sealed class AnomalyScanner
             IAnomalyEvidence evidence, Func<string> summary)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (options.AnomalyType is AnomalyType filterType && filterType != type ||
-                options.ChannelId is Guid filterChannel && filterChannel != channelId)
-                return;
-            var (severity, confidence) = AnomalyScorer.Score(evidence, options);
-            var suggestionId = AnomalySuggestionIdentity.Create(reader.RecordingId, CurrentAlgorithmVersion,
-                options.Sensitivity, scope, channelId, type, startSequence, endSequence, triggerSequence);
+            var matchesChannel = options.ChannelId is not Guid filterChannel || filterChannel == channelId;
+            var eligible = matchesChannel && (options.AnomalyType is not AnomalyType filterType || filterType == type);
+            var (severity, confidence) = eligible ? AnomalyScorer.Score(evidence, options) : default;
+            var suggestionId = eligible
+                ? AnomalySuggestionIdentity.Create(reader.RecordingId, CurrentAlgorithmVersion,
+                    options.Sensitivity, scope, channelId, type, startSequence, endSequence, triggerSequence)
+                : string.Empty;
             lock (retainedGate)
             {
+                detectedCount = checked(detectedCount + 1);
+                if (matchesChannel)
+                    channelCountsByType[type] = checked(channelCountsByType[type] + 1);
+                if (!eligible)
+                    return;
                 totalCount = checked(totalCount + 1);
                 eligibleCountsByType[type] = checked(eligibleCountsByType[type] + 1);
                 if (scope == AnomalyScope.Recording)
@@ -124,28 +130,24 @@ public sealed class AnomalyScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             var channel = channelsToScan[index];
-            if (options.AnomalyType is null or AnomalyType.Spike)
                 SpikeDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Spike,
                     evidence.StartSequence, evidence.EndSequence, evidence.PeakSequence,
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.PeakTimestamp,
                     evidence, () => FormattableString.Invariant($"{channel.Name}: {evidence.Direction} spike; peak {evidence.PeakValue:G6}{UnitSuffix(channel)}.")),
                 cadence, cancellationToken, statistics[channel.Id]);
-            if (options.AnomalyType is null or AnomalyType.Flatline)
                 FlatlineDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Flatline,
                     evidence.StartSequence, evidence.EndSequence, evidence.TriggerSequence,
                     evidence.StartTimestamp, evidence.EndTimestamp, evidence.TriggerTimestamp,
                     evidence, () => FormattableString.Invariant($"{channel.Name}: unusually stable for {evidence.SampleCount} samples.")),
                 cadence, statistics[channel.Id], cancellationToken);
-            if (options.AnomalyType is null or AnomalyType.StepChange)
                 StepChangeDetector.DetectChannel(reader, channel, options,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.StepChange,
                     evidence.TransitionSequence, evidence.ConfirmationSequence, evidence.TransitionSequence,
                     evidence.TransitionTimestamp, evidence.ConfirmationTimestamp, evidence.TransitionTimestamp,
                     evidence, () => FormattableString.Invariant($"{channel.Name}: persistent {evidence.Direction} change from {evidence.PreviousBaseline:G6} to {evidence.NewBaseline:G6}{UnitSuffix(channel)}.")),
                 cadence, cancellationToken);
-            if (options.AnomalyType is null or AnomalyType.Dropout)
                 DropoutDetector.DetectChannel(reader, channel,
                 evidence => Add(AnomalyScope.Channel, channel.Id, channel.Name, AnomalyType.Dropout,
                     evidence.StartSequence, evidence.EndSequence, evidence.EndSequence,
@@ -173,8 +175,7 @@ public sealed class AnomalyScanner
                 DetectChannel(index);
         }
 
-        if (options.ChannelId is null && options.AnomalyType is null or AnomalyType.Dropout)
-            DropoutDetector.DetectRecordingGaps(reader, cadence, options,
+        DropoutDetector.DetectRecordingGaps(reader, cadence, options,
             evidence => Add(AnomalyScope.Recording, null, null, AnomalyType.Dropout,
                 evidence.PreviousSequence, evidence.NextSequence, evidence.NextSequence,
                 evidence.PreviousTimestamp, evidence.NextTimestamp, evidence.NextTimestamp,
@@ -224,7 +225,7 @@ public sealed class AnomalyScanner
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Completed, channelsToScan.Length, channelsToScan.Length));
         return new AnomalyScanResult(reader.RecordingId, CurrentAlgorithmVersion, options.Sensitivity,
             sampleCount, channelsToScan.Length, suggestions, totalCount, truncated, maximumSeverity,
-            eligibleCountsByType, recordingLevelCount);
+            eligibleCountsByType, recordingLevelCount, detectedCount, channelCountsByType);
     }
 
     private static bool WouldRetain(SortedSet<Candidate> candidates, int capacity,

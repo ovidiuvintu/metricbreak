@@ -50,6 +50,11 @@ const result: AnomalyScanResult = {
   ],
   recordingLevelSuggestionCount: 0,
   returnedRecordingLevelSuggestionCount: 0,
+  detectedSuggestionCount: 2,
+  channelCountsByType: [
+    { type: "Spike", count: 2 }, { type: "Flatline", count: 0 },
+    { type: "StepChange", count: 0 }, { type: "Dropout", count: 0 },
+  ],
 };
 
 const scanAnomalies = vi.mocked(replayApi.scanAnomalies);
@@ -70,13 +75,13 @@ describe("AnomalyScanPanel", () => {
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
 
     expect(await screen.findByText("Pressure · Spike")).toBeInTheDocument();
-    expect(screen.getByText(/Showing the first 1 of 2 findings/)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 of 2 matching findings/)).toBeInTheDocument();
     expect(screen.getByText(/Spike: 2 found, 1 shown/)).toBeInTheDocument();
     expect(screen.getByText(/Samples 10–12/)).toBeInTheDocument();
     expect(screen.getByText(/1 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText(/3 s elapsed/)).toBeInTheDocument();
     expect(screen.getByText("Suggested action: Create breakpoint")).toBeInTheDocument();
-    expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined);
+    expect(scanAnomalies).toHaveBeenCalledWith("session-1", "Sensitive", 100, expect.any(AbortSignal), undefined, undefined);
 
     await user.click(screen.getByRole("button", { name: "Go to event location 11" }));
     expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(11);
@@ -96,8 +101,8 @@ describe("AnomalyScanPanel", () => {
     await user.click(screen.getByRole("option", { name: "Frozen signal" }));
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
 
-    expect(await screen.findByText("No findings match this type.")).toBeInTheDocument();
-    expect(scanAnomalies).toHaveBeenCalledWith("session-filter", "Balanced", 100, expect.any(AbortSignal), "Flatline");
+    expect(await screen.findByText(/No findings match these filters/)).toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenCalledWith("session-filter", "Balanced", 100, expect.any(AbortSignal), "Flatline", undefined);
   });
 
   it("explains step-change evidence and keeps the raw JSON available", async () => {
@@ -158,7 +163,8 @@ describe("AnomalyScanPanel", () => {
 
     expect(signal?.aborted).toBe(true);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument());
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Scan cancelled\.$/);
+    expect(screen.getByRole("button", { name: "Find anomalies" })).toBeEnabled();
   });
 
   it("surfaces scan failures", async () => {

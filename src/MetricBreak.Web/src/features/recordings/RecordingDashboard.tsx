@@ -2194,6 +2194,7 @@ export function RecordingDashboard({
         <AnomalyScanPanel
           key={session.sessionId}
           sessionId={session.sessionId}
+          channels={channels}
           timestampOrigin={session.timestampOrigin}
           onJumpToSample={(sequence) => { void handleSeek(sequence); }}
         />

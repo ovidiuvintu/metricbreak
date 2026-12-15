@@ -37,4 +37,6 @@ export interface AnomalyScanResult {
   countsByType: { type: AnomalyType; eligibleCount: number; returnedCount: number }[];
   recordingLevelSuggestionCount: number;
   returnedRecordingLevelSuggestionCount: number;
+  detectedSuggestionCount: number;
+  channelCountsByType: { type: AnomalyType; count: number }[];
 }

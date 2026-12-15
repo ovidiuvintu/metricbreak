@@ -9,7 +9,9 @@ public sealed class AnomalyScanResult
         long samplesAnalyzed, int numericChannelsAnalyzed, IEnumerable<AnomalySuggestion> suggestions,
         long totalSuggestionCount, bool truncated, double? maximumSeverity = null,
         IReadOnlyDictionary<AnomalyType, long>? eligibleCountsByType = null,
-        long recordingLevelSuggestionCount = 0)
+        long recordingLevelSuggestionCount = 0,
+        long? detectedSuggestionCount = null,
+        IReadOnlyDictionary<AnomalyType, long>? channelCountsByType = null)
     {
         if (recordingId == Guid.Empty)
             throw new ArgumentException("Recording ID cannot be empty.", nameof(recordingId));
@@ -59,6 +61,14 @@ public sealed class AnomalyScanResult
             throw new ArgumentException("Per-type eligible counts must sum to the total suggestion count.", nameof(eligibleCountsByType));
         if (recordingLevelSuggestionCount > totalSuggestionCount)
             throw new ArgumentOutOfRangeException(nameof(recordingLevelSuggestionCount));
+        var detectedCount = detectedSuggestionCount ?? totalSuggestionCount;
+        if (detectedCount < totalSuggestionCount)
+            throw new ArgumentOutOfRangeException(nameof(detectedSuggestionCount));
+        var channelCounts = Enum.GetValues<AnomalyType>().ToDictionary(
+            static type => type, type => channelCountsByType is null ? eligibleCounts[type] : channelCountsByType.GetValueOrDefault(type));
+        if (channelCounts.Values.Any(count => count < 0) || channelCounts.Values.Sum() > detectedCount ||
+            eligibleCounts.Any(pair => pair.Value > channelCounts[pair.Key]))
+            throw new ArgumentException("Channel counts must include eligible counts and not exceed detected emissions.", nameof(channelCountsByType));
 
         RecordingId = recordingId;
         AlgorithmVersion = algorithmVersion;
@@ -71,6 +81,8 @@ public sealed class AnomalyScanResult
         Truncated = truncated;
         EligibleCountsByType = new ReadOnlyDictionary<AnomalyType, long>(eligibleCounts);
         ReturnedCountsByType = new ReadOnlyDictionary<AnomalyType, long>(returnedCounts);
+        DetectedSuggestionCount = detectedCount;
+        ChannelCountsByType = new ReadOnlyDictionary<AnomalyType, long>(channelCounts);
         RecordingLevelSuggestionCount = recordingLevelSuggestionCount;
         ReturnedRecordingLevelSuggestionCount = snapshot.LongCount(static suggestion => suggestion.Scope == AnomalyScope.Recording);
     }
@@ -92,6 +104,10 @@ public sealed class AnomalyScanResult
     public long OmittedSuggestionCount => Math.Max(0, TotalSuggestionCount - Suggestions.Count);
     public IReadOnlyDictionary<AnomalyType, long> EligibleCountsByType { get; }
     public IReadOnlyDictionary<AnomalyType, long> ReturnedCountsByType { get; }
+    /// <summary>Detector emissions across the recording before type or channel filtering.</summary>
+    public long DetectedSuggestionCount { get; }
+    /// <summary>Detector emissions by type after channel filtering but before type filtering.</summary>
+    public IReadOnlyDictionary<AnomalyType, long> ChannelCountsByType { get; }
     public long RecordingLevelSuggestionCount { get; }
     public long ReturnedRecordingLevelSuggestionCount { get; }
 }

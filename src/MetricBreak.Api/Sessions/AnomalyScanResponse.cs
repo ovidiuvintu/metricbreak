@@ -16,7 +16,11 @@ public sealed record AnomalyScanResponse(
     long OmittedSuggestionCount,
     IReadOnlyList<AnomalyTypeCountResponse> CountsByType,
     long RecordingLevelSuggestionCount,
-    long ReturnedRecordingLevelSuggestionCount);
+    long ReturnedRecordingLevelSuggestionCount,
+    long DetectedSuggestionCount,
+    IReadOnlyList<AnomalyChannelTypeCountResponse> ChannelCountsByType);
+
+public sealed record AnomalyChannelTypeCountResponse(string Type, long Count);
 
 public sealed record AnomalyTypeCountResponse(string Type, long EligibleCount, long ReturnedCount);
 
@@ -78,6 +82,9 @@ public static class AnomalyScanResponseMapper
             Enum.GetValues<AnomalyType>().Select(type => new AnomalyTypeCountResponse(type.ToString(),
                 result.EligibleCountsByType[type], result.ReturnedCountsByType[type])).ToArray(),
             result.RecordingLevelSuggestionCount,
-            result.ReturnedRecordingLevelSuggestionCount);
+            result.ReturnedRecordingLevelSuggestionCount,
+            result.DetectedSuggestionCount,
+            Enum.GetValues<AnomalyType>().Select(type => new AnomalyChannelTypeCountResponse(type.ToString(),
+                result.ChannelCountsByType[type])).ToArray());
     }
 }
