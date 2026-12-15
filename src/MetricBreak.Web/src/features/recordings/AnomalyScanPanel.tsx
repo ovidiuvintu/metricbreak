@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Card,
@@ -11,14 +12,18 @@ import {
   MenuItem,
   Select,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import type { SelectChangeEvent } from "@mui/material/Select";
+import { ApiError } from "../../shared/api/httpClient";
+import type { ChannelMetadata } from "./channelMetadata";
 import { replayApi } from "./replayApi";
 import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
 
 interface AnomalyScanPanelProps {
   sessionId: string;
+  channels?: ChannelMetadata[];
   timestampOrigin?: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number) => void;
 }
@@ -190,10 +195,11 @@ function SuggestionCard({
   );
 }
 
-function ScanSummary({ result, filtered, onViewType }: {
+function ScanSummary({ result, filtered, onViewType, onClear }: {
   result: AnomalyScanResult;
   filtered: boolean;
   onViewType: (type: AnomalyType) => void;
+  onClear: () => void;
 }) {
   return (
     <Stack spacing={0.75}>
@@ -202,12 +208,12 @@ function ScanSummary({ result, filtered, onViewType }: {
       </Typography>
       {result.truncated && (
         <Alert severity="warning" sx={{ py: 0 }}>
-          Showing the first {result.suggestions.length.toLocaleString()} of {result.totalSuggestionCount.toLocaleString()} findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
+          Showing {result.suggestions.length.toLocaleString()} of {result.totalSuggestionCount.toLocaleString()} matching findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
         </Alert>
       )}
       {!result.truncated && result.suggestions.length === 0 && (
         <Alert severity="info" sx={{ py: 0 }}>
-          {filtered ? "No findings match this type." : "No unusual patterns found. This does not establish that the recording is healthy."}
+          {filtered ? <>No findings match these filters. <Button size="small" onClick={onClear}>Clear filters</Button></> : "No unusual patterns found. This does not establish that the recording is healthy."}
         </Alert>
       )}
       <Typography variant="caption" color="text.secondary">
@@ -239,14 +245,22 @@ function ScanSummary({ result, filtered, onViewType }: {
   );
 }
 
-export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpToSample }: AnomalyScanPanelProps) {
+export function AnomalyScanPanel(props: AnomalyScanPanelProps) {
+  return <AnomalyScanSession key={props.sessionId} {...props} />;
+}
+
+function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onJumpToSample }: AnomalyScanPanelProps) {
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
+  const [channelId, setChannelId] = useState("");
   const [result, setResult] = useState<AnomalyScanResult | null>(null);
-  const [resultFiltered, setResultFiltered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const started = useRef(false);
   const requestController = useRef<AbortController | null>(null);
+  const numericChannels = channels.filter((channel) => !channel.valueType || channel.valueType === "Numeric");
+  const selectedChannel = numericChannels.find((channel) => channel.channelId === channelId) ?? null;
 
   useEffect(() => () => {
     requestController.current?.abort();
@@ -258,18 +272,29 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
     if (selected) setSensitivity(selected);
   };
 
-  const handleScan = async (selectedType = anomalyType) => {
+  const handleScan = async (selectedType = anomalyType, selectedChannelId = channelId) => {
+    started.current = true;
     requestController.current?.abort();
     const controller = new AbortController();
     requestController.current = controller;
     setLoading(true);
+    setCancelled(false);
     setError(null);
+    setResult(null);
     try {
-      const scan = await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal, selectedType || undefined);
-      if (!controller.signal.aborted && requestController.current === controller) {
-        setResult(scan);
-        setResultFiltered(selectedType !== "");
+      let scan: AnomalyScanResult | undefined;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        try {
+          scan = await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal,
+            selectedType || undefined, selectedChannelId || undefined);
+          break;
+        } catch (reason) {
+          if (controller.signal.aborted || !(reason instanceof ApiError) || reason.status !== 429 || attempt === 19) throw reason;
+          await new Promise<void>((resolve) => setTimeout(resolve, 150));
+          if (controller.signal.aborted) return;
+        }
       }
+      if (scan && !controller.signal.aborted && requestController.current === controller) setResult(scan);
     } catch (reason) {
       if (!controller.signal.aborted && requestController.current === controller) {
         setError(reason instanceof Error ? reason.message : "Unable to scan this recording.");
@@ -282,7 +307,18 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
     }
   };
 
-  const handleCancel = () => requestController.current?.abort();
+  const changeFilters = (type: AnomalyType | "", channel: string) => {
+    setAnomalyType(type);
+    setChannelId(channel);
+    if (started.current) void handleScan(type, channel);
+  };
+
+  const handleCancel = () => {
+    requestController.current?.abort();
+    requestController.current = null;
+    setLoading(false);
+    setCancelled(true);
+  };
 
   return (
     <Stack spacing={1} sx={{ p: 1, minWidth: 0 }}>
@@ -310,27 +346,38 @@ export function AnomalyScanPanel({ sessionId, timestampOrigin = "Unix", onJumpTo
           value={anomalyType}
           onChange={(event) => {
             const selected = anomalyTypes.find((value) => value === event.target.value);
-            if (selected || event.target.value === "") setAnomalyType(selected ?? "");
+            if (selected || event.target.value === "") changeFilters(selected ?? "", channelId);
           }}
-          disabled={loading}
         >
           <MenuItem value="">All findings</MenuItem>
           {anomalyTypes.map((value) => <MenuItem key={value} value={value}>{anomalyTypeLabel(value)}</MenuItem>)}
         </Select>
       </FormControl>
+      <Autocomplete
+        size="small"
+        options={numericChannels}
+        value={selectedChannel}
+        getOptionLabel={(channel) => numericChannels.filter((item) => item.name === channel.name).length > 1
+          ? `${channel.name} (${channel.unit || "no unit"}; ${channel.channelId})` : channel.name}
+        isOptionEqualToValue={(left, right) => left.channelId === right.channelId}
+        getOptionKey={(channel) => channel.channelId}
+        onChange={(_, selected) => changeFilters(anomalyType, selected?.channelId ?? "")}
+        renderInput={(params) => <TextField {...params} label="Channel" placeholder="All channels" />}
+      />
+      {channelId && <Typography variant="caption" color="text.secondary">Recording-wide findings are excluded when a channel is selected.</Typography>}
       <Stack direction="row" spacing={1}>
         <Button size="small" variant="contained" onClick={() => void handleScan()} disabled={loading}>
           {loading ? <CircularProgress size={18} color="inherit" aria-label="Finding anomalies" /> : "Find anomalies"}
         </Button>
         {loading && <Button size="small" onClick={handleCancel}>Cancel</Button>}
       </Stack>
+      {loading && <Typography role="status" variant="caption">{anomalyType || channelId ? "Retrieving filtered findings…" : "Scanning recording…"}</Typography>}
+      {cancelled && <Alert severity="info">Scan cancelled.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       {result && (
         <>
-          <ScanSummary result={result} filtered={resultFiltered} onViewType={(type) => {
-            setAnomalyType(type);
-            void handleScan(type);
-          }} />
+          <ScanSummary result={result} filtered={!!anomalyType || !!channelId} onViewType={(type) => changeFilters(type, channelId)}
+            onClear={() => changeFilters("", "")} />
           {result.suggestions.length > 0 && (
             <Box component="ol" aria-label="Findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
               {result.suggestions.map((suggestion) => (
