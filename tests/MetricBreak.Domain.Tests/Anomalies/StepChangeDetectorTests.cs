@@ -86,6 +86,31 @@ public sealed class StepChangeDetectorTests
         Assert.Empty(Detect(Reader(values, times)));
     }
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(-100)]
+    public void ConfirmationCannotBridgeDiscontinuityAtPersistenceBoundary(int offset)
+    {
+        var values = Enumerable.Range(0, 100).Select(i => (double?)(i < 40 ? 0 : 100)).ToArray();
+        var times = Enumerable.Range(0, 100).Select(i => (long)(i < 52 ? i : i + offset)).ToArray();
+        Assert.Empty(Detect(Reader(values, times)));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void ConfirmationAcceptsContinuousPersistenceBoundary(int offset)
+    {
+        var values = Enumerable.Range(0, 100).Select(i => (double?)(i < 40 ? 0 : 100)).ToArray();
+        var times = Enumerable.Range(0, 100).Select(i => (long)(i < 52 ? i : i + offset)).ToArray();
+        var finding = Assert.Single(Detect(Reader(values, times)));
+        Assert.Equal(40, finding.TransitionSequence);
+        Assert.Equal(59, finding.ConfirmationSequence);
+        Assert.Equal(19m + offset, finding.PersistenceNanoseconds);
+        Assert.Equal(new TelemetryTimestamp(59 + offset), finding.ConfirmationTimestamp);
+    }
+
     [Fact]
     public void DuplicateTimestampsRemainAndBackwardTimestampsBreakWindows()
     {

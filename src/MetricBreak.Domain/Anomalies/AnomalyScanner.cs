@@ -5,7 +5,7 @@ namespace MetricBreak.Domain.Anomalies;
 /// <summary>Runs deterministic profiling and detector passes without modifying the recording.</summary>
 public sealed class AnomalyScanner
 {
-    public const string CurrentAlgorithmVersion = "2.3.1";
+    public const string CurrentAlgorithmVersion = "2.3.2";
 
     public AnomalyScanResult Scan(
         ITelemetryReader reader,

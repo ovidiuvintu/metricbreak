@@ -114,7 +114,8 @@ public static class StepChangeDetector
                     normalized is double strength && strength <= options.StepChangeDeviationThreshold ||
                 !IsCompact(before, oldStats.Median, oldStats.Mad, shiftAllowance) ||
                 !IsCompact(after, newStats.Median, newStats.Mad, shiftAllowance) ||
-                !ReadWindow(values, timestamps, sequence + window, persistence, verify, gapLimit, cancellationToken) ||
+                !ReadWindow(values, timestamps, sequence + window, persistence, verify, gapLimit, cancellationToken,
+                    timestamps[sequence + window - 1]) ||
                 !Persists(verify, persistence, newStats.Median, newStats.Mad, shiftAllowance))
             {
                 sequence++;
@@ -142,9 +143,8 @@ public static class StepChangeDetector
     }
 
     private static bool ReadWindow(double?[] sourceValues, long[] timestamps, long start, int count,
-        double[] values, decimal? gapLimit, CancellationToken cancellationToken)
+        double[] values, decimal? gapLimit, CancellationToken cancellationToken, long? previousTimestamp = null)
     {
-        long? previousTimestamp = null;
         for (var offset = 0; offset < count; offset++)
         {
             cancellationToken.ThrowIfCancellationRequested();
