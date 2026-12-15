@@ -24,6 +24,8 @@ describe("investigation chart view", () => {
     expect(await screen.findByRole("heading", { name: "Pressure" })).toBeVisible();
     const single = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
     expect(single.series).toHaveLength(1);
+    expect(single.legend).toMatchObject({ top: 8, left: single.grid.left, right: single.grid.right });
+    expect(single.grid.top - single.legend.top).toBeGreaterThanOrEqual(32);
     expect(single.series[0].data).toEqual([[0, 1], [1, null], [2, 3]]);
     expect(single.xAxis).toMatchObject({ show: true, name: "Sequence", axisLine: { show: true }, axisTick: { show: true }, axisLabel: { show: true } });
     const slider = single.dataZoom.find((zoom: { type: string }) => zoom.type === "slider");
@@ -44,7 +46,7 @@ describe("investigation chart view", () => {
     expect(option.series[0].data).toEqual([[0, 1], [1, null], [1, null], [2, 3]]);
   });
 
-  it.each(["light", "dark"] as const)("uses readable Y-axis labels in %s mode", async (mode) => {
+  it.each(["light", "dark"] as const)("uses readable Y-axis and legend labels in %s mode", async (mode) => {
     vi.mocked(apiRequest).mockResolvedValue(data);
     const theme = createMetricBreakTheme(mode);
     render(<ThemeProvider theme={theme}><InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: "p", channelName: "Pressure" }} /></ThemeProvider>);
@@ -52,6 +54,8 @@ describe("investigation chart view", () => {
     const option = JSON.parse((await screen.findByTestId("chart")).textContent ?? "{}");
     expect(option.yAxis).toMatchObject({ type: "value", scale: true, axisLabel: { color: theme.palette.text.primary } });
     expect(getContrastRatio(option.yAxis.axisLabel.color, theme.palette.background.default)).toBeGreaterThanOrEqual(4.5);
+    expect(getContrastRatio(option.legend.textStyle.color, theme.palette.background.default)).toBeGreaterThanOrEqual(4.5);
+    expect(option.legend.pageTextStyle.color).toBe(option.legend.textStyle.color);
   });
 
   it("replaces rendered series when switching from all channels to individual channels", async () => {
