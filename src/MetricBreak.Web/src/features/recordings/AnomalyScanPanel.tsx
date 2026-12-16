@@ -15,6 +15,8 @@ import {
   Stack,
   TextField,
   Typography,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import type { SelectChangeEvent } from "@mui/material/Select";
 import { ApiError } from "../../shared/api/httpClient";
@@ -23,7 +25,7 @@ import type { ChartSequenceRange } from "./chartDataZoom";
 import { replayApi } from "./replayApi";
 import { anomalyBreakpointDraft } from "./anomalyBreakpointDraft";
 import type { BreakpointDialogDraft } from "./BreakpointDialog";
-import type { AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
+import type { AnomalyEpisode, AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
 
 interface AnomalyScanPanelProps {
   sessionId: string;
@@ -145,7 +147,6 @@ function SuggestionCard({
   draft,
   onBookmark,
   onCreateBreakpoint,
-  groupedChannelNames,
 }: {
   suggestion: AnomalySuggestion;
   timestampOrigin: "Unix" | "Elapsed";
@@ -153,36 +154,28 @@ function SuggestionCard({
   draft: BreakpointDialogDraft | null;
   onBookmark?: (suggestion: AnomalySuggestion) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
-  groupedChannelNames: string[] | null;
 }) {
-  const groupedAcrossChannels = groupedChannelNames !== null;
   const navigate = () => onJumpToSample(
     suggestion.triggerSequence,
-    !groupedAcrossChannels && suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined,
+    suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined,
     { startSequence: suggestion.startSequence, endSequence: suggestion.endSequence },
   );
   return (
     <Card variant="outlined" component="li" sx={{ listStyle: "none" }}>
       <CardContent sx={{ p: 1.25, "&:last-child": { pb: 1.25 } }}>
         <Stack spacing={0.75}>
-          <CardActionArea onClick={navigate} aria-label={`Zoom to ${groupedAcrossChannels && suggestion.type === "Flatline" ? "possible recording-wide freeze" : groupedAcrossChannels ? "all channels" : suggestion.channelName ?? "Recording"} ${anomalyTypeLabel(suggestion.type)} at sample ${suggestion.triggerSequence}`}>
+          <CardActionArea onClick={navigate} aria-label={`Zoom to ${suggestion.channelName ?? "Recording"} ${anomalyTypeLabel(suggestion.type)} at sample ${suggestion.triggerSequence}`}>
           <Stack spacing={0.75}>
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
               <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-                {groupedAcrossChannels && suggestion.type === "Flatline"
-                  ? "Possible recording-wide freeze"
-                  : groupedAcrossChannels ? "All channels" : suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
+                {suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
                 Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
               </Typography>
             </Stack>
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-              {groupedAcrossChannels && suggestion.type === "Dropout"
-                ? `All ${groupedChannelNames.length} numeric channels have ${suggestion.endSequence - suggestion.startSequence + 1} consecutive missing or invalid samples.`
-                : groupedAcrossChannels && suggestion.type === "Flatline"
-                  ? `All ${groupedChannelNames.length} numeric channels were unusually stable over ${suggestion.endSequence - suggestion.startSequence + 1} samples. This may indicate a recording-wide freeze, but steady process conditions can also cause this.`
-                  : suggestion.summary}
+              {suggestion.summary}
             </Typography>
             <Typography variant="caption" color="text.secondary">
               Confidence {(suggestion.confidence * 100).toFixed(0)}% · Samples {suggestion.startSequence.toLocaleString()}–{suggestion.endSequence.toLocaleString()}
@@ -201,11 +194,7 @@ function SuggestionCard({
             <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>
               Details
             </summary>
-            {groupedAcrossChannels ? (
-              <Typography variant="caption" component="div" sx={{ mt: 0.75, overflowWrap: "anywhere" }}>
-                Affected channels: {groupedChannelNames.join(", ")}
-              </Typography>
-            ) : suggestion.evidenceType === "StepChangeEvidence" ? (
+            {suggestion.evidenceType === "StepChangeEvidence" ? (
               <>
                 <StepChangeEvidenceExplanation evidence={suggestion.evidence} />
                 <details>
@@ -222,10 +211,6 @@ function SuggestionCard({
           {onBookmark && <Button size="small" onClick={() => onBookmark(suggestion)}>Bookmark anomaly</Button>}
           {draft && onCreateBreakpoint ? (
             <Button size="small" onClick={() => onCreateBreakpoint(draft)}>Create breakpoint</Button>
-          ) : groupedAcrossChannels ? (
-            <Typography variant="caption" color="text.secondary">
-              A single-channel breakpoint is not applicable to this all-channel finding.
-            </Typography>
           ) : (
             <Typography variant="caption" color="text.secondary">
               No compatible breakpoint condition is available for this finding.
@@ -237,85 +222,100 @@ function SuggestionCard({
   );
 }
 
-function groupSynchronizedFindings(
-  suggestions: AnomalySuggestion[],
-  numericChannelsAnalyzed: number,
-): { suggestion: AnomalySuggestion; channelNames: string[] | null }[] {
-  const groups = new Map<string, AnomalySuggestion[]>();
-  for (const suggestion of suggestions) {
-    if ((suggestion.type !== "Dropout" && suggestion.type !== "Flatline") ||
-        suggestion.scope !== "Channel" || !suggestion.channelId) continue;
-    const key = `${suggestion.type}:${suggestion.startSequence}:${suggestion.endSequence}`;
-    const group = groups.get(key);
-    if (group) group.push(suggestion);
-    else groups.set(key, [suggestion]);
-  }
-
-  const synchronizedGroups = new Map<string, string[]>();
-  if (numericChannelsAnalyzed > 1) {
-    for (const [key, group] of groups) {
-      const channels = new Map(group.map((suggestion) => [suggestion.channelId!, suggestion.channelName!]));
-      if (channels.size === numericChannelsAnalyzed) {
-        synchronizedGroups.set(key, [...channels.values()].sort((left, right) => left.localeCompare(right)));
-      }
-    }
-  }
-
-  const emittedGroups = new Set<string>();
-  const displayed: { suggestion: AnomalySuggestion; channelNames: string[] | null }[] = [];
-  for (const suggestion of suggestions) {
-    const key = `${suggestion.type}:${suggestion.startSequence}:${suggestion.endSequence}`;
-    const channelNames = suggestion.scope === "Channel"
-      ? synchronizedGroups.get(key)
-      : undefined;
-    if (channelNames) {
-      if (emittedGroups.has(key)) continue;
-      emittedGroups.add(key);
-      displayed.push({ suggestion, channelNames });
-    } else {
-      displayed.push({ suggestion, channelNames: null });
-    }
-  }
-  return displayed;
+function EpisodeCard({ episode, timestampOrigin, onJumpToSample, renderFinding }: {
+  episode: AnomalyEpisode;
+  timestampOrigin: "Unix" | "Elapsed";
+  onJumpToSample: AnomalyScanPanelProps["onJumpToSample"];
+  renderFinding: (finding: AnomalySuggestion) => React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(50);
+  const range = { startSequence: episode.startSequence, endSequence: episode.endSequence };
+  return (
+    <Card component="li" variant="outlined" sx={{ listStyle: "none" }}>
+      <CardContent sx={{ p: 1.25, "&:last-child": { pb: 1.25 } }}>
+        <Stack spacing={0.75}>
+          <CardActionArea onClick={() => setExpanded(value => !value)} aria-expanded={expanded}
+            aria-label={`${expanded ? "Collapse" : "Expand"} episode at sample ${episode.startSequence}`}>
+            <Stack spacing={0.5}>
+              <Typography variant="subtitle2">
+                {episode.findingCount} {episode.findingCount === 1 ? "finding" : "findings"} · {episode.channels.length} {episode.channels.length === 1 ? "channel" : "channels"} · Max severity {(episode.maximumSeverity * 100).toFixed(0)}%
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Samples {episode.startSequence.toLocaleString()}–{episode.endSequence.toLocaleString()}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {formatTimestamp(episode.startTimestampNanoseconds, timestampOrigin)} – {formatTimestamp(episode.endTimestampNanoseconds, timestampOrigin)}
+              </Typography>
+              <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>
+                Affected channels: {episode.channels.map(channel => channel.channelName).join(", ") || "None specified"}
+                {episode.containsRecordingLevelFinding && " · Recording-wide finding"}
+              </Typography>
+              <Typography variant="caption" color="primary">{expanded ? "Hide findings" : "Show findings"}</Typography>
+            </Stack>
+          </CardActionArea>
+          <Stack direction="row" sx={{ flexWrap: "wrap" }}>
+            <Button size="small" onClick={() => onJumpToSample(episode.startSequence, undefined, range)}>Go to episode start</Button>
+            <Button size="small" onClick={() => onJumpToSample(episode.endSequence, undefined, range)}>Go to episode end</Button>
+          </Stack>
+          {expanded && <Box component="ol" aria-label="Episode findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
+            {episode.findings.slice(0, visibleCount).map(renderFinding)}
+          </Box>}
+          {expanded && visibleCount < episode.findings.length && <Button size="small"
+            onClick={() => setVisibleCount(count => count + 50)}>Show more findings ({episode.findings.length - visibleCount} remaining)</Button>}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
 }
 
-function ScanSummary({ result, displayedSuggestions, filtered, onViewType, onClear }: {
+function ScanSummary({ result, grouped, filtered, onViewType, onClear }: {
   result: AnomalyScanResult;
-  displayedSuggestions: { suggestion: AnomalySuggestion; channelNames: string[] | null }[];
+  grouped: boolean;
   filtered: boolean;
   onViewType: (type: AnomalyType) => void;
   onClear: () => void;
 }) {
+  const grouping = grouped ? result.episodeGrouping : undefined;
+  const displayedSuggestions = grouping ? grouping.episodes.flatMap(episode => episode.findings) : result.suggestions;
   return (
     <Stack spacing={0.75}>
       <Typography variant="caption" color="text.secondary">
         {result.samplesAnalyzed.toLocaleString()} samples · {result.numericChannelsAnalyzed} channels
       </Typography>
-      {result.truncated && (
+      {!grouping && result.truncated && (
         <Alert severity="warning" sx={{ py: 0 }}>
           Showing {displayedSuggestions.length.toLocaleString()} {displayedSuggestions.length === 1 ? "entry" : "entries"} for {result.totalSuggestionCount.toLocaleString()} matching findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
         </Alert>
       )}
-      {!result.truncated && result.suggestions.length === 0 && (
+      {result.eligibleSuggestionCount === 0 && (
         <Alert severity="info" sx={{ py: 0 }}>
           {filtered ? <>No findings match these filters. <Button size="small" onClick={onClear}>Clear filters</Button></> : "No unusual patterns found. This does not establish that the recording is healthy."}
         </Alert>
       )}
-      <Typography variant="caption" color="text.secondary">
+      {grouping ? (
+        <>
+          <Typography variant="caption" color="text.secondary">
+            {grouping.returnedEpisodeCount.toLocaleString()} of {grouping.totalEpisodeCount.toLocaleString()} grouped episodes shown · {grouping.returnedFindingCount.toLocaleString()} findings shown · {grouping.processedFindingCount.toLocaleString()} of {grouping.eligibleFindingCount.toLocaleString()} findings processed.
+          </Typography>
+          {grouping.processingOmittedFindingCount > 0 && <Alert severity="warning" sx={{ py: 0 }}>
+            Processing limit: {grouping.processingOmittedFindingCount.toLocaleString()} findings were not grouped. The highest-ranked {grouping.processingLimit.toLocaleString()} findings were processed; episode membership and counts may be incomplete.
+          </Alert>}
+          {grouping.displayOmittedEpisodeCount > 0 && <Alert severity="warning" sx={{ py: 0 }}>
+            Display limit: {grouping.displayOmittedEpisodeCount.toLocaleString()} episodes ({grouping.displayOmittedFindingCount.toLocaleString()} processed findings) are not shown.
+          </Alert>}
+          <Typography variant="caption" color="text.secondary">Episodes group nearby findings by time only. Temporal correlation does not establish a root cause.</Typography>
+        </>
+      ) : <Typography variant="caption" color="text.secondary">
         {result.eligibleSuggestionCount.toLocaleString()} findings found · {displayedSuggestions.length.toLocaleString()} entries shown · {result.omittedSuggestionCount.toLocaleString()} not shown.
-        Signal strength is a guide, not a probability of equipment failure.
-      </Typography>
-      {displayedSuggestions.some((item) => item.channelNames !== null) && (
-        <Typography variant="caption" color="text.secondary">
-          Missing-data and frozen-signal findings affecting all numeric channels over the same samples are grouped into one entry. A grouped frozen signal may reflect a recording-wide freeze or steady process conditions.
-        </Typography>
-      )}
+      </Typography>}
+      <Typography variant="caption" color="text.secondary">Signal strength is a guide, not a probability of equipment failure.</Typography>
       {result.countsByType.some((count) => count.eligibleCount > 0) && (
         <Stack spacing={0.25}>
           {result.countsByType.filter((count) => count.eligibleCount > 0).map((count) => (
             <Stack key={count.type} direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
               <Typography variant="caption" color="text.secondary">
-                {anomalyTypeLabel(count.type)}: {count.eligibleCount.toLocaleString()} found, {displayedSuggestions.filter((item) => item.suggestion.type === count.type).length.toLocaleString()} shown
+                {anomalyTypeLabel(count.type)}: {count.eligibleCount.toLocaleString()} found, {displayedSuggestions.filter((item) => item.type === count.type).length.toLocaleString()} shown
               </Typography>
               {!filtered && (
                 <Button size="small" onClick={() => onViewType(count.type)}>
@@ -328,7 +328,7 @@ function ScanSummary({ result, displayedSuggestions, filtered, onViewType, onCle
       )}
       {result.recordingLevelSuggestionCount > 0 && (
         <Typography variant="caption" color="text.secondary">
-          Recording-wide findings: {result.returnedRecordingLevelSuggestionCount.toLocaleString()} shown of {result.recordingLevelSuggestionCount.toLocaleString()} found.
+          Recording-wide findings: {displayedSuggestions.filter(finding => finding.scope === "Recording").length.toLocaleString()} shown of {result.recordingLevelSuggestionCount.toLocaleString()} found.
         </Typography>
       )}
     </Stack>
@@ -344,6 +344,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
   const [channelId, setChannelId] = useState("");
   const [result, setResult] = useState<AnomalyScanResult | null>(null);
+  const [view, setView] = useState<"episodes" | "individual">("episodes");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelled, setCancelled] = useState(false);
@@ -408,9 +409,13 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     setChannelId(channel);
     if (started.current) void handleScan(type, channel);
   };
-  const displayedSuggestions = result
-    ? groupSynchronizedFindings(result.suggestions, result.numericChannelsAnalyzed)
-    : [];
+  const grouped = view === "episodes" && !!result?.episodeGrouping;
+  const renderFinding = (suggestion: AnomalySuggestion) => (
+    <SuggestionCard key={suggestion.id} suggestion={suggestion} timestampOrigin={timestampOrigin}
+      onJumpToSample={onJumpToSample} onBookmark={onBookmark}
+      draft={anomalyBreakpointDraft(suggestion, channels)}
+      onCreateBreakpoint={onCreateBreakpoint ? (draft) => onCreateBreakpoint({ ...draft, sourceSessionId: sessionId }) : undefined} />
+  );
 
   const handleCancel = () => {
     requestController.current?.abort();
@@ -422,7 +427,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
   return (
     <Stack spacing={1} sx={{ p: 1, minWidth: 0 }}>
       <Typography variant="caption" color="text.secondary">
-        Look for unusual patterns when needed. Up to {maximumSuggestions} findings are shown; replay position and saved data are unchanged.
+        Look for unusual patterns when needed. Up to {maximumSuggestions} episode cards or individual findings are shown; expanded episodes may contain more. Replay position and saved data are unchanged.
       </Typography>
       <Stack direction="row" spacing={1}>
         <Button size="small" variant="contained" onClick={() => void handleScan()} disabled={loading}>
@@ -477,22 +482,21 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
       {error && <Alert severity="error">{error}</Alert>}
       {result && (
         <>
-          <ScanSummary result={result} displayedSuggestions={displayedSuggestions} filtered={!!anomalyType || !!channelId} onViewType={(type) => changeFilters(type, channelId)}
+          {result.episodeGrouping && <ToggleButtonGroup size="small" exclusive value={view}
+            aria-label="Anomaly result view" onChange={(_, selected: "episodes" | "individual" | null) => { if (selected) setView(selected); }}>
+            <ToggleButton value="episodes">Episodes</ToggleButton>
+            <ToggleButton value="individual">Individual findings</ToggleButton>
+          </ToggleButtonGroup>}
+          <ScanSummary result={result} grouped={grouped} filtered={!!anomalyType || !!channelId} onViewType={(type) => changeFilters(type, channelId)}
             onClear={() => changeFilters("", "")} />
-          {result.suggestions.length > 0 && (
+          {grouped ? (
+            <Box component="ol" aria-label="Anomaly episodes" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
+              {result.episodeGrouping!.episodes.map(episode => <EpisodeCard key={episode.id}
+                episode={episode} timestampOrigin={timestampOrigin} onJumpToSample={onJumpToSample} renderFinding={renderFinding} />)}
+            </Box>
+          ) : result.suggestions.length > 0 && (
             <Box component="ol" aria-label="Findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
-              {displayedSuggestions.map(({ suggestion, channelNames }) => (
-                <SuggestionCard
-                  key={suggestion.id}
-                  suggestion={suggestion}
-                  timestampOrigin={timestampOrigin}
-                  onJumpToSample={onJumpToSample}
-                  onBookmark={onBookmark}
-                  draft={channelNames ? null : anomalyBreakpointDraft(suggestion, channels)}
-                  onCreateBreakpoint={onCreateBreakpoint ? (draft) => onCreateBreakpoint({ ...draft, sourceSessionId: sessionId }) : undefined}
-                  groupedChannelNames={channelNames}
-                />
-              ))}
+              {result.suggestions.map(renderFinding)}
             </Box>
           )}
         </>

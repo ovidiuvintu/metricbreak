@@ -13,7 +13,7 @@ public sealed class AnomalyScanOptions
     public AnomalyScanOptions(AnomalySensitivity sensitivity = AnomalySensitivity.Balanced,
         int spikeBaselineWindowSize = 16, int spikeMinimumBaselineSamplesPerSide = 6,
         int stepChangeWindowSize = 12, int stepChangePersistenceSamples = 8,
-        int maximumSuggestions = 1000, AnomalyType? anomalyType = null, Guid? channelId = null)
+        int maximumSuggestions = 1000, AnomalyType? anomalyType = null, Guid? channelId = null, bool includeEpisodes = false)
     {
         if (anomalyType is AnomalyType type && !Enum.IsDefined(type))
             throw new ArgumentOutOfRangeException(nameof(anomalyType));
@@ -30,6 +30,7 @@ public sealed class AnomalyScanOptions
         if (maximumSuggestions is < 1 or > 10_000)
             throw new ArgumentOutOfRangeException(nameof(maximumSuggestions));
         MaximumSuggestions = maximumSuggestions;
+        IncludeEpisodes = includeEpisodes;
         AnomalyType = anomalyType;
         ChannelId = channelId;
         StepChangeWindowSize = stepChangeWindowSize;
@@ -60,6 +61,7 @@ public sealed class AnomalyScanOptions
     public int StepChangeWindowSize { get; }
     public int StepChangePersistenceSamples { get; }
     public int MaximumSuggestions { get; }
+    public bool IncludeEpisodes { get; }
     public AnomalyType? AnomalyType { get; }
     public Guid? ChannelId { get; }
 }

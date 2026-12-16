@@ -12,7 +12,7 @@ namespace MetricBreak.Api.Endpoints;
 internal static class SessionEndpoints
 {
     private sealed record ChangeNavigationRequest(Guid ChannelId);
-    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions, string? AnomalyType, Guid? ChannelId);
+    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions, string? AnomalyType, Guid? ChannelId, bool IncludeEpisodes = false);
 
     private static IResult NavigateChange(
         Guid sessionId, ChangeNavigationRequest request, ReplaySessionManager manager, bool forward)
@@ -67,7 +67,7 @@ internal static class SessionEndpoints
             try
             {
                 options = new AnomalyScanOptions(sensitivity, maximumSuggestions: request.MaximumSuggestions ?? 1000,
-                    anomalyType: anomalyType, channelId: request.ChannelId);
+                    anomalyType: anomalyType, channelId: request.ChannelId, includeEpisodes: request.IncludeEpisodes);
             }
             catch (ArgumentOutOfRangeException exception)
             {

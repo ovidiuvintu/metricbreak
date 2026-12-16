@@ -56,6 +56,8 @@ public sealed class AnomalyScanner
             static type => type, static _ => new SortedSet<Candidate>(CandidateComparer.Instance));
         var candidatesByChannel = new Dictionary<Guid, SortedSet<Candidate>>();
         var recordingCandidates = new SortedSet<Candidate>(CandidateComparer.Instance);
+        // This independent pool is selected before the legacy individual display limit.
+        var episodeCandidates = options.IncludeEpisodes ? new SortedSet<Candidate>(CandidateComparer.Instance) : null;
         var retainedGate = new object();
         long totalCount = 0;
         long detectedCount = 0;
@@ -99,12 +101,18 @@ public sealed class AnomalyScanner
                         ? WouldRetain(recordingCandidates, 1, severity, confidence, startSequence, suggestionId)
                         : existingChannelCandidates is null || WouldRetain(existingChannelCandidates,
                             channelCapacity, severity, confidence, startSequence, suggestionId));
-                if (!worthKeeping)
+                var worthGrouping = episodeCandidates is not null && WouldRetain(episodeCandidates,
+                    AnomalyEpisodeGrouper.ProcessingLimit, severity, confidence, startSequence, suggestionId);
+                if (!worthKeeping && !worthGrouping)
                     return;
 
                 var candidate = new Candidate(suggestionId, scope, channelId, channelName, type,
                     startSequence, endSequence, triggerSequence, startTime, endTime, triggerTime,
                     severity, confidence, evidence, summary);
+                if (worthGrouping)
+                    AddBounded(episodeCandidates!, candidate, AnomalyEpisodeGrouper.ProcessingLimit);
+                if (!worthKeeping)
+                    return;
                 AddBounded(globalCandidates, candidate, globalCapacity);
                 AddBounded(candidatesByType[type], candidate, 1);
                 if (scope == AnomalyScope.Recording)
@@ -220,12 +228,15 @@ public sealed class AnomalyScanner
 
         var suggestions = selected.Values.OrderBy(static candidate => candidate, CandidateComparer.Instance)
             .Select(candidate => CreateSuggestion(reader.RecordingId, options, candidate)).ToArray();
+        var grouping = episodeCandidates is null ? null : AnomalyEpisodeGrouper.Group(
+            episodeCandidates.Select(candidate => CreateSuggestion(reader.RecordingId, options, candidate)),
+            totalCount, options.MaximumSuggestions, cancellationToken);
         var truncated = totalCount > suggestions.Length;
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Completed, channelsToScan.Length, channelsToScan.Length));
         return new AnomalyScanResult(reader.RecordingId, CurrentAlgorithmVersion, options.Sensitivity,
             sampleCount, channelsToScan.Length, suggestions, totalCount, truncated, maximumSeverity,
-            eligibleCountsByType, recordingLevelCount, detectedCount, channelCountsByType);
+            eligibleCountsByType, recordingLevelCount, detectedCount, channelCountsByType, grouping);
     }
 
     private static bool WouldRetain(SortedSet<Candidate> candidates, int capacity,

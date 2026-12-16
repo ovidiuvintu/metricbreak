@@ -64,91 +64,97 @@ describe("AnomalyScanPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("groups missing-data findings when every numeric channel is missing over the same samples", async () => {
+  it("defaults to server episodes and preserves individual evidence, promotion and navigation", async () => {
     const user = userEvent.setup();
-    const dropout = (id: string, channelId: string, channelName: string) => ({
-      ...result.suggestions[0],
-      id,
-      scope: "Channel" as const,
-      channelId,
-      channelName,
-      type: "Dropout",
-      startSequence: 20,
-      endSequence: 24,
-      triggerSequence: 24,
-      summary: `${channelName}: 5 consecutive missing or invalid samples.`,
-      evidenceType: "ChannelDropoutEvidence",
-      evidence: { channelId, invalidSampleCount: 5 },
-      suggestedBreakpoint: null,
-      suggestedBreakpointType: null,
-    });
-    scanAnomalies.mockResolvedValue({
-      ...result,
-      numericChannelsAnalyzed: 2,
-      suggestions: [dropout("dropout-pressure", "channel-1", "Pressure"),
-        dropout("dropout-rate", "channel-2", "Rate")],
-      countsByType: result.countsByType.map((count) => count.type === "Dropout"
-        ? { ...count, eligibleCount: 2, returnedCount: 2 }
-        : { ...count, eligibleCount: 0, returnedCount: 0 }),
-    });
+    const spike = result.suggestions[0];
+    const dropout = { ...spike, id: "dropout-rate", channelId: "channel-2", channelName: "Rate",
+      type: "Dropout", startSequence: 12, endSequence: 15, triggerSequence: 15,
+      evidenceType: "ChannelDropoutEvidence", evidence: { invalidSampleCount: 4 },
+      suggestedBreakpointType: null, suggestedBreakpoint: null };
+    const episode = { id: "episode-1", startSequence: 10, endSequence: 15,
+      startTimestampNanoseconds: 1_000_000_000, endTimestampNanoseconds: 6_000_000_000,
+      maximumSeverity: 0.9, channels: [{ channelId: "channel-1", channelName: "Pressure" }, { channelId: "channel-2", channelName: "Rate" }],
+      containsRecordingLevelFinding: false, findingCount: 2, findings: [spike, dropout] };
+    scanAnomalies.mockResolvedValue({ ...result, episodeGrouping: {
+      policyVersion: "1", processingLimit: 10_000, eligibleFindingCount: 2, processedFindingCount: 2,
+      processingOmittedFindingCount: 0, totalEpisodeCount: 1, returnedEpisodeCount: 1,
+      displayOmittedEpisodeCount: 0, returnedFindingCount: 2, displayOmittedFindingCount: 0, episodes: [episode] } });
     const onJumpToSample = vi.fn();
-    render(<AnomalyScanPanel sessionId="session-dropout" onJumpToSample={onJumpToSample} />);
-
+    const onCreateBreakpoint = vi.fn();
+    const onBookmark = vi.fn();
+    render(<AnomalyScanPanel sessionId="episode-session" timestampOrigin="Elapsed"
+      channels={[{ channelId: "channel-1", name: "Pressure", unit: "psi" }]}
+      onJumpToSample={onJumpToSample} onCreateBreakpoint={onCreateBreakpoint} onBookmark={onBookmark} />);
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
-
-    expect(await screen.findByText("All channels · Missing data")).toBeInTheDocument();
-    expect(screen.getByText("All 2 numeric channels have 5 consecutive missing or invalid samples.")).toBeInTheDocument();
-    expect(screen.getByText(/Missing-data and frozen-signal findings affecting all numeric channels over the same samples are grouped into one entry/)).toBeInTheDocument();
-    expect(screen.getByText(/Missing data: 2 found, 1 shown/)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(1);
-    await user.click(screen.getByText("Details"));
+    expect(await screen.findByRole("list", { name: "Anomaly episodes" })).toBeInTheDocument();
+    expect(screen.getByText("2 findings · 2 channels · Max severity 90%")).toBeInTheDocument();
     expect(screen.getByText("Affected channels: Pressure, Rate")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Go to event location 24" }));
-    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(24, undefined, { startSequence: 20, endSequence: 24 });
+    expect(screen.getByText(/Temporal correlation does not establish a root cause/)).toBeInTheDocument();
+    expect(screen.queryByText("Pressure · Spike")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to episode start" }));
+    await user.click(screen.getByRole("button", { name: "Go to episode end" }));
+    expect(onJumpToSample.mock.calls).toEqual([[10, undefined, { startSequence: 10, endSequence: 15 }],
+      [15, undefined, { startSequence: 10, endSequence: 15 }]]);
+    await user.click(screen.getByRole("button", { name: "Expand episode at sample 10" }));
+    expect(screen.getByText("Pressure · Spike")).toBeInTheDocument();
+    expect(screen.getByText("Rate · Missing data")).toBeInTheDocument();
+    await user.click(screen.getAllByText("Details")[0]);
+    expect(screen.getByText(/"peakValue": 50/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create breakpoint" }));
+    expect(onCreateBreakpoint).toHaveBeenCalledWith(expect.objectContaining({ channelId: "channel-1", sourceSessionId: "episode-session" }));
+    await user.click(screen.getAllByRole("button", { name: "Bookmark anomaly" })[1]);
+    expect(onBookmark).toHaveBeenCalledWith(dropout);
+    await user.click(screen.getByRole("button", { name: "Go to event location 15" }));
+    expect(onJumpToSample).toHaveBeenLastCalledWith(15, "channel-2", { startSequence: 12, endSequence: 15 });
+    await user.click(screen.getByRole("button", { name: "Individual findings" }));
+    expect(screen.getByRole("list", { name: "Findings" })).toBeInTheDocument();
+    expect(screen.queryByText("Rate · Missing data")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Episodes" }));
+    expect(screen.getByRole("list", { name: "Anomaly episodes" })).toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenCalledTimes(1);
   });
 
-  it("groups all-channel flatlines and warns that steady process conditions can look similar", async () => {
+  it("reports processing and display omissions independently", async () => {
     const user = userEvent.setup();
-    const flatline = (id: string, channelId: string, channelName: string) => ({
-      ...result.suggestions[0],
-      id,
-      scope: "Channel" as const,
-      channelId,
-      channelName,
-      type: "Flatline",
-      startSequence: 40,
-      endSequence: 59,
-      triggerSequence: 49,
-      summary: `${channelName}: unusually stable for 20 samples.`,
-      evidenceType: "FlatlineEvidence",
-      evidence: { channelId, sampleCount: 20 },
-    });
-    scanAnomalies.mockResolvedValue({
-      ...result,
-      numericChannelsAnalyzed: 2,
-      suggestions: [flatline("flatline-pressure", "channel-1", "Pressure"),
-        flatline("flatline-rate", "channel-2", "Rate")],
-      countsByType: result.countsByType.map((count) => count.type === "Flatline"
-        ? { ...count, eligibleCount: 2, returnedCount: 2 }
-        : { ...count, eligibleCount: 0, returnedCount: 0 }),
-    });
-    const onJumpToSample = vi.fn();
-    render(<AnomalyScanPanel sessionId="session-flatline" onJumpToSample={onJumpToSample} />);
-
+    scanAnomalies.mockResolvedValue({ ...result, episodeGrouping: {
+      policyVersion: "1", processingLimit: 10_000, eligibleFindingCount: 10_200, processedFindingCount: 10_000,
+      processingOmittedFindingCount: 200, totalEpisodeCount: 150, returnedEpisodeCount: 100,
+      displayOmittedEpisodeCount: 50, returnedFindingCount: 8_000, displayOmittedFindingCount: 2_000, episodes: [] } });
+    render(<AnomalyScanPanel sessionId="truncated-episodes" onJumpToSample={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
-
-    expect(await screen.findByText("Possible recording-wide freeze · Frozen signal")).toBeInTheDocument();
-    expect(screen.getByText(/All 2 numeric channels were unusually stable over 20 samples/)).toBeInTheDocument();
-    expect(screen.getByText(/steady process conditions can also cause this/)).toBeInTheDocument();
-    expect(screen.getByText(/Frozen signal: 2 found, 1 shown/)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Zoom to possible recording-wide freeze/ })).toHaveLength(1);
-    await user.click(screen.getByText("Details"));
-    expect(screen.getByText("Affected channels: Pressure, Rate")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Go to event location 49" }));
-    expect(onJumpToSample).toHaveBeenCalledExactlyOnceWith(49, undefined, { startSequence: 40, endSequence: 59 });
+    expect(await screen.findByText(/Processing limit: 200 findings were not grouped/)).toBeInTheDocument();
+    expect(screen.getByText(/Display limit: 50 episodes/)).toBeInTheDocument();
+    expect(screen.getByText(/8,000 findings shown/)).toBeInTheDocument();
   });
 
-  it("keeps missing-data findings separate when their sample ranges differ", async () => {
+  it("does not mount large episode children until expanded and reveals all in bounded batches", async () => {
+    const findings = Array.from({ length: 51 }, (_, index) => ({
+      ...result.suggestions[0], id: `large-${index}`, summary: `Finding ${index}`,
+    }));
+    scanAnomalies.mockResolvedValue({ ...result, episodeGrouping: {
+      policyVersion: "1", processingLimit: 10_000, eligibleFindingCount: 51, processedFindingCount: 51,
+      processingOmittedFindingCount: 0, totalEpisodeCount: 1, returnedEpisodeCount: 1,
+      displayOmittedEpisodeCount: 0, returnedFindingCount: 51, displayOmittedFindingCount: 0,
+      episodes: [{ id: "large", startSequence: 10, endSequence: 12, startTimestampNanoseconds: 1_000_000_000,
+        endTimestampNanoseconds: 3_000_000_000, maximumSeverity: 0.9,
+        channels: [{ channelId: "channel-1", channelName: "Pressure" }], containsRecordingLevelFinding: false,
+        findingCount: findings.length, findings }] } });
+    render(<AnomalyScanPanel sessionId="large-episode" onJumpToSample={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Find anomalies" }));
+    const expand = await screen.findByRole("button", { name: "Expand episode at sample 10" });
+    expect(screen.queryByRole("list", { name: "Episode findings" })).not.toBeInTheDocument();
+    fireEvent.click(expand);
+    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(50);
+    expect(screen.queryByText("Finding 50")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show more findings (1 remaining)" }));
+    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(51);
+    expect(screen.getByText("Finding 50")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse episode at sample 10" }));
+    expect(screen.queryByRole("list", { name: "Episode findings" })).not.toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps legacy missing-data findings individually accessible without server grouping", async () => {
     const user = userEvent.setup();
     const dropout = (id: string, channelId: string, channelName: string, startSequence: number) => ({
       ...result.suggestions[0],
@@ -170,7 +176,7 @@ describe("AnomalyScanPanel", () => {
       ...result,
       numericChannelsAnalyzed: 2,
       suggestions: [dropout("dropout-pressure", "channel-1", "Pressure", 20),
-        dropout("dropout-rate", "channel-2", "Rate", 21)],
+        dropout("dropout-rate", "channel-2", "Rate", 20)],
     });
     render(<AnomalyScanPanel sessionId="session-different-dropouts" onJumpToSample={vi.fn()} />);
 
@@ -181,7 +187,7 @@ describe("AnomalyScanPanel", () => {
     expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(2);
   });
 
-  it("keeps synchronized flatline findings separate when their sample ranges differ", async () => {
+  it("keeps legacy flatline findings individually accessible without server grouping", async () => {
     const user = userEvent.setup();
     const flatline = (id: string, channelId: string, channelName: string, startSequence: number) => ({
       ...result.suggestions[0],
@@ -201,7 +207,7 @@ describe("AnomalyScanPanel", () => {
       ...result,
       numericChannelsAnalyzed: 2,
       suggestions: [flatline("flatline-pressure", "channel-1", "Pressure", 40),
-        flatline("flatline-rate", "channel-2", "Rate", 41)],
+        flatline("flatline-rate", "channel-2", "Rate", 40)],
     });
     render(<AnomalyScanPanel sessionId="session-different-flatlines" onJumpToSample={vi.fn()} />);
 

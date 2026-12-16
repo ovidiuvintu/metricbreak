@@ -1,4 +1,5 @@
 using MetricBreak.Domain.Anomalies;
+using System.Text.Json.Serialization;
 
 namespace MetricBreak.Api.Sessions;
 
@@ -18,7 +19,19 @@ public sealed record AnomalyScanResponse(
     long RecordingLevelSuggestionCount,
     long ReturnedRecordingLevelSuggestionCount,
     long DetectedSuggestionCount,
-    IReadOnlyList<AnomalyChannelTypeCountResponse> ChannelCountsByType);
+    IReadOnlyList<AnomalyChannelTypeCountResponse> ChannelCountsByType,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AnomalyEpisodeGroupingResponse? EpisodeGrouping = null);
+
+public sealed record AnomalyEpisodeGroupingResponse(
+    string PolicyVersion, int ProcessingLimit, long EligibleFindingCount, int ProcessedFindingCount,
+    long ProcessingOmittedFindingCount, int TotalEpisodeCount, int ReturnedEpisodeCount,
+    int DisplayOmittedEpisodeCount, int ReturnedFindingCount, int DisplayOmittedFindingCount,
+    IReadOnlyList<AnomalyEpisodeResponse> Episodes);
+
+public sealed record AnomalyEpisodeResponse(
+    string Id, long StartSequence, long EndSequence, long StartTimestampNanoseconds, long EndTimestampNanoseconds,
+    double MaximumSeverity, IReadOnlyList<AnomalyEpisodeChannel> Channels, bool ContainsRecordingLevelFinding,
+    int FindingCount, IReadOnlyList<AnomalySuggestionResponse> Findings);
 
 public sealed record AnomalyChannelTypeCountResponse(string Type, long Count);
 
@@ -55,7 +68,22 @@ public static class AnomalyScanResponseMapper
             result.Sensitivity.ToString(),
             result.SamplesAnalyzed,
             result.NumericChannelsAnalyzed,
-            result.Suggestions.Select(static suggestion => new AnomalySuggestionResponse(
+            result.Suggestions.Select(MapSuggestion).ToArray(),
+            result.TotalSuggestionCount,
+            result.MaximumSeverity,
+            result.Truncated,
+            result.EligibleSuggestionCount,
+            result.OmittedSuggestionCount,
+            Enum.GetValues<AnomalyType>().Select(type => new AnomalyTypeCountResponse(type.ToString(),
+                result.EligibleCountsByType[type], result.ReturnedCountsByType[type])).ToArray(),
+            result.RecordingLevelSuggestionCount,
+            result.ReturnedRecordingLevelSuggestionCount,
+            result.DetectedSuggestionCount,
+            Enum.GetValues<AnomalyType>().Select(type => new AnomalyChannelTypeCountResponse(type.ToString(),
+                result.ChannelCountsByType[type])).ToArray(), MapGrouping(result.EpisodeGrouping));
+    }
+    private static AnomalySuggestionResponse MapSuggestion(AnomalySuggestion suggestion) =>
+        new AnomalySuggestionResponse(
                 suggestion.Id,
                 suggestion.Scope.ToString(),
                 suggestion.ChannelId,
@@ -73,18 +101,16 @@ public static class AnomalyScanResponseMapper
                 suggestion.Evidence?.GetType().Name ?? throw new InvalidOperationException("Scanner suggestions must include typed evidence."),
                 suggestion.Evidence,
                 suggestion.SuggestedBreakpoint?.GetType().Name,
-                suggestion.SuggestedBreakpoint)).ToArray(),
-            result.TotalSuggestionCount,
-            result.MaximumSeverity,
-            result.Truncated,
-            result.EligibleSuggestionCount,
-            result.OmittedSuggestionCount,
-            Enum.GetValues<AnomalyType>().Select(type => new AnomalyTypeCountResponse(type.ToString(),
-                result.EligibleCountsByType[type], result.ReturnedCountsByType[type])).ToArray(),
-            result.RecordingLevelSuggestionCount,
-            result.ReturnedRecordingLevelSuggestionCount,
-            result.DetectedSuggestionCount,
-            Enum.GetValues<AnomalyType>().Select(type => new AnomalyChannelTypeCountResponse(type.ToString(),
-                result.ChannelCountsByType[type])).ToArray());
-    }
+                suggestion.SuggestedBreakpoint);
+
+    private static AnomalyEpisodeGroupingResponse? MapGrouping(AnomalyEpisodeGroupingResult? grouping) =>
+        grouping is null ? null : new(
+            grouping.PolicyVersion, grouping.ProcessingLimit, grouping.EligibleFindingCount,
+            grouping.ProcessedFindingCount, grouping.ProcessingOmittedFindingCount, grouping.TotalEpisodeCount,
+            grouping.ReturnedEpisodeCount, grouping.DisplayOmittedEpisodeCount, grouping.ReturnedFindingCount,
+            grouping.DisplayOmittedFindingCount,
+            grouping.Episodes.Select(episode => new AnomalyEpisodeResponse(episode.Id, episode.StartSequence,
+                episode.EndSequence, episode.StartTimestamp.UnixNanoseconds, episode.EndTimestamp.UnixNanoseconds,
+                episode.MaximumSeverity, episode.Channels, episode.ContainsRecordingLevelFinding, episode.FindingCount,
+                episode.Findings.Select(MapSuggestion).ToArray())).ToArray());
 }

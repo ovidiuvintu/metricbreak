@@ -11,7 +11,8 @@ public sealed class AnomalyScanResult
         IReadOnlyDictionary<AnomalyType, long>? eligibleCountsByType = null,
         long recordingLevelSuggestionCount = 0,
         long? detectedSuggestionCount = null,
-        IReadOnlyDictionary<AnomalyType, long>? channelCountsByType = null)
+        IReadOnlyDictionary<AnomalyType, long>? channelCountsByType = null,
+        AnomalyEpisodeGroupingResult? episodeGrouping = null)
     {
         if (recordingId == Guid.Empty)
             throw new ArgumentException("Recording ID cannot be empty.", nameof(recordingId));
@@ -27,7 +28,7 @@ public sealed class AnomalyScanResult
         if (Array.Exists(snapshot, static suggestion => suggestion is null))
             throw new ArgumentException("Suggestions cannot contain null entries.", nameof(suggestions));
         if (snapshot.Select(static suggestion => suggestion.Id).Distinct(StringComparer.Ordinal).Count() != snapshot.Length)
-            throw new ArgumentException("Returned suggestions must have distinct episode identities.", nameof(suggestions));
+            throw new ArgumentException("Returned suggestions must have distinct finding identities.", nameof(suggestions));
         if (totalSuggestionCount < snapshot.LongLength || truncated != (totalSuggestionCount > snapshot.LongLength))
             throw new ArgumentException("The total count and truncation flag must agree with the returned suggestions.", nameof(totalSuggestionCount));
         foreach (var suggestion in snapshot)
@@ -61,7 +62,7 @@ public sealed class AnomalyScanResult
             static type => type, type => snapshot.LongCount(suggestion => suggestion.AnomalyType == type));
         if (eligibleCountsByType is not null && (eligibleCounts.Values.Sum() != totalSuggestionCount ||
             returnedCounts.Any(pair => pair.Value > eligibleCounts[pair.Key])))
-            throw new ArgumentException("Per-type eligible counts must include returned episodes and sum to the total suggestion count.", nameof(eligibleCountsByType));
+            throw new ArgumentException("Per-type eligible counts must include returned findings and sum to the total suggestion count.", nameof(eligibleCountsByType));
         if (recordingLevelSuggestionCount > totalSuggestionCount)
             throw new ArgumentOutOfRangeException(nameof(recordingLevelSuggestionCount));
         var detectedCount = detectedSuggestionCount ?? totalSuggestionCount;
@@ -71,8 +72,11 @@ public sealed class AnomalyScanResult
             static type => type, type => channelCountsByType is null ? eligibleCounts[type] : channelCountsByType.GetValueOrDefault(type));
         if (channelCounts.Values.Any(count => count < 0) || channelCounts.Values.Sum() > detectedCount ||
             eligibleCounts.Any(pair => pair.Value > channelCounts[pair.Key]))
-            throw new ArgumentException("Channel counts must include eligible counts and not exceed detected episodes.", nameof(channelCountsByType));
+            throw new ArgumentException("Channel counts must include eligible counts and not exceed detected findings.", nameof(channelCountsByType));
 
+        if (episodeGrouping is not null && episodeGrouping.EligibleFindingCount != totalSuggestionCount)
+            throw new ArgumentException("Grouping must describe the same eligible findings.", nameof(episodeGrouping));
+        EpisodeGrouping = episodeGrouping;
         RecordingId = recordingId;
         AlgorithmVersion = algorithmVersion;
         Sensitivity = sensitivity;
@@ -90,26 +94,27 @@ public sealed class AnomalyScanResult
         ReturnedRecordingLevelSuggestionCount = snapshot.LongCount(static suggestion => suggestion.Scope == AnomalyScope.Recording);
     }
 
+    public AnomalyEpisodeGroupingResult? EpisodeGrouping { get; }
     public Guid RecordingId { get; }
     public string AlgorithmVersion { get; }
     public AnomalySensitivity Sensitivity { get; }
     public long SamplesAnalyzed { get; }
     public int NumericChannelsAnalyzed { get; }
     public ReadOnlyCollection<AnomalySuggestion> Suggestions { get; }
-    /// <summary>Distinct finalized episodes matching all filters, before result selection.</summary>
+    /// <summary>Distinct finalized detector findings matching all filters, before result selection.</summary>
     public long TotalSuggestionCount { get; }
-    /// <summary>Maximum across all eligible episodes, including omitted episodes.</summary>
+    /// <summary>Maximum across all eligible findings, including omitted findings.</summary>
     public double? MaximumSeverity { get; }
     public bool Truncated { get; }
-    /// <summary>Number of eligible finalized episodes before result selection.</summary>
+    /// <summary>Number of eligible finalized detector findings before result selection.</summary>
     public long EligibleSuggestionCount => TotalSuggestionCount;
-    /// <summary>Eligible episodes not represented in the returned selection.</summary>
+    /// <summary>Eligible detector findings not represented in the returned selection.</summary>
     public long OmittedSuggestionCount => TotalSuggestionCount - Suggestions.Count;
     public IReadOnlyDictionary<AnomalyType, long> EligibleCountsByType { get; }
     public IReadOnlyDictionary<AnomalyType, long> ReturnedCountsByType { get; }
-    /// <summary>Distinct finalized episodes across the recording before type or channel filtering.</summary>
+    /// <summary>Distinct finalized detector findings across the recording before type or channel filtering.</summary>
     public long DetectedSuggestionCount { get; }
-    /// <summary>Distinct finalized episodes by type after channel filtering but before type filtering.</summary>
+    /// <summary>Distinct finalized detector findings by type after channel filtering but before type filtering.</summary>
     public IReadOnlyDictionary<AnomalyType, long> ChannelCountsByType { get; }
     public long RecordingLevelSuggestionCount { get; }
     public long ReturnedRecordingLevelSuggestionCount { get; }
