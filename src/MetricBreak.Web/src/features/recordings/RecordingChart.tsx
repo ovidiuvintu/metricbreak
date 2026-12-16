@@ -1,5 +1,6 @@
 import { formatSampleValue, formatTimestamp } from "./recordingChartFormatting";
 import { RecordingChartToolbar } from "./RecordingChartToolbar";
+import { useTooltipsEnabled } from "../../theme/tooltipPreferenceContext";
 import { PAGE_SIZE, pageStartForSequence, slidingWindowStart } from "./chartPaging";
 import { useChartSampleLoading } from "./useChartSampleLoading";
 import { CURSOR_LABEL_PAGE_HOLD, useChartCursorSync, type PendingChartViewport } from "./useChartCursorSync";
@@ -394,8 +395,8 @@ export function RecordingChart({
   };
   const suppressClickRef = useRef(false);
   const tooltipPanelRef = useRef<HTMLDivElement>(null);
-  const [tooltipsEnabled, setTooltipsEnabled] = useState(true);
-  const tooltipsEnabledRef = useRef(true);
+  const tooltipsEnabled = useTooltipsEnabled();
+  const tooltipsEnabledRef = useRef(tooltipsEnabled);
   const [chartMenu, setChartMenu] = useState<{
     clientX: number;
     clientY: number;
@@ -503,12 +504,10 @@ export function RecordingChart({
     setEventTip(null);
   }, [sessionId, pageStart]);
 
-  const toggleTooltips = () => {
-    const next = !tooltipsEnabledRef.current;
-    tooltipsEnabledRef.current = next;
-    setTooltipsEnabled(next);
-    if (!next) setHover(null);
-  };
+  useEffect(() => {
+    tooltipsEnabledRef.current = tooltipsEnabled;
+    if (!tooltipsEnabled) setHover(null);
+  }, [tooltipsEnabled]);
   const withChart = (action: (chart: EChartsType) => void) => {
     const chart = chartRef.current?.getEchartsInstance();
     if (!chart || chart.isDisposed()) return;
@@ -1714,8 +1713,6 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         handleZoomIn={handleZoomIn}
         handleZoomToReplay={handleZoomToReplay}
         handleResetZoom={handleResetZoom}
-        tooltipsEnabled={tooltipsEnabled}
-        toggleTooltips={toggleTooltips}
         stageView={stageView}
         stackedByUnit={stackedByUnit}
         onStackedByUnitChange={(enabled) => {
