@@ -78,8 +78,8 @@ export function TriageMiniChart({
     animation: false,
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
     tooltip: { show: tooltipsEnabled, trigger: "axis" },
-    xAxis: { type: "value", show: false },
-    yAxis: { type: "value", show: false, scale: true },
+    xAxis: { type: "value", show: false, splitLine: { show: false } },
+    yAxis: { type: "value", show: false, scale: true, splitLine: { show: false } },
     series: series.map((item) => ({
       name: item.name,
       type: "line",
