@@ -8,6 +8,7 @@ import {
 } from "@mui/material";
 
 import { createMetricBreakTheme } from "./theme/theme";
+import { TooltipPreferenceProvider } from "./theme/TooltipPreference";
 import { AppShell } from "./app/AppShell";
 import type { AppSection } from "./app/AppSidebar";
 import { readAppUrlState, writeAppUrlState } from "./app/appNavigationUrl";
@@ -15,6 +16,7 @@ import { RecordingDashboard } from "./features/recordings/RecordingDashboard";
 import { useWorkspace, WorkspaceProvider } from "./workspace/WorkspaceProvider";
 
 const THEME_STORAGE_KEY = "metricbreak-theme";
+const TOOLTIPS_STORAGE_KEY = "metricbreak-tooltips";
 const CHART_PLOT_CONTEXT_ATTR = "data-chart-plot";
 
 function WorkspaceUrlSync({ section }: { section: AppSection }) {
@@ -29,6 +31,14 @@ function WorkspaceUrlSync({ section }: { section: AppSection }) {
   }, [section, context.projectId, context.investigationId]);
 
   return null;
+}
+
+function getInitialTooltipsEnabled(): boolean {
+  try {
+    return localStorage.getItem(TOOLTIPS_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
 }
 
 function isChartPlotContextMenu(target: EventTarget | null): boolean {
@@ -53,6 +63,7 @@ export default function App() {
   const [mode, setMode] = useState<PaletteMode>(
     getInitialThemeMode
   );
+  const [tooltipsEnabled, setTooltipsEnabled] = useState(getInitialTooltipsEnabled);
 
   const initialUrl = readAppUrlState();
   const [section, setSection] = useState<AppSection>(
@@ -75,8 +86,8 @@ export default function App() {
   };
 
   const theme = useMemo(
-    () => createMetricBreakTheme(mode),
-    [mode]
+    () => createMetricBreakTheme(mode, tooltipsEnabled),
+    [mode, tooltipsEnabled]
   );
 
   useEffect(() => {
@@ -101,9 +112,21 @@ export default function App() {
     }
   };
 
+  const toggleTooltips = () => {
+    const next = !tooltipsEnabled;
+    setTooltipsEnabled(next);
+
+    try {
+      localStorage.setItem(TOOLTIPS_STORAGE_KEY, String(next));
+    } catch {
+      // Continue using the preference in memory.
+    }
+  };
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <TooltipPreferenceProvider enabled={tooltipsEnabled}>
 
       <Box
         sx={{
@@ -124,6 +147,8 @@ export default function App() {
               onSelectSection={selectSection}
               themeMode={mode}
               onToggleTheme={toggleTheme}
+              tooltipsEnabled={tooltipsEnabled}
+              onToggleTooltips={toggleTooltips}
               deepLinkInvestigation={deepLinkInvestigation}
               onDeepLinkHandled={() => setDeepLinkInvestigation(null)}
               onInvestigationOpened={(investigationId, projectId) => {
@@ -133,6 +158,7 @@ export default function App() {
           </AppShell>
         </WorkspaceProvider>
       </Box>
+      </TooltipPreferenceProvider>
     </ThemeProvider>
   );
 }

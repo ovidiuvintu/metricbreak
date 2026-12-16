@@ -159,6 +159,8 @@ interface RecordingDashboardProps {
   ) => void;
   themeMode?: PaletteMode;
   onToggleTheme?: () => void;
+  tooltipsEnabled?: boolean;
+  onToggleTooltips?: () => void;
 }
 
 export function RecordingDashboard({
@@ -169,6 +171,8 @@ export function RecordingDashboard({
   onInvestigationOpened,
   themeMode = "light",
   onToggleTheme,
+  tooltipsEnabled = true,
+  onToggleTooltips,
 }: RecordingDashboardProps) {
   const [slidingWindow, setSlidingWindow] = useState(readSlidingWindowEnabled);
   const updateSlidingWindow = (enabled: boolean) => {
@@ -2504,6 +2508,8 @@ export function RecordingDashboard({
       <AppSettingsPanel
         themeMode={themeMode}
         onToggleTheme={onToggleTheme ?? (() => undefined)}
+        tooltipsEnabled={tooltipsEnabled}
+        onToggleTooltips={onToggleTooltips ?? (() => undefined)}
         slidingWindow={slidingWindow}
         onSlidingWindowChange={updateSlidingWindow}
       />
