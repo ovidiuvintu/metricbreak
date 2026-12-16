@@ -44,7 +44,7 @@ import {
 } from "./investigationDraft";
 import { useWorkspace } from "../../workspace/WorkspaceProvider";
 
-type ExportFormat = "excel" | "html";
+type ExportFormat = "excel" | "html" | "json";
 
 interface InvestigationPanelProps {
     view?: "all" | "analysis" | "bookmarks";
@@ -578,6 +578,7 @@ export function InvestigationPanel({
     const canExportSavedWorkbook = Boolean(investigationId) && bookmarks.length > 0;
     const canExportWorkbook = canExportCurrentWorkbook || canExportSavedWorkbook;
     const canExportHtml = Boolean(sessionId || investigationId);
+    const canExportJson = Boolean(sessionId || investigationId);
     const exportNeedsSave = !investigationId || bookmarksAreUnsaved ||
         Boolean(isInvestigationDirty?.() || isUiStateDirty?.());
     const activeExportChoice = exportChoice?.sessionId === sessionId &&
@@ -592,6 +593,8 @@ export function InvestigationPanel({
             if (!id) return;
             if (format === "excel") {
                 await investigationApi.downloadBookmarkWorkbook(id, projectId || null);
+            } else if (format === "json") {
+                await investigationApi.downloadJson(id, projectId || null);
             } else {
                 await investigationApi.downloadHtmlReport(id, projectId || null);
             }
@@ -616,7 +619,8 @@ export function InvestigationPanel({
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
-                HTML report downloads the evidence, charts, and notes. Investigations belong to projects.
+                HTML report downloads the evidence, charts, and notes; JSON downloads the saved investigation document.
+                Investigations belong to projects.
             </Alert>
 
             {setupHint && (
@@ -772,6 +776,18 @@ export function InvestigationPanel({
                             </Button>
                         </span>
                     </Tooltip>
+                    <Tooltip title="Download the last saved investigation revision as JSON.">
+                        <span>
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                disabled={!canExportJson || busy || navigationBusy}
+                                onClick={() => requestExport("json")}
+                            >
+                                JSON
+                            </Button>
+                        </span>
+                    </Tooltip>
                     <Tooltip title="Download a standalone report with the replay evidence, charts, and notes.">
                         <span>
                             <Button
@@ -892,7 +908,11 @@ export function InvestigationPanel({
 
             <Dialog open={activeExportChoice !== null} onClose={() => setExportChoice(null)} aria-labelledby="investigation-export-title">
                 <DialogTitle id="investigation-export-title">
-                    {activeExportChoice?.format === "excel" ? "Export Excel workbook" : "Export HTML report"}
+                    {activeExportChoice?.format === "excel"
+                        ? "Export Excel workbook"
+                        : activeExportChoice?.format === "json"
+                            ? "Export investigation JSON"
+                            : "Export HTML report"}
                 </DialogTitle>
                 <DialogContent>
                     <DialogContentText>
@@ -907,13 +927,13 @@ export function InvestigationPanel({
                 <DialogActions>
                     <Button onClick={() => setExportChoice(null)}>Cancel</Button>
                     {activeExportChoice && investigationId &&
-                        (activeExportChoice.format === "html" || canExportSavedWorkbook) && (
+                        (activeExportChoice.format !== "excel" || canExportSavedWorkbook) && (
                             <Button onClick={() => void exportInvestigation(activeExportChoice.format, false)}>
                                 Export last saved revision
                             </Button>
                         )}
                     {activeExportChoice && sessionId &&
-                        (activeExportChoice.format === "html" || canExportCurrentWorkbook) && (
+                        (activeExportChoice.format !== "excel" || canExportCurrentWorkbook) && (
                             <Button variant="contained" onClick={() => void exportInvestigation(activeExportChoice.format, true)}>
                                 Save and export
                             </Button>
