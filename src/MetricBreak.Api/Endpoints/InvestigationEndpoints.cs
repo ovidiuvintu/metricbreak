@@ -1,5 +1,6 @@
 
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
 using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
@@ -484,6 +485,45 @@ internal static class InvestigationEndpoints
             .WithName("ListInvestigationBookmarks")
             .WithTags(_investigationTag)
             .Produces<InvestigationBookmarksResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status400BadRequest);
+
+        app.MapGet(
+            "/api/investigations/{investigationId:guid}/investigation.json",
+            (
+                Guid investigationId,
+                [FromQuery] Guid? projectId,
+                ProjectWorkspaceStore projectStore) =>
+            {
+                if (projectId is not Guid selectedProjectId)
+                    return ProjectRequired();
+
+                if (!projectStore.TryLoadInvestigation(
+                        selectedProjectId,
+                        investigationId,
+                        out var investigation,
+                        out var error)
+                    || investigation is null)
+                {
+                    return ToBookmarkErrorResult(error);
+                }
+
+                var json = JsonSerializer.SerializeToUtf8Bytes(
+                    investigation,
+                    new JsonSerializerOptions
+                    {
+                        WriteIndented = true,
+                        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                    });
+
+                return Results.File(
+                    json,
+                    "application/json; charset=utf-8",
+                    $"investigation-{investigationId:N}.json");
+            })
+            .WithName("ExportInvestigationJson")
+            .WithTags(_investigationTag)
+            .Produces(StatusCodes.Status200OK, contentType: "application/json")
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status400BadRequest);
 

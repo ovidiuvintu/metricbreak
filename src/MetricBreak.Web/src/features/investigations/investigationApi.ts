@@ -201,6 +201,17 @@ export const investigationApi = {
         );
     },
 
+    async downloadJson(
+        investigationId: string,
+        projectId?: string | null,
+    ): Promise<void> {
+        const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+        await downloadInvestigationFile(
+            `/api/investigations/${encodeURIComponent(investigationId)}/investigation.json${query}`,
+            "investigation.json",
+        );
+    },
+
     async downloadBookmarkWorkbook(
         investigationId: string,
         projectId?: string | null,
