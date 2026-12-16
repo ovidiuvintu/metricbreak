@@ -44,8 +44,8 @@ export function RecordingWorkspace({
   const [valuesCollapsed, setValuesCollapsed] =
     useState(true);
 
-  const DEFAULT_INSPECTOR_WIDTH = 320;
-  const MIN_INSPECTOR_WIDTH = 280;
+  const DEFAULT_INSPECTOR_WIDTH = 420;
+  const MIN_INSPECTOR_WIDTH = 320;
   const MIN_CHART_WIDTH = 400;
   const SPLITTER_WIDTH = 8;
   const workspaceRef = useRef<HTMLDivElement | null>(null);

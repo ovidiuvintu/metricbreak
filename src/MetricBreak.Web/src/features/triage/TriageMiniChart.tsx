@@ -5,6 +5,7 @@ import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
 import { assignChartSeriesColors, getSeriesStyle } from "../../theme/chartTheme";
+import { useTooltipsEnabled } from "../../theme/TooltipPreference";
 import type { TriageFile, TriageRuleResult } from "./triageApi";
 import { sortedResults, triageVerdict, type TriageVerdict } from "./triageVerdict";
 
@@ -44,6 +45,7 @@ export function TriageMiniChart({
   onRemove?: () => void;
 }) {
   const theme = useTheme();
+  const tooltipsEnabled = useTooltipsEnabled();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const outcome = triageVerdict(file);
   const results = sortedResults(file);
@@ -75,7 +77,7 @@ export function TriageMiniChart({
   const option = {
     animation: false,
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
-    tooltip: { trigger: "axis" },
+    tooltip: { show: tooltipsEnabled, trigger: "axis" },
     xAxis: { type: "value", show: false },
     yAxis: { type: "value", show: false, scale: true },
     series: series.map((item) => ({

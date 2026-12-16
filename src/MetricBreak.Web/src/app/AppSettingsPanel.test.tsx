@@ -18,6 +18,8 @@ describe("AppSettingsPanel", () => {
       <AppSettingsPanel
         themeMode="light"
         onToggleTheme={() => { toggled += 1; }}
+        tooltipsEnabled
+        onToggleTooltips={vi.fn()}
         slidingWindow
         onSlidingWindowChange={() => {}}
       />,
@@ -35,7 +37,7 @@ describe("AppSettingsPanel", () => {
   });
 
   it("scrolls the header and settings content together", () => {
-    render(<AppSettingsPanel themeMode="light" onToggleTheme={vi.fn()} slidingWindow onSlidingWindowChange={vi.fn()} />);
+    render(<AppSettingsPanel themeMode="light" onToggleTheme={vi.fn()} tooltipsEnabled onToggleTooltips={vi.fn()} slidingWindow onSlidingWindowChange={vi.fn()} />);
 
     const scrollContainer = screen.getByRole("heading", { name: "Settings" }).parentElement?.parentElement;
     expect(scrollContainer).toHaveStyle({ overflowY: "auto" });

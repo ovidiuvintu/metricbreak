@@ -3,7 +3,7 @@ import { createTheme, type PaletteMode } from "@mui/material/styles";
 import { colors, fontFamily } from "./tokens";
 import { createScrollbarStyles } from "./scrollbars";
 
-export function createMetricBreakTheme(mode: PaletteMode) {
+export function createMetricBreakTheme(mode: PaletteMode, tooltipsEnabled = true) {
   const dark = mode === "dark";
 
   return createTheme({
@@ -85,6 +85,13 @@ export function createMetricBreakTheme(mode: PaletteMode) {
           root: {
             boxShadow: "none",
           },
+        },
+      },
+      MuiTooltip: {
+        defaultProps: {
+          disableHoverListener: !tooltipsEnabled,
+          disableFocusListener: !tooltipsEnabled,
+          disableTouchListener: !tooltipsEnabled,
         },
       },
     },

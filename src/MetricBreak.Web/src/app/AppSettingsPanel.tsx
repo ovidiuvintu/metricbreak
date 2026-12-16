@@ -15,6 +15,8 @@ import { productBuildInfo } from "./productBuildInfo";
 interface AppSettingsPanelProps {
   themeMode: PaletteMode;
   onToggleTheme: () => void;
+  tooltipsEnabled: boolean;
+  onToggleTooltips: () => void;
   slidingWindow: boolean;
   onSlidingWindowChange: (enabled: boolean) => void;
 }
@@ -22,6 +24,8 @@ interface AppSettingsPanelProps {
 export function AppSettingsPanel({
   themeMode,
   onToggleTheme,
+  tooltipsEnabled,
+  onToggleTooltips,
   slidingWindow,
   onSlidingWindowChange,
 }: AppSettingsPanelProps) {
@@ -47,6 +51,10 @@ export function AppSettingsPanel({
           <FormControlLabel
             control={<Switch checked={themeMode === "dark"} onChange={onToggleTheme} />}
             label="Dark mode"
+          />
+          <FormControlLabel
+            control={<Switch checked={tooltipsEnabled} onChange={onToggleTooltips} />}
+            label="Show tooltips"
           />
         </SettingsCard>
 
