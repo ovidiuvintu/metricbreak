@@ -26,20 +26,20 @@ describe("debugger working surface", () => {
     const workspace = splitter.parentElement;
     if (!workspace) throw new Error("Workspace container not found");
     vi.spyOn(workspace, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 600));
-    expect(inspector).toHaveStyle({ width: "320px" });
+    expect(inspector).toHaveStyle({ width: "420px" });
     splitter.focus();
-    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(inspector).toHaveStyle({ width: "280px" });
-    await user.keyboard("{Home}");
+    await user.keyboard("{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}");
     expect(inspector).toHaveStyle({ width: "320px" });
+    await user.keyboard("{Home}");
+    expect(inspector).toHaveStyle({ width: "420px" });
     await user.keyboard("{ArrowLeft}");
-    expect(inspector).toHaveStyle({ width: "330px" });
+    expect(inspector).toHaveStyle({ width: "430px" });
     await user.click(screen.getByRole("button", { name: "Collapse inspector" }));
     expect(inspector).toHaveStyle({ width: "48px" });
     await user.click(screen.getByRole("button", { name: "Expand inspector" }));
-    expect(inspector).toHaveStyle({ width: "330px" });
+    expect(inspector).toHaveStyle({ width: "430px" });
     fireEvent.doubleClick(screen.getByRole("separator", { name: "Resize chart and inspector" }));
-    expect(inspector).toHaveStyle({ width: "320px" });
+    expect(inspector).toHaveStyle({ width: "420px" });
   });
 
   it("preserves inspector state and chart mounting through collapse and restoration", async () => {

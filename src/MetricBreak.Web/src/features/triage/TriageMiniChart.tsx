@@ -5,7 +5,7 @@ import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
 import { assignChartSeriesColors, getSeriesStyle } from "../../theme/chartTheme";
-import { useTooltipsEnabled } from "../../theme/TooltipPreference";
+import { useTooltipsEnabled } from "../../theme/tooltipPreferenceContext";
 import type { TriageFile, TriageRuleResult } from "./triageApi";
 import { sortedResults, triageVerdict, type TriageVerdict } from "./triageVerdict";
 

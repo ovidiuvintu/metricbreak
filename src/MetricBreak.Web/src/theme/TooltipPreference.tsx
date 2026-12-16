@@ -1,6 +1,5 @@
-import { createContext, useContext, type ReactNode } from "react";
-
-const TooltipPreferenceContext = createContext(true);
+import type { ReactNode } from "react";
+import { TooltipPreferenceContext } from "./tooltipPreferenceContext";
 
 export function TooltipPreferenceProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   return (
@@ -8,8 +7,4 @@ export function TooltipPreferenceProvider({ enabled, children }: { enabled: bool
       {children}
     </TooltipPreferenceContext.Provider>
   );
-}
-
-export function useTooltipsEnabled() {
-  return useContext(TooltipPreferenceContext);
 }
