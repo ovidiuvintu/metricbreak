@@ -1,0 +1,6 @@
+issue,start_utc,end_exclusive_utc,channels,suggested_breakpoint
+Suction restriction,2026-11-08T10:35:00Z,2026-11-08T10:39:00Z,suction_pressure_psi; pump_3_vibration_mm_s,suction_pressure_psi < 45
+Proppant feed interruption,2026-11-08T11:05:00Z,2026-11-08T11:08:00Z,proppant_actual_ppa; proppant_setpoint_ppa,proppant_actual_ppa < 0.5 during sand step 1
+Frozen pressure sensor,2026-11-08T11:25:00Z,2026-11-08T11:31:00Z,treating_pressure_psi; backup_pressure_psi,Flatline for 30 samples
+Pump degradation and trip,2026-11-08T11:50:00Z,2026-11-08T12:05:00Z,pump_3_bearing_temp_c; pump_3_vibration_mm_s; pump_3_trip,temperature > 95 or trip rising edge
+Pressure escalation,2026-11-08T12:25:00Z,2026-11-08T12:30:00Z,treating_pressure_psi; slurry_rate_bpm; high_pressure_alarm,pressure > 9000
