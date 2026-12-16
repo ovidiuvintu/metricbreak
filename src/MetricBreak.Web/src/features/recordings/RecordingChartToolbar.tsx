@@ -28,8 +28,6 @@ interface RecordingChartToolbarProps {
   handleZoomIn: () => void;
   handleZoomToReplay: () => void;
   handleResetZoom: () => void;
-  tooltipsEnabled: boolean;
-  toggleTooltips: () => void;
   stageView: boolean;
   onStageViewChange: (enabled: boolean) => void;
   stackedByUnit: boolean;
@@ -40,7 +38,7 @@ export function RecordingChartToolbar({
   sampleCount, currentSequence, currentTimestampNanoseconds, timestampOrigin,
   onCursorContextMenu, selectedChannelIds, hasRightAxis, axisPins, onClearAxisPins,
   onAxisPinChange, channels, samples, rightAxisSet, loading, handleZoomOut,
-  handleZoomIn, handleZoomToReplay, handleResetZoom, tooltipsEnabled, toggleTooltips,
+  handleZoomIn, handleZoomToReplay, handleResetZoom,
   stageView, onStageViewChange, stackedByUnit, onStackedByUnitChange,
 }: RecordingChartToolbarProps) {
   const [axisMenuAnchor, setAxisMenuAnchor] = useState<HTMLElement | null>(null);
@@ -203,16 +201,6 @@ export function RecordingChartToolbar({
         sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
       >
         Reset zoom
-      </Button>
-      <Button
-        size="small"
-        variant="outlined"
-        color={tooltipsEnabled ? "primary" : "inherit"}
-        aria-pressed={tooltipsEnabled}
-        onClick={toggleTooltips}
-        sx={{ minWidth: 112, bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
-      >
-        Tooltips: {tooltipsEnabled ? "On" : "Off"}
       </Button>
     </Box>
   );
