@@ -149,7 +149,7 @@ export const replayApi = {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sensitivity, maximumSuggestions, anomalyType, channelId }),
+        body: JSON.stringify({ sensitivity, maximumSuggestions, anomalyType, channelId, includeEpisodes: true }),
         signal,
       },
     );

@@ -39,6 +39,13 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await page.getByRole("button", { name: "Scan for anomalies", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Anomalies" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Find anomalies" })).toBeEnabled({ timeout: 90_000 });
+  await expect(page.getByRole("list", { name: "Anomaly episodes" })).toBeVisible({ timeout: 90_000 });
+  const firstEpisode = page.getByRole("list", { name: "Anomaly episodes" }).locator(":scope > li").first();
+  await firstEpisode.getByRole("button", { name: /Expand episode at sample/ }).click();
+  await expect(firstEpisode.getByRole("list", { name: "Episode findings" })).toBeVisible();
+  await firstEpisode.getByRole("button", { name: /Collapse episode at sample/ }).click();
+  await expect(firstEpisode.getByRole("list", { name: "Episode findings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Individual findings" }).click();
   await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
   await page.getByRole("combobox", { name: "Finding type" }).click();
   await page.getByRole("option", { name: "Sudden change" }).click();

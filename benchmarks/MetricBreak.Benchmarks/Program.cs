@@ -21,6 +21,12 @@ if (args.Length == 1 && args[0] == "--anomaly-filter")
     return 0;
 }
 
+if (args.Length == 1 && args[0] == "--anomaly-episodes")
+{
+    AnomalyEpisodeBenchmark.Run();
+    return 0;
+}
+
 const int sampleCount = RecordingTargets.Samples;
 const int channelCount = RecordingTargets.Channels;
 

@@ -109,6 +109,40 @@ public sealed class AnomalyScanEndpointTests
     }
 
     [Fact]
+    public async Task Scan_OptInEpisodesPreserveLegacyResponseAndTypedMembers()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var csv = "Timestamp,Pressure,Rate\n" + string.Join("\n", Enumerable.Range(0, 50).Select(i =>
+            $"2026-01-01T00:00:{i:D2}Z," + (i is >= 10 and <= 15 ? "," : $"{i % 7},{i % 9}")));
+        using var source = new StringReader(csv);
+        var parsed = new CsvTelemetryParser().Parse(source);
+        var id = Guid.NewGuid();
+        var recording = new Recording(id, "Episodes", new RecordingSource("test.csv", "test-hash", csv.Length), DateTimeOffset.UtcNow);
+        var sessionId = factory.SessionManager.Create(new ImportedCsvRecording(recording, parsed.Channels, new CsvTelemetryReader(id, parsed)));
+        var url = $"/api/sessions/{sessionId}/anomaly-scan";
+        using var legacyResponse = await client.PostAsJsonAsync(url, new { anomalyType = "Dropout", maximumSuggestions = 1 });
+        Assert.Equal(HttpStatusCode.OK, legacyResponse.StatusCode);
+        using var legacy = await JsonDocument.ParseAsync(await legacyResponse.Content.ReadAsStreamAsync());
+        Assert.False(legacy.RootElement.TryGetProperty("episodeGrouping", out _));
+        using var groupedResponse = await client.PostAsJsonAsync(url, new { anomalyType = "Dropout", maximumSuggestions = 1, includeEpisodes = true });
+        Assert.Equal(HttpStatusCode.OK, groupedResponse.StatusCode);
+        using var grouped = await JsonDocument.ParseAsync(await groupedResponse.Content.ReadAsStreamAsync());
+        var root = grouped.RootElement;
+        Assert.Equal(legacy.RootElement.GetProperty("suggestions").GetRawText(), root.GetProperty("suggestions").GetRawText());
+        var grouping = root.GetProperty("episodeGrouping");
+        Assert.Equal(2, grouping.GetProperty("processedFindingCount").GetInt32());
+        Assert.Equal(2, grouping.GetProperty("returnedFindingCount").GetInt32());
+        var episode = Assert.Single(grouping.GetProperty("episodes").EnumerateArray());
+        Assert.Equal(10, episode.GetProperty("startSequence").GetInt64());
+        Assert.Equal(15, episode.GetProperty("endSequence").GetInt64());
+        Assert.Equal(2, episode.GetProperty("channels").GetArrayLength());
+        var members = episode.GetProperty("findings").EnumerateArray().ToArray();
+        Assert.All(members, member => Assert.Equal("ChannelDropoutEvidence", member.GetProperty("evidenceType").GetString()));
+        Assert.Contains(members, member => member.GetRawText() == root.GetProperty("suggestions")[0].GetRawText());
+    }
+
+    [Fact]
     public async Task Scan_ExtremeChangesReturnSerializableUnavailableDifferences()
     {
         using var factory = new MetricBreakApiFactory();

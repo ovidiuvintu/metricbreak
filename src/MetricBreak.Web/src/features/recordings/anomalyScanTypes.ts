@@ -39,4 +39,32 @@ export interface AnomalyScanResult {
   returnedRecordingLevelSuggestionCount: number;
   detectedSuggestionCount: number;
   channelCountsByType: { type: AnomalyType; count: number }[];
+  episodeGrouping?: AnomalyEpisodeGrouping;
+}
+
+export interface AnomalyEpisode {
+  id: string;
+  startSequence: number;
+  endSequence: number;
+  startTimestampNanoseconds: number;
+  endTimestampNanoseconds: number;
+  maximumSeverity: number;
+  channels: { channelId: string; channelName: string }[];
+  containsRecordingLevelFinding: boolean;
+  findingCount: number;
+  findings: AnomalySuggestion[];
+}
+
+export interface AnomalyEpisodeGrouping {
+  policyVersion: string;
+  processingLimit: number;
+  eligibleFindingCount: number;
+  processedFindingCount: number;
+  processingOmittedFindingCount: number;
+  totalEpisodeCount: number;
+  returnedEpisodeCount: number;
+  displayOmittedEpisodeCount: number;
+  returnedFindingCount: number;
+  displayOmittedFindingCount: number;
+  episodes: AnomalyEpisode[];
 }
