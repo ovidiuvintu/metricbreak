@@ -1,6 +1,7 @@
 using MetricBreak.Api;
 using MetricBreak.Api.Endpoints;
 using MetricBreak.Api.Investigations;
+using MetricBreak.Api.Onboarding;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Security;
 using MetricBreak.Api.Sessions;
@@ -92,6 +93,7 @@ app.MapPost(WorkspaceReset.Route, (ResetWorkspaceRequest request, WorkspaceReset
 .Produces(StatusCodes.Status500InternalServerError);
 
 app.MapProjectEndpoints();
+app.MapOnboardingEndpoints();
 app.MapRecordingEndpoints();
 app.MapTriageEndpoints();
 app.MapSessionEndpoints();

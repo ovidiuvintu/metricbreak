@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,6 +80,28 @@ public sealed class EndpointMappingsMetadataTests
         var tagsMetadata = endpoint!.Metadata.GetMetadata<ITagsMetadata>();
         Assert.NotNull(tagsMetadata);
         Assert.Contains("Projects", tagsMetadata!.Tags);
+    }
+
+    [Fact]
+    public async Task OnboardingCatalog_DescribesPumpTripAsPrimarySample()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/onboarding");
+
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+
+        Assert.Equal(1, root.GetProperty("version").GetInt32());
+        Assert.Equal("pump-trip", root.GetProperty("primary").GetProperty("id").GetString());
+        Assert.Equal(
+            "Slurry rate below 50 barrels/minute",
+            root.GetProperty("primary").GetProperty("breakpoint").GetProperty("name").GetString());
+        Assert.Contains(
+            root.GetProperty("actions").EnumerateArray(),
+            action => action.GetString() == "open-csv");
     }
 
     [Fact]
