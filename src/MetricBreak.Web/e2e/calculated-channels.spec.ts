@@ -30,7 +30,7 @@ test("maps a hydraulic horsepower template and debugs the calculated channel", a
   await page.getByRole("option", { name: "Hydraulic horsepower" }).click();
   await breakpoint.getByRole("spinbutton", { name: "Threshold" }).fill("1500");
   await breakpoint.getByRole("button", { name: "Create Breakpoint" }).click();
-  await expect(wizard.getByText("> 1500")).toBeVisible();
+  await expect(wizard.getByText("> 1,500")).toBeVisible();
   await wizard.getByRole("button", { name: "Continue", exact: true }).click();
   await wizard.getByRole("button", { name: /^Run/ }).click();
   await expect(page.getByText("Current sample: 1")).toBeVisible();
