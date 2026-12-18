@@ -83,6 +83,15 @@ describe("investigation explorer", () => {
     expect(screen.queryByRole("region", { name: "Workspace — no project" })).not.toBeInTheDocument();
   });
 
+  it("lists investigations saved without a project when no projects are open", async () => {
+    vi.mocked(projectApi.getOpenProjects).mockResolvedValue([]);
+    vi.mocked(investigationApi.listWorkspaceInvestigations).mockResolvedValue({ investigations: [workspaceItem] });
+    renderExplorer({ hasSession: false });
+    const group = await screen.findByRole("region", { name: "No project" });
+    expect(group).toBeVisible();
+    expect(screen.queryByText("No saved investigations yet.")).not.toBeInTheDocument();
+  });
+
   it("offers project creation and opening when there are no open projects", async () => {
     vi.mocked(projectApi.getOpenProjects).mockResolvedValue([]);
     const project = { projectId: "new", projectName: "New project", rootPath: "C:\\New", investigationCount: 0 };
@@ -92,7 +101,7 @@ describe("investigation explorer", () => {
     const user = userEvent.setup();
     const { onProjectOpened } = renderExplorer();
 
-    expect(await screen.findByText("No open projects.")).toBeVisible();
+    expect(await screen.findByText("No saved investigations yet.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "New project" }));
     await user.type(screen.getByRole("textbox", { name: "Project Name" }), "New project");
     await user.click(screen.getByRole("button", { name: "Create Project" }));
@@ -107,7 +116,7 @@ describe("investigation explorer", () => {
     vi.mocked(projectApi.getOpenProjects).mockRejectedValue(new Error("Projects unavailable"));
     renderExplorer();
     expect(await screen.findByText("Projects unavailable")).toBeVisible();
-    expect(screen.queryByText("No open projects.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No saved investigations yet.")).not.toBeInTheDocument();
   });
 
   it("refreshes the tree and clears previews when a project closes", async () => {
@@ -124,7 +133,7 @@ describe("investigation explorer", () => {
     expect(await screen.findByText("Flow dropped")).toBeVisible();
     vi.mocked(projectApi.getOpenProjects).mockResolvedValue([]);
     rerender(<InvestigationExplorer {...props} projectListRevision={1} />);
-    expect(await screen.findByText("No open projects.")).toBeVisible();
+    expect(await screen.findByText("No saved investigations yet.")).toBeVisible();
     await waitFor(() => expect(screen.queryByText("Flow dropped")).not.toBeInTheDocument());
   });
 

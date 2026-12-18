@@ -45,6 +45,12 @@ async function openSaveDialog(page: import("@playwright/test").Page, name: "Save
   return dialog;
 }
 
+test("dashboard offers CSV import without requiring a project", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("drop a CSV here to investigate it without a project.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Choose a project" })).toHaveCount(0);
+});
+
 test("saves breakpoints, bookmarks, notes, replay position and selected channels without a project", async ({ page }) => {
   test.setTimeout(120_000);
   await openPressureWithoutProject(page);
@@ -62,6 +68,7 @@ test("saves breakpoints, bookmarks, notes, replay position and selected channels
   await save.getByRole("button", { name: "Save as investigation", exact: true }).click();
   const exportResponse = await exported;
   expect(exportResponse.ok()).toBe(true);
+  await expect(page.getByText(/1 bookmark/)).toBeVisible();
   const saved = exportResponse.request().postDataJSON() as {
     description: string;
     projectId: string | null;
@@ -139,6 +146,28 @@ test("cancel and failed saves leave the ad hoc investigation unpublished", async
   await expect(failed).toBeVisible();
   const unpublished = await page.request.get("/api/investigations");
   expect((await unpublished.json() as { investigations: unknown[] }).investigations).toHaveLength(0);
+});
+
+test("a saved ad hoc investigation can later be placed in a project", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openPressureWithoutProject(page);
+  const save = await openSaveDialog(page, "Save as investigation");
+  await save.getByRole("textbox", { name: "Investigation name" }).fill("Later project");
+  await save.getByRole("button", { name: "Save as investigation", exact: true }).click();
+  await expect(page.getByText("Saved investigation Later project.")).toBeVisible();
+
+  const later = await openSaveDialog(page, "Save investigation");
+  await later.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: "New project…" }).click();
+  await later.getByRole("textbox", { name: "Project name" }).fill("Later project folder");
+  await later.getByRole("button", { name: "Save investigation", exact: true }).click();
+  await expect(page.getByText("Saved investigation Later project.")).toBeVisible();
+
+  const workspace = await page.request.get("/api/investigations");
+  expect((await workspace.json() as { investigations: unknown[] }).investigations).toHaveLength(0);
+  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Later project folder", exact: true }).getByText("Later project", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "No project", exact: true })).toHaveCount(0);
 });
 
 test("a closed session can be restored from the saved ad hoc investigation", async ({ page }) => {

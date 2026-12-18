@@ -397,8 +397,8 @@ export function InvestigationExplorer({
           {error && <Alert severity="error">{error}</Alert>}
           {loading && <CircularProgress size={24} aria-label="Loading investigations" />}
           {!loading && !error && groups.length === 0 && <Stack spacing={1} sx={{ p: 1 }}>
-            <Typography>No open projects.</Typography>
-            <Typography variant="body2" color="text.secondary">Create a project or open an existing one to organize investigations.</Typography>
+            <Typography>No saved investigations yet.</Typography>
+            <Typography variant="body2" color="text.secondary">Import a CSV to investigate it without a project, or create or open a project to organize work.</Typography>
             <Stack direction="row" spacing={1}>
               <Button variant="contained" onClick={() => setCreateProjectOpen(true)}>New project</Button>
               <Button variant="outlined" onClick={() => setOpenProjectOpen(true)}>Open project</Button>

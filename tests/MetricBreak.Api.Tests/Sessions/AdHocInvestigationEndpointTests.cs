@@ -155,6 +155,67 @@ public sealed class AdHocInvestigationEndpointTests
     }
 
     [Fact]
+    public async Task SaveWithoutProject_ThenSaveIntoProject_MovesTheInvestigation()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var sessionId = await CreateSessionAsync(client);
+        var bookmarkId = Guid.NewGuid();
+
+        Guid investigationId;
+        using (var export = await client.PostAsJsonAsync(
+            $"/api/sessions/{sessionId}/export",
+            new
+            {
+                name = "Ad hoc pressure",
+                description = "Keep these notes.",
+                bookmarks = new[]
+                {
+                    new { bookmarkId, sampleSequence = 2L, timestampNanoseconds = 0L, title = "Peak" },
+                },
+            }))
+        {
+            Assert.Equal(HttpStatusCode.Created, export.StatusCode);
+            using var exported = await ReadJsonAsync(export);
+            investigationId = exported.RootElement.GetProperty("investigationId").GetGuid();
+        }
+
+        using var project = await TestProject.CreateAsync(client);
+        using (var moved = await client.PostAsJsonAsync(
+            $"/api/sessions/{sessionId}/export?projectId={project.Id}",
+            new { investigationId, name = "Ad hoc pressure" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, moved.StatusCode);
+        }
+
+        using (var workspaceList = await client.GetAsync("/api/investigations"))
+        {
+            using var listed = await ReadJsonAsync(workspaceList);
+            Assert.Equal(0, listed.RootElement.GetProperty("investigations").GetArrayLength());
+        }
+
+        using (var projectList = await client.GetFromJsonAsync<JsonDocument>($"/api/projects/{project.Id}/investigations"))
+        {
+            var item = Assert.Single(projectList!.RootElement.GetProperty("investigations").EnumerateArray());
+            Assert.Equal(investigationId, item.GetProperty("investigationId").GetGuid());
+        }
+
+        using var missingWorkspace = await client.GetAsync($"/api/investigations/{investigationId}");
+        Assert.Equal(HttpStatusCode.NotFound, missingWorkspace.StatusCode);
+
+        using var documentResponse = await client.GetAsync($"/api/investigations/{investigationId}?projectId={project.Id}");
+        Assert.Equal(HttpStatusCode.OK, documentResponse.StatusCode);
+        using var document = await ReadJsonAsync(documentResponse);
+        Assert.Equal("Keep these notes.", document.RootElement.GetProperty("metadata").GetProperty("description").GetString());
+        var bookmark = Assert.Single(document.RootElement.GetProperty("bookmarks").EnumerateArray());
+        Assert.Equal(bookmarkId, bookmark.GetProperty("bookmarkId").GetGuid());
+        Assert.Equal("Peak", bookmark.GetProperty("title").GetString());
+
+        using var reopen = await client.PostAsync($"/api/investigations/{investigationId}/open?projectId={project.Id}", null);
+        Assert.Equal(HttpStatusCode.Created, reopen.StatusCode);
+    }
+
+    [Fact]
     public async Task Open_ClosesThePreviousSession()
     {
         using var factory = new MetricBreakApiFactory();

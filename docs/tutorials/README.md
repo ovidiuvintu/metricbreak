@@ -16,6 +16,6 @@ These examples support technical investigation, not automatic diagnosis. A break
 
 ## Keeping your work
 
-Bookmarks and other edits can start as a draft. Use **Save as investigation** to keep a new investigation, then **Save investigation** after later edits. If prompted about unsaved changes while navigating, choose whether to save, discard, or stay. Verify important work by reopening it.
+A CSV can be opened without creating a project first. Bookmarks and other edits can start as a draft. Use **Save as investigation** to keep a new investigation, then **Save investigation** after later edits. Leave **Project** as **No project**, or choose a project when the work should live with that project's recordings. If prompted about unsaved changes while navigating, choose whether to save, discard, or stay. Verify important work by reopening it.
 
 Investigations are stored with the project on the machine running the MetricBreak API. Keep the original CSV as well; the app does not change it. Workspace cleanup can delete locally stored investigations and imported copies, so do not treat them as your only backup.

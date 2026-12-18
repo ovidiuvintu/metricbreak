@@ -37,6 +37,15 @@ describe("investigation source spreadsheet", () => {
     });
   });
 
+  it("loads a project-free source recording without a project query", async () => {
+    vi.mocked(apiRequest).mockResolvedValue(data);
+    render(<InvestigationSourceView investigationId="i" projectId="" recordingName="source.csv" />);
+    expect(await screen.findByRole("table")).toBeVisible();
+    const url = new URL(vi.mocked(apiRequest).mock.lastCall![0], "http://localhost");
+    expect(url.pathname).toBe("/api/investigations/i/samples");
+    expect(url.searchParams.get("projectId")).toBeNull();
+  });
+
   it("reports load failures and retries", async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new Error("Archive missing")).mockResolvedValueOnce(data);
     render(<InvestigationSourceView investigationId="i" projectId="p" recordingName="source.csv" />);

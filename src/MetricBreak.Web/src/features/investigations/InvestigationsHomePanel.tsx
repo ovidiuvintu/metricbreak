@@ -63,11 +63,9 @@ export function InvestigationsHomePanel({
         setLoading(true);
         setError(null);
         try {
-            if (!projectId) {
-                setItems([]);
-                return;
-            }
-            const response = await investigationApi.listProjectInvestigations(projectId);
+            const response = projectId
+                ? await investigationApi.listProjectInvestigations(projectId)
+                : await investigationApi.listWorkspaceInvestigations();
             const sorted = sortInvestigations(response.investigations);
             setItems(limit ? sorted.slice(0, limit) : sorted);
         } catch (err) {
@@ -91,7 +89,7 @@ export function InvestigationsHomePanel({
     };
 
     const handleDelete = async () => {
-        if (!deleteTarget || !projectId) return;
+        if (!deleteTarget) return;
         setDeleting(true);
         try {
             await investigationApi.deleteProjectInvestigation(
@@ -123,7 +121,7 @@ export function InvestigationsHomePanel({
 
             {items.length === 0 ? (
                 <Typography variant="caption" color="text.secondary">
-                    {projectId ? "No saved investigations yet. Import a recording and use Save as investigation." : "Open a project to view its investigations."}
+                    No saved investigations yet. Import a CSV and use Save as investigation.
                 </Typography>
             ) : (
                 <List disablePadding dense>
@@ -180,7 +178,7 @@ export function InvestigationsHomePanel({
                 <DialogContent>
                     <DialogContentText>
                         {deleteTarget
-                            ? `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from this project. This cannot be undone.`
+                            ? `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from ${projectId ? "this project" : "No project"}. This cannot be undone.`
                             : ""}
                     </DialogContentText>
                 </DialogContent>

@@ -18,7 +18,7 @@ An identical sequence, title, and note are treated as the same observation by th
 | FR-021–022, FR-024, FR-026–029, FR-031, FR-033–035 | Implemented | Existing seek, viewport reveal, chart lifecycle, and sequence-based markers are reused. |
 | FR-030 | Partial | Marker emphasis shows the title or combined count. The inspector shows timestamp, sequence and notes. |
 | FR-032 | Partial | Implemented by grouping markers by sequence and keeping each bookmark accessible in the inspector. |
-| FR-036–045, FR-047–049 | Implemented | Working changes and existing revisions use the investigation store. Saving requires a project in the current application. |
+| FR-036–045, FR-047–049 | Implemented | Working changes and existing revisions use the investigation store. Saving can keep an investigation without a project or place it in a project later. |
 | FR-050–053 | Implemented in existing exports | Workbook and HTML evidence keep saved notes and sample references. Channel context is represented by the saved chart selection. |
 | FR-054–055 | Partial | The server derives timestamps during direct creation and investigation export, validates sequence and enforces text bounds. |
 | FR-056–059 | Partial | Source-session checks guard delayed contextual reads. Existing errors and source checks remain in use. Independent multi-client duplicate prevention is limited to the existing persistence model. |

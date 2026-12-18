@@ -335,6 +335,11 @@ internal static class InvestigationEndpoints
                     }
 
                     filePath = projectPath;
+                    RemoveInvestigationFromOtherStores(
+                        investigation.InvestigationId,
+                        resolvedProjectId,
+                        projectStore,
+                        workspaceStore);
                 }
                 else if (!TryResolveCatalogArchivePath(catalog, investigation, out _))
                 {
@@ -353,6 +358,11 @@ internal static class InvestigationEndpoints
                 else
                 {
                     filePath = workspacePath;
+                    RemoveInvestigationFromOtherStores(
+                        investigation.InvestigationId,
+                        null,
+                        projectStore,
+                        workspaceStore);
                 }
 
                 return Results.Created(
@@ -760,14 +770,63 @@ internal static class InvestigationEndpoints
         ProjectWorkspaceStore projectStore,
         WorkspaceInvestigationStore workspaceStore)
     {
-        TryLoadStoredInvestigation(
-            projectId,
-            investigationId,
-            projectStore,
-            workspaceStore,
-            out var previous,
-            out _);
-        return previous;
+        if (TryLoadStoredInvestigation(
+                projectId,
+                investigationId,
+                projectStore,
+                workspaceStore,
+                out var previous,
+                out _)
+            && previous is not null)
+        {
+            return previous;
+        }
+
+        if (InvestigationPersistence.HasProject(projectId)
+            && workspaceStore.TryLoad(investigationId, out previous, out _)
+            && previous is not null)
+        {
+            return previous;
+        }
+
+        foreach (var project in projectStore.GetOpenProjects())
+        {
+            if (InvestigationPersistence.HasProject(projectId) && project.ProjectId == projectId)
+                continue;
+
+            if (projectStore.TryLoadInvestigation(
+                    project.ProjectId,
+                    investigationId,
+                    out previous,
+                    out _)
+                && previous is not null)
+            {
+                return previous;
+            }
+        }
+
+        return null;
+    }
+
+    private static void RemoveInvestigationFromOtherStores(
+        Guid investigationId,
+        Guid? destinationProjectId,
+        ProjectWorkspaceStore projectStore,
+        WorkspaceInvestigationStore workspaceStore)
+    {
+        if (InvestigationPersistence.HasProject(destinationProjectId))
+            workspaceStore.TryDelete(investigationId, out _);
+
+        foreach (var project in projectStore.GetOpenProjects())
+        {
+            if (InvestigationPersistence.HasProject(destinationProjectId)
+                && project.ProjectId == destinationProjectId)
+            {
+                continue;
+            }
+
+            projectStore.TryDeleteInvestigation(project.ProjectId, investigationId, out _);
+        }
     }
 
     private static ExportedInvestigation MergeExistingBookmarks(
