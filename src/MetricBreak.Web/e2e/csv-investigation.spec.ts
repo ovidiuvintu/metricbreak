@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
 import type { ExportInvestigationRequest } from "../src/features/investigations/investigationTypes.ts";
+import { createProject } from "./project-helpers.ts";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 // Unique per run: retries and repeats share one API and data folder.
@@ -27,6 +28,40 @@ test("About shows the same version and build as the API", async ({ page }) => {
   await expect(page.getByText(`Build: ${about.buildIdentifier}`, { exact: true })).toBeVisible();
 });
 
+test("imports without a project and saves the investigation to a new project", async ({ page, request }) => {
+  await page.goto("/");
+  let exports = 0;
+  page.on("request", item => {
+    if (item.method() === "POST" && /\/api\/sessions\/[^/]+\/export/.test(item.url())) exports++;
+  });
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await expect(wizard).toBeVisible();
+  await wizard.getByRole("checkbox", { name: "Pressure" }).check();
+  await wizard.getByRole("button", { name: "Open investigation" }).click();
+  await expect(page.getByRole("button", { name: "Current investigation / draft" })).toBeVisible();
+  expect(exports).toBe(0);
+  expect(await (await request.get("/api/projects/open")).json()).toEqual([]);
+
+  await page.getByRole("button", { name: "Recordings", exact: true }).click();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const guard = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save as investigation" });
+  await save.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: "New project…" }).click();
+  await save.getByRole("textbox", { name: "Project name" }).fill("Ad hoc project");
+  await save.getByRole("textbox", { name: "Investigation name" }).fill("Ad hoc pressure");
+  await save.getByRole("button", { name: "Save as investigation" }).click();
+  await expect(page.getByText("Saved investigation Ad hoc pressure.")).toBeVisible();
+  expect(exports).toBe(1);
+  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Ad hoc project" }).getByText("Ad hoc pressure", { exact: true })).toBeVisible();
+});
+
 test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the investigation", async ({ page, browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const projectName = `Pressure project ${testInfo.retry}`;
@@ -37,6 +72,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await createProject(page, projectName);
 
   // Import: choose the CSV, then pick the channel to chart.
+  await createProject(page, projectName);
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await expect(wizard.getByText("This file has 20 samples and 2 channels.")).toBeVisible();

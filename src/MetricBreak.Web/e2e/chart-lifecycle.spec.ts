@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test, type Page } from "@playwright/test";
-import { createProject } from "./createProject";
+import { createProject } from "./project-helpers.ts";
 
 async function chartState(page: Page, remember = false) {
   return page.evaluate(async (rememberCurrent) => {

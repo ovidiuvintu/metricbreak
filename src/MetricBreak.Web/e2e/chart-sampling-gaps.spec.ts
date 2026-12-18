@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test } from "@playwright/test";
-import { createProject } from "./createProject";
+import { createProject } from "./project-helpers.ts";
 
 for (const fixture of [
   { name: "timestamp-gaps.csv", count: 5100, gaps: [{ sequence: 1000, seconds: 30 }, { sequence: 5000, seconds: 60 }], firstPageGaps: 2 },

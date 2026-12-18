@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test } from "@playwright/test";
-import { createProject } from "./createProject";
+import { createProject } from "./project-helpers.ts";
 
 test.afterEach(async ({ request }) => {
   const response = await request.get("/api/projects/open");
