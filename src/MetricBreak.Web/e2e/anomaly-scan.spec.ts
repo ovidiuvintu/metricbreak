@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
 import { createProject } from "./project-helpers.ts";
 
