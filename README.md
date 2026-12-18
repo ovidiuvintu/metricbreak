@@ -5,7 +5,7 @@
 
 MetricBreak helps engineers investigate long, multichannel recordings. Instead of manually searching charts, discover statistical anomalies or define your own conditions, turn supported findings into editable breakpoints, replay forward or backward, inspect related channels, and preserve the investigation.
 
-> **Status: 0.1.0-beta.1 — active development.** The project-based CSV investigation workflow, deterministic replay, anomaly discovery, anomaly-to-breakpoint promotion, evidence exports, and eight-file rule-based triage are implemented. Public beta validation is still in progress: full frontend regression reliability, anomaly ranking validation, and offline launch on a clean Windows machine remain outstanding. Import and anomaly scans support up to 32,400 samples and 100 channels; only one full anomaly scan runs at a time.
+> **Status: 0.1.0-beta.1 — active development.** Project-based and project-independent CSV investigations, deterministic replay, anomaly discovery, anomaly-to-breakpoint promotion, evidence exports, and eight-file rule-based triage are implemented. Public beta validation is still in progress: full frontend regression reliability, anomaly ranking validation, and offline launch on a clean Windows machine remain outstanding. Import and anomaly scans support up to 32,400 samples and 100 channels; only one full anomaly scan runs at a time.
 
 ## The problem
 
@@ -22,7 +22,7 @@ Traditional charts are useful for seeing trends, but they make these questions s
 
 ## The core workflow
 
-1. Try the bundled sample from Dashboard to start automatically in a project, or create or open a project and open a CSV. Alternatively, enter from Triage for multi-file intake.
+1. Try the bundled sample from Dashboard to start automatically in a project, or drop a CSV to investigate it immediately without a project. You can optionally create or open a project before importing, or save the investigation to a project later. Alternatively, enter from Triage for multi-file intake.
 2. Select the channels to inspect.
 3. Run **Anomalies** to discover suspicious behavior, or add a breakpoint manually when you already know the condition.
 4. Inspect a finding and jump to its exact trigger sample. For supported findings, choose **Create breakpoint**, review or edit the proposed condition, and confirm.
@@ -30,6 +30,16 @@ Traditional charts are useful for seeing trends, but they make these questions s
 6. Traverse forward or backward through the recorded samples and inspect related values.
 7. Use **What changed before this hit?** to compare watched channels with the preceding sample.
 8. Bookmark the evidence, then save the investigation when ready. Bookmarks preserve channels, axis pins, and the visible window; Excel exports one chart sheet per bookmark.
+
+### Ad hoc investigations
+
+Projects organize saved investigations, but they are not required to investigate a recording. To start an ad hoc investigation, open **Recordings**, drop a CSV, complete the timestamp and channel configuration workflow, and choose **Open investigation**. The debugger opens immediately using the same replay, breakpoint, anomaly, bookmark, notes, timeline, and evidence-export features used by project-based investigations.
+
+An ad hoc investigation is marked as a draft or unsaved investigation while it has not been saved to a project. Navigating to another recording or investigation protects unsaved changes with **Save**, **Discard**, and **Cancel** choices. Moving between Dashboard, Recordings, and Investigations does not by itself discard the active workspace.
+
+When ready to keep the investigation, choose **Save investigation** and select **No project**, an existing project, or **New project**. Saving to a project preserves the recording identity and checksum, channel configuration, replay position, breakpoints, bookmarks, notes, metadata, chart settings, and workspace state. The current session remains open while ownership changes; a failed save leaves the ad hoc investigation available for retry.
+
+Ad hoc sessions use temporary imported recording resources while the active session is open. The original CSV is never modified. Temporary resources are released after the session is closed, while recordings referenced by saved project investigations are retained in project storage. Ad hoc investigations are intentionally not a separate persistent catalog; save them to a project if they must be reopened later.
 
 Reverse traversal is not just reverse playback. Its purpose is to help answer **“when did this condition begin?”** and **“what changed before this event?”**
 
