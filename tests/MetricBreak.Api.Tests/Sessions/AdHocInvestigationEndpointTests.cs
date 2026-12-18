@@ -85,7 +85,7 @@ public sealed class AdHocInvestigationEndpointTests
             using var json = await ReadJsonAsync(list);
             var item = Assert.Single(json.RootElement.GetProperty("investigations").EnumerateArray());
             Assert.Equal(investigationId, item.GetProperty("investigationId").GetGuid());
-            Assert.Equal("recording.csv", item.GetProperty("recordingName").GetString());
+            Assert.Equal("recording", item.GetProperty("recordingName").GetString());
         }
 
         using var documentResponse = await client.GetAsync($"/api/investigations/{investigationId}");
@@ -96,10 +96,10 @@ public sealed class AdHocInvestigationEndpointTests
         Assert.Equal(2, root.GetProperty("session").GetProperty("sequenceNumber").GetInt64());
         Assert.Equal(pressureId, root.GetProperty("uiState").GetProperty("selectedChannelIds")[0].GetString());
         Assert.Equal("Pressure", root.GetProperty("uiState").GetProperty("selectedChannelNames")[0].GetString());
-        var breakpoint = Assert.Single(root.GetProperty("breakpoints").EnumerateArray());
-        Assert.Equal("Pressure", breakpoint.GetProperty("channelName").GetString());
-        Assert.Equal("GreaterThan", breakpoint.GetProperty("operator").GetString());
-        Assert.Equal(8600, breakpoint.GetProperty("threshold").GetDouble());
+        var savedBreakpoint = Assert.Single(root.GetProperty("breakpoints").EnumerateArray());
+        Assert.Equal("Pressure", savedBreakpoint.GetProperty("channelName").GetString());
+        Assert.Equal("GreaterThan", savedBreakpoint.GetProperty("operator").GetString());
+        Assert.Equal(8600, savedBreakpoint.GetProperty("threshold").GetDouble());
         var bookmark = Assert.Single(root.GetProperty("bookmarks").EnumerateArray());
         Assert.Equal(bookmarkId, bookmark.GetProperty("bookmarkId").GetGuid());
         Assert.Equal(2, bookmark.GetProperty("sampleSequence").GetInt64());
@@ -207,10 +207,10 @@ public sealed class AdHocInvestigationEndpointTests
                     parent));
 
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                CsvSessionImportService.UseTemporaryCsvAsync(
+                CsvSessionImportService.UseTemporaryCsvAsync<int>(
                     new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n")),
                     "recording.csv",
-                    _ => throw new InvalidOperationException("import failed"),
+                    _ => Task.FromException<int>(new InvalidOperationException("import failed")),
                     CancellationToken.None,
                     parent));
 

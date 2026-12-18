@@ -336,14 +336,19 @@ internal static class InvestigationEndpoints
 
                     filePath = projectPath;
                 }
-                else if (!TryResolveCatalogArchivePath(catalog, investigation, out _)
-                    || !workspaceStore.TrySave(investigation, out var workspacePath, out var workspaceError)
+                else if (!TryResolveCatalogArchivePath(catalog, investigation, out _))
+                {
+                    return Results.BadRequest(ToErrorBody(new ProjectStoreError(
+                        "RecordingArchiveMissing",
+                        "Recording must be available in the workspace catalog before saving.")));
+                }
+                else if (!workspaceStore.TrySave(investigation, out var workspacePath, out var workspaceError)
                     || workspacePath is null)
                 {
                     return Results.BadRequest(ToErrorBody(
                         workspaceError ?? new ProjectStoreError(
-                            "RecordingArchiveMissing",
-                            "Recording must be available in the workspace catalog before saving.")));
+                            "InvestigationSaveFailed",
+                            "Unable to save investigation.")));
                 }
                 else
                 {
@@ -402,11 +407,11 @@ internal static class InvestigationEndpoints
                             imported,
                             investigation,
                             out var sessionId,
-                            out var error))
+                            out var importError))
                     {
                         return Results.BadRequest(new
                         {
-                            Error = error ??
+                            Error = importError ??
                                 "Unable to import investigation."
                         });
                     }

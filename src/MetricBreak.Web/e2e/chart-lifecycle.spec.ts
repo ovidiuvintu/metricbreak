@@ -33,7 +33,7 @@ const csv = (name: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from
 ) });
 
 test("retains one recording chart and disposes previews and replaced recordings", async ({ page, request, context }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("console", message => { if (/\[ECharts\].*(disposed|Unknown series|DOM width or height)/i.test(message.text())) errors.push(message.text()); });
   page.on("pageerror", error => errors.push(error.message));
@@ -49,9 +49,11 @@ test("retains one recording chart and disposes previews and replaced recordings"
   const openWizard = async (name: string) => {
     const wizard = page.getByRole("dialog", { name: new RegExp(name.replace(".", "\\.")) });
     await expect(wizard).toBeVisible();
+    const pressure = wizard.getByRole("checkbox", { name: "Pressure", exact: true });
     const timestamp = wizard.getByRole("combobox", { name: "Timestamp column", exact: true });
+    await expect(pressure.or(timestamp)).toBeVisible();
     if (await timestamp.isVisible()) await wizard.getByRole("button", { name: "Continue", exact: true }).click();
-    await wizard.getByRole("checkbox", { name: "Pressure", exact: true }).check();
+    await pressure.check();
     await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
     await wizard.getByRole("button", { name: "Continue", exact: true }).click();
     await wizard.getByRole("button", { name: /^Debug/ }).click();

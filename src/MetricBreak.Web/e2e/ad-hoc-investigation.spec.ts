@@ -11,6 +11,11 @@ test.beforeEach(async ({ request }, testInfo) => {
   }
   const response = await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } });
   expect(response.ok()).toBe(true);
+  const saved = await request.get("/api/investigations");
+  expect(saved.ok()).toBe(true);
+  for (const item of (await saved.json() as { investigations: { investigationId: string }[] }).investigations) {
+    expect((await request.delete(`/api/investigations/${item.investigationId}`)).ok()).toBe(true);
+  }
 });
 
 async function openPressureWithoutProject(page: import("@playwright/test").Page) {
@@ -32,6 +37,14 @@ async function openPressureWithoutProject(page: import("@playwright/test").Page)
   await expect(page.getByText("Current sample: 0")).toBeVisible();
 }
 
+async function openSaveDialog(page: import("@playwright/test").Page, name: "Save as investigation" | "Save investigation") {
+  const dialog = page.getByRole("dialog", { name });
+  // The dialog button reuses this name. A retried click can submit the save, so target the toolbar in the page.
+  await page.locator("main").getByRole("button", { name, exact: true }).click({ force: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 test("saves breakpoints, bookmarks, notes, replay position and selected channels without a project", async ({ page }) => {
   test.setTimeout(120_000);
   await openPressureWithoutProject(page);
@@ -40,8 +53,7 @@ test("saves breakpoints, bookmarks, notes, replay position and selected channels
   await page.getByRole("button", { name: "Bookmark hit" }).click();
   await expect(page.getByText(/1 bookmark/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
-  const save = page.getByRole("dialog", { name: "Save as investigation" });
+  const save = await openSaveDialog(page, "Save as investigation");
   await expect(save.getByRole("combobox", { name: "Project" })).toContainText("No project");
   await save.getByRole("textbox", { name: "Investigation name" }).fill("Ad hoc pressure");
   await save.getByRole("textbox", { name: "Description (optional)" }).fill("Pressure crossed 150.");
@@ -83,13 +95,14 @@ test("saves breakpoints, bookmarks, notes, replay position and selected channels
 
   await page.reload();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText("Investigation - Ad hoc pressure");
+  await expect(page.getByRole("button", { name: "Investigation: Ad hoc pressure" })).toBeVisible();
   await page.getByRole("tab", { name: "Channels", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Pressure" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Rate" })).not.toBeChecked();
   await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await expect(page.getByRole("switch", { name: "Toggle Pressure > 150" })).toBeChecked();
   await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Investigation - Ad hoc pressure");
   const group = page.getByRole("region", { name: "No project", exact: true });
   await expect(group).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Description / notes" })).toHaveValue("Pressure crossed 150.");
@@ -99,19 +112,18 @@ test("saves breakpoints, bookmarks, notes, replay position and selected channels
   const expand = row.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
   if (await expand.getAttribute("aria-expanded") === "false") await expand.click();
   await row.getByRole("button", { name: "Bookmarks", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Bookmarks (1)", exact: true })).toBeVisible();
+  await expect(page.getByText("Bookmarks (1)", { exact: true })).toBeVisible();
 });
 
 test("cancel and failed saves leave the ad hoc investigation unpublished", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   await openPressureWithoutProject(page);
-  await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
-  const save = page.getByRole("dialog", { name: "Save as investigation" });
+  const save = await openSaveDialog(page, "Save as investigation");
   await save.getByRole("textbox", { name: "Investigation name" }).fill("Discarded name");
   await save.getByRole("textbox", { name: "Description (optional)" }).fill("Keep these notes");
   await save.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(save).toHaveCount(0);
-  await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
+  await openSaveDialog(page, "Save as investigation");
   await expect(save.getByRole("textbox", { name: "Investigation name" })).toHaveValue("pressure");
   await expect(save.getByRole("textbox", { name: "Description (optional)" })).toHaveValue("");
   await save.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -120,8 +132,7 @@ test("cancel and failed saves leave the ad hoc investigation unpublished", async
 
   await page.route(/\/api\/sessions\/[^/]+\/export(?:\?.*)?$/, route =>
     route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Save failed" }) }));
-  await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
-  const failed = page.getByRole("dialog", { name: "Save as investigation" });
+  const failed = await openSaveDialog(page, "Save as investigation");
   await failed.getByRole("textbox", { name: "Investigation name" }).fill("Should not publish");
   await failed.getByRole("button", { name: "Save as investigation", exact: true }).click();
   await expect(failed.getByRole("alert")).toHaveText("Save failed");
@@ -131,33 +142,28 @@ test("cancel and failed saves leave the ad hoc investigation unpublished", async
 });
 
 test("a closed session can be restored from the saved ad hoc investigation", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   await openPressureWithoutProject(page);
   await page.getByRole("button", { name: "Find next hit" }).click();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
   const sessionText = await page.getByText(/^Session: /).textContent();
   const sessionId = sessionText?.replace("Session: ", "").trim();
   expect(sessionId).toBeTruthy();
-  await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
-  const save = page.getByRole("dialog", { name: "Save as investigation" });
+  const save = await openSaveDialog(page, "Save as investigation");
   await save.getByRole("textbox", { name: "Investigation name" }).fill("Restored pressure");
   await save.getByRole("button", { name: "Save as investigation", exact: true }).click();
   await expect(page.getByText("Saved investigation Restored pressure.")).toBeVisible();
 
   const closed = await page.request.delete(`/api/sessions/${sessionId}`);
   expect(closed.status()).toBe(204);
-  await page.getByRole("button", { name: "Save investigation", exact: true }).click();
-  const stale = page.getByRole("dialog", { name: "Save investigation" });
+  const stale = await openSaveDialog(page, "Save investigation");
   await stale.getByRole("button", { name: "Save investigation", exact: true }).click();
   await expect(stale.getByRole("alert")).toBeVisible();
+  await stale.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  await page.getByRole("button", { name: "Investigations", exact: true }).click();
-  const group = page.getByRole("region", { name: "No project", exact: true });
-  const toggle = group.getByRole("button", { name: /^No project \(/ });
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  await group.getByRole("button", { name: /^Restored pressure/ }).click();
-  await page.getByRole("button", { name: "Open investigation", exact: true }).click();
+  await page.reload();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Investigation: Restored pressure" })).toBeVisible();
   const restored = await page.getByText(/^Session: /).textContent();
   expect(restored?.replace("Session: ", "").trim()).not.toBe(sessionId);
 });

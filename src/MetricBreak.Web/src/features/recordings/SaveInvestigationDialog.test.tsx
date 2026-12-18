@@ -33,6 +33,7 @@ describe("SaveInvestigationDialog", () => {
     expect(screen.getByPlaceholderText("Pressure")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Project name" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Project" }));
+    expect(screen.getByRole("option", { name: "No project" })).toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: "New project…" }));
     expect(handlers.onProjectIdChange).toHaveBeenCalledWith("__new_project__");
     await user.type(screen.getByRole("textbox", { name: "Investigation name" }), "A");

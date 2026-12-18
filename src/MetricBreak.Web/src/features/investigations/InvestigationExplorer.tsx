@@ -217,12 +217,13 @@ export function InvestigationExplorer({
     return () => { current = false; };
   }, [selection, selectionView, revision, refresh]);
 
+  const activeProjectKey = activeProjectId ?? "";
   const isActive = hasSession && selection && selection.item.investigationId === activeInvestigationId &&
-    selection.projectId === (activeProjectId ?? "");
+    selection.projectId === activeProjectKey;
 
   async function deleteSelected() {
     if (!deleteTarget || busy || actionBusy || (hasSession &&
-      deleteTarget.item.investigationId === activeInvestigationId && deleteTarget.projectId === activeProjectId)) return;
+      deleteTarget.item.investigationId === activeInvestigationId && deleteTarget.projectId === activeProjectKey)) return;
     setActionBusy(true);
     setDeleteError(null);
     try {
@@ -259,7 +260,7 @@ export function InvestigationExplorer({
   function entries(items: Selection[], allowExpansion = false) {
     return <List dense disablePadding>{items.map((entry) => {
       const key = `${entry.projectId}:${entry.item.investigationId}`;
-      const isCurrent = Boolean(sessionId && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId);
+      const isCurrent = Boolean(sessionId && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectKey);
       const open = expandedInvestigations[key] ?? isCurrent;
       return <li key={key}>
         <Box sx={{ display: "flex", alignItems: "center" }}>
@@ -277,9 +278,9 @@ export function InvestigationExplorer({
           </ListItemButton>
           <IconButton size="small" color="error" aria-label="Delete investigation from tree"
             aria-describedby={`investigation-${key}`}
-            title={hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId
+            title={hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectKey
               ? "The active investigation cannot be deleted here." : "Delete investigation"}
-            disabled={busy || actionBusy || (hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId)}
+            disabled={busy || actionBusy || (hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectKey)}
             onClick={() => { setDeleteError(null); setDeleteTarget(entry); }}>
             <DeleteOutlineIcon fontSize="small" />
           </IconButton>
