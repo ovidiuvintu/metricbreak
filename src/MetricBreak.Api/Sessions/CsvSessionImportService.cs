@@ -1,4 +1,5 @@
 using MetricBreak.Api.Recordings;
+using MetricBreak.Domain.Calculations;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Sessions;
@@ -27,7 +28,8 @@ public sealed class CsvSessionImportService
     public async Task<CreateSessionResponse> ImportAsync(
         IFormFile file,
         TimestampMapping? mapping,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<CalculatedChannel>? calculatedChannels = null)
     {
         return await UseTemporaryFileAsync(
             file,
@@ -36,7 +38,7 @@ public sealed class CsvSessionImportService
                 var imported = _importer.Import(
                     path,
                     mapping,
-                    cancellationToken: cancellationToken);
+                    cancellationToken: cancellationToken).WithCalculatedChannels(calculatedChannels, cancellationToken);
                 _catalog.RegisterImportedRecording(imported, path);
                 var sessionId = _manager.Create(imported);
 
@@ -106,13 +108,15 @@ public sealed class CsvSessionImportService
     public Task<ImportedCsvRecording> ImportRecordingAsync(
         IFormFile file,
         TimestampMapping? mapping,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? recordingId = null)
     {
         return UseTemporaryFileAsync(
             file,
             path => Task.FromResult(_importer.Import(
                 path,
                 mapping,
+                recordingId: recordingId,
                 cancellationToken: cancellationToken)),
             cancellationToken);
     }

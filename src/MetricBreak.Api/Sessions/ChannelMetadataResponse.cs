@@ -6,4 +6,6 @@ public sealed record ChannelMetadataResponse(
     string? Unit)
 {
     public string ValueType { get; init; } = "Numeric";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MetricBreak.Domain.Calculations.CalculatedChannel? Calculation { get; init; }
 }

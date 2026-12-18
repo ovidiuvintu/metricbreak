@@ -15,6 +15,7 @@ import NavigateBeforeIcon from "@mui/icons-material/NavigateBefore";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 
 import type { CurrentSample } from "./sessionTypes";
+import { describeCalculation } from "./calculatedChannels";
 import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
 
@@ -217,7 +218,7 @@ export function ChannelList({
                       flexShrink: 0,
                     }}
                   />
-                  <Tooltip title={channel.name} arrow placement="left">
+                  <Tooltip title={channel.calculation ? `Calculated: ${describeCalculation(channel.calculation)}` : channel.name} arrow placement="left">
                     <Typography
                       component="span"
                       variant="caption"
@@ -225,7 +226,7 @@ export function ChannelList({
                       noWrap
                       sx={{ display: "block", minWidth: 0 }}
                     >
-                      {channel.name}
+                      {channel.name}{channel.calculation ? " ƒ" : ""}
                     </Typography>
                   </Tooltip>
                 </Box>

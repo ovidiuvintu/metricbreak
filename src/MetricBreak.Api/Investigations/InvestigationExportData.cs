@@ -50,12 +50,13 @@ public sealed class InvestigationExportData(
             catalog.TryGet(recordingId, out var byId) &&
             byId is not null &&
             string.Equals(byId.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase) &&
-            byId.SourceSizeInBytes == recording.SourceSizeInBytes)
+            byId.SourceSizeInBytes == recording.SourceSizeInBytes &&
+            (byId.CalculatedChannels ?? []).SequenceEqual(recording.CalculatedChannels ?? []))
         {
             if (byId.SampleCount > 0)
                 sampleCount = byId.SampleCount;
         }
-        else if (catalog.TryFindBySource(
+        else if (recording.CalculatedChannels is not { Count: > 0 } && catalog.TryFindBySource(
                      recording.SourceContentHash,
                      recording.SourceSizeInBytes,
                      out var bySource) &&
@@ -178,10 +179,11 @@ public sealed class InvestigationExportData(
 
     internal static string ColumnHeader(RecordingSampleChannelResponse channel)
     {
+        var name = channel.Calculation is null ? channel.Name : $"{channel.Name} [Calculated]";
         if (string.IsNullOrWhiteSpace(channel.Unit))
-            return channel.Name;
+            return name;
 
-        return $"{channel.Name} ({channel.Unit.Trim()})";
+        return $"{name} ({channel.Unit.Trim()})";
     }
 
     internal static string FormatSampleTime(string timestampNanoseconds)

@@ -19,6 +19,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
+import { describeCalculation } from "./calculatedChannels";
 import type { ChannelMetadata } from "./channelMetadata";
 import type { AxisPins } from "./chartAxisAssignment";
 import { assignChartSeriesColors } from "../../theme/chartTheme";
@@ -284,6 +285,11 @@ export function ChannelSelectionPanel({
                   {channel.name}
                 </Typography>
 
+                {channel.calculation && (
+                  <Typography variant="caption" color="info.main" sx={{ display: "block" }} title={describeCalculation(channel.calculation)}>
+                    Calculated
+                  </Typography>
+                )}
                 {channel.unit && (
                   <Typography
                     variant="caption"

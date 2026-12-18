@@ -21,7 +21,9 @@ public sealed record RecordingExportSnapshot(
     string RecordingName,
     long SampleCount,
     [property: JsonRequired] Guid RecordingId,
-    TimestampMappingSnapshot? TimestampMapping = null);
+    TimestampMappingSnapshot? TimestampMapping = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<MetricBreak.Domain.Calculations.CalculatedChannel>? CalculatedChannels = null);
 
 /// <summary>
 /// The timestamp column and format used when this recording was imported.
