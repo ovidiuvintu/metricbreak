@@ -7,7 +7,9 @@ namespace MetricBreak.Api.Recordings;
 public sealed record RecordingSampleChannelResponse(
     Guid ChannelId,
     string Name,
-    string? Unit);
+    string? Unit,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    MetricBreak.Domain.Calculations.CalculatedChannel? Calculation = null);
 
 public sealed record RecordingSampleWindowResponse(
     Guid RecordingId,
@@ -127,7 +129,8 @@ public sealed class RecordingSampleWindowService
                     .Select(channel => new RecordingSampleChannelResponse(
                         channel.Id,
                         channel.Name,
-                        channel.Unit))
+                        channel.Unit,
+                        imported.CalculatedChannels.FirstOrDefault(c => c.Name == channel.Name)))
                     .ToArray(),
                 samples)
             {
@@ -175,7 +178,7 @@ public sealed class RecordingSampleWindowService
             imported = _importer.Import(
                 archivePath,
                 entry.ReadTimestampMapping(),
-                recordingId: entry.RecordingId);
+                recordingId: entry.RecordingId).WithCalculatedChannels(entry.CalculatedChannels);
         }
         catch (Exception exception) when (
             exception is ArgumentException or FormatException or InvalidDataException)

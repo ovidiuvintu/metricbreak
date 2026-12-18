@@ -45,7 +45,7 @@ internal static class RecordingEndpoints
                     imported = importer.Import(
                         archivePath,
                         entry.ReadTimestampMapping(),
-                        recordingId: entry.RecordingId);
+                        recordingId: entry.RecordingId).WithCalculatedChannels(entry.CalculatedChannels);
                 }
                 catch (Exception exception) when (
                     exception is ArgumentException or FormatException or InvalidDataException)

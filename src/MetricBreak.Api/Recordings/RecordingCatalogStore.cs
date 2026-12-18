@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MetricBreak.Api.Persistence;
+using MetricBreak.Domain.Calculations;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Recordings;
@@ -106,7 +107,8 @@ public sealed class RecordingCatalogStore
             archiveFileName.Replace('\\', '/'),
             DateTimeOffset.UtcNow,
             timestampMapping?.ColumnIndex,
-            timestampMapping?.Format.ToString()));
+            timestampMapping?.Format.ToString(),
+            imported.CalculatedChannels.Count == 0 ? null : imported.CalculatedChannels));
 
         SaveCatalog(new RecordingCatalogDocument(_catalogSchemaVersion, entries));
     }
@@ -181,7 +183,8 @@ public sealed class RecordingCatalogStore
         string ArchiveFileName,
         DateTimeOffset ImportedAtUtc,
         int? TimestampColumnIndex = null,
-        string? TimestampFormat = null)
+        string? TimestampFormat = null,
+        IReadOnlyList<CalculatedChannel>? CalculatedChannels = null)
     {
         public TimestampMapping? ReadTimestampMapping()
         {

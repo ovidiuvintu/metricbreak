@@ -1,12 +1,14 @@
 import { apiRequest } from "../../shared/api/httpClient";
 import type { SampleRangeItem } from "./sampleTypes";
 import type { CreateSessionResponse } from "./recordingTypes";
+import type { CalculatedChannel } from "./calculatedChannels";
 import type { RecordingTimeline } from "./recordingTimelineTypes";
 
 export interface RecordingSampleChannel {
   channelId: string;
   name: string;
   unit: string | null;
+  calculation?: CalculatedChannel | null;
 }
 
 export interface RecordingSampleWindow {

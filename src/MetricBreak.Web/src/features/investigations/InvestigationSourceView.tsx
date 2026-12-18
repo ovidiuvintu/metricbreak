@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import { apiRequest } from "../../shared/api/httpClient";
 import type { RecordingSampleWindow } from "../recordings/recordingCatalogApi";
+import { describeCalculation } from "../recordings/calculatedChannels";
 import { formatTimestamp } from "../recordings/recordingChartFormatting";
 
 interface Props {
@@ -43,7 +44,7 @@ export function InvestigationSourceView({ investigationId, projectId, recordingN
           <Table stickyHeader size="small" aria-label="Source recording data" sx={{ "& th, & td": { borderRight: 1, borderColor: "divider", whiteSpace: "nowrap", userSelect: "text" } }}>
             <TableHead><TableRow>
               <TableCell>Sample</TableCell><TableCell>Timestamp</TableCell>
-              {data.channels.map(channel => <TableCell key={channel.channelId}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</TableCell>)}
+              {data.channels.map(channel => <TableCell key={channel.channelId} title={channel.calculation ? describeCalculation(channel.calculation) : undefined}>{channel.name}{channel.calculation ? " [Calculated]" : ""}{channel.unit ? ` (${channel.unit})` : ""}</TableCell>)}
             </TableRow></TableHead>
             <TableBody>{data.samples.map(sample => <TableRow key={sample.sequence} hover>
               <TableCell component="th" scope="row">{sample.sequence}</TableCell>

@@ -22,6 +22,8 @@ import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
+import { CalculatedChannelEditor } from "./CalculatedChannelEditor";
+import type { CalculatedChannel } from "./calculatedChannels";
 import { ChannelSelectionPanel } from "./ChannelSelectionPanel";
 import { BreakpointPanel } from "./BreakpointPanel";
 import {
@@ -92,6 +94,7 @@ export function CsvOpenWizard({
   const [columnIndex, setColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
   const [error, setError] = useState("");
+  const [calculations, setCalculations] = useState<CalculatedChannel[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [finishing, setFinishing] = useState(false);
   const [created, setCreated] = useState<CreateSessionResponse | null>(null);
@@ -117,6 +120,7 @@ export function CsvOpenWizard({
       setFormat("");
       setError("");
       setWarnings([]);
+      setCalculations([]);
       setCreated(null);
       if (initialFile) setLaunchId((id) => id + 1);
     }
@@ -128,6 +132,7 @@ export function CsvOpenWizard({
     selected: File,
     mapping: { columnIndex: number; format: string },
     request: number,
+    definitions: CalculatedChannel[] = [],
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
     importingRef.current = true;
@@ -135,7 +140,7 @@ export function CsvOpenWizard({
     setError("");
     setWarnings([]);
     try {
-      const session = await recordingApi.importCsv(selected, mapping);
+      const session = await recordingApi.importCsv(selected, mapping, definitions);
       if (!stillCurrent(request)) return;
       const loaded = await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
@@ -253,6 +258,7 @@ export function CsvOpenWizard({
     setPhase("reading");
     setError("");
     setPreview(null);
+    setCalculations([]);
     setCreated(null);
     setStep(0);
     void readFile(selected, request, confirmTimestamp);
@@ -386,6 +392,7 @@ export function CsvOpenWizard({
                 onChange={(event) => {
                   const next = Number(event.target.value);
                   setColumnIndex(next);
+                  setCalculations([]);
                   if (format) void reloadPreview({ columnIndex: next, format });
                 }}
               >
@@ -416,6 +423,13 @@ export function CsvOpenWizard({
                 ))}
               </Select>
             </FormControl>
+
+            <CalculatedChannelEditor
+              key={`${file?.name}-${columnIndex}`}
+              columns={preview.columns.filter(column => column.index !== columnIndex).map(column => column.name)}
+              definitions={calculations}
+              onChange={(next) => { setCalculations(next); setError(""); }}
+            />
 
             <Stack spacing={0.5}>
               <Typography variant="caption" color="text.secondary">
@@ -572,7 +586,7 @@ export function CsvOpenWizard({
             disabled={!file || !preview || columnIndex === "" || !format || error !== ""}
             onClick={() => {
               if (!file || columnIndex === "" || !format) return;
-              void commitImport(file, { columnIndex, format }, requestRef.current);
+              void commitImport(file, { columnIndex, format }, requestRef.current, calculations);
             }}
           >
             Continue

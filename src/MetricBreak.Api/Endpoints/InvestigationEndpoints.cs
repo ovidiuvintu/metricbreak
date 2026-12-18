@@ -125,7 +125,7 @@ internal static class InvestigationEndpoints
                     return Results.BadRequest(new { Error = "Unable to read investigation samples." });
                 return Results.Ok(new RecordingSampleWindowResponse(
                     opened.RecordingId, samples.Start, samples.Count, samples.TotalSamples,
-                    channels.Select(channel => new RecordingSampleChannelResponse(channel.ChannelId, channel.Name, channel.Unit)).ToArray(),
+                    channels.Select(channel => new RecordingSampleChannelResponse(channel.ChannelId, channel.Name, channel.Unit, channel.Calculation)).ToArray(),
                     samples.Samples));
             }
             finally
@@ -411,7 +411,9 @@ internal static class InvestigationEndpoints
                     var imported =
                         await importService.ImportRecordingAsync(
                             file,
-                            cancellationToken);
+                            TimestampMappingSnapshots.ToMapping(investigation.Recording.TimestampMapping),
+                            cancellationToken,
+                            investigation.Recording.RecordingId);
 
                     if (!manager.TryImportInvestigation(
                             imported,

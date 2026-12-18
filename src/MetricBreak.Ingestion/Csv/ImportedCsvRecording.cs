@@ -1,5 +1,6 @@
 
 using MetricBreak.Domain.Recordings;
+using MetricBreak.Domain.Calculations;
 
 namespace MetricBreak.Ingestion.Csv;
 
@@ -53,5 +54,20 @@ public sealed class ImportedCsvRecording
     }
 
     public IReadOnlyList<string> ImportIssues { get; }
+    public IReadOnlyList<ChannelDefinition> RecordedChannels => CalculatedChannels.Count == 0 ? Channels :
+        Channels.Where(channel => !CalculatedChannels.Any(d => d.Name == channel.Name)).ToArray();
+    public IReadOnlyList<CalculatedChannel> CalculatedChannels { get; private init; } = [];
+
+    public ImportedCsvRecording WithCalculatedChannels(IReadOnlyList<CalculatedChannel>? definitions,
+        CancellationToken cancellationToken = default)
+    {
+        if (definitions is null || definitions.Count == 0) return this;
+        if (CalculatedChannels.Count > 0)
+            throw new ArgumentException("Calculated channels must be applied to the original recording.");
+        var result = CalculatedChannelEngine.Apply(Reader, Channels, definitions,
+            Timeline.Stages.Select(stage => stage.SampleSequence).ToArray(), cancellationToken);
+        return new ImportedCsvRecording(Recording, result.Channels, result.Reader, TimestampOrigin,
+            Timeline, TimestampMapping, ImportIssues) { CalculatedChannels = result.Definitions };
+    }
 }
 
