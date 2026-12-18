@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
@@ -18,6 +19,7 @@ public class MetricBreakApiFactory
     private readonly string _catalogPath;
     private readonly string _archiveDirectory;
     private readonly string _triageManifestDirectory;
+    private readonly string _investigationsDirectory;
 
     public MetricBreakApiFactory(
         string? workspaceStatePath = null)
@@ -32,7 +34,11 @@ public class MetricBreakApiFactory
         _catalogPath = Path.Combine(root, "recordings-catalog.json");
         _archiveDirectory = Path.Combine(root, "recordings");
         _triageManifestDirectory = Path.Combine(root, "triage-manifests");
+        _investigationsDirectory = Path.Combine(root, "investigations");
     }
+
+    public WorkspaceInvestigationStore Investigations =>
+        Services.GetRequiredService<WorkspaceInvestigationStore>();
 
     public ReplaySessionManager SessionManager =>
         Services.GetRequiredService<ReplaySessionManager>();
@@ -71,6 +77,10 @@ public class MetricBreakApiFactory
             services.RemoveAll<TriageScanManifestStore>();
             services.AddSingleton(
                 new TriageScanManifestStore(_triageManifestDirectory));
+
+            services.RemoveAll<WorkspaceInvestigationStore>();
+            services.AddSingleton(
+                new WorkspaceInvestigationStore(_investigationsDirectory));
         });
     }
 }

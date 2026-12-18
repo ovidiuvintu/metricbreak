@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
 import type { ExportInvestigationRequest } from "../src/features/investigations/investigationTypes.ts";
 
@@ -33,13 +34,10 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   page.on("request", request => { if (request.url().endsWith("/anomaly-scan")) scanRequests++; });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recording Dashboard" })).toBeVisible();
+  await createProject(page, projectName);
 
   // Import: choose the CSV, then pick the channel to chart.
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const projectDialog = page.getByRole("dialog", { name: "Choose a project" });
-  await projectDialog.getByRole("textbox", { name: "New project name" }).fill(projectName);
-  await expect(projectDialog.getByRole("textbox", { name: "Root Directory" })).toHaveCount(0);
-  await projectDialog.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await expect(wizard.getByText("This file has 20 samples and 2 channels.")).toBeVisible();
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
@@ -174,10 +172,8 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
 
 test("explains unsuccessful next-hit searches", async ({ page }) => {
   await page.goto("/");
+  await createProject(page, "Search project");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const project = page.getByRole("dialog", { name: "Choose a project" });
-  await project.getByRole("textbox", { name: "New project name" }).fill("Search project");
-  await project.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
@@ -211,10 +207,8 @@ test("explores and reopens an investigation in an open project", async ({ page }
   test.setTimeout(60_000);
   const projectName = "Explorer project";
   await page.goto("/");
+  await createProject(page, projectName);
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const create = page.getByRole("dialog", { name: "Choose a project" });
-  await create.getByRole("textbox", { name: "New project name" }).fill(projectName);
-  await create.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await wizard.getByRole("button", { name: "Configure breakpoints" }).click();

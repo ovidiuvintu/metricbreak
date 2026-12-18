@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
 
 const anomalyCsv = fileURLToPath(new URL("../../../samples/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
@@ -23,11 +24,8 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   page.on("pageerror", error => chartErrors.push(error.message));
   page.on("request", request => { if (request.url().endsWith("/anomaly-scan")) scanRequests++; });
   await page.goto("/");
+  await createProject(page, "Anomaly scan project");
   await page.locator('input[type="file"]').first().setInputFiles(anomalyCsv);
-
-  const projectDialog = page.getByRole("dialog", { name: "Choose a project" });
-  await projectDialog.getByRole("textbox", { name: "New project name" }).fill("Anomaly scan project");
-  await projectDialog.getByRole("button", { name: "Create project" }).press("Enter");
   const wizard = page.getByRole("dialog", { name: /synthetic_frac_job_log_3hr_anomalies\.csv/ });
   await wizard.getByRole("checkbox", { name: "Treating_Pressure_psi" }).check();
   await wizard.getByRole("button", { name: "Configure breakpoints" }).click();

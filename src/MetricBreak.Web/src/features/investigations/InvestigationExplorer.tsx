@@ -114,6 +114,42 @@ export function InvestigationExplorer({
       } catch (err) {
         if (current) setError(messageFor(err, "Unable to load open projects."));
       }
+      let workspaceGroup: Group | null = null;
+      try {
+        const workspace = await investigationApi.listWorkspaceInvestigations();
+        let missingNames = 0;
+        const items = await Promise.all(workspace.investigations.map(async (item) => {
+          if (item.investigationName?.trim()) return item;
+          try {
+            const document = await investigationApi.getInvestigation(item.investigationId, null);
+            return { ...item, investigationName: document.metadata?.name?.trim() || item.recordingName };
+          } catch {
+            missingNames += 1;
+            return item;
+          }
+        }));
+        items.sort((a, b) =>
+          (b.lastOpenedAtUtc ?? b.exportedAtUtc).localeCompare(a.lastOpenedAtUtc ?? a.exportedAtUtc));
+        if (items.length > 0) {
+          workspaceGroup = {
+            projectId: "",
+            name: "No project",
+            items,
+            error: null,
+            warning: missingNames > 0
+              ? `Could not load names for ${missingNames} investigation${missingNames === 1 ? "" : "s"}; recording names are shown instead.`
+              : null,
+          };
+        }
+      } catch (err) {
+        workspaceGroup = {
+          projectId: "",
+          name: "No project",
+          items: [],
+          error: messageFor(err, "Unable to load investigations."),
+          warning: null,
+        };
+      }
       const sources = projects.map((project) => ({ projectId: project.projectId, name: project.projectName }));
       const results = await Promise.all(sources.map(async (source): Promise<Group> => {
         try {
@@ -139,7 +175,7 @@ export function InvestigationExplorer({
         }
       }));
       if (current) {
-        setGroups(results);
+        setGroups(workspaceGroup ? [...results, workspaceGroup] : results);
         setLoading(false);
       }
     }
@@ -461,7 +497,7 @@ export function InvestigationExplorer({
           <Typography variant="body2" color="text.secondary">{selection.projectName} · {selection.item.recordingName}</Typography>
           <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-            <Button variant="contained" disabled={busy || actionBusy || !selection.projectId} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
+            <Button variant="contained" disabled={busy || actionBusy} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
             <Button disabled={busy || actionBusy} onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>

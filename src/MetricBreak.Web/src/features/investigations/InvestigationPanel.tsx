@@ -620,7 +620,7 @@ export function InvestigationPanel({
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
                 HTML report downloads the evidence, charts, and notes; JSON downloads the saved investigation document.
-                Investigations belong to projects.
+                Save without a project, or choose a project when this investigation should live with that project's recordings.
             </Alert>
 
             {setupHint && (
@@ -644,7 +644,7 @@ export function InvestigationPanel({
                         setInvestigationId("");
                     }}
                 >
-                    <MenuItem value="" disabled>Select a project</MenuItem>
+                    <MenuItem value="">No project</MenuItem>
                     {projects.map((project) => (
                         <MenuItem key={project.projectId} value={project.projectId}>
                             {project.projectName}
@@ -655,7 +655,7 @@ export function InvestigationPanel({
 
             {projects.length === 0 && (
                 <Typography variant="caption" color="text.secondary">
-                    Use Projects → New Project to create a project folder for investigations.
+                    No project keeps this investigation in the workspace. Create a project from the toolbar when you want to organize it there.
                 </Typography>
             )}
 

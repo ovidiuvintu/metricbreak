@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test } from "@playwright/test";
+import { createProject } from "./createProject";
 
 const noticeText = "No enabled breakpoints. Add or enable a breakpoint to find a hit.";
 
@@ -12,15 +13,13 @@ test("next-hit notices do not resize or move the chart and replay controls", asy
   }
   expect((await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } })).ok()).toBe(true);
   await page.goto("/");
+  await createProject(page, "Search layout project");
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "search-layout.csv", mimeType: "text/csv", buffer: Buffer.from([
       "Timestamp,Pressure", ...Array.from({ length: 20 }, (_, sequence) =>
         `2026-11-22T10:00:${String(sequence).padStart(2, "0")}Z,${100 + sequence}`),
     ].join("\n")),
   });
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill("Search layout project");
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /search-layout\.csv/ });
   const timestamp = wizard.getByRole("combobox", { name: "Timestamp column", exact: true });
   if (await timestamp.isVisible()) await wizard.getByRole("button", { name: "Continue", exact: true }).click();

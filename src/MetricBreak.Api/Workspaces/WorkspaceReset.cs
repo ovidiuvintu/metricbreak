@@ -1,3 +1,4 @@
+using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
@@ -6,6 +7,7 @@ namespace MetricBreak.Api.Workspaces;
 
 internal sealed class WorkspaceReset(
     ProjectWorkspaceStore projects,
+    WorkspaceInvestigationStore investigations,
     RecordingCatalogStore recordings,
     RecordingSampleWindowService samples,
     ReplaySessionManager sessions,
@@ -22,6 +24,7 @@ internal sealed class WorkspaceReset(
 
         var failures = new List<string>();
         Delete("Projects", () => failures.AddRange(projects.DeleteAllProjectDirectories(projectLocation.Get().Folder)));
+        Delete("Saved investigations", investigations.DeleteAll);
         Delete("Imported recordings", recordings.DeleteAll);
         Delete("Saved Triage scans", triage.DeleteAll);
         return failures;

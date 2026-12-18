@@ -39,6 +39,7 @@ builder.Services.AddSingleton<TriageScanManifestStore>();
 builder.Services.AddSingleton<InvestigationOpenService>();
 builder.Services.AddSingleton<ProjectLocationSettings>();
 builder.Services.AddSingleton<ProjectWorkspaceStore>();
+builder.Services.AddSingleton<WorkspaceInvestigationStore>();
 builder.Services.AddSingleton<InvestigationBookmarkService>();
 builder.Services.AddSingleton<InvestigationExportData>();
 builder.Services.AddSingleton<InvestigationBookmarkWorkbookService>();

@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test, type Page } from "@playwright/test";
+import { createProject } from "./createProject";
 
 async function chartState(page: Page, remember = false) {
   return page.evaluate(async (rememberCurrent) => {
@@ -43,10 +44,8 @@ test("retains one recording chart and disposes previews and replaced recordings"
   }
   expect((await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } })).ok()).toBe(true);
   await page.goto("/");
+  await createProject(page, "Chart lifecycle project");
   await page.locator('input[type="file"]').first().setInputFiles(csv("lifecycle-0.csv"));
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill("Chart lifecycle project");
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const openWizard = async (name: string) => {
     const wizard = page.getByRole("dialog", { name: new RegExp(name.replace(".", "\\.")) });
     await expect(wizard).toBeVisible();

@@ -24,7 +24,8 @@ export function InvestigationSourceView({ investigationId, projectId, recordingN
     const controller = new AbortController();
     setData(null);
     setError(null);
-    const query = new URLSearchParams({ projectId, start: String(page * rowsPerPage), count: String(rowsPerPage) });
+    const query = new URLSearchParams({ start: String(page * rowsPerPage), count: String(rowsPerPage) });
+    if (projectId) query.set("projectId", projectId);
     void apiRequest<RecordingSampleWindow>(`/api/investigations/${encodeURIComponent(investigationId)}/samples?${query}`, { signal: controller.signal })
       .then(result => { if (current) setData(result); })
       .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : "Unable to load source recording."); });

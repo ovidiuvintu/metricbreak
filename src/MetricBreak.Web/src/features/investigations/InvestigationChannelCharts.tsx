@@ -39,9 +39,10 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
   const [localChartSelection, setLocalChartSelection] = useState<ChartSelection | null>(null);
   const currentChartSelection = activeChartSelection ?? localChartSelection;
   const ids = (selectedChannelIds ?? []).join(",");
+  const projectQuery = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
   const url = sessionId
     ? `/api/sessions/${encodeURIComponent(sessionId)}/channel-overview?channelIds=${encodeURIComponent(ids)}`
-    : `/api/investigations/${encodeURIComponent(investigationId ?? "")}/channel-overview?projectId=${encodeURIComponent(projectId ?? "")}`;
+    : `/api/investigations/${encodeURIComponent(investigationId ?? "")}/channel-overview${projectQuery}`;
 
   useEffect(() => {
     const controller = new AbortController();

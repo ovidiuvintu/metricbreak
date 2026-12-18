@@ -1,16 +1,15 @@
 /// <reference lib="dom" />
 
 import { expect, test, type Page } from "@playwright/test";
+import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 
 async function openInvestigation(page: Page, projectName: string) {
   await page.goto("/");
+  await createProject(page, projectName);
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill(projectName);
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await wizard.getByRole("button", { name: "Open investigation" }).click();

@@ -48,24 +48,27 @@ internal static class InvestigationPersistence
         };
     }
 
+    public static bool HasProject(Guid? projectId) =>
+        projectId is Guid selectedProjectId && selectedProjectId != Guid.Empty;
+
     public static bool TrySave(
         ExportedInvestigation investigation,
         Guid? projectId,
         ProjectWorkspaceStore projectStore,
+        WorkspaceInvestigationStore workspaceStore,
         out ProjectStoreError? error)
     {
         error = null;
 
-        if (projectId is Guid selectedProjectId)
+        if (HasProject(projectId))
         {
             return projectStore.TrySaveInvestigation(
-                selectedProjectId,
+                projectId!.Value,
                 investigation,
                 out _,
                 out error);
         }
 
-        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
-        return false;
+        return workspaceStore.TrySave(investigation, out _, out error);
     }
 }

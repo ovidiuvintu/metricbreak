@@ -20,6 +20,10 @@ export interface SavedInvestigationBreakpoint {
 }
 
 export const investigationApi = {
+    listWorkspaceInvestigations(): Promise<{ investigations: InvestigationSummary[] }> {
+        return apiRequest<{ investigations: InvestigationSummary[] }>("/api/investigations");
+    },
+
     listProjectInvestigations(
         projectId: string,
     ): Promise<{ investigations: InvestigationSummary[] }> {
@@ -32,7 +36,7 @@ export const investigationApi = {
         investigationId: string,
         projectId: string,
     ): Promise<void> {
-        const query = `?projectId=${encodeURIComponent(projectId)}`;
+        const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
         return apiRequest<void>(
             `/api/investigations/${encodeURIComponent(investigationId)}${query}`,
             { method: "DELETE" },
