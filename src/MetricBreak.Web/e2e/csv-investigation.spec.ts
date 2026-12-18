@@ -71,7 +71,6 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await createProject(page, projectName);
 
   // Import: choose the CSV, then pick the channel to chart.
-  await createProject(page, projectName);
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await expect(wizard.getByText("This file has 20 samples and 2 channels.")).toBeVisible();
