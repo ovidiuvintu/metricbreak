@@ -1,5 +1,7 @@
 
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
+using MetricBreak.Domain.Calculations;
 using MetricBreak.Api.Analysis;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
@@ -130,6 +132,7 @@ internal static class SessionEndpoints
                 IFormFile file,
                 [FromForm] int? timestampColumn,
                 [FromForm] string? timestampFormat,
+                [FromForm] string? calculatedChannels,
                 CsvSessionImportService importService,
                 CancellationToken cancellationToken) =>
             {
@@ -139,10 +142,23 @@ internal static class SessionEndpoints
                         timestampColumn,
                         timestampFormat);
 
+                    IReadOnlyList<CalculatedChannel>? definitions = null;
+                    if (!string.IsNullOrWhiteSpace(calculatedChannels))
+                    {
+                        if (calculatedChannels.Length > 32768)
+                            return Results.BadRequest(new { Error = "Calculated channel definitions are too large." });
+                        try
+                        {
+                            definitions = JsonSerializer.Deserialize<CalculatedChannel[]>(calculatedChannels,
+                                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                        }
+                        catch (JsonException)
+                        {
+                            return Results.BadRequest(new { Error = "Invalid calculated channel definitions." });
+                        }
+                    }
                     var response = await importService.ImportAsync(
-                        file,
-                        mapping,
-                        cancellationToken);
+                        file, mapping, cancellationToken, definitions);
 
                     return Results.Created(
                         $"/api/sessions/{response.SessionId}",
@@ -450,7 +466,7 @@ internal static class SessionEndpoints
                     imported = importer.Import(
                         archivePath,
                         entry.ReadTimestampMapping(),
-                        recordingId: entry.RecordingId);
+                        recordingId: entry.RecordingId).WithCalculatedChannels(entry.CalculatedChannels);
                 }
                 catch (Exception exception) when (
                     exception is ArgumentException or FormatException or InvalidDataException)

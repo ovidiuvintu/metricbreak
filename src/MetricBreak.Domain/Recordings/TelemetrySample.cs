@@ -125,6 +125,43 @@ public sealed class TelemetrySample
         return FromTypedValues(sequenceNumber, timestamp, copy);
     }
 
+    // Internal immutable overlay: retain the recorded dictionaries and allocate only the new columns.
+    internal TelemetrySample WithCalculatedValues(IReadOnlyDictionary<Guid, double?> calculated)
+    {
+        if (calculated.Keys.Any(HasChannel))
+            throw new ArgumentException("Calculated channel IDs must not replace recorded channels.");
+        var typed = ToTyped(calculated);
+        var numeric = new ReadOnlyDictionary<Guid, double?>(
+            calculated.Where(pair => pair.Value.HasValue).ToDictionary(pair => pair.Key, pair => pair.Value));
+        return new TelemetrySample(this, numeric, typed);
+    }
+
+    private TelemetrySample(TelemetrySample source, IReadOnlyDictionary<Guid, double?> numeric,
+        IReadOnlyDictionary<Guid, ChannelValue?> typed)
+    {
+        SequenceNumber = source.SequenceNumber;
+        Timestamp = source.Timestamp;
+        Values = new CombinedDictionary<double?>(source.Values, numeric);
+        TypedValues = new CombinedDictionary<ChannelValue?>(source.TypedValues, typed);
+    }
+
+    private sealed class CombinedDictionary<T>(IReadOnlyDictionary<Guid, T> original,
+        IReadOnlyDictionary<Guid, T> additional) : IReadOnlyDictionary<Guid, T>
+    {
+        public int Count => original.Count + additional.Count;
+        public IEnumerable<Guid> Keys => original.Keys.Concat(additional.Keys);
+        public IEnumerable<T> Values => original.Values.Concat(additional.Values);
+        public T this[Guid key] => original.TryGetValue(key, out var value) ? value : additional[key];
+        public bool ContainsKey(Guid key) => original.ContainsKey(key) || additional.ContainsKey(key);
+
+        public bool TryGetValue(Guid key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
+            => original.TryGetValue(key, out value) || additional.TryGetValue(key, out value);
+
+        public IEnumerator<KeyValuePair<Guid, T>> GetEnumerator() =>
+            original.Concat(additional).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     public double? GetValue(Guid channelId)
         => Values.TryGetValue(channelId, out var value) ? value : null;
 

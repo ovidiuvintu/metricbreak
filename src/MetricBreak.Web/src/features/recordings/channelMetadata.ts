@@ -1,3 +1,5 @@
+import type { CalculatedChannel } from "./calculatedChannels";
+
 export type ChannelValueType = "Numeric" | "Boolean" | "Categorical";
 
 export interface ChannelMetadata {
@@ -5,6 +7,7 @@ export interface ChannelMetadata {
   name: string;
   unit: string | null;
   valueType?: ChannelValueType;
+  calculation?: CalculatedChannel | null;
 }
 
 export interface ChannelExtent {

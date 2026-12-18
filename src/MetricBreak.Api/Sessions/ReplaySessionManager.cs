@@ -175,7 +175,9 @@ public sealed class ReplaySessionManager
                     SampleCount: entry.Imported.Reader.SampleCount,
                     RecordingId: entry.Imported.Recording.Id,
                     TimestampMapping: TimestampMappingSnapshots.From(
-                        entry.Imported.TimestampMapping)),
+                        entry.Imported.TimestampMapping),
+                    CalculatedChannels: entry.Imported.CalculatedChannels.Count == 0
+                        ? null : entry.Imported.CalculatedChannels),
                 Session: new SessionExportSnapshot(
                     SequenceNumber: snapshot.Position.SequenceNumber,
                     ExecutionState:
@@ -223,6 +225,16 @@ public sealed class ReplaySessionManager
             investigation.Session.SequenceNumber >= imported.Reader.SampleCount)
         {
             error = "Exported sequence number is outside the uploaded recording.";
+            return false;
+        }
+
+        try
+        {
+            imported = imported.WithCalculatedChannels(investigation.Recording.CalculatedChannels);
+        }
+        catch (ArgumentException exception)
+        {
+            error = exception.Message;
             return false;
         }
 
@@ -313,7 +325,7 @@ public sealed class ReplaySessionManager
                 try
                 {
                     var frozen = new FrozenRowBreakpoint(exportedBreakpoint.BreakpointId,
-                        exportedBreakpoint.Threshold, imported.Channels);
+                        exportedBreakpoint.Threshold, imported.RecordedChannels);
                     entry.Breakpoints.Add(frozen);
                     if (!exportedBreakpoint.IsEnabled)
                         entry.Breakpoints.Disable(frozen.Id);
@@ -652,7 +664,7 @@ public sealed class ReplaySessionManager
             if (entry.IsClosed)
                 return null;
 
-            var breakpoint = new FrozenRowBreakpoint(Guid.NewGuid(), minimumSeconds, entry.Imported.Channels);
+            var breakpoint = new FrozenRowBreakpoint(Guid.NewGuid(), minimumSeconds, entry.Imported.RecordedChannels);
             entry.Breakpoints.Add(breakpoint);
             return breakpoint;
         }
@@ -1364,7 +1376,8 @@ public sealed class ReplaySessionManager
                     Name: channel.Name,
                     Unit: channel.Unit)
                 {
-                    ValueType = channel.ValueType.ToString()
+                    ValueType = channel.ValueType.ToString(),
+                    Calculation = entry.Imported.CalculatedChannels.FirstOrDefault(c => c.Name == channel.Name)
                 })
                 .ToArray();
 
