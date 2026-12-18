@@ -255,12 +255,9 @@ export function InvestigationPanel({
         setError(null);
 
         try {
-            if (!projectId) {
-                setInvestigations([]);
-                setInvestigationId("");
-                return;
-            }
-            const response = await investigationApi.listProjectInvestigations(projectId);
+            const response = projectId
+                ? await investigationApi.listProjectInvestigations(projectId)
+                : await investigationApi.listWorkspaceInvestigations();
 
             const items = recordingName
                 ? response.investigations.filter(

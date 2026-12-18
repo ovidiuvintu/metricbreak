@@ -120,21 +120,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       projectId: string | null;
     }) => {
       commit((previous) => {
-        const projectId = params.projectId ?? previous.projectId;
         saveLastInvestigation({
           investigationId: params.investigationId,
-          projectId: projectId ?? "",
-          projectRootPath: previous.projectRootPath,
+          projectId: params.projectId ?? "",
+          projectRootPath: params.projectId ? previous.projectRootPath : null,
         });
         return {
           ...previous,
           mode: "investigation",
           investigationId: params.investigationId,
           investigationName: params.investigationName,
-          projectId,
-          projectName: activeProjectRef.current?.projectName
-            ?? previous.projectName
-            ?? null,
+          projectId: params.projectId,
+          projectName: params.projectId
+            ? (activeProjectRef.current?.projectName ?? previous.projectName ?? null)
+            : null,
+          projectRootPath: params.projectId ? previous.projectRootPath : null,
         };
       });
     },

@@ -1738,9 +1738,7 @@ export function RecordingDashboard({
       investigationId: exported.investigationId,
     });
     setBookmarkRevision((value) => value + 1);
-    if (input.projectId) {
-      await refreshProjectInvestigations();
-    }
+    await refreshProjectInvestigations();
     return exported;
   };
 
@@ -1825,6 +1823,9 @@ export function RecordingDashboard({
         const project = await projectApi.createProject({ projectName });
         setActiveProject(project, { keepSession: true });
         projectId = project.projectId;
+      } else if (projectId) {
+        const selected = saveInvestigationProjects.find((project) => project.projectId === projectId);
+        if (selected) setActiveProject(selected, { keepSession: true });
       }
 
       await persistInvestigation({

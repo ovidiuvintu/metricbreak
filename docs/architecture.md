@@ -9,7 +9,7 @@ MetricBreak is an offline-first application with a modular domain, ingestion, re
 3. **Typed data remains typed.** Numeric, Boolean, categorical, and missing values retain their semantics.
 4. **Breakpoint correctness over rendering speed.** UI batching must not skip breakpoint evaluation.
 5. **Offline-first.** Core workflows do not require cloud services or external inference APIs.
-6. **Project-based work.** Recordings and investigations are organized in projects.
+6. **Optional projects.** Recordings can be investigated without a project; projects organize saved work when needed.
 7. **Industry-neutral core, focused initial market.** The architecture is general, while the initial audience is specific.
 8. **No LLM in the product.** Replay, breakpoints, and investigations are deterministic.
 
