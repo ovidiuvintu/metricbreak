@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test } from "@playwright/test";
+import { createProject } from "./createProject";
 
 test.afterEach(async ({ request }) => {
   const response = await request.get("/api/projects/open");
@@ -15,14 +16,12 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   const location = await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } });
   expect(location.ok()).toBe(true);
   await page.goto("/");
+  await createProject(page, "Stacked chart project");
   const rows = Array.from({ length: 20 }, (_, i) => `2026-11-08T10:00:${String(i).padStart(2, "0")}Z,${1000 + i * 10},${10 + i},${11 + i},${i * 100}`);
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "stacked.csv", mimeType: "text/csv",
     buffer: Buffer.from(["Timestamp,Pressure_psi,Slurry_bpm,Clean_bpm,Proppant_lbs", ...rows].join("\n")),
   });
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill("Stacked chart project");
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /stacked\.csv/ });
   for (const name of ["Pressure_psi", "Slurry_bpm", "Clean_bpm", "Proppant_lbs"]) {
     await wizard.getByRole("checkbox", { name }).check();

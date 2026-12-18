@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
@@ -53,11 +54,10 @@ test("imports a CSV into a previously closed project", async ({ page, request })
   expect((await request.post(`/api/projects/${project.projectId}/close`)).ok()).toBe(true);
 
   await page.goto("/");
+  await page.getByRole("button", { name: /^Project -/ }).click();
+  await page.getByRole("menuitem", { name: "Open project…" }).click();
+  await page.getByRole("dialog", { name: "Open Existing Project" }).getByRole("button", { name: /Existing destination/ }).click();
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("combobox", { name: "Existing project" }).click();
-  await page.getByRole("option", { name: /Existing destination/ }).click();
-  await chooser.getByRole("button", { name: "Open selected project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await wizard.getByRole("button", { name: "Open investigation" }).click();
@@ -68,10 +68,8 @@ test("imports a CSV into a previously closed project", async ({ page, request })
 
 test("keeps channel setup open when saving fails and lets the user retry", async ({ page }) => {
   await page.goto("/");
+  await createProject(page, "Retry project");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill("Retry project");
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await page.route(/\/api\/sessions\/[^/]+\/export(?:\?.*)?$/, async (route) => {
@@ -88,11 +86,8 @@ test("keeps channel setup open when saving fails and lets the user retry", async
 test("opens a CSV in a project and displays selected charts in the explorer", async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto("/");
+  await createProject(page, "Chart project");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const create = page.getByRole("dialog", { name: "Choose a project" });
-  await expect(create).toBeVisible();
-  await create.getByRole("textbox", { name: "New project name" }).fill("Chart project");
-  await create.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await wizard.getByRole("checkbox", { name: "Rate" }).check();
@@ -144,10 +139,8 @@ test("opens a CSV in a project and displays selected charts in the explorer", as
 test("manages breakpoints from the investigation tree for active and saved investigations", async ({ page, browser, baseURL }) => {
   test.setTimeout(60_000);
   await page.goto("/");
+  await createProject(page, "Breakpoint tree project");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill("Breakpoint tree project");
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   await wizard.getByRole("button", { name: "Open investigation" }).click();
@@ -205,10 +198,8 @@ test("manages breakpoints from the investigation tree for active and saved inves
 test("protects unsaved investigation work while navigating previews", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
+  await createProject(page, "Navigation project");
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
-  const chooser = page.getByRole("dialog", { name: "Choose a project" });
-  await chooser.getByRole("textbox", { name: "New project name" }).fill("Navigation project");
-  await chooser.getByRole("button", { name: "Create project" }).click();
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
   const exported = page.waitForResponse(response => response.request().method() === "POST" && /\/api\/sessions\/[^/]+\/export\?/.test(response.url()));
