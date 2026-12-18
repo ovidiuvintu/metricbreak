@@ -6,14 +6,19 @@ namespace MetricBreak.Api.Investigations;
 public sealed class InvestigationBookmarkService
 {
     private readonly ProjectWorkspaceStore _projectStore;
+    private readonly WorkspaceInvestigationStore _workspaceStore;
 
     private readonly InvestigationExportData _exportData;
     private readonly RecordingSampleWindowService _samples;
 
-    public InvestigationBookmarkService(ProjectWorkspaceStore projectStore,
-        InvestigationExportData exportData, RecordingSampleWindowService samples)
+    public InvestigationBookmarkService(
+        ProjectWorkspaceStore projectStore,
+        WorkspaceInvestigationStore workspaceStore,
+        InvestigationExportData exportData,
+        RecordingSampleWindowService samples)
     {
         _projectStore = projectStore;
+        _workspaceStore = workspaceStore;
         _exportData = exportData;
         _samples = samples;
     }
@@ -221,23 +226,14 @@ public sealed class InvestigationBookmarkService
         investigation = null;
         error = null;
 
-        if (projectId is Guid selectedProjectId)
-        {
-            if (!_projectStore.TryLoadInvestigation(
-                    selectedProjectId,
-                    investigationId,
-                    out investigation,
-                    out error))
-            {
-                return false;
-            }
+        var loaded = InvestigationPersistence.HasProject(projectId)
+            ? _projectStore.TryLoadInvestigation(projectId!.Value, investigationId, out investigation, out error)
+            : _workspaceStore.TryLoad(investigationId, out investigation, out error);
+        if (!loaded || investigation is null)
+            return false;
 
-            investigation = InvestigationBookmarkMutations.Normalize(investigation!);
-            return true;
-        }
-
-        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
-        return false;
+        investigation = InvestigationBookmarkMutations.Normalize(investigation);
+        return true;
     }
 
     private bool TrySave(
@@ -247,22 +243,12 @@ public sealed class InvestigationBookmarkService
     {
         error = null;
 
-        if (projectId is Guid selectedProjectId)
-        {
-            if (!_projectStore.TrySaveInvestigation(
-                    selectedProjectId,
-                    investigation,
-                    out _,
-                    out error))
-            {
-                return false;
-            }
-
-            return true;
-        }
-
-        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
-        return false;
+        return InvestigationPersistence.TrySave(
+            investigation,
+            projectId,
+            _projectStore,
+            _workspaceStore,
+            out error);
     }
 
     private static InvestigationBookmarkItemResponse ToResponse(

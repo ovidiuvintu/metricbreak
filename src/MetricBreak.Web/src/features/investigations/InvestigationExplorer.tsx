@@ -114,6 +114,42 @@ export function InvestigationExplorer({
       } catch (err) {
         if (current) setError(messageFor(err, "Unable to load open projects."));
       }
+      let workspaceGroup: Group | null = null;
+      try {
+        const workspace = await investigationApi.listWorkspaceInvestigations();
+        let missingNames = 0;
+        const items = await Promise.all(workspace.investigations.map(async (item) => {
+          if (item.investigationName?.trim()) return item;
+          try {
+            const document = await investigationApi.getInvestigation(item.investigationId, null);
+            return { ...item, investigationName: document.metadata?.name?.trim() || item.recordingName };
+          } catch {
+            missingNames += 1;
+            return item;
+          }
+        }));
+        items.sort((a, b) =>
+          (b.lastOpenedAtUtc ?? b.exportedAtUtc).localeCompare(a.lastOpenedAtUtc ?? a.exportedAtUtc));
+        if (items.length > 0) {
+          workspaceGroup = {
+            projectId: "",
+            name: "No project",
+            items,
+            error: null,
+            warning: missingNames > 0
+              ? `Could not load names for ${missingNames} investigation${missingNames === 1 ? "" : "s"}; recording names are shown instead.`
+              : null,
+          };
+        }
+      } catch (err) {
+        workspaceGroup = {
+          projectId: "",
+          name: "No project",
+          items: [],
+          error: messageFor(err, "Unable to load investigations."),
+          warning: null,
+        };
+      }
       const sources = projects.map((project) => ({ projectId: project.projectId, name: project.projectName }));
       const results = await Promise.all(sources.map(async (source): Promise<Group> => {
         try {
@@ -139,7 +175,7 @@ export function InvestigationExplorer({
         }
       }));
       if (current) {
-        setGroups(results);
+        setGroups(workspaceGroup ? [...results, workspaceGroup] : results);
         setLoading(false);
       }
     }
@@ -181,12 +217,13 @@ export function InvestigationExplorer({
     return () => { current = false; };
   }, [selection, selectionView, revision, refresh]);
 
+  const activeProjectKey = activeProjectId ?? "";
   const isActive = hasSession && selection && selection.item.investigationId === activeInvestigationId &&
-    selection.projectId === (activeProjectId ?? "");
+    selection.projectId === activeProjectKey;
 
   async function deleteSelected() {
     if (!deleteTarget || busy || actionBusy || (hasSession &&
-      deleteTarget.item.investigationId === activeInvestigationId && deleteTarget.projectId === activeProjectId)) return;
+      deleteTarget.item.investigationId === activeInvestigationId && deleteTarget.projectId === activeProjectKey)) return;
     setActionBusy(true);
     setDeleteError(null);
     try {
@@ -223,7 +260,7 @@ export function InvestigationExplorer({
   function entries(items: Selection[], allowExpansion = false) {
     return <List dense disablePadding>{items.map((entry) => {
       const key = `${entry.projectId}:${entry.item.investigationId}`;
-      const isCurrent = Boolean(sessionId && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId);
+      const isCurrent = Boolean(sessionId && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectKey);
       const open = expandedInvestigations[key] ?? isCurrent;
       return <li key={key}>
         <Box sx={{ display: "flex", alignItems: "center" }}>
@@ -241,9 +278,9 @@ export function InvestigationExplorer({
           </ListItemButton>
           <IconButton size="small" color="error" aria-label="Delete investigation from tree"
             aria-describedby={`investigation-${key}`}
-            title={hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId
+            title={hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectKey
               ? "The active investigation cannot be deleted here." : "Delete investigation"}
-            disabled={busy || actionBusy || (hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectId)}
+            disabled={busy || actionBusy || (hasSession && entry.item.investigationId === activeInvestigationId && entry.projectId === activeProjectKey)}
             onClick={() => { setDeleteError(null); setDeleteTarget(entry); }}>
             <DeleteOutlineIcon fontSize="small" />
           </IconButton>
@@ -461,7 +498,7 @@ export function InvestigationExplorer({
           <Typography variant="body2" color="text.secondary">{selection.projectName} · {selection.item.recordingName}</Typography>
           <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-            <Button variant="contained" disabled={busy || actionBusy || !selection.projectId} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
+            <Button variant="contained" disabled={busy || actionBusy} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
             <Button disabled={busy || actionBusy} onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>

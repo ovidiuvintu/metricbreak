@@ -15,37 +15,40 @@ internal static class InvestigationEndpoints
     public static IEndpointRouteBuilder MapInvestigationEndpoints(
         this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/investigations", (
+            [FromQuery] string? recordingName,
+            WorkspaceInvestigationStore workspaceStore) =>
+            Results.Ok(new ProjectInvestigationsResponse(workspaceStore.List(recordingName))))
+            .WithName("ListWorkspaceInvestigations")
+            .WithTags(_investigationTag)
+            .Produces<ProjectInvestigationsResponse>(StatusCodes.Status200OK);
+
         app.MapGet(
             "/api/investigations/{investigationId:guid}",
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
-                ProjectWorkspaceStore projectStore) =>
+                ProjectWorkspaceStore projectStore,
+                WorkspaceInvestigationStore workspaceStore) =>
             {
-                ExportedInvestigation? investigation;
-
-                if (projectId is Guid selectedProjectId)
+                if (!TryLoadStoredInvestigation(
+                        projectId,
+                        investigationId,
+                        projectStore,
+                        workspaceStore,
+                        out var investigation,
+                        out var error)
+                    || investigation is null)
                 {
-                    if (!projectStore.TryLoadInvestigation(
-                            selectedProjectId,
-                            investigationId,
-                            out investigation,
-                            out var error))
-                    {
-                        return error?.Code == "InvestigationNotFound"
-                            ? Results.NotFound(ToErrorBody(error))
-                            : Results.BadRequest(ToErrorBody(
-                                error ?? new ProjectStoreError(
-                                    "InvestigationLoadFailed",
-                                    "Unable to load investigation.")));
-                    }
-                }
-                else
-                {
-                    return ProjectRequired();
+                    return error?.Code == "InvestigationNotFound"
+                        ? Results.NotFound(ToErrorBody(error!))
+                        : Results.BadRequest(ToErrorBody(
+                            error ?? new ProjectStoreError(
+                                "InvestigationLoadFailed",
+                                "Unable to load investigation.")));
                 }
 
-                return Results.Ok(InvestigationDocumentNormalizer.Normalize(investigation!));
+                return Results.Ok(InvestigationDocumentNormalizer.Normalize(investigation));
             })
             .WithName("GetInvestigation")
             .WithTags(_investigationTag)
@@ -55,20 +58,15 @@ internal static class InvestigationEndpoints
         app.MapGet("/api/investigations/{investigationId:guid}/channel-overview", (
             Guid investigationId, [FromQuery] Guid? projectId, [FromQuery] bool? includeSamples,
             ProjectWorkspaceStore projectStore,
+            WorkspaceInvestigationStore workspaceStore,
             InvestigationOpenService investigationOpen, ReplaySessionManager sessions) =>
         {
-            ExportedInvestigation? investigation;
-            if (projectId is Guid selectedProjectId)
-            {
-                if (!projectStore.TryLoadInvestigation(selectedProjectId, investigationId,
-                    out investigation, out var error))
-                    return error?.Code == "InvestigationNotFound"
-                        ? Results.NotFound(ToErrorBody(error))
-                        : Results.BadRequest(ToErrorBody(error ?? new ProjectStoreError(
-                            "InvestigationLoadFailed", "Unable to load investigation.")));
-            }
-            else
-                return ProjectRequired();
+            if (!TryLoadStoredInvestigation(projectId, investigationId, projectStore, workspaceStore,
+                    out var investigation, out var error) || investigation is null)
+                return error?.Code == "InvestigationNotFound"
+                    ? Results.NotFound(ToErrorBody(error!))
+                    : Results.BadRequest(ToErrorBody(error ?? new ProjectStoreError(
+                        "InvestigationLoadFailed", "Unable to load investigation.")));
 
             if (!investigationOpen.TryOpen(investigation!, projectId, out var opened, out var openError)
                 || opened is null)
@@ -107,15 +105,15 @@ internal static class InvestigationEndpoints
             Guid investigationId, [FromQuery] Guid? projectId,
             [FromQuery] long start, [FromQuery] int count,
             ProjectWorkspaceStore projectStore,
+            WorkspaceInvestigationStore workspaceStore,
             InvestigationOpenService investigationOpen, ReplaySessionManager sessions) =>
         {
-            if (projectId is not Guid selectedProjectId)
-                return ProjectRequired();
             if (start < 0 || count < 1 || count > 5000)
                 return Results.BadRequest(new { Error = "Start must be non-negative and count must be between 1 and 5000." });
-            if (!projectStore.TryLoadInvestigation(selectedProjectId, investigationId, out var investigation, out var error))
+            if (!TryLoadStoredInvestigation(projectId, investigationId, projectStore, workspaceStore,
+                    out var investigation, out var error) || investigation is null)
                 return error?.Code == "InvestigationNotFound"
-                    ? Results.NotFound(ToErrorBody(error))
+                    ? Results.NotFound(ToErrorBody(error!))
                     : Results.BadRequest(ToErrorBody(error ?? new ProjectStoreError(
                         "InvestigationLoadFailed", "Unable to load investigation.")));
             if (!investigationOpen.TryOpen(investigation!, projectId, out var opened, out var openError) || opened is null)
@@ -148,30 +146,25 @@ internal static class InvestigationEndpoints
                 [FromQuery] Guid? projectId,
                 [FromQuery] Guid? closeSessionId,
                 ProjectWorkspaceStore projectStore,
+                WorkspaceInvestigationStore workspaceStore,
                 InvestigationOpenService investigationOpen,
                 ReplaySessionManager sessionManager) =>
             {
-                ExportedInvestigation? investigation;
-
-                if (projectId is Guid selectedProjectId)
+                if (!TryLoadStoredInvestigation(
+                        projectId,
+                        investigationId,
+                        projectStore,
+                        workspaceStore,
+                        out var investigation,
+                        out var error)
+                    || investigation is null)
                 {
-                    if (!projectStore.TryLoadInvestigation(
-                            selectedProjectId,
-                            investigationId,
-                            out investigation,
-                            out var error))
-                    {
-                        return error?.Code == "InvestigationNotFound"
-                            ? Results.NotFound(ToErrorBody(error))
-                            : Results.BadRequest(ToErrorBody(
-                                error ?? new ProjectStoreError(
-                                    "InvestigationLoadFailed",
-                                    "Unable to load investigation.")));
-                    }
-                }
-                else
-                {
-                    return ProjectRequired();
+                    return error?.Code == "InvestigationNotFound"
+                        ? Results.NotFound(ToErrorBody(error!))
+                        : Results.BadRequest(ToErrorBody(
+                            error ?? new ProjectStoreError(
+                                "InvestigationLoadFailed",
+                                "Unable to load investigation.")));
                 }
 
                 if (!investigationOpen.TryOpen(
@@ -196,6 +189,7 @@ internal static class InvestigationEndpoints
                         touched,
                         projectId,
                         projectStore,
+                        workspaceStore,
                         out var persistError))
                 {
                     return Results.BadRequest(ToErrorBody(
@@ -223,16 +217,14 @@ internal static class InvestigationEndpoints
                 [FromBody] ExportInvestigationRequest? request,
                 ReplaySessionManager manager,
                 ProjectWorkspaceStore projectStore,
+                WorkspaceInvestigationStore workspaceStore,
                 RecordingCatalogStore catalog) =>
             {
                 var exportRequest = request ?? new ExportInvestigationRequest();
-                if (projectId is Guid queryProjectId)
+                if (projectId is Guid queryProjectId && queryProjectId != Guid.Empty)
                 {
                     exportRequest = exportRequest with { ProjectId = queryProjectId };
                 }
-
-                if (exportRequest.ProjectId is not Guid || exportRequest.ProjectId == Guid.Empty)
-                    return ProjectRequired();
 
                 if (!manager.TryExportInvestigation(
                         sessionId,
@@ -246,7 +238,8 @@ internal static class InvestigationEndpoints
                 var prior = LoadPriorInvestigation(
                     investigation.InvestigationId,
                     exportRequest.ProjectId ?? projectId,
-                    projectStore);
+                    projectStore,
+                    workspaceStore);
 
                 investigation = MergeExistingBookmarks(investigation, prior);
                 investigation = MergeExistingTimeline(investigation, prior);
@@ -291,8 +284,9 @@ internal static class InvestigationEndpoints
                 string filePath;
 
                 var selectedProjectId = exportRequest.ProjectId ?? projectId;
-                if (selectedProjectId is Guid resolvedProjectId)
+                if (InvestigationPersistence.HasProject(selectedProjectId))
                 {
+                    var resolvedProjectId = selectedProjectId!.Value;
                     if (!projectStore.TryGetRecordingArchivePath(
                             resolvedProjectId,
                             investigation,
@@ -342,9 +336,23 @@ internal static class InvestigationEndpoints
 
                     filePath = projectPath;
                 }
+                else if (!TryResolveCatalogArchivePath(catalog, investigation, out _))
+                {
+                    return Results.BadRequest(ToErrorBody(new ProjectStoreError(
+                        "RecordingArchiveMissing",
+                        "Recording must be available in the workspace catalog before saving.")));
+                }
+                else if (!workspaceStore.TrySave(investigation, out var workspacePath, out var workspaceError)
+                    || workspacePath is null)
+                {
+                    return Results.BadRequest(ToErrorBody(
+                        workspaceError ?? new ProjectStoreError(
+                            "InvestigationSaveFailed",
+                            "Unable to save investigation.")));
+                }
                 else
                 {
-                    return ProjectRequired();
+                    filePath = workspacePath;
                 }
 
                 return Results.Created(
@@ -369,29 +377,23 @@ internal static class InvestigationEndpoints
                 IFormFile file,
                 ReplaySessionManager manager,
                 ProjectWorkspaceStore projectStore,
+                WorkspaceInvestigationStore workspaceStore,
                 CsvSessionImportService importService,
                 CancellationToken cancellationToken) =>
             {
-                ExportedInvestigation? investigation;
-
-                if (projectId is Guid selectedProjectId)
+                if (!TryLoadStoredInvestigation(
+                        projectId,
+                        investigationId,
+                        projectStore,
+                        workspaceStore,
+                        out var investigation,
+                        out var error)
+                    || investigation is null)
                 {
-                    if (!projectStore.TryLoadInvestigation(
-                            selectedProjectId,
-                            investigationId,
-                            out investigation,
-                            out var error)
-                        || investigation is null)
-                    {
-                        return Results.NotFound(ToErrorBody(
-                            error ?? new ProjectStoreError(
-                                "InvestigationNotFound",
-                                "Investigation not found in project.")));
-                    }
-                }
-                else
-                {
-                    return ProjectRequired();
+                    return Results.NotFound(ToErrorBody(
+                        error ?? new ProjectStoreError(
+                            "InvestigationNotFound",
+                            "Investigation was not found.")));
                 }
 
                 try
@@ -405,11 +407,11 @@ internal static class InvestigationEndpoints
                             imported,
                             investigation,
                             out var sessionId,
-                            out var error))
+                            out var importError))
                     {
                         return Results.BadRequest(new
                         {
-                            Error = error ??
+                            Error = importError ??
                                 "Unable to import investigation."
                         });
                     }
@@ -493,14 +495,14 @@ internal static class InvestigationEndpoints
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
-                ProjectWorkspaceStore projectStore) =>
+                ProjectWorkspaceStore projectStore,
+                WorkspaceInvestigationStore workspaceStore) =>
             {
-                if (projectId is not Guid selectedProjectId)
-                    return ProjectRequired();
-
-                if (!projectStore.TryLoadInvestigation(
-                        selectedProjectId,
+                if (!TryLoadStoredInvestigation(
+                        projectId,
                         investigationId,
+                        projectStore,
+                        workspaceStore,
                         out var investigation,
                         out var error)
                     || investigation is null)
@@ -661,27 +663,23 @@ internal static class InvestigationEndpoints
             (
                 Guid investigationId,
                 [FromQuery] Guid? projectId,
-                ProjectWorkspaceStore projectStore) =>
+                ProjectWorkspaceStore projectStore,
+                WorkspaceInvestigationStore workspaceStore) =>
             {
-                if (projectId is Guid selectedProjectId)
+                var deleted = InvestigationPersistence.HasProject(projectId)
+                    ? projectStore.TryDeleteInvestigation(projectId!.Value, investigationId, out var deleteError)
+                    : workspaceStore.TryDelete(investigationId, out deleteError);
+                if (!deleted)
                 {
-                    if (!projectStore.TryDeleteInvestigation(
-                            selectedProjectId,
-                            investigationId,
-                            out var deleteError))
-                    {
-                        return deleteError?.Code == "InvestigationNotFound"
-                            ? Results.NotFound(ToErrorBody(deleteError))
-                            : Results.BadRequest(ToErrorBody(
-                                deleteError ?? new ProjectStoreError(
-                                    "InvestigationDeleteFailed",
-                                    "Unable to delete investigation.")));
-                    }
-
-                    return Results.NoContent();
+                    return deleteError?.Code == "InvestigationNotFound"
+                        ? Results.NotFound(ToErrorBody(deleteError!))
+                        : Results.BadRequest(ToErrorBody(
+                            deleteError ?? new ProjectStoreError(
+                                "InvestigationDeleteFailed",
+                                "Unable to delete investigation.")));
                 }
 
-                return ProjectRequired();
+                return Results.NoContent();
             })
             .WithName("DeleteInvestigation")
             .WithTags(_investigationTag)
@@ -692,8 +690,18 @@ internal static class InvestigationEndpoints
         return app;
     }
 
-    private static IResult ProjectRequired() =>
-        Results.BadRequest(ToErrorBody(new ProjectStoreError("ProjectRequired", "A project is required for investigations.")));
+    private static bool TryLoadStoredInvestigation(
+        Guid? projectId,
+        Guid investigationId,
+        ProjectWorkspaceStore projectStore,
+        WorkspaceInvestigationStore workspaceStore,
+        out ExportedInvestigation? investigation,
+        out ProjectStoreError? error)
+    {
+        return InvestigationPersistence.HasProject(projectId)
+            ? projectStore.TryLoadInvestigation(projectId!.Value, investigationId, out investigation, out error)
+            : workspaceStore.TryLoad(investigationId, out investigation, out error);
+    }
 
     private static IResult ToBookmarkErrorResult(ProjectStoreError? error)
     {
@@ -749,19 +757,17 @@ internal static class InvestigationEndpoints
     private static ExportedInvestigation? LoadPriorInvestigation(
         Guid investigationId,
         Guid? projectId,
-        ProjectWorkspaceStore projectStore)
+        ProjectWorkspaceStore projectStore,
+        WorkspaceInvestigationStore workspaceStore)
     {
-        if (projectId is Guid selectedProjectId)
-        {
-            projectStore.TryLoadInvestigation(
-                selectedProjectId,
-                investigationId,
-                out var previous,
-                out _);
-            return previous;
-        }
-
-        return null;
+        TryLoadStoredInvestigation(
+            projectId,
+            investigationId,
+            projectStore,
+            workspaceStore,
+            out var previous,
+            out _);
+        return previous;
     }
 
     private static ExportedInvestigation MergeExistingBookmarks(

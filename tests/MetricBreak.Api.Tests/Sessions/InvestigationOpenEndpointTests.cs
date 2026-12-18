@@ -15,16 +15,11 @@ public sealed class InvestigationOpenEndpointTests
         "2026-11-08T10:00:02Z,9500,45\n";
 
     [Fact]
-    public async Task ProjectIsRequiredForInvestigationOperations()
+    public async Task MissingWorkspaceInvestigation_IsNotFoundWithoutAProject()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
         var id = Guid.NewGuid();
-        var sessionId = await CreateSessionAsync(client);
-
-        using var export = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/export", new { name = "No project" });
-        Assert.Equal(HttpStatusCode.BadRequest, export.StatusCode);
-        Assert.Contains("ProjectRequired", await export.Content.ReadAsStringAsync());
 
         foreach (var path in new[]
         {
@@ -34,11 +29,12 @@ public sealed class InvestigationOpenEndpointTests
             $"/api/investigations/{id}/bookmarks",
             $"/api/investigations/{id}/report.html",
             $"/api/investigations/{id}/bookmarks.xlsx",
+            $"/api/investigations/{id}/investigation.json",
         })
         {
             using var response = await client.GetAsync(path);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains("ProjectRequired", await response.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.DoesNotContain("ProjectRequired", await response.Content.ReadAsStringAsync());
         }
 
         using var open = await client.PostAsync($"/api/investigations/{id}/open", null);
@@ -53,10 +49,13 @@ public sealed class InvestigationOpenEndpointTests
         using var move = await client.PostAsync($"/api/investigations/{id}/move-to-project?projectId={Guid.NewGuid()}", null);
         foreach (var response in new[] { open, delete, bookmark, updateBookmark, deleteBookmark, import })
         {
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains("ProjectRequired", await response.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.DoesNotContain("ProjectRequired", await response.Content.ReadAsStringAsync());
         }
-        Assert.Equal(HttpStatusCode.NotFound, list.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        using var listed = await ReadJsonAsync(list);
+        Assert.Equal(0, listed.RootElement.GetProperty("investigations").GetArrayLength());
         Assert.Equal(HttpStatusCode.NotFound, move.StatusCode);
     }
 

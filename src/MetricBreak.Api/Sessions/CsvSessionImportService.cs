@@ -132,14 +132,29 @@ public sealed class CsvSessionImportService
                 nameof(file));
         }
 
-        var temporaryDirectory = Path.Combine(
-            Path.GetTempPath(),
-            "metricbreak",
-            Guid.NewGuid().ToString("N"));
+        await using var upload = file.OpenReadStream();
+        return await UseTemporaryCsvAsync(
+            upload,
+            file.FileName,
+            useFile,
+            cancellationToken);
+    }
 
+    internal static async Task<T> UseTemporaryCsvAsync<T>(
+        Stream content,
+        string fileName,
+        Func<string, Task<T>> useFile,
+        CancellationToken cancellationToken,
+        string? parentDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(useFile);
+
+        var root = parentDirectory ?? Path.Combine(Path.GetTempPath(), "metricbreak");
+        var temporaryDirectory = Path.Combine(root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporaryDirectory);
 
-        var originalName = Path.GetFileName(file.FileName);
+        var originalName = Path.GetFileName(fileName);
         var temporaryPath = Path.Combine(
             temporaryDirectory,
             string.IsNullOrWhiteSpace(originalName)
@@ -154,7 +169,7 @@ public sealed class CsvSessionImportService
                 FileAccess.Write,
                 FileShare.None))
             {
-                await file.CopyToAsync(stream, cancellationToken);
+                await content.CopyToAsync(stream, cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();

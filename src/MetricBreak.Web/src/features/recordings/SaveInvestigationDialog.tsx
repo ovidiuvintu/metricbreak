@@ -42,13 +42,13 @@ export function SaveInvestigationDialog({
               value={projectId}
               onChange={(event) => onProjectIdChange(event.target.value)}
             >
-              <MenuItem value="" disabled>Select a project</MenuItem>
+              <MenuItem value="">No project</MenuItem>
               {projects.map((project) => (
                 <MenuItem key={project.projectId} value={project.projectId}>{project.projectName}</MenuItem>
               ))}
               <MenuItem value={newProjectDestination}>New project…</MenuItem>
             </Select>
-            <FormHelperText>An investigation belongs to a project.</FormHelperText>
+            <FormHelperText>No project saves this investigation on its own. Choose a project to keep it with that project.</FormHelperText>
           </FormControl>
           {projectId === newProjectDestination && (
             <>

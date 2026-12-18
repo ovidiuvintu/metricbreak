@@ -1694,7 +1694,6 @@ export function RecordingDashboard({
     investigationId: string | null;
   }) => {
     if (!session) throw new Error("No recording is loaded.");
-    if (!input.projectId) throw new Error("Choose a project for this investigation.");
     const name = input.name.trim();
     if (!name) throw new Error("Enter an investigation name.");
 
@@ -1790,7 +1789,7 @@ export function RecordingDashboard({
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
     setSaveNewProjectName("");
-    setSaveInvestigationProjectId(updating ? (savedProjectId ?? activeProject?.projectId ?? "") : (activeProject?.projectId ?? ""));
+    setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : (activeProject?.projectId ?? ""));
     setSaveInvestigationName(investigationName);
 
     try {
@@ -1809,11 +1808,6 @@ export function RecordingDashboard({
     const name = saveInvestigationName.trim();
     if (!name) {
       setSaveInvestigationError("Enter an investigation name.");
-      return;
-    }
-
-    if (!saveInvestigationProjectId.trim()) {
-      setSaveInvestigationError("Choose a project for this investigation.");
       return;
     }
 
@@ -2335,18 +2329,15 @@ export function RecordingDashboard({
     projectId: string,
     destination: "recordings" | "investigations" = "recordings",
   ) => {
-    if (!projectId) {
-      setLoadError("A project is required to open an investigation.");
-      onSelectSection("investigations");
-      return;
-    }
     cancelLocalPlayback();
     setLoadError(null);
     setLoading(true);
 
     try {
-      const project = (await projectApi.getOpenProjects()).find((item) => item.projectId === projectId);
-      if (!project) throw new Error("Open the investigation's project before opening the investigation.");
+      const project = projectId
+        ? (await projectApi.getOpenProjects()).find((item) => item.projectId === projectId)
+        : undefined;
+      if (projectId && !project) throw new Error("Open the investigation's project before opening the investigation.");
       const opened = await investigationApi.openInvestigation(investigationId, {
         projectId: projectId || null,
         closeSessionId: session?.sessionId ?? null,
@@ -2397,7 +2388,7 @@ export function RecordingDashboard({
       setSavedProjectId(projectId || null);
       persistedInvestigationIdRef.current = investigationId;
       setDraftMode(false);
-      setActiveProject(project, { keepSession: true });
+      if (project) setActiveProject(project, { keepSession: true });
 
       setActiveInvestigation({
         investigationId,

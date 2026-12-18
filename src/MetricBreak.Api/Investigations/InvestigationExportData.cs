@@ -8,7 +8,8 @@ namespace MetricBreak.Api.Investigations;
 
 public sealed class InvestigationExportData(
     ProjectWorkspaceStore projectStore,
-    RecordingCatalogStore catalog)
+    RecordingCatalogStore catalog,
+    WorkspaceInvestigationStore workspaceStore)
 {
     private const int _spanBefore = 40;
     private const int _spanAfter = 10;
@@ -24,23 +25,14 @@ public sealed class InvestigationExportData(
         investigation = null;
         error = null;
 
-        if (projectId is Guid selectedProjectId)
-        {
-            if (!projectStore.TryLoadInvestigation(
-                    selectedProjectId,
-                    investigationId,
-                    out investigation,
-                    out error))
-            {
-                return false;
-            }
+        var loaded = InvestigationPersistence.HasProject(projectId)
+            ? projectStore.TryLoadInvestigation(projectId!.Value, investigationId, out investigation, out error)
+            : workspaceStore.TryLoad(investigationId, out investigation, out error);
+        if (!loaded || investigation is null)
+            return false;
 
-            investigation = InvestigationBookmarkMutations.Normalize(investigation!);
-            return true;
-        }
-
-        error = new ProjectStoreError("ProjectRequired", "A project is required for investigations.");
-        return false;
+        investigation = InvestigationBookmarkMutations.Normalize(investigation);
+        return true;
     }
 
     internal bool TryResolveRecording(

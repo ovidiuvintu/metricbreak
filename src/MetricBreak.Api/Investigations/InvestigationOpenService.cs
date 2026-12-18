@@ -1,3 +1,4 @@
+using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Workspaces;
 using MetricBreak.Ingestion.Csv;
@@ -7,15 +8,18 @@ namespace MetricBreak.Api.Investigations;
 public sealed class InvestigationOpenService
 {
     private readonly ProjectWorkspaceStore _projectStore;
+    private readonly RecordingCatalogStore _catalog;
     private readonly CsvRecordingImporter _importer;
     private readonly ReplaySessionManager _sessions;
 
     public InvestigationOpenService(
         ProjectWorkspaceStore projectStore,
+        RecordingCatalogStore catalog,
         CsvRecordingImporter importer,
         ReplaySessionManager sessions)
     {
         _projectStore = projectStore;
+        _catalog = catalog;
         _importer = importer;
         _sessions = sessions;
     }
@@ -31,19 +35,24 @@ public sealed class InvestigationOpenService
 
         investigation = InvestigationDocumentNormalizer.Normalize(investigation);
 
-        if (projectId is not Guid selectedProjectId)
+        string archivePath;
+        if (InvestigationPersistence.HasProject(projectId))
         {
-            error = "A project is required for investigations.";
-            return false;
-        }
+            if (!_projectStore.TryGetRecordingArchivePath(
+                    projectId!.Value,
+                    investigation,
+                    out var projectArchive,
+                    out var archiveError) || projectArchive is null)
+            {
+                error = archiveError?.Message ?? "Project recording archive could not be found.";
+                return false;
+            }
 
-        if (!_projectStore.TryGetRecordingArchivePath(
-                selectedProjectId,
-                investigation,
-                out var archivePath,
-                out var archiveError) || archivePath is null)
+            archivePath = projectArchive;
+        }
+        else if (!TryCatalogArchivePath(investigation, out archivePath))
         {
-            error = archiveError?.Message ?? "Project recording archive could not be found.";
+            error = "Import the CSV again. This investigation's recording is no longer in the workspace catalog.";
             return false;
         }
 
@@ -107,6 +116,30 @@ public sealed class InvestigationOpenService
             snapshot.ExecutionState.Status.ToString());
 
         return true;
+    }
+
+    private bool TryCatalogArchivePath(ExportedInvestigation investigation, out string archivePath)
+    {
+        archivePath = "";
+        var recording = investigation.Recording;
+        if (recording.RecordingId != Guid.Empty
+            && _catalog.TryGet(recording.RecordingId, out var byId)
+            && byId is not null
+            && string.Equals(byId.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+            && byId.SourceSizeInBytes == recording.SourceSizeInBytes)
+        {
+            archivePath = _catalog.GetArchiveFilePath(byId);
+            return File.Exists(archivePath);
+        }
+
+        if (_catalog.TryFindBySource(recording.SourceContentHash, recording.SourceSizeInBytes, out var bySource)
+            && bySource is not null)
+        {
+            archivePath = _catalog.GetArchiveFilePath(bySource);
+            return File.Exists(archivePath);
+        }
+
+        return false;
     }
 
 }

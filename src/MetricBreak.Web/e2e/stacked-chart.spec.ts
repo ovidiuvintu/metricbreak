@@ -16,8 +16,8 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   const location = await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } });
   expect(location.ok()).toBe(true);
   await page.goto("/");
-  const rows = Array.from({ length: 20 }, (_, i) => `2026-11-08T10:00:${String(i).padStart(2, "0")}Z,${1000 + i * 10},${10 + i},${11 + i},${i * 100}`);
   await createProject(page, "Stacked chart project");
+  const rows = Array.from({ length: 20 }, (_, i) => `2026-11-08T10:00:${String(i).padStart(2, "0")}Z,${1000 + i * 10},${10 + i},${11 + i},${i * 100}`);
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "stacked.csv", mimeType: "text/csv",
     buffer: Buffer.from(["Timestamp,Pressure_psi,Slurry_bpm,Clean_bpm,Proppant_lbs", ...rows].join("\n")),

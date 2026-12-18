@@ -12,6 +12,7 @@ vi.mock("./InvestigationChartView", () => ({ InvestigationChartView: ({ selectio
 vi.mock("../../shared/api/httpClient", () => ({ apiRequest: vi.fn() }));
 vi.mock("../projects/projectApi", () => ({ projectApi: { getOpenProjects: vi.fn(), getAvailableProjects: vi.fn(), createProject: vi.fn(), openProject: vi.fn() } }));
 vi.mock("./investigationApi", () => ({ investigationApi: {
+  listWorkspaceInvestigations: vi.fn(),
   listProjectInvestigations: vi.fn(),
   getInvestigation: vi.fn(), listBookmarks: vi.fn(),
   deleteProjectInvestigation: vi.fn(),
@@ -25,6 +26,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [], samples: [] });
   vi.mocked(projectApi.getOpenProjects).mockResolvedValue([{ projectId: "p", projectName: "Pump tests", rootPath: "C:\\Pump", investigationCount: 1 }]);
+  vi.mocked(investigationApi.listWorkspaceInvestigations).mockResolvedValue({ investigations: [] });
   vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({ investigations: [projectItem] });
   vi.mocked(investigationApi.getInvestigation).mockResolvedValue({ schemaVersion: 1, investigationId: "p1", metadata: { description: "Flow dropped" }, session: { sequenceNumber: 12 } });
   vi.mocked(investigationApi.listBookmarks).mockResolvedValue({ bookmarks: [{ bookmarkId: "b", investigationId: "p1", sampleSequence: 10, timestampNanoseconds: 0, title: "Before drop", annotation: "Check flow", createdAtUtc: "", modifiedAtUtc: "" }] });

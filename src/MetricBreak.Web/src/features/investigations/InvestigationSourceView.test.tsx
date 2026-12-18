@@ -29,7 +29,12 @@ describe("investigation source spreadsheet", () => {
       expect(within(table).getByRole("cell", { name: value })).toBeVisible();
     expect(table.querySelector("input, textarea, [contenteditable=true]")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Go to next page" }));
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith("/api/investigations/i/samples?projectId=p&start=100&count=100", expect.anything()));
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenLastCalledWith(expect.any(String), expect.anything());
+      const url = new URL(vi.mocked(apiRequest).mock.lastCall![0], "http://localhost");
+      expect(url.pathname).toBe("/api/investigations/i/samples");
+      expect([...url.searchParams.entries()].sort()).toEqual([["count", "100"], ["projectId", "p"], ["start", "100"]]);
+    });
   });
 
   it("reports load failures and retries", async () => {
