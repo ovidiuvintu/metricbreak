@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 
 import { expect, test, type Page } from "@playwright/test";
-import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
+import { createProject } from "./project-helpers.ts";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 

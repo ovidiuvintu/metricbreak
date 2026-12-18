@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test } from "@playwright/test";
-import { createProject } from "./createProject";
+import { createProject } from "./project-helpers.ts";
 
 const noticeText = "No enabled breakpoints. Add or enable a breakpoint to find a hit.";
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
+import { createProject } from "./project-helpers.ts";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 
@@ -54,7 +54,7 @@ test("imports a CSV into a previously closed project", async ({ page, request })
   expect((await request.post(`/api/projects/${project.projectId}/close`)).ok()).toBe(true);
 
   await page.goto("/");
-  await page.getByRole("button", { name: /^Project -/ }).click();
+  await page.getByRole("button", { name: /^Project - / }).click();
   await page.getByRole("menuitem", { name: "Open project…" }).click();
   await page.getByRole("dialog", { name: "Open Existing Project" }).getByRole("button", { name: /Existing destination/ }).click();
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);

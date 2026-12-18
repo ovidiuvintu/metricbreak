@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { createProject } from "./createProject";
 import { fileURLToPath } from "node:url";
+import { createProject } from "./project-helpers.ts";
 
 const anomalyCsv = fileURLToPath(new URL("../../../samples/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
 

@@ -2015,6 +2015,8 @@ export function RecordingDashboard({
         void registerSessionInActiveProject().catch((error) => {
           setLoadError(error instanceof Error ? error.message : "Unable to save this recording in the active project.");
         });
+      } else {
+        setDraftMode(true);
       }
       onSelectSection("recordings");
     }
@@ -2022,7 +2024,11 @@ export function RecordingDashboard({
 
   const completeCsvWizard = async (mode: CsvWizardFinish) => {
     if (!session) throw new Error("A recording is required.");
-    if (activeProject) await registerSessionInActiveProject();
+    if (activeProject) {
+      await registerSessionInActiveProject();
+    } else {
+      setDraftMode(true);
+    }
     const breakpointCount = breakpoints.length + compositeBreakpoints.length;
     setWizardOpen(false);
     setWizardFile(null);
