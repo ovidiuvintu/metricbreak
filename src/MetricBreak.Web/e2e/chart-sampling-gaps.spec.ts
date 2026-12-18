@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { expect, test } from "@playwright/test";
+import { createProject } from "./project-helpers.ts";
 
 for (const fixture of [
   { name: "timestamp-gaps.csv", count: 5100, gaps: [{ sequence: 1000, seconds: 30 }, { sequence: 5000, seconds: 60 }], firstPageGaps: 2 },
@@ -25,12 +26,10 @@ for (const fixture of [
       expect(rows[7200]).toMatch(/^2026-11-22T10:01:00\.000Z,7937.3,/);
     }
     await page.goto("/");
+    await createProject(page, "Timestamp gap chart");
     await page.locator('input[type="file"]').first().setInputFiles({
       name: fixture.name, mimeType: "text/csv", buffer: Buffer.from(["Timestamp,Pressure_psi,Rate_bpm", ...rows].join("\n")),
     });
-    const chooser = page.getByRole("dialog", { name: "Choose a project" });
-    await chooser.getByRole("textbox", { name: "New project name" }).fill("Timestamp gap chart");
-    await chooser.getByRole("button", { name: "Create project" }).click();
     const wizard = page.getByRole("dialog", { name: new RegExp(fixture.name.replaceAll(".", "\\.")) });
     const timestamp = wizard.getByRole("combobox", { name: "Timestamp column", exact: true });
     if (await timestamp.isVisible()) await wizard.getByRole("button", { name: "Continue", exact: true }).click();

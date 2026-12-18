@@ -64,7 +64,6 @@ import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
-import { ChooseProjectDialog } from "../projects/ChooseProjectDialog";
 import { projectApi } from "../projects/projectApi";
 import { FirstInvestigationGuide } from "./FirstInvestigationGuide";
 import { HitChangePanel } from "./HitChangePanel";
@@ -258,8 +257,6 @@ export function RecordingDashboard({
     string | null
   >(null);
 
-  const [projectPromptOpen, setProjectPromptOpen] = useState(false);
-  const pendingProjectAction = useRef<{ run: () => void; cancel?: () => void } | null>(null);
   const [autoSaveProjectImport, setAutoSaveProjectImport] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardFile, setWizardFile] = useState<File | null>(null);
@@ -683,21 +680,16 @@ export function RecordingDashboard({
         const seeked = await replayApi.seek(result.sessionId, options.initialSequence);
         setSession(seeked.session);
       }
-      setAutoSaveProjectImport(result.sessionId);
+      // A recording can be investigated without project ownership. Preserve
+      // the existing convenience for project-based imports, but do not turn
+      // an ad hoc import into an implicit project save.
+      if (activeProject) setAutoSaveProjectImport(result.sessionId);
       setImportSuccess("Recording imported successfully.");
       onSelectSection(destination);
     }
   };
 
-  const runSessionNavigation = async (action: SessionNavigationAction, projectReady = false) => {
-    if (action.kind === "import" && !activeProject && !projectReady) {
-      pendingProjectAction.current = {
-        run: () => { void runSessionNavigation(action, true); },
-        cancel: () => { void recordingApi.closeSession(action.result.sessionId).catch((error: unknown) => setLoadError(errorMessage(error, "Unable to close imported session."))); },
-      };
-      setProjectPromptOpen(true);
-      return;
-    }
+  const runSessionNavigation = async (action: SessionNavigationAction) => {
     setReturnToTriage(action.kind === "import" && action.fromTriage === true);
     if (action.kind === "open") {
       await executeOpenInvestigation(action.investigationId, action.projectId, action.destination);
@@ -1785,11 +1777,12 @@ export function RecordingDashboard({
 
   const hasUnsavedInvestigationWork = useCallback(() => {
     return pendingBookmarkWork
+      || draftMode
       || notesDirty
       || (investigationNameDraft !== null && investigationNameDraft !== context.investigationName)
       || breakpointsDirty
       || isInvestigationUiDirty();
-  }, [pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
+  }, [draftMode, pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
 
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
@@ -1884,13 +1877,8 @@ export function RecordingDashboard({
       setWizardOpen(true);
       if (file?.name !== FIRST_INVESTIGATION_FILE) setFirstInvestigationGuide(false);
     };
-    if (!activeProject) {
-      pendingProjectAction.current = { run: start };
-      setProjectPromptOpen(true);
-      return;
-    }
     start();
-  }, [activeProject]);
+  }, []);
 
   const requestCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
     if (file && !isCsvFile(file)) {
@@ -2029,16 +2017,24 @@ export function RecordingDashboard({
     setCompositeDialogOpen(false);
     if (imported) {
       if (session && !firstInvestigationGuide) setImportGuideSessionId(session.sessionId);
-      void registerSessionInActiveProject().catch((error) => {
-        setLoadError(error instanceof Error ? error.message : "Unable to save this recording in the active project.");
-      });
+      if (activeProject) {
+        void registerSessionInActiveProject().catch((error) => {
+          setLoadError(error instanceof Error ? error.message : "Unable to save this recording in the active project.");
+        });
+      } else {
+        setDraftMode(true);
+      }
       onSelectSection("recordings");
     }
   };
 
   const completeCsvWizard = async (mode: CsvWizardFinish) => {
-    if (!activeProject || !session) throw new Error("An active project and recording are required.");
-    await registerSessionInActiveProject();
+    if (!session) throw new Error("A recording is required.");
+    if (activeProject) {
+      await registerSessionInActiveProject();
+    } else {
+      setDraftMode(true);
+    }
     const breakpointCount = breakpoints.length + compositeBreakpoints.length;
     setWizardOpen(false);
     setWizardFile(null);
@@ -2827,20 +2823,6 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
-      <ChooseProjectDialog
-        open={projectPromptOpen}
-        onClose={() => {
-          setProjectPromptOpen(false);
-          pendingProjectAction.current?.cancel?.();
-          pendingProjectAction.current = null;
-        }}
-        onSelected={(project) => {
-          const pending = pendingProjectAction.current;
-          pendingProjectAction.current = null;
-          setActiveProject(project, { keepSession: true });
-          pending?.run();
-        }}
-      />
       <CsvOpenWizard
         open={wizardOpen}
         initialFile={wizardFile}
