@@ -35,9 +35,7 @@ export function InvestigationBookmarksList({
   if (bookmarks.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-        {saved
-          ? "No bookmarks yet. Pause at an interesting sample and add one."
-          : "Bookmarks stay in this draft until you save the investigation."}
+        Bookmark an interesting sample to return to it later and preserve investigation evidence.
       </Typography>
     );
   }
