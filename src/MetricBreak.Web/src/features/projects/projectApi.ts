@@ -4,6 +4,7 @@ import type {
     CreateProjectRequest,
     OpenProjectRequest,
     ProjectSummary,
+    ProjectDeletionResult,
 } from "./projectTypes";
 
 export const projectApi = {
@@ -29,6 +30,12 @@ export const projectApi = {
         });
     },
 
+    deleteProject(project: ProjectSummary, confirmation: string): Promise<ProjectDeletionResult> {
+        return apiRequest<ProjectDeletionResult>(
+            `/api/projects/${encodeURIComponent(project.projectId)}/delete`,
+            { method: "POST", body: JSON.stringify({ confirmation, rootPath: project.rootPath }) },
+        );
+    },
     closeProject(projectId: string): Promise<void> {
         return apiRequest<void>(
             `/api/projects/${encodeURIComponent(projectId)}/close`,

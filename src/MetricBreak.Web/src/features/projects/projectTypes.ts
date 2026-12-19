@@ -13,3 +13,9 @@ export interface CreateProjectRequest {
 export interface OpenProjectRequest {
     rootPath: string;
 }
+
+
+export interface ProjectDeletionResult {
+    projectFolderRetained: boolean;
+    cleanupWarning: string | null;
+}

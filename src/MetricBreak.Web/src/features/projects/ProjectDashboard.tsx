@@ -8,12 +8,23 @@ import {
   CardActions,
   CardContent,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  Menu,
+  MenuItem,
+  TextField,
+  Tooltip,
   Stack,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import { projectApi } from "./projectApi";
 import type { ProjectSummary } from "./projectTypes";
 import { CreateProjectDialog } from "./CreateProjectDialog";
@@ -40,6 +51,13 @@ export function ProjectDashboard({
   const [createOpen, setCreateOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [projectMenu, setProjectMenu] = useState<{ anchor: HTMLElement; project: ProjectSummary } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null);
+  const [confirmation, setConfirmation] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [notice, setNotice] = useState<{ message: string; warning: boolean } | null>(null);
+  const actionsBusy = closingId !== null || deleteBusy || openInvestigationBusy;
 
   const refresh = useCallback(async () => {
     setError("");
@@ -76,6 +94,52 @@ export function ProjectDashboard({
       );
     } finally {
       setClosingId(null);
+    }
+  }
+
+  async function deleteProject() {
+    if (!deleteTarget || confirmation !== "DELETE" || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    setNotice(null);
+    try {
+      const result = await projectApi.deleteProject(deleteTarget, confirmation);
+      const projectId = deleteTarget.projectId;
+      // The workspace owns the active replay session and releases it when
+      // its context changes. Do not close unrelated sessions.
+      if (activeProject?.projectId === projectId) setActiveProject(null);
+      else notifyProjectsChanged();
+      setProjects((previous) => previous.filter((project) => project.projectId !== projectId));
+      setDeleteTarget(null);
+      setConfirmation("");
+      setNotice({
+        warning: Boolean(result.cleanupWarning),
+        message: result.cleanupWarning ?? (result.projectFolderRetained
+          ? "Project deleted. Files outside its .metricbreak folder were preserved."
+          : "Project deleted."),
+      });
+      await refresh().catch(() => {});
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Unable to delete project.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  function cancelDeletion() {
+    if (deleteBusy) return;
+    setDeleteTarget(null);
+    setConfirmation("");
+    setDeleteError("");
+  }
+
+  async function copyPath(project: ProjectSummary) {
+    setProjectMenu(null);
+    try {
+      await navigator.clipboard.writeText(project.rootPath);
+      setNotice({ warning: false, message: "Project folder path copied." });
+    } catch {
+      setNotice({ warning: true, message: "Unable to copy automatically. Select and copy the folder path shown on the project card." });
     }
   }
 
@@ -122,6 +186,7 @@ export function ProjectDashboard({
       </Box>
 
       {error && <Alert severity="error">{error}</Alert>}
+      {notice && <Alert severity={notice.warning ? "warning" : "success"} onClose={() => setNotice(null)}>{notice.message}</Alert>}
 
       {loading ? (
         <CircularProgress />
@@ -177,18 +242,85 @@ export function ProjectDashboard({
               <CardActions>
                 <Button
                   color="error"
-                  disabled={closingId !== null}
+                  disabled={actionsBusy}
                   onClick={() => void closeProject(project.projectId)}
                 >
                   {closingId === project.projectId
                     ? "Closing..."
                     : "Close Project"}
                 </Button>
+                <Box sx={{ flex: 1 }} />
+                <Tooltip title="Project actions">
+                  <span>
+                    <IconButton
+                      aria-label={`Project actions for ${project.projectName}`}
+                      disabled={actionsBusy}
+                      onClick={(event) => setProjectMenu({ anchor: event.currentTarget, project })}
+                    >
+                      <MoreVertIcon />
+                    </IconButton>
+                  </span>
+                </Tooltip>
               </CardActions>
             </Card>
           ))}
         </Box>
       )}
+
+      <Menu
+        anchorEl={projectMenu?.anchor}
+        open={projectMenu !== null}
+        onClose={() => setProjectMenu(null)}
+      >
+        <MenuItem onClick={() => { if (projectMenu) void copyPath(projectMenu.project); }}>
+          Copy project folder path
+        </MenuItem>
+        <MenuItem onClick={() => {
+          if (!projectMenu) return;
+          const projectId = projectMenu.project.projectId;
+          setProjectMenu(null);
+          void closeProject(projectId);
+        }}>Close project</MenuItem>
+        <MenuItem sx={{ color: "error.main" }} onClick={() => {
+          if (!projectMenu) return;
+          setDeleteTarget(projectMenu.project);
+          setConfirmation("");
+          setDeleteError("");
+          setProjectMenu(null);
+        }}>Delete project…</MenuItem>
+      </Menu>
+
+      <Dialog open={deleteTarget !== null} onClose={cancelDeletion} fullWidth maxWidth="sm">
+        <DialogTitle>Delete project?</DialogTitle>
+        <DialogContent>
+          {deleteTarget && <>
+            <DialogContentText sx={{ overflowWrap: "anywhere" }}>
+              Permanently delete "{deleteTarget.projectName}" at {deleteTarget.rootPath}?
+            </DialogContentText>
+            <DialogContentText sx={{ mt: 2 }}>
+              Saved investigations, bookmarks, revisions and archived recording copies in the project's .metricbreak folder will be deleted. Other files, including original CSVs outside that folder, will be preserved. An empty project folder will be removed.
+            </DialogContentText>
+            {activeProject?.projectId === deleteTarget.projectId &&
+              <Alert severity="warning" sx={{ mt: 2 }}>The current investigation will close and unsaved changes will be lost. Cancel to save or export your work first.</Alert>}
+            {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
+            <TextField
+              fullWidth
+              sx={{ mt: 2 }}
+              label="Type DELETE to confirm"
+              autoComplete="off"
+              value={confirmation}
+              disabled={deleteBusy}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+          </>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={cancelDeletion} disabled={deleteBusy}>Cancel</Button>
+          <Button color="error" variant="contained" disabled={deleteBusy || confirmation !== "DELETE"} onClick={() => void deleteProject()}>
+            {deleteBusy ? "Deleting…" : "Delete project"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <CreateProjectDialog
         open={createOpen}

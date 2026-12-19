@@ -1,6 +1,6 @@
 namespace MetricBreak.Api.Workspaces;
 
-// Requests normally run concurrently. A reset requires exclusive access to the workspace.
+// Requests normally run concurrently. Destructive workspace operations require exclusive access.
 internal sealed class WorkspaceResetMiddleware(RequestDelegate next)
 {
     private readonly object _gate = new();
@@ -15,8 +15,10 @@ internal sealed class WorkspaceResetMiddleware(RequestDelegate next)
             return;
         }
 
+        var path = context.Request.Path.Value?.TrimEnd('/');
         var reset = HttpMethods.IsPost(context.Request.Method) &&
-            string.Equals(context.Request.Path.Value?.TrimEnd('/'), WorkspaceReset.Route, StringComparison.OrdinalIgnoreCase);
+            (string.Equals(path, WorkspaceReset.Route, StringComparison.OrdinalIgnoreCase) ||
+             IsProjectDeletion(path));
         if (!TryEnter(reset))
         {
             context.Response.StatusCode = StatusCodes.Status409Conflict;
@@ -42,6 +44,16 @@ internal sealed class WorkspaceResetMiddleware(RequestDelegate next)
                     _activeRequests--;
             }
         }
+    }
+
+    private static bool IsProjectDeletion(string? path)
+    {
+        var segments = path?.Split('/');
+        return segments is { Length: 5 } &&
+            string.Equals(segments[1], "api", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(segments[2], "projects", StringComparison.OrdinalIgnoreCase) &&
+            Guid.TryParse(segments[3], out _) &&
+            string.Equals(segments[4], "delete", StringComparison.OrdinalIgnoreCase);
     }
 
     private bool TryEnter(bool reset)
