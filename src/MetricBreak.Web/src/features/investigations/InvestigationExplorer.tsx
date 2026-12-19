@@ -499,7 +499,7 @@ export function InvestigationExplorer({
           <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button variant="contained" disabled={busy || actionBusy} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
-            <Button disabled={busy || actionBusy} onClick={() => void download("html")}>HTML report</Button>
+            <Button disabled={busy || actionBusy} title="Download engineering report; print or save as PDF in your browser" onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>
           </Stack>

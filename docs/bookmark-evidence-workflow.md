@@ -6,6 +6,8 @@ Use the sample context menu, the inspector’s **Quick bookmark** or **Add with 
 
 An identical sequence, title, and note are treated as the same observation by the debugger and direct create endpoint. Use different titles or notes for distinct observations at the same sample. Repeated investigation saves retain bookmark IDs. The API uses the recording’s timestamp when creating a bookmark. Title and note limits are 200 and 10,000 characters after trimming. Saving publishes the working bookmarks through the existing investigation revision flow. Excel and HTML exports use the saved evidence.
 
+The HTML report includes the primary hit or replay position, a saved rule, independently scaled sequence-aligned charts, a bounded key-sample table with source timeline annotations, bookmark evidence, notes and source identity. It reports a matching-run duration only for a supported simple numeric inequality with a continuous observed start and first non-matching sample; it does not treat a gap or missing reading as recovery. Open the downloaded report in any browser and use Print → Save as PDF. Anomaly bookmarks and promoted rules appear as saved evidence; no anomaly rescan or automatic diagnosis is performed.
+
 ## Existing implementation assessment
 
 | Requirements | Baseline | Current implementation and limits |
