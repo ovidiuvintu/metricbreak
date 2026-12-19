@@ -10,6 +10,48 @@ MetricBreak helps engineers investigate multichannel recordings using the same c
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing is one demonstration domain; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
+
+<!-- metricbreak-screenshots:start -->
+## See MetricBreak in action
+
+![MetricBreak replay debugger paused at a low slurry-rate breakpoint in the synthetic pump-trip recording](docs/screenshots/replay-debugger.png)
+
+Stop at the first matching sample and inspect synchronized channels.
+
+All screenshots use bundled or generated synthetic data.
+
+<details><summary><strong>Anomaly discovery</strong> — Scan a recording, inspect grouped findings and navigate to recorded evidence.</summary>
+
+![MetricBreak anomaly inspector showing detected episodes in synthetic fracturing telemetry](docs/screenshots/anomaly-detection.png)
+
+</details>
+
+<details><summary><strong>Stateful breakpoints</strong> — Configure numeric conditions, rate of change, hold durations and frozen signals.</summary>
+
+![MetricBreak breakpoint editor showing a rate-of-change condition](docs/screenshots/breakpoint-editor.png)
+
+</details>
+
+<details><summary><strong>Multi-recording triage</strong> — Compare synthetic CSV recordings and identify which files match data-quality rules.</summary>
+
+![MetricBreak triage cards showing recordings with and without matching data-quality rules](docs/screenshots/triage.png)
+
+</details>
+
+<details><summary><strong>Investigation workspace</strong> — Save the replay position and bookmark context for later review.</summary>
+
+![MetricBreak saved investigation and bookmark evidence](docs/screenshots/investigation-workspace.png)
+
+</details>
+
+<details><summary><strong>Engineering investigation report</strong> — Share the saved evidence, chart context, notes and source identity as offline HTML or a printed PDF.</summary>
+
+![MetricBreak generated investigation report using the synthetic pump-trip recording](docs/screenshots/investigation-report.png)
+
+</details>
+
+<!-- metricbreak-screenshots:end -->
+
 ## Quick start
 
 ### Local launch (Windows)
