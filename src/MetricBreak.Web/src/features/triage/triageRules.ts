@@ -75,6 +75,17 @@ export function createDefaultTriageRules(): TriageRuleDraft[] {
   ];
 }
 
+export function withDefaultTriageRules(rules: TriageRuleDraft[]): TriageRuleDraft[] {
+  const defaults = createDefaultTriageRules();
+  const hasMissingRows = rules.some((rule) => rule.kind === "MissingRows");
+  const hasDuplicateRows = rules.some((rule) => rule.kind === "DuplicateTimestamps");
+  return [
+    ...(hasMissingRows ? [] : [defaults[0]]),
+    ...(hasDuplicateRows ? [] : [defaults[1]]),
+    ...rules,
+  ];
+}
+
 export function createMissingChannelRule(channelName: string): TriageRuleDraft {
   return {
     ...createRuleDraft(),

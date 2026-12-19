@@ -36,6 +36,7 @@ import {
   createMissingChannelRule,
   createRuleDraft,
   rulesFromDrafts,
+  withDefaultTriageRules,
   type TriageRuleDraft,
 } from "./triageRules";
 import { recordingApi } from "../recordings/recordingApi";
@@ -65,7 +66,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [busy, setBusy] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [rules, setRules] = useState<TriageRuleDraft[]>(
-    restoredSession?.rules ?? createDefaultTriageRules(),
+    withDefaultTriageRules(restoredSession?.rules ?? createDefaultTriageRules()),
   );
   const [committedRules, setCommittedRules] = useState(rules);
   const rulesCommit = useRef(0);
@@ -156,7 +157,10 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       const additions = detectedChannels
         .filter((name) => !existing.has(name.toLowerCase()))
         .map(createMissingChannelRule);
-      return additions.length === 0 ? current : [...current, ...additions];
+      if (additions.length === 0) return current;
+      const next = [...current, ...additions];
+      setCommittedRules(next);
+      return next;
     });
   }, [scan]);
 
