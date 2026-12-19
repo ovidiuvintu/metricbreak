@@ -5,7 +5,7 @@ namespace MetricBreak.Domain.Tests.Ingestion.Csv;
 
 public sealed class RecordingTimelineParserTests
 {
-    private static string SamplePath(string fileName) =>
+    private static string SamplePath(params string[] relativePath) =>
         Path.GetFullPath(
             Path.Combine(
                 AppContext.BaseDirectory,
@@ -15,12 +15,12 @@ public sealed class RecordingTimelineParserTests
                 "..",
                 "..",
                 "samples",
-                fileName));
+                Path.Combine(relativePath)));
 
     [Fact]
     public void Parse_FracturingTimelineFile_ImportsTelemetryAndAnnotations()
     {
-        var path = SamplePath("hydraulic_fracturing_treatment_3hr_1s_timeline.csv");
+        var path = SamplePath("fracturing", "hydraulic_fracturing_treatment_3hr_1s_timeline.csv");
         Assert.True(File.Exists(path), $"Missing sample: {path}");
 
         using var reader = OpenReader(path);
@@ -41,7 +41,7 @@ public sealed class RecordingTimelineParserTests
     [Fact]
     public void Parse_HeartRateTimelineFile_ImportsDescriptions()
     {
-        var path = SamplePath("heart_rate_3hr_1s_30channels_events_stages.csv");
+        var path = SamplePath("healthcare", "heart_rate_3hr_1s_30channels_events_stages.csv");
         Assert.True(File.Exists(path), $"Missing sample: {path}");
 
         using var reader = OpenReader(path);
@@ -60,7 +60,7 @@ public sealed class RecordingTimelineParserTests
     [Fact]
     public void Parse_TreatmentDataFile_ImportsEventsAndStages()
     {
-        var path = SamplePath("hydraulic_fracturing_3hr_1sec_treatment_data.csv");
+        var path = SamplePath("fracturing", "hydraulic_fracturing_3hr_1sec_treatment_data.csv");
         Assert.True(File.Exists(path), $"Missing sample: {path}");
 
         using var reader = OpenReader(path);
@@ -82,7 +82,7 @@ public sealed class RecordingTimelineParserTests
     [Fact]
     public void Parse_StageDataFile_AcceptsWallClockTimestamps()
     {
-        var path = SamplePath("hydraulic_fracturing_stage_data_4hr_1hz.csv");
+        var path = SamplePath("fracturing", "extended", "hydraulic_fracturing_stage_data_4hr_1hz.csv");
         Assert.True(File.Exists(path), $"Missing sample: {path}");
 
         using var reader = OpenReader(path);
@@ -102,14 +102,33 @@ public sealed class RecordingTimelineParserTests
     [Fact]
     public void Parse_TelemetryOnlyFile_HasEmptyTimeline()
     {
-        var path = SamplePath("hydraulic_fracturing_treatment_3hr_1s.csv");
-        if (!File.Exists(path))
-            return;
+        var path = SamplePath("diagnostics", "sample.csv");
+        Assert.True(File.Exists(path), $"Missing sample: {path}");
 
         using var reader = OpenReader(path);
         var parsed = new IndexedCsvTelemetryParser().Parse(reader);
 
+        Assert.Equal(3, parsed.Samples.Count);
         Assert.True(parsed.Timeline.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("metricbreak_hplc_reference.csv", 9_000)]
+    [InlineData("metricbreak_hplc_instrument_faults.csv", 8_980)]
+    public void Parse_ChromatographyFiles_ImportsTelemetryAndInjections(string fileName, int expectedSamples)
+    {
+        var path = SamplePath("chromatography", fileName);
+        Assert.True(File.Exists(path), $"Missing sample: {path}");
+
+        using var reader = OpenReader(path);
+        var parsed = new IndexedCsvTelemetryParser().Parse(reader);
+
+        Assert.Equal(expectedSamples, parsed.Samples.Count);
+        Assert.Equal(9, parsed.Channels.Count);
+        Assert.Equal(4, parsed.Timeline.Events.Count);
+        Assert.Equal(12, parsed.Timeline.Stages.Count);
+        Assert.Equal(2, parsed.Timeline.Events.Count(item =>
+            item.Name.EndsWith("Sample injection", StringComparison.Ordinal)));
     }
 
     private static StreamReader OpenReader(string path)

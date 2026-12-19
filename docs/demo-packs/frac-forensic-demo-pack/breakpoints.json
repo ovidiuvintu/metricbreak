@@ -1,5 +1,5 @@
 {
-  "recording": "samples/synthetic_frac_job_log_3hr_anomalies.csv",
+  "recording": "samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv",
   "investigationName": "Frac forensic demo",
   "breakpoints": [
     {
