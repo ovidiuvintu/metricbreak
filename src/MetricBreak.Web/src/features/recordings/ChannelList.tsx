@@ -79,6 +79,27 @@ function hasChannelChanged(
   return a.type !== b.type || !Object.is(a.value, b.value);
 }
 
+function numericChangeDirection(
+  current: CurrentSample | null | undefined,
+  previous: CurrentSample | SampleRangeItem | null | undefined,
+  channelId: string,
+): "↑" | "↓" | undefined {
+  if (!current || !previous) return undefined;
+  const currentValue = readChannelValue(current, channelId);
+  const previousValue = readChannelValue(previous, channelId);
+  if (
+    currentValue.type !== "Numeric" ||
+    previousValue.type !== "Numeric" ||
+    typeof currentValue.value !== "number" ||
+    typeof previousValue.value !== "number"
+  ) {
+    return undefined;
+  }
+  if (currentValue.value > previousValue.value) return "↑";
+  if (currentValue.value < previousValue.value) return "↓";
+  return undefined;
+}
+
 export function ChannelList({
   sample,
   previousSample,
@@ -180,6 +201,7 @@ export function ChannelList({
         {visibleChannels.map((channel) => {
           const displayValue = formatChannelValue(sample, channel.channelId);
           const changed = hasChannelChanged(sample, previousSample, channel.channelId);
+          const changeDirection = numericChangeDirection(sample, previousSample, channel.channelId);
           const previousValue = changed
             ? formatChannelValue(previousSample, channel.channelId)
             : null;
@@ -255,7 +277,7 @@ export function ChannelList({
                         color: changed ? "warning.main" : "text.primary",
                       }}
                     >
-                      {displayValue}
+                      {displayValue}{changeDirection ? ` ${changeDirection}` : ""}
                     </Typography>
                     <Typography
                       component="span"
