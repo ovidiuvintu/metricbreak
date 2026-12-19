@@ -56,6 +56,9 @@ public class MetricBreakApiFactory
     {
         builder.ConfigureTestServices(services =>
         {
+            services.RemoveAll<WorkspaceHostLease>();
+            services.AddSingleton(_ => new WorkspaceHostLease(Path.GetDirectoryName(_catalogPath)!));
+
             // Replace the production workspace store
             // with a test-specific instance.
             services.RemoveAll<ProjectLocationSettings>();

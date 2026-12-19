@@ -18,3 +18,13 @@ public sealed record ProductBuildInfo(string Version, string BuildIdentifier)
         return new ProductBuildInfo(informationalVersion[..separator], informationalVersion[(separator + 1)..]);
     }
 }
+
+// Additive startup identity; the existing about version/build fields are unchanged.
+public sealed record ProductStartupInfo(
+    string Version,
+    string BuildIdentifier,
+    string ProductName,
+    int StartupProtocol,
+    string WorkspaceIdentity,
+    bool BundledUi,
+    int ProcessId);

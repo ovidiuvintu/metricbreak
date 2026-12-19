@@ -9,6 +9,7 @@ using MetricBreak.Api.Triage;
 using MetricBreak.Api.Workspaces;
 using MetricBreak.Domain.Anomalies;
 using MetricBreak.Ingestion.Csv;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Http.Features;
 using Scalar.AspNetCore;
 
@@ -32,6 +33,7 @@ builder.Services.AddHostedService<BrowserSessionReaper>();
 builder.Services.AddSingleton<AnomalyScanner>();
 builder.Services.AddSingleton<AnomalyScanConcurrencyGate>();
 builder.Services.AddSingleton<WorkspaceReset>();
+builder.Services.AddSingleton(_ => new WorkspaceHostLease(LocalDataDirectory.Root()));
 builder.Services.AddSingleton<RecordingCatalogStore>();
 builder.Services.AddSingleton<RecordingSampleWindowService>();
 builder.Services.AddSingleton<CsvRecordingImporter>();
@@ -51,6 +53,22 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// Acquire ownership before restoring a project or initializing any writable catalog.
+// The DI registration also lets in-process API tests own their isolated data roots.
+WorkspaceHostLease workspaceLease;
+try
+{
+    workspaceLease = app.Services.GetRequiredService<WorkspaceHostLease>();
+}
+catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine($"MetricBreak cannot start: {exception.Message}");
+    await app.DisposeAsync();
+    Environment.ExitCode = 1;
+    return;
+}
+using var ownedWorkspace = workspaceLease;
+
 var bundledUiIndex = ResolveBundledUiIndex(app.Environment.WebRootPath);
 if (bundledUiIndex is not null)
 {
@@ -69,10 +87,17 @@ app.UseMiddleware<LocalApiOriginMiddleware>();
 app.UseMiddleware<WorkspaceResetMiddleware>();
 app.UseMiddleware<BrowserSessionLifecycleMiddleware>();
 
-app.MapGet("/api/about", () => ProductBuildInfo.Current)
+app.MapGet("/api/about", () => new ProductStartupInfo(
+        ProductBuildInfo.Current.Version,
+        ProductBuildInfo.Current.BuildIdentifier,
+        "MetricBreak",
+        1,
+        workspaceLease.Identity,
+        bundledUiIndex is not null,
+        Environment.ProcessId))
     .WithName("GetProductBuildInfo")
     .WithTags("About")
-    .Produces<ProductBuildInfo>();
+    .Produces<ProductStartupInfo>();
 
 app.MapPost(WorkspaceReset.Route, (ResetWorkspaceRequest request, WorkspaceReset workspace) =>
 {
@@ -120,7 +145,24 @@ if (bundledUiIndex is not null)
     });
 }
 
-app.Run();
+try
+{
+    await app.RunAsync();
+}
+catch (Exception exception) when (IsAddressInUse(exception))
+{
+    Console.Error.WriteLine("MetricBreak cannot start: its configured API address is already in use. " +
+        "Close the other server or choose a different port and configure the frontend proxy to match.");
+    Environment.ExitCode = 1;
+}
+
+static bool IsAddressInUse(Exception exception)
+{
+    for (Exception? current = exception; current is not null; current = current.InnerException)
+        if (current is AddressInUseException)
+            return true;
+    return false;
+}
 
 static string? ResolveBundledUiIndex(string? webRootPath)
 {
