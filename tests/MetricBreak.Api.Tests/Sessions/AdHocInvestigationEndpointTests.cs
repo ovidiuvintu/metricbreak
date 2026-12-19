@@ -128,6 +128,34 @@ public sealed class AdHocInvestigationEndpointTests
     }
 
     [Fact]
+    public async Task FailedOpenMetadataSave_ReleasesCandidateAndKeepsPreviousSession()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var sessionId = await CreateSessionAsync(client);
+        using var export = await client.PostAsJsonAsync(
+            $"/api/sessions/{sessionId}/export",
+            new { name = "Keep original" });
+        Assert.True(export.IsSuccessStatusCode);
+        using var document = await ReadJsonAsync(export);
+        var investigationId = document.RootElement.GetProperty("investigationId").GetGuid();
+        var before = factory.SessionManager.ActiveSessionCount;
+        factory.Investigations.FailNextSave();
+
+        using var failed = await client.PostAsync(
+            $"/api/investigations/{investigationId}/open?closeSessionId={sessionId}", null);
+        Assert.Equal(HttpStatusCode.BadRequest, failed.StatusCode);
+        Assert.Equal(before, factory.SessionManager.ActiveSessionCount);
+        Assert.True(factory.SessionManager.TryGetSnapshot(sessionId, out _));
+
+        using var reopened = await client.PostAsync(
+            $"/api/investigations/{investigationId}/open?closeSessionId={sessionId}", null);
+        Assert.Equal(HttpStatusCode.Created, reopened.StatusCode);
+        Assert.False(factory.SessionManager.TryGetSnapshot(sessionId, out _));
+        Assert.Equal(before, factory.SessionManager.ActiveSessionCount);
+    }
+
+    [Fact]
     public async Task FailedSave_DoesNotPublishTheInvestigation()
     {
         using var factory = new MetricBreakApiFactory();

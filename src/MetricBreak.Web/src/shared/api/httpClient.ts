@@ -26,6 +26,7 @@ export async function apiRequest<T>(
         response = await fetch(path, {
             ...options,
             headers: {
+                "X-MetricBreak-Browser-Session": "1",
                 ...(options?.body &&
                 typeof options.body === "string"
                     ? { "Content-Type": "application/json" }

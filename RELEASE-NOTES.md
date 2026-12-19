@@ -5,6 +5,7 @@ Initial beta of the offline-first telemetry debugger.
 - Import CSV telemetry with typed channels and replay in either direction.
 - Investigate breakpoint hits, annotate bookmarks, and save/reopen investigations.
 - Review multiple recordings with triage rules.
+- Release replaced and rejected replay sessions without deleting saved investigations; browser leases provide a conservative abandonment fallback.
 - Run the self-contained Windows package or separate Docker API/client images.
 - Find the product version and build identifier in Settings > About or `/api/about`.
 

@@ -28,6 +28,7 @@ builder.Services.Configure<FormOptions>(options =>
 });
 
 builder.Services.AddSingleton<ReplaySessionManager>();
+builder.Services.AddHostedService<BrowserSessionReaper>();
 builder.Services.AddSingleton<AnomalyScanner>();
 builder.Services.AddSingleton<AnomalyScanConcurrencyGate>();
 builder.Services.AddSingleton<WorkspaceReset>();
@@ -66,6 +67,7 @@ _ = app.Services
 
 app.UseMiddleware<LocalApiOriginMiddleware>();
 app.UseMiddleware<WorkspaceResetMiddleware>();
+app.UseMiddleware<BrowserSessionLifecycleMiddleware>();
 
 app.MapGet("/api/about", () => ProductBuildInfo.Current)
     .WithName("GetProductBuildInfo")

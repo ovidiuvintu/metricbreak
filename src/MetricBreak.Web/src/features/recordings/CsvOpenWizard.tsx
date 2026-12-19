@@ -1,3 +1,4 @@
+import { releaseReplaySession } from "./sessionLifecycle";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -109,6 +110,11 @@ export function CsvOpenWizard({
     onImportedRef.current = onImported;
   }, [onImported]);
 
+  useEffect(() => {
+    if (!open) requestRef.current++;
+    return () => { requestRef.current++; };
+  }, [open]);
+
   if (open !== seenOpen) {
     setSeenOpen(open);
     if (open) {
@@ -141,7 +147,10 @@ export function CsvOpenWizard({
     setWarnings([]);
     try {
       const session = await recordingApi.importCsv(selected, mapping, definitions);
-      if (!stillCurrent(request)) return;
+      if (!stillCurrent(request)) {
+        void releaseReplaySession(session.sessionId);
+        return;
+      }
       const loaded = await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
       if (!loaded) {

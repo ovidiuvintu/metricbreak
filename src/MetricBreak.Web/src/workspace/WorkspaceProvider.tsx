@@ -12,6 +12,7 @@ import {
 import { readAppUrlState } from "../app/appNavigationUrl";
 import { investigationApi } from "../features/investigations/investigationApi";
 import type { InvestigationSummary } from "../features/investigations/investigationTypes";
+import { releaseReplaySession } from "../features/recordings/sessionLifecycle";
 import { projectApi } from "../features/projects/projectApi";
 import type { ProjectSummary } from "../features/projects/projectTypes";
 import {
@@ -86,6 +87,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [investigationRequest, setInvestigationRequest] =
     useState<InvestigationOpenRequest | null>(null);
   const activeProjectRef = useRef<ProjectSummary | null>(null);
+  // A restored sessionStorage ID may belong to another (duplicated) tab.
+  // Only adopt IDs this workspace has actually loaded.
+  const ownedSessionIdRef = useRef<string | null>(null);
+  const previousSessionIdRef = useRef(context.sessionId ?? null);
+  useEffect(() => {
+    const next = context.sessionId ?? null;
+    const previous = previousSessionIdRef.current;
+    previousSessionIdRef.current = next;
+    if (previous && previous !== next && ownedSessionIdRef.current === previous) {
+      ownedSessionIdRef.current = null;
+      void releaseReplaySession(previous);
+    }
+  }, [context.sessionId]);
   const requestNonce = useRef(0);
   const saveRecordingAsProjectRef = useRef<SaveRecordingAsProject | null>(null);
 
@@ -102,6 +116,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setRecordingSession = useCallback(
     (sessionId: string, recordingId: string, recordingName: string) => {
+      const previous = ownedSessionIdRef.current;
+      ownedSessionIdRef.current = sessionId;
+      if (previous && previous !== sessionId) void releaseReplaySession(previous);
       commit((previous) => ({
         ...previous,
         sessionId,

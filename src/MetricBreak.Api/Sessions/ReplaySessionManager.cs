@@ -13,6 +13,85 @@ namespace MetricBreak.Api.Sessions;
 public sealed class ReplaySessionManager
 {
     private readonly ConcurrentDictionary<Guid, SessionEntry> _sessions = new();
+    private readonly TimeProvider _clock;
+    private long _createdCount, _removedCount, _abandonedCount;
+
+    public ReplaySessionManager() : this(TimeProvider.System) { }
+
+    public ReplaySessionManager(TimeProvider clock) =>
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+
+    public int ActiveSessionCount => _sessions.Count;
+    public long CreatedSessionCount => Interlocked.Read(ref _createdCount);
+    public long RemovedSessionCount => Interlocked.Read(ref _removedCount);
+    public long AbandonedSessionCount => Interlocked.Read(ref _abandonedCount);
+
+    // Browser leases are opt-in: existing programmatic API callers retain their
+    // explicit-close contract. No recording or investigation is modified here.
+    public bool RenewBrowserLease(Guid sessionId)
+    {
+        if (!_sessions.TryGetValue(sessionId, out var entry)) return false;
+        lock (entry.SyncRoot)
+        {
+            if (entry.IsClosed) return false;
+            entry.LastBrowserActivity = _clock.GetUtcNow();
+            return true;
+        }
+    }
+
+    internal IDisposable? BeginSessionRequest(Guid sessionId)
+    {
+        if (!_sessions.TryGetValue(sessionId, out var entry)) return null;
+        lock (entry.SyncRoot)
+        {
+            if (entry.IsClosed) return null;
+            entry.InFlightRequests++;
+            if (entry.LastBrowserActivity.HasValue)
+                entry.LastBrowserActivity = _clock.GetUtcNow();
+            return new SessionRequestLease(entry, _clock);
+        }
+    }
+
+    public int ReapAbandonedBrowserSessions(TimeSpan retention)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
+        var cutoff = _clock.GetUtcNow() - retention;
+        var removed = 0;
+        foreach (var (id, entry) in _sessions)
+        {
+            // A slow replay or analysis must not delay the entire sweep.
+            if (!Monitor.TryEnter(entry.SyncRoot)) continue;
+            try
+            {
+                if (entry.IsClosed || entry.InFlightRequests != 0 ||
+                    entry.LastBrowserActivity is not { } last || last > cutoff)
+                    continue;
+                if (RemoveEntry(id, entry))
+                {
+                    removed++;
+                    Interlocked.Increment(ref _abandonedCount);
+                }
+            }
+            finally { Monitor.Exit(entry.SyncRoot); }
+        }
+        return removed;
+    }
+
+    private sealed class SessionRequestLease(SessionEntry entry, TimeProvider clock) : IDisposable
+    {
+        private SessionEntry? _entry = entry;
+        public void Dispose()
+        {
+            var current = Interlocked.Exchange(ref _entry, null);
+            if (current is null) return;
+            lock (current.SyncRoot)
+            {
+                current.InFlightRequests--;
+                if (current.LastBrowserActivity.HasValue)
+                    current.LastBrowserActivity = clock.GetUtcNow();
+            }
+        }
+    }
 
     public Guid Create(ImportedCsvRecording imported)
     {
@@ -32,6 +111,7 @@ public sealed class ReplaySessionManager
                 "Unable to create replay session.");
         }
 
+        Interlocked.Increment(ref _createdCount);
         return sessionId;
     }
 
@@ -430,6 +510,7 @@ public sealed class ReplaySessionManager
             return false;
         }
 
+        Interlocked.Increment(ref _createdCount);
         return true;
     }
 
@@ -959,13 +1040,19 @@ public sealed class ReplaySessionManager
             if (entry.IsClosed)
                 return false;
 
-            entry.IsClosed = true;
-
-            return _sessions.TryRemove(
-                new KeyValuePair<Guid, SessionEntry>(
-                    sessionId,
-                    entry));
+            return RemoveEntry(sessionId, entry);
         }
+    }
+
+    // Caller holds entry.SyncRoot. In-flight readers may finish with their
+    // captured immutable recording; removing ownership never disposes it.
+    private bool RemoveEntry(Guid sessionId, SessionEntry entry)
+    {
+        entry.IsClosed = true;
+        if (!_sessions.TryRemove(new KeyValuePair<Guid, SessionEntry>(sessionId, entry)))
+            return false;
+        Interlocked.Increment(ref _removedCount);
+        return true;
     }
 
     private static ReplaySessionSnapshot CreateSnapshot(
@@ -1320,6 +1407,8 @@ public sealed class ReplaySessionManager
         public object SyncRoot { get; } = new();
 
         public bool IsClosed { get; set; }
+        public DateTimeOffset? LastBrowserActivity { get; set; }
+        public int InFlightRequests { get; set; }
 
         public long PlaybackGeneration { get; set; }
 

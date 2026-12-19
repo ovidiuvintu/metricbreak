@@ -1,3 +1,4 @@
+import { useSessionHandoff } from "./useSessionHandoff";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -28,6 +29,7 @@ export function RecordingsCatalogPanel({
   onOpened,
   busy = false,
 }: RecordingsCatalogPanelProps) {
+  const beginHandoff = useSessionHandoff();
   const [items, setItems] = useState<RecordingCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,11 +53,12 @@ export function RecordingsCatalogPanel({
   }, [load]);
 
   const handleOpen = async (recordingId: string) => {
+    const handoff = beginHandoff();
     setOpeningId(recordingId);
     setError(null);
     try {
       const response = await recordingCatalogApi.open(recordingId);
-      onOpened(response);
+      handoff(response, onOpened);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to open recording.");
     } finally {

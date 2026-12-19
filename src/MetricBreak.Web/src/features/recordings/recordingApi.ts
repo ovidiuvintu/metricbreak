@@ -49,7 +49,7 @@ async function postCsv(
 
   if (calculations?.length) formData.append("calculatedChannels", JSON.stringify(calculations));
   try {
-    return await fetch(path, { method: "POST", body: formData });
+    return await fetch(path, { method: "POST", body: formData, headers: { "X-MetricBreak-Browser-Session": "1" } });
   } catch {
     throw new ApiError(
       0,
@@ -159,10 +159,17 @@ export const recordingApi = {
   );
 },
 
-  closeSession(sessionId: string): Promise<void> {
+  renewSessionLease(sessionId: string): Promise<void> {
+    return apiRequest<void>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/lease`,
+      { method: "POST" },
+    );
+  },
+
+  closeSession(sessionId: string, keepalive = false): Promise<void> {
     return apiRequest<void>(
       `/api/sessions/${encodeURIComponent(sessionId)}`,
-      { method: "DELETE" },
+      { method: "DELETE", keepalive },
     );
   },
 };

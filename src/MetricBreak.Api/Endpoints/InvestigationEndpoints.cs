@@ -177,11 +177,6 @@ internal static class InvestigationEndpoints
                     return Results.BadRequest(new { Error = openError });
                 }
 
-                if (closeSessionId is Guid previousSessionId)
-                {
-                    sessionManager.Remove(previousSessionId);
-                }
-
                 var touched = InvestigationPersistence.WithLastOpenedUtc(
                     investigation!,
                     DateTimeOffset.UtcNow);
@@ -192,16 +187,23 @@ internal static class InvestigationEndpoints
                         workspaceStore,
                         out var persistError))
                 {
+                    sessionManager.Remove(response.SessionId);
                     return Results.BadRequest(ToErrorBody(
                         persistError ?? new ProjectStoreError(
                             "InvestigationSaveFailed",
                             "Unable to update investigation metadata.")));
                 }
 
+                // Preserve the legacy explicit replacement parameter, but
+                // only after all backend initialization/persistence succeeded.
+                if (closeSessionId is Guid previousSessionId)
+                    sessionManager.Remove(previousSessionId);
+
                 return Results.Created(
                     $"/api/sessions/{response.SessionId}",
                     response);
             })
+            .TrackBrowserSessionCreation()
             .WithName("OpenInvestigation")
             .WithTags(_investigationTag)
             .Produces<OpenInvestigationResponse>(StatusCodes.Status201Created)
@@ -433,6 +435,7 @@ internal static class InvestigationEndpoints
                             out var snapshot)
                         || snapshot is null)
                     {
+                        manager.Remove(sessionId);
                         return Results.Problem(
                             "Imported session was created but could not be read.");
                     }
@@ -469,6 +472,7 @@ internal static class InvestigationEndpoints
                 }
             })
             .DisableAntiforgery()
+            .TrackBrowserSessionCreation()
             .WithName("ImportReplaySession")
             .WithTags(_investigationTag)
             .Accepts<IFormFile>("multipart/form-data")

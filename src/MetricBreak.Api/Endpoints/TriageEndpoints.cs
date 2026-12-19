@@ -236,6 +236,7 @@ internal static class TriageEndpoints
                     importer,
                     request.FilePath);
             })
+            .TrackBrowserSessionCreation()
             .WithName("OpenTriageFile")
             .WithTags(_triageTag)
             .Produces<CreateSessionResponse>(StatusCodes.Status201Created)
@@ -282,6 +283,7 @@ internal static class TriageEndpoints
                     importer,
                     request.FilePath);
             })
+            .TrackBrowserSessionCreation()
             .WithName("OpenTriageUpload")
             .WithTags(_triageTag)
             .Produces<CreateSessionResponse>(StatusCodes.Status201Created)
@@ -381,20 +383,18 @@ internal static class TriageEndpoints
             });
         }
 
+        if (initialSequence is long requested && (requested < 0 || requested >= imported.Reader.SampleCount))
+            return Results.BadRequest(new
+            {
+                Code = "InvalidSequence",
+                Error = "Initial sequence is outside the recording.",
+            });
+
         catalog.RegisterImportedRecording(imported, fullPath);
         var sessionId = manager.Create(imported);
 
         if (initialSequence is long sequence)
         {
-            if (sequence < 0 || sequence >= imported.Reader.SampleCount)
-            {
-                return Results.BadRequest(new
-                {
-                    Code = "InvalidSequence",
-                    Error = "Initial sequence is outside the recording.",
-                });
-            }
-
             _ = manager.TrySeekWithSnapshot(
                 sessionId,
                 sequence,

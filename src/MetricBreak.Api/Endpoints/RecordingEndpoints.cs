@@ -73,6 +73,7 @@ internal static class RecordingEndpoints
                         "Ready",
                         CsvImportWarnings.ForResponse(imported.ImportIssues)));
             })
+            .TrackBrowserSessionCreation()
             .WithName("OpenCatalogRecording")
             .WithTags(_recordingTag)
             .Produces<CreateSessionResponse>(StatusCodes.Status201Created)

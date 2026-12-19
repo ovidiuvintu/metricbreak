@@ -255,6 +255,14 @@ The scan snapshot keeps file identity, last-write time, a rule-set version, scan
 
 Scan manifests are stored with other local MetricBreak data. A manifest left in the temporary directory is moved there the next time the API starts.
 
+### Replay session lifetime
+
+Replay sessions are temporary runtime state, not saved investigations. Successfully
+opening another recording releases the previous runtime session; cancelled or failed
+loads release their candidates. Section navigation preserves the active investigation.
+For browser abandonment recovery and memory benchmark commands, see
+[Replay session ownership and memory validation](docs/session-lifecycle.md).
+
 ## More documentation
 
 The README focuses on what MetricBreak does and how to get started. Detailed project information is available here:
