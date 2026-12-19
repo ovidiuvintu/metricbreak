@@ -10,6 +10,20 @@ MetricBreak helps engineers investigate multichannel recordings using the same c
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing is one demonstration domain; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
+
+<!-- metricbreak-screenshots:start -->
+## See MetricBreak in action
+
+MetricBreak's investigation workflow moves from a recorded event to an exact breakpoint hit, preserved evidence and a shareable report.
+
+<p align="center">
+  <img src="docs/screenshots/investigation-report-design.png" alt="Illustrative pump-trip investigation report with synchronized treating pressure, slurry rate and active pump count, including a 42-second matching interval" width="660">
+</p>
+
+*Example report design reconstructed from the bundled synthetic pump-trip recording. The exported report uses actual saved investigation evidence.*
+
+<!-- metricbreak-screenshots:end -->
+
 ## Quick start
 
 ### Local launch (Windows)
