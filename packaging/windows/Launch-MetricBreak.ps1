@@ -9,10 +9,12 @@ param(
     [switch] $BuildOnly,
     [switch] $ReleaseArchive,
     [switch] $NoBrowser,
+    [ValidateRange(1, 65535)]
     [int] $Port = 5069
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "MetricBreak-Startup.ps1")
 
 function Get-RepoRoot {
     return (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -30,35 +32,6 @@ function Get-WindowsRid {
     return "win-x64"
 }
 
-function Stop-PackagedServer {
-    param([string] $PublishDir)
-
-    $running = Get-Process -Name "MetricBreak.Api" -ErrorAction SilentlyContinue
-    foreach ($process in $running) {
-        $path = $null
-        try {
-            $path = $process.Path
-        }
-        catch {
-            continue
-        }
-
-        if ($path -and $path.StartsWith($PublishDir, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Stop-Process -Id $process.Id -Force
-            $process.WaitForExit(5000) | Out-Null
-        }
-    }
-}
-
-function Assert-PortIsFree {
-    param([int] $Port)
-
-    $listener = netstat -ano -p tcp | Select-String -Pattern ":$Port\s+\S+\s+LISTENING"
-    if ($listener) {
-        throw "Port $Port is already in use. Stop the other process or pass -Port."
-    }
-}
-
 function Assert-NoExternalFontRequests {
     param([string] $Directory)
 
@@ -74,32 +47,22 @@ function Assert-NoExternalFontRequests {
 function Write-PackageLauncher {
     param(
         [string] $PublishDir,
-        [int] $Port
+        [int] $Port,
+        [string] $Version
     )
 
+    Set-Content -LiteralPath (Join-Path $PublishDir "MetricBreak.version") -Value $Version -Encoding Ascii
+    Copy-Item (Join-Path $PSScriptRoot "MetricBreak-Startup.ps1") $PublishDir -Force
+    Copy-Item (Join-Path $PSScriptRoot "Start-MetricBreak.ps1") $PublishDir -Force
     $launcher = @"
 @echo off
 setlocal
 cd /d "%~dp0"
-set ASPNETCORE_ENVIRONMENT=Production
-set ASPNETCORE_URLS=http://127.0.0.1:$Port
-start "MetricBreak" /MIN "%~dp0MetricBreak.Api.exe"
-set TRIES=0
-:wait
-set /a TRIES+=1
-curl.exe -fsS -o NUL --max-time 2 http://127.0.0.1:$Port/ >nul 2>&1
-if not errorlevel 1 goto ready
-if %TRIES% GEQ 40 goto failed
-timeout /t 1 /nobreak >nul
-goto wait
-:ready
-start "" "http://127.0.0.1:$Port/"
-echo MetricBreak is running at http://127.0.0.1:$Port/
-echo Close the minimized MetricBreak window to stop it.
-exit /b 0
-:failed
-echo MetricBreak did not respond on http://127.0.0.1:$Port/
-exit /b 1
+set "METRICBREAK_PACKAGE_PORT=$Port"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Start-MetricBreak.ps1" %*
+set "LAUNCH_EXIT_CODE=%ERRORLEVEL%"
+if not "%LAUNCH_EXIT_CODE%"=="0" if "%~1"=="" pause
+exit /b %LAUNCH_EXIT_CODE%
 "@
     $launcher = ($launcher -replace "`r`n", "`n") -replace "`n", "`r`n"
     $path = Join-Path $PublishDir "Launch.cmd"
@@ -148,7 +111,7 @@ function Build-Package {
     Assert-NoExternalFontRequests -Directory $distDir
 
     Write-Host "Publishing the self-contained API ($Rid)..."
-    Stop-PackagedServer -PublishDir $PublishDir
+    Assert-PackageNotRunning -PublishDir $PublishDir
     if (Test-Path $PublishDir) {
         Remove-Item -Path $PublishDir -Recurse -Force
     }
@@ -172,77 +135,6 @@ function Build-Package {
     Assert-NoExternalFontRequests -Directory $wwwroot
 }
 
-function Start-PackagedServer {
-    param(
-        [string] $PublishDir,
-        [int] $Port,
-        [switch] $NoBrowser
-    )
-
-    $exe = Join-Path $PublishDir "MetricBreak.Api.exe"
-    if (-not (Test-Path $exe)) {
-        throw "Package not found at $exe. Run Launch-MetricBreak.cmd without -SkipBuild."
-    }
-
-    Assert-PortIsFree -Port $Port
-
-    $env:ASPNETCORE_ENVIRONMENT = "Production"
-    $env:ASPNETCORE_URLS = "http://127.0.0.1:$Port"
-
-    $process = Start-Process `
-        -FilePath $exe `
-        -WorkingDirectory $PublishDir `
-        -PassThru `
-        -NoNewWindow
-
-    $deadline = (Get-Date).AddSeconds(40)
-    $ready = $false
-    while ((Get-Date) -lt $deadline) {
-        if ($process.HasExited) {
-            throw "MetricBreak exited with code $($process.ExitCode) before it accepted connections."
-        }
-
-        try {
-            $response = Invoke-WebRequest `
-                -Uri "http://127.0.0.1:$Port/" `
-                -UseBasicParsing `
-                -TimeoutSec 2
-            if ($response.StatusCode -eq 200 -and $response.Content -match "MetricBreak") {
-                $ready = $true
-                break
-            }
-        }
-        catch {
-            Start-Sleep -Milliseconds 300
-        }
-    }
-
-    if (-not $ready) {
-        if (-not $process.HasExited) {
-            Stop-Process -Id $process.Id -Force
-        }
-
-        throw "MetricBreak did not respond on http://127.0.0.1:$Port/."
-    }
-
-    $url = "http://127.0.0.1:$Port/"
-    Write-Host "MetricBreak is running at $url"
-    Write-Host "Stop it with Ctrl+C."
-
-    if (-not $NoBrowser) {
-        Start-Process $url
-    }
-
-    try {
-        Wait-Process -Id $process.Id
-    }
-    finally {
-        if (-not $process.HasExited) {
-            Stop-Process -Id $process.Id -Force
-        }
-    }
-}
-
 $repoRoot = Get-RepoRoot
 $version = (Get-Content (Join-Path $repoRoot "src\MetricBreak.Web\package.json") -Raw | ConvertFrom-Json).version
 $rid = Get-WindowsRid
@@ -254,8 +146,20 @@ if ($ReleaseArchive) {
 }
 
 $previousBuildId = $env:METRICBREAK_BUILD_ID
+$mutex = $null
+$process = $null
 try {
+    $mutex = Enter-PackageLaunch -PublishDir $publishDir
+    $workspaceIdentity = Get-WorkspaceIdentity
+    if (-not ($BuildOnly -or $ReleaseArchive)) {
+        # Check before a rebuild can remove the active package or its executable.
+        if (Use-ExistingMetricBreak -Port $Port -Version $version -WorkspaceIdentity $workspaceIdentity -NoBrowser:$NoBrowser) {
+            return
+        }
+        Assert-WorkspaceAvailable
+    }
     if (-not $SkipBuild) {
+        Assert-PackageNotRunning -PublishDir $publishDir
         if (-not $env:METRICBREAK_BUILD_ID) {
             Push-Location $repoRoot
             try {
@@ -271,7 +175,7 @@ try {
             throw "Release archives require an identifiable METRICBREAK_BUILD_ID, not 'local'."
         }
         Build-Package -RepoRoot $repoRoot -PublishDir $publishDir -Rid $rid
-        Write-PackageLauncher -PublishDir $publishDir -Port $Port
+        Write-PackageLauncher -PublishDir $publishDir -Port $Port -Version $version
 
         if ($ReleaseArchive) {
             $notes = Get-Content (Join-Path $repoRoot "RELEASE-NOTES.md") -Raw
@@ -297,8 +201,20 @@ try {
         return
     }
 
-    Start-PackagedServer -PublishDir $publishDir -Port $Port -NoBrowser:$NoBrowser
+    $process = Start-MetricBreakServer -PublishDir $publishDir -Port $Port -Version $version -WorkspaceIdentity $workspaceIdentity -NoBrowser:$NoBrowser
 }
 finally {
+    if ($mutex) { Exit-PackageLaunch $mutex }
     $env:METRICBREAK_BUILD_ID = $previousBuildId
+}
+
+# Only wait for and stop a child this invocation actually launched. Reusing an
+# existing instance returns immediately, leaving its original owner untouched.
+if ($process) {
+    try { Wait-Process -Id $process.Id }
+    finally {
+        if (-not $process.HasExited) {
+            Stop-Process -InputObject $process -Force
+        }
+    }
 }

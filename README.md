@@ -263,6 +263,10 @@ loads release their candidates. Section navigation preserves the active investig
 For browser abandonment recovery and memory benchmark commands, see
 [Replay session ownership and memory validation](docs/session-lifecycle.md).
 
+### Windows startup
+
+Repeated launches reuse a compatible running packaged instance on the same port and local data directory, preserving active investigations. An occupied port is reported without terminating the existing process. Each backend exclusively owns its local data directory while running; a different port alone does not permit a second writer. See [startup and port conflict recovery](docs/development.md#local-launch-on-windows) for usage and validation.
+
 ## More documentation
 
 The README focuses on what MetricBreak does and how to get started. Detailed project information is available here:
