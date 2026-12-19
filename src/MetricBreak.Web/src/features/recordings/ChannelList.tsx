@@ -79,11 +79,11 @@ function hasChannelChanged(
   return a.type !== b.type || !Object.is(a.value, b.value);
 }
 
-function numericChangeDirection(
+function numericChangeColor(
   current: CurrentSample | null | undefined,
   previous: CurrentSample | SampleRangeItem | null | undefined,
   channelId: string,
-): "+" | "−" | undefined {
+): "success.main" | "error.main" | undefined {
   if (!current || !previous) return undefined;
   const currentValue = readChannelValue(current, channelId);
   const previousValue = readChannelValue(previous, channelId);
@@ -95,8 +95,8 @@ function numericChangeDirection(
   ) {
     return undefined;
   }
-  if (currentValue.value > previousValue.value) return "+";
-  if (currentValue.value < previousValue.value) return "−";
+  if (currentValue.value > previousValue.value) return "success.main";
+  if (currentValue.value < previousValue.value) return "error.main";
   return undefined;
 }
 
@@ -201,7 +201,7 @@ export function ChannelList({
         {visibleChannels.map((channel) => {
           const displayValue = formatChannelValue(sample, channel.channelId);
           const changed = hasChannelChanged(sample, previousSample, channel.channelId);
-          const changeDirection = numericChangeDirection(sample, previousSample, channel.channelId);
+          const changeColor = numericChangeColor(sample, previousSample, channel.channelId);
           const previousValue = changed
             ? formatChannelValue(previousSample, channel.channelId)
             : null;
@@ -274,22 +274,10 @@ export function ChannelList({
                       sx={{
                         display: "block",
                         fontVariantNumeric: "tabular-nums",
-                        color: changed ? "warning.main" : "text.primary",
+                        color: changeColor ?? (changed ? "warning.main" : "text.primary"),
                       }}
                     >
                       {displayValue}
-                      {changeDirection && (
-                        <Box
-                          component="span"
-                          sx={{
-                            ml: 0.35,
-                            color: changeDirection === "+" ? "success.main" : "error.main",
-                            fontWeight: 700,
-                          }}
-                        >
-                          {changeDirection}
-                        </Box>
-                      )}
                     </Typography>
                     <Typography
                       component="span"
