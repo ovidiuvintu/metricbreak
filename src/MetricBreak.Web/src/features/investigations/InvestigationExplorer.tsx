@@ -472,7 +472,7 @@ export function InvestigationExplorer({
           <Button variant="contained" disabled={busy} onClick={() => onOpenBookmarks(selection.item.investigationId, selection.projectId)}>Open investigation to add or edit bookmarks</Button>
           {detailError && <Alert severity="error">{detailError}</Alert>}
           {detailLoading && <CircularProgress aria-label="Loading bookmarks" />}
-          {detail && (detail.bookmarks.length === 0 ? <Typography>No bookmarks yet.</Typography> :
+          {detail && (detail.bookmarks.length === 0 ? <Typography>Bookmark an interesting sample to return to it later and preserve investigation evidence.</Typography> :
             <List dense>{detail.bookmarks.map(bookmark => <li key={bookmark.bookmarkId}>
               <ListItemText primary={bookmark.title?.trim() || `Sample ${bookmark.sampleSequence.toLocaleString()}`}
                 secondary={`Sample ${bookmark.sampleSequence.toLocaleString()}${bookmark.annotation ? ` · ${bookmark.annotation}` : ""}`} />
@@ -509,7 +509,7 @@ export function InvestigationExplorer({
             <Typography variant="body2">{detail.description || "No description."}</Typography>
             <Typography variant="body2">Saved replay position: sample {detail.sequence.toLocaleString()}</Typography>
             <Typography variant="subtitle2">Bookmarks ({detail.bookmarks.length})</Typography>
-            {detail.bookmarks.length === 0 ? <Typography variant="body2" color="text.secondary">No bookmarks yet.</Typography> :
+            {detail.bookmarks.length === 0 ? <Typography variant="body2" color="text.secondary">Bookmark an interesting sample to return to it later and preserve investigation evidence.</Typography> :
               <List dense>{detail.bookmarks.map((bookmark) => <li key={bookmark.bookmarkId}>
                 <ListItemText primary={bookmark.title?.trim() || `Sample ${bookmark.sampleSequence.toLocaleString()}`}
                   secondary={`Sample ${bookmark.sampleSequence.toLocaleString()}${bookmark.annotation ? ` · ${bookmark.annotation}` : ""}`} />

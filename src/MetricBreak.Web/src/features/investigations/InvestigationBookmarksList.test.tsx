@@ -52,11 +52,11 @@ describe("InvestigationBookmarksList", () => {
     expect(screen.getByRole("button", { name: "Delete bookmark" })).toBeDisabled();
   });
 
-  it("distinguishes draft, saved-empty, and loading states", () => {
+  it("shows the evidence-focused empty state and loading state", () => {
     const { rerender } = render(<InvestigationBookmarksList {...props()} bookmarks={[]} saved={false} />);
-    expect(screen.getByText("Bookmarks stay in this draft until you save the investigation.")).toBeInTheDocument();
+    expect(screen.getByText("Bookmark an interesting sample to return to it later and preserve investigation evidence.")).toBeInTheDocument();
     rerender(<InvestigationBookmarksList {...props()} bookmarks={[]} />);
-    expect(screen.getByText("No bookmarks yet. Pause at an interesting sample and add one.")).toBeInTheDocument();
+    expect(screen.getByText("Bookmark an interesting sample to return to it later and preserve investigation evidence.")).toBeInTheDocument();
     rerender(<InvestigationBookmarksList {...props()} loading />);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
     expect(screen.queryByText("Pressure rise")).not.toBeInTheDocument();

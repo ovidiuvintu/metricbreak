@@ -195,7 +195,7 @@ describe("investigation explorer", () => {
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Bookmarks" }));
-    expect(await screen.findByText(failure ? "Bookmarks unavailable" : "No bookmarks yet.")).toBeVisible();
+    expect(await screen.findByText(failure ? "Bookmarks unavailable" : "Bookmark an interesting sample to return to it later and preserve investigation evidence.")).toBeVisible();
   });
 
   it("shows the live breakpoint editor without reopening the active investigation", async () => {
