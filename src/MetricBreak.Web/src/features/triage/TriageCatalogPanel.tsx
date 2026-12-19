@@ -33,7 +33,6 @@ import {
 } from "./triageSessionStorage";
 import {
   createDefaultTriageRules,
-  createMissingChannelRule,
   createRuleDraft,
   rulesFromDrafts,
   withDefaultTriageRules,
@@ -143,26 +142,6 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       removedFilePaths,
     });
   }, [folderPath, rules, filters, sort, lastScan, removedFilePaths]);
-
-  useEffect(() => {
-    if (!scan) return;
-    const detectedChannels = channelNamesFromScan(scan);
-    if (detectedChannels.length === 0) return;
-    setRules((current) => {
-      const existing = new Set(
-        current
-          .filter((rule) => rule.kind === "MissingData")
-          .map((rule) => rule.channelName.trim().toLowerCase()),
-      );
-      const additions = detectedChannels
-        .filter((name) => !existing.has(name.toLowerCase()))
-        .map(createMissingChannelRule);
-      if (additions.length === 0) return current;
-      const next = [...current, ...additions];
-      setCommittedRules(next);
-      return next;
-    });
-  }, [scan]);
 
   async function scanSelected(list: FileList | null) {
     const selected = list ? Array.from(list) : [];
