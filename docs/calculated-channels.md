@@ -4,7 +4,7 @@ Calculated channels are optional numeric channels, evaluated locally from record
 
 ## Create a hydraulic-fracturing investigation
 
-1. Select **Import CSV** (or **Import recording**), then select a recording such as `samples/metricbreak_fracturing_3hr (1).csv`.
+1. Select **Import CSV** (or **Import recording**), then select a recording such as `samples/fracturing/metricbreak_fracturing_3hr.csv`.
 2. Confirm its timestamp column and format. Expand **Add calculated channels (optional)**.
 3. Choose **Frac: Hydraulic horsepower**. Map `treating_pressure_psi` to pressure and `slurry_rate_bpm` to rate. Verify the values actually use psi and barrels/minute (bpm).
 4. Confirm units and click **Add calculation**. Optionally add rate deviation (actual versus setpoint) or clean/slurry ratio. Each formula is explicit and independently removable before import.

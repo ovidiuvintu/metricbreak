@@ -24,7 +24,7 @@ public sealed class AnomalyScanEndpointTests
 
         foreach (var fixture in fixtures)
         {
-            var imported = importer.Import(Path.Combine(root, "samples", fixture), null, Guid.NewGuid());
+            var imported = importer.Import(Path.Combine(root, "samples", "fracturing", fixture), null, Guid.NewGuid());
             var sessionId = factory.SessionManager.Create(imported);
             using var stateBefore = await client.GetAsync($"/api/sessions/{sessionId}");
             Assert.Equal(HttpStatusCode.OK, stateBefore.StatusCode);

@@ -2,9 +2,9 @@
 
 This document provides a complete audit of all injected operational anomalies, sensor faults, sequence errors, and schema/unit corruptions across the three test datasets:
 
-1. `synthetic_frac_job_log_anomalies_8hr.csv` (inside `synthetic_frac_job_log_anomalies_8hr.zip`)
-2. `synthetic_frac_job_log_multi_faults_8hr.csv` (inside `synthetic_frac_job_log_multi_faults_8hr.zip`)
-3. `synthetic_frac_job_log_corrupted_8hr.csv` (inside `synthetic_frac_job_log_corrupted_8hr.zip`)
+1. [`synthetic_frac_job_log_anomalies_8hr.csv`](../extended/synthetic_frac_job_log_anomalies_8hr.csv)
+2. [`synthetic_frac_job_log_multi_faults_8hr.csv`](../extended/synthetic_frac_job_log_multi_faults_8hr.csv)
+3. [`synthetic_frac_job_log_corrupted_8hr.csv`](../extended/synthetic_frac_job_log_corrupted_8hr.csv)
 
 ---
 

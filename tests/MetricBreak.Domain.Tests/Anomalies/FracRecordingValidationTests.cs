@@ -20,7 +20,7 @@ public sealed class FracRecordingValidationTests
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "MetricBreak.slnx")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "samples", "synthetic_frac_job_log_3hr_anomalies.csv");
+        var path = Path.Combine(root.FullName, "samples", "fracturing", "synthetic_frac_job_log_3hr_anomalies.csv");
         var imported = new CsvRecordingImporter().Import(path, null,
             Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99"));
         var wellhead = Assert.Single(imported.Channels, channel => channel.Name == "Wellhead_Pressure_psi");

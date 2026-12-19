@@ -1,4 +1,4 @@
-# Ground-Truth Anomaly Audit: `synthetic_frac_job_log_smooth_controlled_anomalies_8hr.csv`
+# Ground-Truth Anomaly Audit: `synthetic_frac_job_log_smooth_steps_anomalies_8hr.csv`
 
 ## 1. Dataset Overview & Indexing Convention
 * **Time Span:** `2026-11-22T08:00:00Z` through `2026-11-22T15:59:59Z` (**28,800** 1-second telemetry records, zero missing or out-of-order rows).

@@ -1,6 +1,6 @@
 # Anomaly Audit & Timeline Reference: 3-Hour Synthetic Frac Job Log
 
-**Target File:** `synthetic_frac_job_log_3hr_anomalies.csv` (inside `synthetic_frac_job_log_3hr_anomalies.zip`)  
+**Target File:** [`synthetic_frac_job_log_3hr_anomalies.csv`](../synthetic_frac_job_log_3hr_anomalies.csv)<br>
 **Time Span:** `2026-11-22T08:00:00Z` to `2026-11-22T10:59:59Z` (3 hours / 10,800 nominal 1-second intervals)  
 **Actual Telemetry Rows:** `10,788` rows (Spreadsheet Rows `2` through `10,789`; `12` consecutive rows omitted during Anomaly #6)  
 **Stage & Event Footer Location:** Blank row at Row `10,790`; table header at Row `10,791`; `25` milestone rows at Rows `10,792` through `10,816`.

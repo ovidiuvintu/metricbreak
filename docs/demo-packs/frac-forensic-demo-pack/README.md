@@ -6,7 +6,7 @@ A repeatable MetricBreak demo for locating three completion-operation signals in
 
 ## Recording
 
-- Source: `samples/synthetic_frac_job_log_3hr_anomalies.csv`
+- Source: `samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv`
 - Duration: 3 hours
 - Samples: 10,788 telemetry rows
 - Nominal cadence: 1 second
@@ -32,7 +32,7 @@ These are intentionally simple threshold breakpoints so the demo is deterministi
 ## Five-minute setup
 
 1. Start MetricBreak and open **Recordings**.
-2. Import `samples/synthetic_frac_job_log_3hr_anomalies.csv`.
+2. Import `samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv`.
 3. Select the three breakpoint channels and open the investigation.
 4. Add the three rules from `breakpoints.json` under **Add breakpoint**.
 5. Open **Breakpoints**, enable all three rules, and select **Find next hit**.
