@@ -32,6 +32,7 @@ describe("breakpoint hit sequence alignment", () => {
     expect(getComputedStyle(shade!).width).toBe("100%");
     fireEvent.click(last);
     expect(onHitClick).toHaveBeenCalledWith(12, "pressure");
+    expect(last).toHaveAttribute("aria-current", "true");
     expect(breakpointApi.listHits).toHaveBeenCalledWith("session", 10, 13);
   });
 });

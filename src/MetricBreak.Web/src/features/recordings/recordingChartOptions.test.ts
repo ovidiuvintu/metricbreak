@@ -100,6 +100,7 @@ describe("recording chart options", () => {
       hasRightAxis: true,
       chartTheme: createChartTheme("light"),
       currentSequence: 100,
+      selectedTimelineEventSequence: 100,
       showCursor: true,
       cursorHovered: false,
       previewSequence: 101,
@@ -132,6 +133,10 @@ describe("recording chart options", () => {
       },
     ]);
     expect(eventMarker?.yAxisIndex).toBe(0);
+    expect(option.series[2]).toMatchObject({
+      symbolSize: expect.any(Function),
+      itemStyle: expect.any(Function),
+    });
   });
 
   it.each([false, true])("breaks numeric traces and marks timestamp gaps in every plot (stacked: %s)", (stackedByUnit) => {

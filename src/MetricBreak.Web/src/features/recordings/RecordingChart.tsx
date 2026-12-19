@@ -338,6 +338,7 @@ export function RecordingChart({
   const [error, setError] = useState("");
   const [hover, setHover] = useState<HoverDetails | null>(null);
   const [eventTip, setEventTip] = useState<TimelineEventHit | null>(null);
+  const [selectedTimelineEventSequence, setSelectedTimelineEventSequence] = useState<number | null>(null);
   const eventTipKeyRef = useRef<string | null>(null);
   const eventTipPosRef = useRef<{ x: number; y: number } | null>(null);
   const [inspectedSample, setInspectedSample] = useState<HoverDetails | null>(null);
@@ -1075,6 +1076,7 @@ export function RecordingChart({
     const result = buildRecordingChartOption({
       channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
       chartTheme, ...cursorVisualRef.current,
+       selectedTimelineEventSequence,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
       investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
     });
@@ -1084,7 +1086,8 @@ export function RecordingChart({
   }, [
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
     chartTheme,
-    plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
+     plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
+     selectedTimelineEventSequence,
   ]);
   const groupCount = Array.isArray(option.grid) ? option.grid.length : 1;
 
@@ -1865,6 +1868,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                 if (params.seriesId === TIMELINE_EVENTS_SERIES_ID) {
                   const sequence = params.data?.sampleSequence;
                   if (sequence == null || !Number.isFinite(sequence)) return;
+                   setSelectedTimelineEventSequence(sequence);
                   manualPageRef.current = false;
                   onSeekRef.current(sequence);
                   return;

@@ -101,14 +101,13 @@ test("opens a CSV in a project and displays selected charts in the explorer", as
     await expect(row.getByRole("button", { name: folder, exact: true })).toBeVisible();
   }
   await row.getByRole("button", { name: "Charts", exact: true }).click();
-  await expect(row.getByRole("button", { name: "All selected channels" })).toBeVisible();
   await expect(row.getByRole("button", { name: /^Pressure/ })).toBeVisible();
   await expect(row.getByRole("button", { name: /^Rate/ })).toBeVisible();
   await row.getByRole("button", { name: /^Pressure/ }).click();
   await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
   await expect(page.locator("canvas").first()).toBeVisible();
-  await row.getByRole("button", { name: "All selected channels" }).click();
-  await expect(page.getByRole("heading", { name: "All selected channels" })).toBeVisible();
+  await row.getByRole("button", { name: /^Rate/ }).click();
+  await expect(page.getByRole("heading", { name: "Rate", exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Source", exact: true }).click();
   const source = page.getByRole("table", { name: "Source recording data" });
   await expect(source).toBeVisible();
@@ -247,7 +246,8 @@ test("protects unsaved investigation work while navigating previews", async ({ p
   await activeRow.getByRole("button", { name: "Breakpoints", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
   await activeRow.getByRole("button", { name: "Charts", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "All selected channels" })).toBeVisible();
+  await activeRow.getByRole("button", { name: /^Pressure/ }).click();
+  await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
   await activeRow.getByRole("button", { name: "Source", exact: true }).click();
   await expect(page.getByRole("table", { name: "Source recording data" })).toBeVisible();
   await expect(activeRow.getByText("Editing · Unsaved changes", { exact: true })).toBeVisible();

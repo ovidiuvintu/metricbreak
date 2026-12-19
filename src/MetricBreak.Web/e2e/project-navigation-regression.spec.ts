@@ -6,12 +6,13 @@ import { createProject } from "./project-helpers.ts";
 
 const pressureCsv = fileURLToPath(new URL("./fixtures/pressure.csv", import.meta.url));
 
-async function openInvestigation(page: Page, projectName: string) {
+async function openInvestigation(page: Page, projectName: string, includeRate = false) {
   await page.goto("/");
   await createProject(page, projectName);
   await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
   const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
   await wizard.getByRole("checkbox", { name: "Pressure" }).check();
+  if (includeRate) await wizard.getByRole("checkbox", { name: "Rate" }).check();
   await wizard.getByRole("button", { name: "Open investigation" }).click();
   const project = page.getByRole("region", { name: projectName, exact: true });
   await expect(project).toBeVisible();
@@ -92,19 +93,21 @@ test("warns before unloading a dirty investigation", async ({ page }) => {
 for (const mode of ["light", "dark"] as const) {
   test(`selected chart underline is cyan in ${mode} mode`, async ({ page }) => {
     await page.addInitScript((theme) => localStorage.setItem("metricbreak-theme", theme), mode);
-    await openInvestigation(page, `Chart ${mode}`);
+    await openInvestigation(page, `Chart ${mode}`, true);
     const project = page.getByRole("region", { name: `Chart ${mode}`, exact: true });
     await project.getByRole("button", { name: "Charts", exact: true }).click();
-    const combined = project.getByRole("button", { name: "All selected channels" });
     const pressure = project.getByRole("button", { name: /^Pressure/ });
-    await expect(combined).toHaveCSS("border-bottom-color", "rgb(56, 189, 248)");
-    await expect(combined).toHaveCSS("border-bottom-width", "2px");
+    const rate = project.getByRole("button", { name: /^Rate/ });
     await pressure.click();
     await expect(pressure).toHaveCSS("border-bottom-color", "rgb(56, 189, 248)");
     await expect(pressure).toHaveCSS("border-bottom-width", "2px");
-    await expect(combined).toHaveCSS("border-bottom-width", "0px");
     await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
     await expect(page.locator("canvas").first()).toBeVisible();
+    await rate.click();
+    await expect(rate).toHaveCSS("border-bottom-color", "rgb(56, 189, 248)");
+    await expect(rate).toHaveCSS("border-bottom-width", "2px");
+    await expect(pressure).toHaveCSS("border-bottom-width", "0px");
+    await expect(page.getByRole("heading", { name: "Rate", exact: true })).toBeVisible();
   });
 
   test(`settings header scrolls with the content in ${mode} mode`, async ({ page }) => {

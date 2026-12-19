@@ -83,8 +83,9 @@ export function buildTimelineEventScatterSeries(options: {
   markerY: number;
   yAxisIndex: 0 | 1;
   darkMode: boolean;
+  selectedSequence?: number | null;
   }): Record<string, unknown> | null {
-    const { events, markerY, yAxisIndex, darkMode } = options;
+    const { events, markerY, yAxisIndex, darkMode, selectedSequence = null } = options;
   if (events.length === 0) return null;
 
   const dotColor = darkMode ? "#2DD4BF" : "#0D9488";
@@ -105,11 +106,15 @@ export function buildTimelineEventScatterSeries(options: {
     xAxisIndex: 0,
     data,
     symbol: "circle",
-    symbolSize: 9,
-    itemStyle: {
-      color: dotColor,
-      borderColor,
-      borderWidth: 1,
+    symbolSize: (value: [number, number]) => value[0] === selectedSequence ? 14 : 9,
+    itemStyle: (params: { dataIndex: number }) => {
+      const event = events[params.dataIndex];
+      const selected = event?.sampleSequence === selectedSequence;
+      return {
+        color: selected ? "#F59E0B" : dotColor,
+        borderColor: selected ? "#B45309" : borderColor,
+        borderWidth: selected ? 3 : 1,
+      };
     },
     emphasis: {
       scale: 1.45,
