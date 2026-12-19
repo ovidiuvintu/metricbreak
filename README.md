@@ -14,13 +14,41 @@ MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing is one 
 <!-- metricbreak-screenshots:start -->
 ## See MetricBreak in action
 
-MetricBreak's investigation workflow moves from a recorded event to an exact breakpoint hit, preserved evidence and a shareable report.
+![MetricBreak replay debugger paused at a low slurry-rate breakpoint in the synthetic pump-trip recording](docs/screenshots/replay-debugger.png)
 
-<p align="center">
-  <img src="docs/screenshots/investigation-report-design.png" alt="Illustrative pump-trip investigation report with synchronized treating pressure, slurry rate and active pump count, including a 42-second matching interval" width="660">
-</p>
+Stop at the first matching sample and inspect synchronized channels.
 
-*Example report design reconstructed from the bundled synthetic pump-trip recording. The exported report uses actual saved investigation evidence.*
+All screenshots use bundled or generated synthetic data.
+
+<details><summary><strong>Anomaly discovery</strong> — Scan a recording, inspect grouped findings and navigate to recorded evidence.</summary>
+
+![MetricBreak anomaly inspector showing detected episodes in synthetic fracturing telemetry](docs/screenshots/anomaly-detection.png)
+
+</details>
+
+<details><summary><strong>Stateful breakpoints</strong> — Configure numeric conditions, rate of change, hold durations and frozen signals.</summary>
+
+![MetricBreak breakpoint editor showing a rate-of-change condition](docs/screenshots/breakpoint-editor.png)
+
+</details>
+
+<details><summary><strong>Multi-recording triage</strong> — Compare synthetic CSV recordings and identify which files match data-quality rules.</summary>
+
+![MetricBreak triage cards showing recordings with and without matching data-quality rules](docs/screenshots/triage.png)
+
+</details>
+
+<details><summary><strong>Investigation workspace</strong> — Save the replay position and bookmark context for later review.</summary>
+
+![MetricBreak saved investigation and bookmark evidence](docs/screenshots/investigation-workspace.png)
+
+</details>
+
+<details><summary><strong>Engineering investigation report</strong> — Share the saved evidence, chart context, notes and source identity as offline HTML or a printed PDF.</summary>
+
+![MetricBreak generated investigation report using the synthetic pump-trip recording](docs/screenshots/investigation-report.png)
+
+</details>
 
 <!-- metricbreak-screenshots:end -->
 

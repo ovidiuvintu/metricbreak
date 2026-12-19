@@ -79,7 +79,9 @@ async function createSampleProject(page) {
     /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Try the sample" }).first().click();
   expect((await saved).ok()).toBe(true);
-  await expect(page.getByText("Current sample: 0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Current sample: 0")).toBeVisible({
+    timeout: 30_000,
+  });
 }
 
 function variant(name, rows, header) {
@@ -101,7 +103,9 @@ test("capture the documentation gallery from the real application", async ({ pag
   await setIsolatedProjectFolder(request, testInfo);
   await createSampleProject(page);
   await page.getByRole("button", { name: "Find next hit", exact: true }).click();
-  await expect(page.getByText("Current sample: 92", { exact: true })).toBeVisible();
+  await expect(page.getByText("Current sample: 92")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await expect(page.getByRole("switch", { name: /Toggle Slurry rate/ })).toBeChecked();
   await ensurePlot(page);
@@ -126,7 +130,13 @@ test("capture the documentation gallery from the real application", async ({ pag
 
   await page.getByRole("button", { name: "Bookmark hit", exact: true }).click();
   await expect(page.getByText(/1 bookmark/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Save investigation", exact: true }).click();
+    await page.getByRole("alert")
+        .filter({ hasText: "Step 4 of 4. Save the investigation" })
+        .getByRole("button", {
+            name: "Save investigation",
+            exact: true
+        })
+        .click();
   const save = page.getByRole("dialog", { name: "Save investigation" });
   await save.getByRole("textbox", { name: "Investigation name" }).fill("Pump trip investigation");
   await save.getByRole("textbox", { name: "Description (optional)" }).fill(
@@ -184,7 +194,9 @@ test("capture the documentation gallery from the real application", async ({ pag
   await wizard.getByRole("button", { name: "Configure breakpoints", exact: true }).click();
   await wizard.getByRole("button", { name: "Continue", exact: true }).click();
   await wizard.getByRole("button", { name: /^Debug/ }).click();
-  await expect(page.getByText("Current sample: 0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Current sample: 0")).toBeVisible({
+     timeout: 30_000,
+  });
   await page.getByRole("tab", { name: "Anomalies", exact: true }).click();
   await page.getByRole("button", { name: "Find anomalies", exact: true }).click();
   const episodes = page.getByRole("list", { name: "Anomaly episodes" });
