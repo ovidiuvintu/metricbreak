@@ -264,6 +264,7 @@ The README focuses on what MetricBreak does and how to get started. Detailed pro
 - [Architecture](docs/architecture.md) — design principles and technology choices.
 - [Development and deployment](docs/development.md) — Windows, Docker, local development, and testing.
 - [Anomaly detection reference](docs/anomaly-profiling.md) — deterministic profiling and anomaly candidates.
+- [Frac Forensic Demo Pack](docs/demo-packs/frac-forensic-demo-pack/README.md) — a repeatable three-breakpoint completion demo with a 60-second recording script.
 
 ## Contributing
 

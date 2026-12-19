@@ -36,6 +36,8 @@ describe("investigation chart view", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "All selected channels" })).toBeVisible());
     const combined = JSON.parse(screen.getByTestId("chart").textContent ?? "{}");
     expect(combined.series.map((series: { name: string }) => series.name)).toEqual(["Pressure", "Pressure", "Rate"]);
+    expect(combined.yAxis).toHaveLength(3);
+    expect(combined.series.map((series: { yAxisIndex: number }) => series.yAxisIndex)).toEqual([0, 1, 2]);
     expect(apiRequest).toHaveBeenCalledWith("/overview?projectId=p&includeSamples=true", expect.anything());
   });
 

@@ -31,6 +31,22 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
   const colors = assignChartSeriesColors(theme.palette.mode, data.channelColorRoster ?? data.channels);
   const numeric = selected.filter((channel) => channel.valueType === "Numeric");
   const boundaries = new Set((data.discontinuities ?? []).map((gap) => gap.nextSequence));
+  const unitGroups = [...new Set(numeric.map((channel) => channel.unit?.trim() || channel.name))];
+  const multiAxis = channelId === null && unitGroups.length > 1;
+  const axisFor = (channel: (typeof numeric)[number]) => unitGroups.indexOf(channel.unit?.trim() || channel.name);
+  const yAxis = multiAxis
+    ? unitGroups.map((unit, index) => ({
+      type: "value" as const,
+      name: unit,
+      nameLocation: "middle" as const,
+      nameGap: 42,
+      position: index % 2 === 0 ? "left" as const : "right" as const,
+      offset: Math.floor(index / 2) * 48,
+      scale: true,
+      axisLabel: { color: colors.get(numeric.find((channel) => (channel.unit?.trim() || channel.name) === unit)?.channelId ?? "") },
+      axisLine: { show: true, lineStyle: { color: colors.get(numeric.find((channel) => (channel.unit?.trim() || channel.name) === unit)?.channelId ?? "") } },
+    }))
+    : { type: "value" as const, scale: true, axisLabel: { color: theme.palette.text.primary } };
   if (!selected.length) return <Alert severity="error">The selected channel is no longer available.</Alert>;
   return <Box sx={{ p: 2, minWidth: 0 }}>
     <Typography variant="h6">{title}</Typography>
@@ -49,7 +65,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
         pageTextStyle: { color: theme.palette.text.primary },
         pageIconColor: theme.palette.text.secondary,
       },
-      grid: { left: 70, right: 30, top: 50, bottom: 100 },
+       grid: { left: multiAxis ? 70 + Math.ceil(unitGroups.length / 2) * 48 : 70, right: multiAxis ? 30 + Math.floor(unitGroups.length / 2) * 48 : 30, top: 50, bottom: 100 },
       xAxis: {
         type: "value", show: true, name: "Sequence", nameLocation: "middle", nameGap: 32,
         min: 0, max: Math.max(0, data.totalSamples - 1),
@@ -58,13 +74,14 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
         axisLabel: { show: true, color: theme.palette.text.secondary },
         nameTextStyle: { color: theme.palette.text.secondary },
       },
-      yAxis: { type: "value", scale: true, axisLabel: { color: theme.palette.text.primary } },
+       yAxis,
       dataZoom: [{ type: "inside" }, { type: "slider", bottom: 10, height: 24, moveHandleIcon: "none" }],
       series: numeric.map((channel) => ({
         id: channel.channelId,
         name: channel.name, type: "line", showSymbol: false, connectNulls: false,
         itemStyle: { color: colors.get(channel.channelId) },
         lineStyle: { color: colors.get(channel.channelId) },
+         yAxisIndex: multiAxis ? axisFor(channel) : 0,
         data: (channel.values ?? []).flatMap((value, sample) =>
           boundaries.has(sample) && sample > 0 ? [[sample, null], [sample, value]] : [[sample, value]]),
       })),

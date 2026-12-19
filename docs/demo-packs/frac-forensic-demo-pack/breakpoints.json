@@ -1,0 +1,33 @@
+{
+  "recording": "samples/synthetic_frac_job_log_3hr_anomalies.csv",
+  "investigationName": "Frac forensic demo",
+  "breakpoints": [
+    {
+      "name": "Pressure spike / screenout",
+      "channel": "Treating_Pressure_psi",
+      "operator": "GreaterThan",
+      "threshold": 9500,
+      "unit": "psi"
+    },
+    {
+      "name": "Proppant concentration cut",
+      "channel": "Surface_Proppant_Concentration_ppg",
+      "operator": "LessThan",
+      "threshold": 1.0,
+      "unit": "ppg"
+    },
+    {
+      "name": "Slurry-rate reduction",
+      "channel": "Slurry_Rate_bpm",
+      "operator": "LessThan",
+      "threshold": 70.0,
+      "unit": "bbl/min"
+    }
+  ],
+  "expectedWindow": {
+    "start": "2026-11-22T10:22:00Z",
+    "end": "2026-11-22T10:29:00Z",
+    "startSequence": 8520,
+    "endSequence": 8940
+  }
+}
