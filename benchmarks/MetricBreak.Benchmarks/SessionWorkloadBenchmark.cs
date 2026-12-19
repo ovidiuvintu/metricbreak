@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
 using MetricBreak.Api.Sessions;
+using MetricBreak.Domain.Anomalies;
+using MetricBreak.Domain.Breakpoints;
+using MetricBreak.Domain.Calculations;
+using System.Runtime.CompilerServices;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Benchmarks;
@@ -91,12 +95,12 @@ internal static class SessionWorkloadBenchmark
             $"{OpenCloseCycles} cycles. Each imports the CSV, opens a session, reads the first chart page, closes the session, then collects.");
 
         var importer = new CsvRecordingImporter();
+        var manager = new ReplaySessionManager();
         long firstHeapDelta = 0;
         long lastHeapDelta = 0;
 
         for (var cycle = 1; cycle <= OpenCloseCycles; cycle++)
         {
-            var manager = new ReplaySessionManager();
             var watch = Stopwatch.StartNew();
             var imported = importer.Import(filePath);
             var sessionId = manager.Create(imported);
@@ -132,6 +136,80 @@ internal static class SessionWorkloadBenchmark
         }
 
         return lastHeapDelta - firstHeapDelta;
+    }
+
+    public static void MeasureReplacementCycles(string path, int samples, int channels)
+    {
+        const int cycles = 50;
+        var manager = new ReplaySessionManager();
+        var importer = new CsvRecordingImporter();
+        var scanner = new AnomalyScanner();
+        Console.WriteLine($"Session lifecycle: {samples:N0} x {channels}, {cycles} replacements; one manager");
+        // Warm up before measuring retained heap/allocations.
+        var warmup = OpenReplacement(manager, importer, scanner, path, channels);
+        manager.Remove(warmup);
+        var baseline = CollectSnapshot();
+        Guid? current = null;
+        for (var cycle = 1; cycle <= cycles; cycle++)
+        {
+            var start = Stopwatch.StartNew();
+            var replacement = OpenReplacement(manager, importer, scanner, path, channels);
+            if (current is Guid prior && !manager.Remove(prior))
+                throw new InvalidOperationException("Previous session was not released.");
+            current = replacement;
+            if (manager.ActiveSessionCount != 1)
+                throw new InvalidOperationException("Obsolete replay sessions retained.");
+            start.Stop();
+            if (cycle % 5 == 0 || cycle == 1)
+            {
+                var snapshot = CollectSnapshot();
+                Console.WriteLine($"Cycle {cycle}: {start.ElapsedMilliseconds:N0} ms, active={manager.ActiveSessionCount}, " +
+                    $"heap delta={ToMb(snapshot.HeapBytes - baseline.HeapBytes):N2} MB, " +
+                    $"allocated={ToMb(snapshot.TotalAllocatedBytes - baseline.TotalAllocatedBytes):N2} MB, " +
+                    $"working-set delta={ToMb(snapshot.WorkingSetBytes - baseline.WorkingSetBytes):N2} MB");
+            }
+        }
+        if (current is not Guid last || !manager.Remove(last) || manager.ActiveSessionCount != 0)
+            throw new InvalidOperationException("Final session was not released.");
+        var final = CollectSnapshot();
+        final.PrintDifference(baseline, "After all sessions close");
+        Console.WriteLine($"Created={manager.CreatedSessionCount}; removed={manager.RemovedSessionCount}");
+        GC.KeepAlive(manager);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Guid OpenReplacement(ReplaySessionManager manager, CsvRecordingImporter importer,
+        AnomalyScanner scanner, string path, int channels)
+    {
+        var imported = importer.Import(path);
+        if (channels < 100)
+            imported = imported.WithCalculatedChannels([new CalculatedChannel("Derived", null, "Multiply", "Channel00", "Channel01")]);
+        var id = manager.Create(imported);
+        try
+        {
+            if (!manager.TryGetSampleRange(id, 0, PageSize, out var page) || page is null)
+                throw new InvalidOperationException("Replacement chart could not load.");
+            if (!manager.TryAddTypedBreakpoint(id, imported.Channels[0].Id, ComparisonOperator.GreaterThan,
+                1020, null, out _, out _, new StatefulBreakpointOptions(MinHoldSamples: 3)))
+                throw new InvalidOperationException("Breakpoint could not be configured.");
+            if (!manager.TryContinueWithSnapshot(id, out _, out _, out _))
+                throw new InvalidOperationException("Breakpoint compilation failed.");
+            _ = scanner.Scan(imported.Reader, imported.Channels, new AnomalyScanOptions());
+            return id;
+        }
+        catch
+        {
+            manager.Remove(id);
+            throw;
+        }
+    }
+
+    private static MemorySnapshot CollectSnapshot()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        return MemorySnapshot.Capture();
     }
 
     private static double ToMb(long bytes) =>

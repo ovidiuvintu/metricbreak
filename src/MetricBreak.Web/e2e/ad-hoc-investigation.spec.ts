@@ -196,3 +196,50 @@ test("a closed session can be restored from the saved ad hoc investigation", asy
   const restored = await page.getByText(/^Session: /).textContent();
   expect(restored?.replace("Session: ", "").trim()).not.toBe(sessionId);
 });
+
+test("catalog replacement releases cancelled and failed candidates, preserving the active investigation", async ({ page }) => {
+  test.setTimeout(120_000);
+  const firstImport = page.waitForResponse(response =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === "/api/sessions");
+  await openPressureWithoutProject(page);
+  const oldId = (await (await firstImport).json() as { sessionId: string }).sessionId;
+
+  const seed = await page.request.post("/api/sessions", {
+    multipart: { file: {
+      name: "lifecycle-second.csv", mimeType: "text/csv",
+      buffer: Buffer.from("Timestamp,Pressure,Rate\n2026-11-09T10:00:00Z,8500,40\n2026-11-09T10:00:01Z,8700,42\n")
+    } }
+  });
+  expect(seed.ok()).toBe(true);
+  const catalog = await seed.json() as { sessionId: string; recordingId: string };
+  expect((await page.request.delete(`/api/sessions/${catalog.sessionId}`)).ok()).toBe(true);
+  await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+
+  const openCandidate = async () => {
+    const response = page.waitForResponse(r => r.request().method() === "POST" &&
+      new URL(r.url()).pathname === `/api/recordings/${catalog.recordingId}/open`);
+    await page.getByRole("button", { name: /lifecycle-second/ }).click();
+    const result = await (await response).json() as { sessionId: string };
+    await expect(page.getByText("Save investigation before leaving this recording?")).toBeVisible();
+    return result.sessionId;
+  };
+
+  const cancelled = await openCandidate();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.poll(async () => (await page.request.get(`/api/sessions/${cancelled}`)).status()).toBe(404);
+  expect((await page.request.get(`/api/sessions/${oldId}`)).ok()).toBe(true);
+
+  const failed = await openCandidate();
+  const channelPath = `**/api/sessions/${failed}/channels`;
+  await page.route(channelPath, route => route.fulfill({ status: 500, json: { error: "Test load failure" } }));
+  await page.getByRole("button", { name: "Discard and continue" }).click();
+  await expect.poll(async () => (await page.request.get(`/api/sessions/${failed}`)).status()).toBe(404);
+  expect((await page.request.get(`/api/sessions/${oldId}`)).ok()).toBe(true);
+  await page.unroute(channelPath);
+
+  const accepted = await openCandidate();
+  await page.getByRole("button", { name: "Discard and continue" }).click();
+  await expect.poll(async () => (await page.request.get(`/api/sessions/${oldId}`)).status()).toBe(404);
+  await page.getByRole("button", { name: "Recordings", exact: true }).click();
+  expect((await page.request.get(`/api/sessions/${accepted}`)).ok()).toBe(true);
+});

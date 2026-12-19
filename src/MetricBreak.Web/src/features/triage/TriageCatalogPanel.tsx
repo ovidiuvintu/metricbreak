@@ -1,3 +1,4 @@
+import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
@@ -48,6 +49,7 @@ interface TriageCatalogPanelProps {
 }
 
 export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
+  const beginHandoff = useSessionHandoff();
   const restoredSession = loadTriageSessionState();
   const [folderPath] = useState(restoredSession?.folderPath ?? "");
   const [scan, setScan] = useState<TriageScan | null>(null);
@@ -321,6 +323,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   }
 
   async function openArchivedUpload(file: TriageFile, manifestId: string) {
+    const handoff = beginHandoff();
     setOpeningKey(file.filePath);
     setError(null);
     try {
@@ -329,7 +332,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         file.filePath,
         file.firstRuleSampleSequence ?? 0,
       );
-      onOpened(opened, file.firstRuleSampleSequence ?? 0);
+      handoff(opened, result => onOpened(result, file.firstRuleSampleSequence ?? 0));
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.code === "UploadNotFound") return false;
@@ -359,12 +362,15 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       return;
     }
 
+    const handoff = beginHandoff();
     setOpeningKey(pending.filePath);
     setError(null);
     try {
       const opened = await recordingApi.importCsv(chosen);
-      setUploadedFiles((current) => ({ ...current, [pending.filePath]: chosen }));
-      onOpened(opened, pending.firstRuleSampleSequence ?? 0);
+      handoff(opened, result => {
+        setUploadedFiles((current) => ({ ...current, [pending.filePath]: chosen }));
+        onOpened(result, pending.firstRuleSampleSequence ?? 0);
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to open recording.");
     } finally {
@@ -381,10 +387,11 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       return;
     }
 
+    const handoff = beginHandoff();
     setOpeningKey(file.filePath);
     try {
       const opened = await recordingApi.importCsv(uploaded);
-      onOpened(opened, file.firstRuleSampleSequence ?? 0);
+      handoff(opened, result => onOpened(result, file.firstRuleSampleSequence ?? 0));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to open recording.");
     } finally {

@@ -1,3 +1,4 @@
+import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
     Alert,
@@ -608,6 +609,7 @@ function StartAnotherRecording({
     onQuickOpenFile: (file: File) => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
 }) {
+    const beginHandoff = useSessionHandoff();
     const [items, setItems] = useState<RecordingCatalogItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -636,10 +638,11 @@ function StartAnotherRecording({
 
     const openItem = async (item: RecordingCatalogItem) => {
         if (!onOpenRecording || item.recordingId === currentRecordingId || openingId) return;
+        const handoff = beginHandoff();
         setOpeningId(item.recordingId);
         setError(null);
         try {
-            onOpenRecording(await recordingCatalogApi.open(item.recordingId));
+            handoff(await recordingCatalogApi.open(item.recordingId), onOpenRecording);
         } catch (err) {
             setError(err instanceof Error ? err.message : "Unable to open recording.");
         } finally {

@@ -39,7 +39,9 @@ public sealed class CsvSessionImportService
                     path,
                     mapping,
                     cancellationToken: cancellationToken).WithCalculatedChannels(calculatedChannels, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 _catalog.RegisterImportedRecording(imported, path);
+                cancellationToken.ThrowIfCancellationRequested();
                 var sessionId = _manager.Create(imported);
 
                 return Task.FromResult(new CreateSessionResponse(

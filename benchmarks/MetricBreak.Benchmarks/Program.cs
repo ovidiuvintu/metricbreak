@@ -27,6 +27,22 @@ if (args.Length == 1 && args[0] == "--anomaly-episodes")
     return 0;
 }
 
+if (args.Length == 1 && args[0] == "--session-lifecycle")
+{
+    foreach (var workload in new[] { (Samples: 120, Channels: 4), (Samples: 10_800, Channels: 20),
+        (Samples: RecordingTargets.Samples, Channels: RecordingTargets.Channels) })
+    {
+        var recordingPath = Path.Combine(Path.GetTempPath(), $"metricbreak-lifecycle-{Guid.NewGuid():N}.csv");
+        try
+        {
+            GenerateCsv(recordingPath, workload.Samples, workload.Channels);
+            SessionWorkloadBenchmark.MeasureReplacementCycles(recordingPath, workload.Samples, workload.Channels);
+        }
+        finally { File.Delete(recordingPath); }
+    }
+    return 0;
+}
+
 const int sampleCount = RecordingTargets.Samples;
 const int channelCount = RecordingTargets.Channels;
 

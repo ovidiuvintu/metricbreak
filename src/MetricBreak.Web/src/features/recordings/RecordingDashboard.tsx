@@ -1,3 +1,4 @@
+import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
 import { RecordingToolbar } from "./RecordingToolbar";
 import { SaveInvestigationDialog } from "./SaveInvestigationDialog";
@@ -346,6 +347,18 @@ export function RecordingDashboard({
   const activeSessionIdRef = useRef<string | null>(null);
 
   const loadVersionRef = useRef(0);
+  const mountedRef = useRef(true);
+  const pendingSessionNavRef = useRef<SessionNavigationAction | null>(null);
+  const abandonPendingNavigation = () => {
+    const pending = pendingSessionNavRef.current;
+    pendingSessionNavRef.current = null;
+    if (pending?.kind === "import")
+      void releaseUnadoptedSession(pending.result.sessionId, activeSessionIdRef.current);
+  };
+
+  // Retain the session while the user reads charts, notes, or other tabs.
+  const leaseSessionId = session?.sessionId;
+  useEffect(() => leaseSessionId ? maintainReplaySessionLease(leaseSessionId) : undefined, [leaseSessionId]);
   const seekInProgressRef = useRef(false);
   const breakpointInProgressRef = useRef(false);
 
@@ -365,17 +378,28 @@ export function RecordingDashboard({
     }
   };
 
-  useEffect(() => () => {
-    ++playbackEpochRef.current;
-    if (playbackTimerRef.current !== null) {
-      clearTimeout(playbackTimerRef.current);
-    }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const pending = pendingSessionNavRef.current;
+      pendingSessionNavRef.current = null;
+      if (pending?.kind === "import")
+        void releaseUnadoptedSession(pending.result.sessionId, activeSessionIdRef.current);
+      ++playbackEpochRef.current;
+      if (playbackTimerRef.current !== null) {
+        clearTimeout(playbackTimerRef.current);
+        playbackTimerRef.current = null;
+      }
+    };
   }, []);
 
   const seenInvestigationRequestRef = useRef(0);
   const [trackedProjectId, setTrackedProjectId] = useState(context.projectId ?? null);
   const [sessionDropTick, setSessionDropTick] = useState(0);
   const activeProjectId = context.projectId ?? null;
+  const currentProjectIdRef = useRef(activeProjectId);
+  currentProjectIdRef.current = activeProjectId;
   if (trackedProjectId !== activeProjectId) {
     setTrackedProjectId(activeProjectId);
     const localSessionId = session?.sessionId;
@@ -400,6 +424,14 @@ export function RecordingDashboard({
     playbackSessionRef.current = null;
     playbackStateRef.current = "stopped";
     loadVersionRef.current += 1;
+    const pending = pendingSessionNavRef.current;
+    pendingSessionNavRef.current = null;
+    if (pending?.kind === "import")
+      void releaseUnadoptedSession(pending.result.sessionId, activeSessionIdRef.current);
+    pendingWizardRef.current = null;
+    pendingSampleRef.current = false;
+    setSessionNavDiscardOpen(false);
+    setLoading(false);
     loadedSessionIdRef.current = null;
     activeSessionIdRef.current = null;
   }, [sessionDropTick]);
@@ -529,37 +561,63 @@ export function RecordingDashboard({
 
   const loadRecording = async (
     sessionId: string,
-    options?: { selectChannels?: "default" | "none"; resumeCursor?: boolean },
+    options?: { selectChannels?: "default" | "none"; resumeCursor?: boolean; initialSequence?: number | null; version?: number; sourceProjectId?: string | null; destinationProjectId?: string | null },
   ): Promise<ChannelMetadata[] | null> => {
+    const version = options?.version ?? ++loadVersionRef.current;
+    const sourceProjectId = options?.sourceProjectId === undefined ? activeProjectId : options.sourceProjectId;
+    const isCurrent = () => mountedRef.current && version === loadVersionRef.current &&
+      (sourceProjectId === currentProjectIdRef.current || options?.destinationProjectId === currentProjectIdRef.current);
+    if (!isCurrent()) {
+      void releaseUnadoptedSession(sessionId, activeSessionIdRef.current);
+      return null;
+    }
+    let adopted = false;
     cancelLocalPlayback();
     playbackSessionRef.current = null;
     playbackStateRef.current = "stopped";
     setPlaybackState("stopped");
-    if (sessionId !== loadedSessionIdRef.current) {
-      setReplayCursorVisible(false);
-    }
-    const version = ++loadVersionRef.current;
-
     setLoading(true);
     setLoadError(null);
     setBreakpointError(null);
 
     try {
-      const [loadedSession, loadedChannels, loadedBreakpoints] =
+      const [initialSession, loadedChannels, loadedBreakpoints] =
         await Promise.all([
           recordingApi.getSession(sessionId),
           recordingApi.getChannels(sessionId),
           breakpointApi.list(sessionId),
         ]);
 
-      if (version !== loadVersionRef.current) {
+      let loadedSession = initialSession;
+      if (!isCurrent()) {
         return null;
       }
 
+      if (loadedSession.sessionId !== sessionId) throw new Error("Unexpected replay session identity.");
       const isSameSession =
         loadedSessionIdRef.current === loadedSession.sessionId;
 
+      // Prepare the replacement (including initial cursor) before publishing
+      // it. A failed seek must not discard the still-usable old recording.
+      if (!isSameSession) {
+        const resumeSequence = options?.initialSequence ??
+          (options?.resumeCursor !== false ? getResumeSequence(loadedSession.recordingId) : null);
+        if (options?.initialSequence != null && (!Number.isSafeInteger(options.initialSequence)
+            || options.initialSequence < 0 || options.initialSequence >= loadedSession.sampleCount))
+          throw new Error("Initial sequence is outside the recording.");
+        if (resumeSequence !== null && resumeSequence >= 0
+          && resumeSequence < loadedSession.sampleCount
+          && resumeSequence !== loadedSession.currentSample.sequence) {
+          const seekResult = await replayApi.seek(sessionId, resumeSequence);
+          loadedSession = seekResult.session;
+        }
+        if (!isCurrent()) return null;
+        if (loadedSession.sessionId !== sessionId) throw new Error("Unexpected replay session identity.");
+        setReplayCursorVisible(false);
+      }
+
       activeSessionIdRef.current = loadedSession.sessionId;
+      adopted = true;
 
       setSession(loadedSession);
       setRecordingSession(
@@ -614,24 +672,6 @@ export function RecordingDashboard({
 
       loadedSessionIdRef.current = loadedSession.sessionId;
 
-      if (!isSameSession && options?.resumeCursor !== false) {
-        const resumeSequence = getResumeSequence(loadedSession.recordingId);
-        if (
-          resumeSequence !== null &&
-          resumeSequence >= 0 &&
-          resumeSequence < loadedSession.sampleCount &&
-          resumeSequence !== loadedSession.currentSample.sequence
-        ) {
-          const seekResult = await replayApi.seek(
-            loadedSession.sessionId,
-            resumeSequence,
-          );
-          if (version === loadVersionRef.current) {
-            setSession(seekResult.session);
-          }
-        }
-      }
-
       if (!isSameSession) {
         setBreakpointHit(null);
       }
@@ -646,7 +686,7 @@ export function RecordingDashboard({
 
       return loadedChannels;
     } catch (error) {
-      if (version === loadVersionRef.current) {
+      if (isCurrent()) {
         setLoadError(
           errorMessage(error, "Unable to load recording."),
         );
@@ -654,6 +694,7 @@ export function RecordingDashboard({
 
       return null;
     } finally {
+      if (!adopted) void releaseUnadoptedSession(sessionId, activeSessionIdRef.current);
       if (version === loadVersionRef.current) {
         setLoading(false);
       }
@@ -662,7 +703,6 @@ export function RecordingDashboard({
 
   const [sessionNavDiscardOpen, setSessionNavDiscardOpen] = useState(false);
   const [returnToTriage, setReturnToTriage] = useState(false);
-  const pendingSessionNavRef = useRef<SessionNavigationAction | null>(null);
 
   const executeImportSuccess = async (
     result: CreateSessionResponse,
@@ -673,17 +713,15 @@ export function RecordingDashboard({
 
     const loaded = await loadRecording(result.sessionId, {
       resumeCursor: options?.initialSequence == null,
+      initialSequence: options?.initialSequence,
+      sourceProjectId: currentProjectIdRef.current,
     });
 
-    if (loaded) {
-      if (options?.initialSequence != null) {
-        const seeked = await replayApi.seek(result.sessionId, options.initialSequence);
-        setSession(seeked.session);
-      }
+    if (loaded && activeSessionIdRef.current === result.sessionId) {
       // A recording can be investigated without project ownership. Preserve
       // the existing convenience for project-based imports, but do not turn
       // an ad hoc import into an implicit project save.
-      if (activeProject) setAutoSaveProjectImport(result.sessionId);
+      if (currentProjectIdRef.current) setAutoSaveProjectImport(result.sessionId);
       setImportSuccess("Recording imported successfully.");
       onSelectSection(destination);
     }
@@ -703,7 +741,16 @@ export function RecordingDashboard({
   };
 
   const requestSessionNavigation = (action: SessionNavigationAction) => {
+    // A catalog/triage response can arrive after its initiating project changes.
+    if (!mountedRef.current || activeProjectId !== currentProjectIdRef.current) {
+      if (action.kind === "import")
+        void releaseUnadoptedSession(action.result.sessionId, activeSessionIdRef.current);
+      return;
+    }
     if (hasUnsavedInvestigationWork()) {
+      const previous = pendingSessionNavRef.current;
+      if (previous?.kind === "import" && (action.kind !== "import" || action.result.sessionId !== previous.result.sessionId))
+        void releaseUnadoptedSession(previous.result.sessionId, activeSessionIdRef.current);
       pendingSessionNavRef.current = action;
       setSessionNavDiscardOpen(true);
       return;
@@ -1919,8 +1966,9 @@ export function RecordingDashboard({
 
   const handleWizardImported = async (result: CreateSessionResponse) => {
     const loaded = await loadRecording(result.sessionId, { selectChannels: "none" });
-    if (loaded) setWizardSessionId(result.sessionId);
-    if (loaded && wizardFile?.name === FIRST_INVESTIGATION_FILE) {
+    if (!loaded || activeSessionIdRef.current !== result.sessionId) return false;
+    setWizardSessionId(result.sessionId);
+    if (wizardFile?.name === FIRST_INVESTIGATION_FILE) {
       try {
         await installSampleBreakpoint(result.sessionId, loaded);
       } catch {
@@ -1928,12 +1976,14 @@ export function RecordingDashboard({
       }
       setFirstInvestigationGuide(true);
     }
-    return loaded !== null;
+    return activeSessionIdRef.current === result.sessionId;
   };
 
   const launchSampleRecording = async () => {
     if (sampleRecordingBusy) return;
     setSampleRecordingBusy(true);
+    const version = ++loadVersionRef.current;
+    let sampleProjectId = activeProjectId;
     setLoadError(null);
     setFirstInvestigationGuide(false);
     try {
@@ -1946,6 +1996,7 @@ export function RecordingDashboard({
         }
         const project = await projectApi.createProject({ projectName });
         setActiveProject(project, { keepSession: true });
+        sampleProjectId = project.projectId;
       }
       const response = await fetch(FIRST_INVESTIGATION_URL);
       if (!response.ok) {
@@ -1954,7 +2005,8 @@ export function RecordingDashboard({
       const blob = await response.blob();
       const file = new File([blob], FIRST_INVESTIGATION_FILE, { type: "text/csv" });
       const created = await recordingApi.importCsv(file);
-      const loaded = await loadRecording(created.sessionId, { selectChannels: "default" });
+      const loaded = await loadRecording(created.sessionId, { selectChannels: "default", version, destinationProjectId: sampleProjectId });
+      if (version !== loadVersionRef.current) return;
       if (!loaded) {
         throw new Error("The sample recording could not be opened.");
       }
@@ -1963,6 +2015,7 @@ export function RecordingDashboard({
       } catch {
         // The guide asks for the breakpoint when it could not be added.
       }
+      if (version !== loadVersionRef.current || activeSessionIdRef.current !== created.sessionId) return;
       setAutoSaveProjectImport(created.sessionId);
       setFirstInvestigationGuide(true);
       onSelectSection("recordings");
@@ -2330,6 +2383,11 @@ export function RecordingDashboard({
     projectId: string,
     destination: "recordings" | "investigations" = "recordings",
   ) => {
+    const version = ++loadVersionRef.current;
+    let candidateId: string | null = null;
+    const sourceProjectId = currentProjectIdRef.current;
+    const isCurrentRequest = () => mountedRef.current && version === loadVersionRef.current &&
+      (sourceProjectId === currentProjectIdRef.current || (projectId || null) === currentProjectIdRef.current);
     cancelLocalPlayback();
     setLoadError(null);
     setLoading(true);
@@ -2338,11 +2396,13 @@ export function RecordingDashboard({
       const project = projectId
         ? (await projectApi.getOpenProjects()).find((item) => item.projectId === projectId)
         : undefined;
+      if (!isCurrentRequest()) return;
       if (projectId && !project) throw new Error("Open the investigation's project before opening the investigation.");
       const opened = await investigationApi.openInvestigation(investigationId, {
         projectId: projectId || null,
-        closeSessionId: session?.sessionId ?? null,
       });
+      candidateId = opened.sessionId;
+      if (!isCurrentRequest()) return;
 
       const document = await investigationApi.getInvestigation(
         investigationId,
@@ -2352,8 +2412,11 @@ export function RecordingDashboard({
       const loadedChannels = await loadRecording(opened.sessionId, {
         selectChannels: document.uiState ? "none" : "default",
         resumeCursor: false,
+        version,
+        sourceProjectId,
+        destinationProjectId: projectId || null,
       });
-      if (!loadedChannels) return;
+      if (!loadedChannels || !isCurrentRequest() || activeSessionIdRef.current !== opened.sessionId) return;
 
       const savedHit = document.session.breakpointHit;
       setBreakpointHit(savedHit
@@ -2410,6 +2473,7 @@ export function RecordingDashboard({
       onInvestigationOpened?.(investigationId, projectId);
       onSelectSection(destination);
     } catch (error) {
+      if (!isCurrentRequest()) return;
       if (
         error instanceof ApiError
         && error.status === 404
@@ -2426,7 +2490,8 @@ export function RecordingDashboard({
         onSelectSection("recordings");
       }
     } finally {
-      setLoading(false);
+      if (candidateId) void releaseUnadoptedSession(candidateId, activeSessionIdRef.current);
+      if (version === loadVersionRef.current) setLoading(false);
     }
   };
 
@@ -2913,7 +2978,7 @@ export function RecordingDashboard({
           setSaveInvestigationOpen(false);
           setSaveInvestigationError(null);
           continueAfterSaveRef.current = false;
-          pendingSessionNavRef.current = null;
+          abandonPendingNavigation();
           pendingWizardRef.current = null;
           pendingSampleRef.current = false;
         }}
@@ -2924,7 +2989,7 @@ export function RecordingDashboard({
         open={sessionNavDiscardOpen}
         onClose={() => {
           setSessionNavDiscardOpen(false);
-          pendingSessionNavRef.current = null;
+          abandonPendingNavigation();
           pendingWizardRef.current = null;
           pendingSampleRef.current = false;
         }}
@@ -2940,7 +3005,7 @@ export function RecordingDashboard({
           <Button
             onClick={() => {
               setSessionNavDiscardOpen(false);
-              pendingSessionNavRef.current = null;
+              abandonPendingNavigation();
               pendingWizardRef.current = null;
               pendingSampleRef.current = false;
             }}
@@ -2964,13 +3029,8 @@ export function RecordingDashboard({
               setSessionNavDiscardOpen(false);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
-              setDraftBookmarks([]);
-              setBookmarkEdits({});
-              setDeletedBookmarkIds([]);
-              setDraftMode(false);
-              setInvestigationNotes(savedNotesRef.current);
-              setInvestigationNameDraft(null);
-              persistedInvestigationIdRef.current = null;
+              // A failed replacement should leave the old draft usable.
+              // loadRecording clears draft state only on successful adoption.
               if (pending) {
                 void runSessionNavigation(pending);
               }

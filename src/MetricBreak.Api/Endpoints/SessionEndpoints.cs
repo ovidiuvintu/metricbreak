@@ -187,6 +187,7 @@ internal static class SessionEndpoints
                 }
             })
             .DisableAntiforgery()
+            .TrackBrowserSessionCreation()
             .WithName("CreateReplaySession")
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<CreateSessionResponse>(
@@ -243,6 +244,14 @@ internal static class SessionEndpoints
             .Produces<TimestampPreviewResponse>(
                 StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest);
+
+        group.MapPost("/{sessionId:guid}/lease", (Guid sessionId, ReplaySessionManager manager) =>
+                manager.RenewBrowserLease(sessionId)
+                    ? Results.NoContent()
+                    : Results.NotFound(new { Error = "Replay session not found." }))
+            .WithName("RenewReplaySessionLease")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
 
         group.MapDelete(
             "/{sessionId:guid}",
