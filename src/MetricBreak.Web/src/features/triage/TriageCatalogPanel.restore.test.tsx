@@ -527,15 +527,19 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(await screen.findByText("a.csv")).toBeInTheDocument();
     expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
     expect(triageApiMocks.scanFiles.mock.calls[0][0].get("rules")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Rules: 1" }));
-    expect(screen.getByText("Rule 1 needs a missing-data duration greater than zero.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rules: 3" }));
+    expect(screen.getByText("Rule 3 needs a missing-data duration greater than zero.")).toBeInTheDocument();
 
     const duration = screen.getByRole("textbox", { name: "Longer than (seconds)" });
     await user.type(duration, "5");
     expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
     await user.tab();
     await waitFor(() => expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(2));
-    expect(String(triageApiMocks.scanFiles.mock.calls[1][0].get("rules"))).toContain("MissingData");
+    expect(JSON.parse(String(triageApiMocks.scanFiles.mock.calls[1][0].get("rules")))).toEqual([
+      { kind: "MissingRows", sampleCount: 1 },
+      { kind: "DuplicateTimestamps", sampleCount: 1 },
+      { kind: "MissingData", minimumSeconds: 5 },
+    ]);
   });
 
   it("opens the next chosen CSV after returning to triage", async () => {
