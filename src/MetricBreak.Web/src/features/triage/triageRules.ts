@@ -27,7 +27,7 @@ export const ruleKindOptions: { value: TriageRuleKind; label: string }[] = [
   { value: "MinimumDuration", label: "Minimum duration" },
   { value: "MaximumDuration", label: "Maximum duration" },
   { value: "MissingRows", label: "Missing rows" },
-  { value: "DuplicateTimestamps", label: "Duplicate timestamps" },
+  { value: "DuplicateTimestamps", label: "Duplicate rows" },
   { value: "FrozenChannel", label: "Frozen channel" },
   { value: "FrozenRow", label: "Frozen row" },
 ];
@@ -55,6 +55,33 @@ export function createRuleDraft(): TriageRuleDraft {
     minimumSeconds: "",
     sampleCount: "",
     durationSeconds: "",
+  };
+}
+
+export function createDefaultTriageRules(): TriageRuleDraft[] {
+  return [
+    {
+      ...createRuleDraft(),
+      id: "default-missing-rows",
+      kind: "MissingRows",
+      sampleCount: "1",
+    },
+    {
+      ...createRuleDraft(),
+      id: "default-duplicate-rows",
+      kind: "DuplicateTimestamps",
+      sampleCount: "1",
+    },
+  ];
+}
+
+export function createMissingChannelRule(channelName: string): TriageRuleDraft {
+  return {
+    ...createRuleDraft(),
+    id: `auto-missing-channel-${channelName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    kind: "MissingData",
+    channelName,
+    minimumSeconds: "1",
   };
 }
 

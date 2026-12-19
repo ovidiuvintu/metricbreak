@@ -31,7 +31,13 @@ import {
   saveTriageSessionState,
   type TriageScanReference,
 } from "./triageSessionStorage";
-import { createRuleDraft, rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
+import {
+  createDefaultTriageRules,
+  createMissingChannelRule,
+  createRuleDraft,
+  rulesFromDrafts,
+  type TriageRuleDraft,
+} from "./triageRules";
 import { recordingApi } from "../recordings/recordingApi";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import {
@@ -58,7 +64,9 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
-  const [rules, setRules] = useState<TriageRuleDraft[]>(restoredSession?.rules ?? []);
+  const [rules, setRules] = useState<TriageRuleDraft[]>(
+    restoredSession?.rules ?? createDefaultTriageRules(),
+  );
   const [committedRules, setCommittedRules] = useState(rules);
   const rulesCommit = useRef(0);
   function commitRules(next: TriageRuleDraft[]) {
@@ -134,6 +142,23 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       removedFilePaths,
     });
   }, [folderPath, rules, filters, sort, lastScan, removedFilePaths]);
+
+  useEffect(() => {
+    if (!scan) return;
+    const detectedChannels = channelNamesFromScan(scan);
+    if (detectedChannels.length === 0) return;
+    setRules((current) => {
+      const existing = new Set(
+        current
+          .filter((rule) => rule.kind === "MissingData")
+          .map((rule) => rule.channelName.trim().toLowerCase()),
+      );
+      const additions = detectedChannels
+        .filter((name) => !existing.has(name.toLowerCase()))
+        .map(createMissingChannelRule);
+      return additions.length === 0 ? current : [...current, ...additions];
+    });
+  }, [scan]);
 
   async function scanSelected(list: FileList | null) {
     const selected = list ? Array.from(list) : [];
@@ -435,6 +460,19 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
   const rulesDisabled = busy || !scan || scan.files.length === 0;
   const counts = { matched: 0, "no-match": 0, "not-evaluated": 0 };
   for (const file of shown) counts[triageVerdict(file).verdict] += 1;
+  const dataQuality = useMemo(() => {
+    const missingRows = shown.reduce((total, file) => total + (file.timestampQuality?.gapCount ?? 0), 0);
+    const duplicateRows = shown.reduce((total, file) => total + (file.timestampQuality?.duplicateGroupCount ?? 0), 0);
+    const missingValues = shown.reduce((total, file) => total + (file.missingData?.missingValueCount ?? 0), 0);
+    const invalidFiles = shown.filter((file) => file.importIssues.length > 0).length;
+    const missingChannels = new Set<string>();
+    for (const file of shown) {
+      for (const channel of file.channels) {
+        if (channel.missingCount > 0) missingChannels.add(channel.name);
+      }
+    }
+    return { missingRows, duplicateRows, missingValues, invalidFiles, missingChannels: [...missingChannels].sort() };
+  }, [shown]);
 
   const rulesPanelContent = (
     <>
@@ -555,6 +593,19 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         {error && <Alert severity="error">{error}</Alert>}
         {warning && <Alert severity="warning">{warning}</Alert>}
         {notice && <Alert severity="info">{notice}</Alert>}
+        {scan && (
+          <Alert severity={dataQuality.invalidFiles > 0 || dataQuality.missingValues > 0 ? "warning" : "info"}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>Data quality summary</Typography>
+            <Typography variant="body2">
+              {`${dataQuality.missingRows.toLocaleString()} missing-row gaps · ${dataQuality.duplicateRows.toLocaleString()} duplicate timestamp groups · ${dataQuality.missingValues.toLocaleString()} missing channel values · ${dataQuality.invalidFiles.toLocaleString()} file${dataQuality.invalidFiles === 1 ? "" : "s"} with import issues`}
+            </Typography>
+            {dataQuality.missingChannels.length > 0 && (
+              <Typography variant="caption" sx={{ display: "block" }}>
+                {`Channels with missing values: ${dataQuality.missingChannels.join(", ")}`}
+              </Typography>
+            )}
+          </Alert>
+        )}
         {restoredFromLastScan && (
           <Alert severity="info">
             Restored from last scan snapshot.
