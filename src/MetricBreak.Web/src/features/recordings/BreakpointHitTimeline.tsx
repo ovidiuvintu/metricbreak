@@ -138,6 +138,7 @@ export function BreakpointHitTimeline({
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedHitKey, setSelectedHitKey] = useState<string | null>(null);
 
   const channelNames = useMemo(
     () => new Map(channels.map((channel) => [channel.channelId, channel.name])),
@@ -229,6 +230,10 @@ export function BreakpointHitTimeline({
     };
   }, [sessionId, pageStart, pageEnd, enabledBreakpoints.length, refreshKey]);
 
+  useEffect(() => {
+    setSelectedHitKey(null);
+  }, [sessionId, pageStart, pageEnd, refreshKey]);
+
   if (enabledBreakpoints.length === 0) {
     return null;
   }
@@ -309,23 +314,28 @@ export function BreakpointHitTimeline({
               component="button"
               type="button"
               role="listitem"
+              aria-current={selectedHitKey === mark.key ? "true" : undefined}
               aria-label={`${mark.label} at sample ${mark.seekSequence}`}
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={() => onHitClick(mark.seekSequence, mark.breakpointId)}
+              onClick={() => {
+                setSelectedHitKey(mark.key);
+                onHitClick(mark.seekSequence, mark.breakpointId);
+              }}
               sx={{
                 position: "absolute",
                 top: 0,
                 bottom: 0,
                 left: `${mark.startPercent}%`,
-                width: 2,
+                width: selectedHitKey === mark.key ? 4 : 2,
                 transform: "translateX(-50%)",
                 border: 0,
                 p: 0,
                 cursor: "pointer",
                 pointerEvents: "auto",
                 bgcolor: colorForBreakpoint(mark.colorIndex),
-                opacity: 0.95,
+                opacity: selectedHitKey === mark.key ? 1 : 0.95,
                 zIndex: 1,
+                boxShadow: selectedHitKey === mark.key ? "0 0 0 2px rgba(245, 158, 11, 0.75)" : "none",
                 "&:hover": { opacity: 1 },
               }}
             />

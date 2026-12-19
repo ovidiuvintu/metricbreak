@@ -438,6 +438,7 @@ interface RecordingChartOptionInput {
   hasRightAxis: boolean;
   chartTheme: ReturnType<typeof createChartTheme>;
   currentSequence: number | null;
+  selectedTimelineEventSequence?: number | null;
   showCursor: boolean;
   cursorHovered: boolean;
   previewSequence: number | null;
@@ -453,6 +454,7 @@ interface RecordingChartOptionInput {
 export function buildRecordingChartOption({
   channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
   chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
+  selectedTimelineEventSequence = null,
   plotPageStart, plotPageEnd, paletteMode, investigationBookmarks, timelineEvents,
   stackedByUnit = false, samplingGaps = [],
 }: RecordingChartOptionInput) {
@@ -742,6 +744,7 @@ export function buildRecordingChartOption({
         markerY,
         yAxisIndex: primaryYAxisIndex,
         darkMode: paletteMode === "dark",
+      selectedSequence: selectedTimelineEventSequence,
       });
   const allSeries = eventScatter
     ? [...chartSeries, eventScatter]
