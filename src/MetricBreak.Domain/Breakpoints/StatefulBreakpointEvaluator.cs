@@ -17,10 +17,15 @@ public static class StatefulBreakpointEvaluator
 
     public static CompiledHits Compile(
         IBreakpoint breakpoint, long count, Func<long, TelemetrySample> read,
+        RecordingContinuity? continuity = null,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(read);
+        if (count < 0)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        continuity ??= RecordingContinuity.Analyze(new DelegateTelemetryReader(count, read));
         if (breakpoint is FrozenRowBreakpoint frozen)
-            return CompileFrozenRow(frozen, checked((int)count), read, cancellationToken);
+            return CompileFrozenRow(frozen, checked((int)count), read, continuity, cancellationToken);
 
         var clauses = breakpoint switch
         {
@@ -34,6 +39,7 @@ public static class StatefulBreakpointEvaluator
         var matches = new bool[clauses.Length];
         var indices = new List<int>();
         var details = new Dictionary<int, HitDetails>();
+        var discontinuityStarts = continuity?.Discontinuities.Select(item => item.NextSequence).ToHashSet() ?? [];
         var oneShot = IsStateful(breakpoint);
         var previouslyMatched = false;
         TelemetrySample? previous = null;
@@ -41,6 +47,9 @@ public static class StatefulBreakpointEvaluator
         {
             cancellationToken.ThrowIfCancellationRequested();
             var sample = read(index);
+            var discontinuity = discontinuityStarts.Contains(index);
+            if (discontinuity)
+                previouslyMatched = false;
             if (previous is not null && sample.Timestamp.UnixNanoseconds < previous.Timestamp.UnixNanoseconds)
                 previouslyMatched = false;
 
@@ -48,7 +57,7 @@ public static class StatefulBreakpointEvaluator
             var edgeMatched = false;
             for (var clause = 0; clause < trackers.Length; clause++)
             {
-                matches[clause] = trackers[clause].Advance(index, sample, previous);
+                matches[clause] = trackers[clause].Advance(index, sample, previous, discontinuity);
                 if (matches[clause] && trackers[clause].WindowStart is int start)
                     windowStart = Math.Min(windowStart ?? start, start);
                 if (matches[clause] && clauses[clause].Operator is
@@ -78,15 +87,18 @@ public static class StatefulBreakpointEvaluator
 
     private static CompiledHits CompileFrozenRow(
         FrozenRowBreakpoint breakpoint, int count, Func<long, TelemetrySample> read,
+        RecordingContinuity? continuity,
         CancellationToken cancellationToken)
     {
         var detector = new FrozenRowDetector(breakpoint.Channels, breakpoint.MinimumSeconds);
         var indices = new List<int>();
         var details = new Dictionary<int, HitDetails>();
+        var discontinuityStarts = continuity?.Discontinuities.Select(item => item.NextSequence).ToHashSet() ?? [];
         for (var index = 0; index < count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (detector.Observe(read(index)) is not { } hit)
+            var discontinuity = discontinuityStarts.Contains(index);
+            if (detector.Observe(read(index), discontinuity) is not { } hit)
                 continue;
 
             indices.Add(index);
@@ -115,13 +127,18 @@ public static class StatefulBreakpointEvaluator
         public double? ObservedRate { get; private set; }
         public bool JustQualified { get; private set; }
 
-        public bool Advance(int index, TelemetrySample sample, TelemetrySample? previous)
+        public bool Advance(int index, TelemetrySample sample, TelemetrySample? previous, bool discontinuity)
         {
             WindowStart = null;
             ObservedRate = null;
             JustQualified = false;
             if (clause.Stateful is not { RequiresHistory: true } options)
                 return Matches(sample, previous);
+            if (discontinuity)
+            {
+                _lookback.Clear();
+                Reset();
+            }
             if (previous is not null && sample.Timestamp.UnixNanoseconds < previous.Timestamp.UnixNanoseconds)
             {
                 _lookback.Clear();
@@ -222,5 +239,12 @@ public static class StatefulBreakpointEvaluator
 
         private static double Seconds(TelemetryTimestamp later, TelemetryTimestamp earlier) =>
             TelemetryTimestamp.DifferenceInNanoseconds(later, earlier) / 1_000_000_000d;
+    }
+
+    private sealed class DelegateTelemetryReader(long count, Func<long, TelemetrySample> read) : IConcurrentTelemetryReader
+    {
+        public Guid RecordingId { get; } = Guid.NewGuid();
+        public long SampleCount => count;
+        public TelemetrySample Read(long sequenceNumber) => read(sequenceNumber);
     }
 }

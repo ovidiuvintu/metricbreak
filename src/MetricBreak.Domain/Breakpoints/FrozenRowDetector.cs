@@ -11,8 +11,13 @@ public sealed class FrozenRowDetector(IReadOnlyList<ChannelDefinition> channels,
 
     public long LongestRunNanoseconds { get; private set; }
 
-    public FrozenRowHit? Observe(TelemetrySample sample)
+    public FrozenRowHit? Observe(TelemetrySample sample, bool discontinuity = false)
     {
+        if (discontinuity)
+        {
+            _anchor = null;
+            _fired = false;
+        }
         if (_anchor is null ||
             sample.Timestamp.UnixNanoseconds == _previousTimestamp.UnixNanoseconds ||
             !SameRow(_anchor, sample))
