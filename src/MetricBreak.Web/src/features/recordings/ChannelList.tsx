@@ -83,7 +83,7 @@ function numericChangeDirection(
   current: CurrentSample | null | undefined,
   previous: CurrentSample | SampleRangeItem | null | undefined,
   channelId: string,
-): "↑" | "↓" | undefined {
+): "+" | "−" | undefined {
   if (!current || !previous) return undefined;
   const currentValue = readChannelValue(current, channelId);
   const previousValue = readChannelValue(previous, channelId);
@@ -95,8 +95,8 @@ function numericChangeDirection(
   ) {
     return undefined;
   }
-  if (currentValue.value > previousValue.value) return "↑";
-  if (currentValue.value < previousValue.value) return "↓";
+  if (currentValue.value > previousValue.value) return "+";
+  if (currentValue.value < previousValue.value) return "−";
   return undefined;
 }
 
@@ -277,7 +277,19 @@ export function ChannelList({
                         color: changed ? "warning.main" : "text.primary",
                       }}
                     >
-                      {displayValue}{changeDirection ? ` ${changeDirection}` : ""}
+                      {displayValue}
+                      {changeDirection && (
+                        <Box
+                          component="span"
+                          sx={{
+                            ml: 0.35,
+                            color: changeDirection === "+" ? "success.main" : "error.main",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {changeDirection}
+                        </Box>
+                      )}
                     </Typography>
                     <Typography
                       component="span"
