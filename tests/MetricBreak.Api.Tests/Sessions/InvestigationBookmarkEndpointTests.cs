@@ -700,6 +700,58 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    [Fact]
+    public async Task ExportHtml_ReportsObservedThresholdDurationTimelineAndTraceability()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var (projectId, _) = await ExportInvestigationAsync(client, rootPath, _csvContent);
+            var epoch = DateTimeOffset.Parse("2026-11-08T10:00:00Z");
+            var rows = Enumerable.Range(0, 181).Select(i =>
+                $"{epoch.AddSeconds(i):O},{(i is >= 90 and < 130 ? 7100 : 8650)},{(i is >= 92 and < 134 ? 43 : 72)},{(i is >= 90 and < 130 ? 3 : 4)}");
+            var csv = "Timestamp,Pressure,Slurry rate,Active pumps\n" + string.Join("\n", rows) +
+                "\n\nTimestamp,Type,Name,Description\n" +
+                "2026-11-08T10:01:30Z,Event,Pump trips,<script>unsafe</script>\n" +
+                "2026-11-08T10:02:10Z,Event,Pump returns,Recovery starts\n";
+            var sessionId = await CreateSessionAsync(client, csv);
+            Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
+            Assert.NotNull(investigation);
+            var rule = new BreakpointExportSnapshot(Guid.NewGuid(), "Slurry rate", "LessThan", 50, true);
+            var store = factory.Services.GetRequiredService<ProjectWorkspaceStore>();
+            Assert.True(store.TrySaveInvestigation(projectId, investigation with
+            {
+                Breakpoints = [rule],
+                Session = investigation.Session with { BreakpointHit = new(92, rule.BreakpointId, null) },
+                UiState = new InvestigationUiStateSnapshot([], [], null, ["Pressure", "Slurry rate", "Active pumps"]),
+            }, out _, out var error), error?.Message);
+
+            using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html?projectId={projectId}");
+            response.EnsureSuccessStatusCode();
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("Engineering investigation report", html);
+            Assert.Contains("<strong>42 s</strong>", html);
+            Assert.Contains("Observed matching samples 92 through 133", html);
+            Assert.Contains("First observed non-matching sample: 134", html);
+            Assert.Contains("Event: Pump trips", html);
+            Assert.Contains("Event: Pump returns", html);
+            Assert.Contains("&lt;script&gt;unsafe&lt;/script&gt;", html);
+            Assert.DoesNotContain("<script", html);
+            Assert.Contains("fill=\"#fff0d9\"", html);
+            Assert.Contains("Key samples and events", html);
+            Assert.Contains("Source and traceability", html);
+            Assert.Contains(investigation.Recording.SourceContentHash, html);
+            Assert.Contains("Print", html);
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(html, "<svg ").Count);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
     private static IReadOnlyList<string> ChartFormulas(
         SpreadsheetDocument package,
         string sheetName)

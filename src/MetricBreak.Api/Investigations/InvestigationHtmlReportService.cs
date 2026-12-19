@@ -39,21 +39,51 @@ public sealed class InvestigationHtmlReportService(
         Element(html, "title", title);
         html.Append("""
             <style>
-            body{font:16px/1.55 system-ui,sans-serif;color:#182331;background:#fff;margin:0}
-            main{max-width:60rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
-            header,section{margin-bottom:2rem} h1,h2,h3{line-height:1.2;margin:0 0 .6rem}
-            header{border-bottom:2px solid #1b405f;padding-bottom:1rem}
-            .meta{color:#485568}.note{white-space:pre-wrap;overflow-wrap:anywhere}
-            figure{margin:1rem 0} svg{display:block;width:100%;height:auto;background:#fafbfd;border:1px solid #d4dce5}
-            ul{padding-left:1.5rem} figcaption{font-size:.9rem}
-            @media print{figure{break-inside:avoid}main{padding:0}}
+            :root{--ink:#193247;--muted:#526b7c;--line:#dce5ea;--accent:#086b78}
+            *{box-sizing:border-box}html{background:#e9eff2}
+            body{font:14px/1.45 system-ui,sans-serif;color:var(--ink);margin:0}
+            main{max-width:58rem;margin:1.5rem auto;padding:2rem 2.75rem;background:white;box-shadow:0 4px 24px #20384916}
+            header,section{margin-bottom:1.4rem}h1,h2,h3{line-height:1.2;margin:0 0 .6rem}
+            h1{font-size:1.9rem;letter-spacing:-.03em}h2{font-size:1.15rem}h3{font-size:1rem}
+            p{margin:.35rem 0 .75rem}.brand{display:flex;justify-content:space-between;align-items:center;
+            border-bottom:2px solid #183e55;padding-bottom:.65rem;margin-bottom:1rem;font-weight:700}
+            .brand strong{font-size:1.2rem}.brand strong span{color:var(--accent)}
+            .meta,small,figcaption{color:var(--muted);font-size:.82rem}
+            .note{white-space:pre-wrap;overflow-wrap:anywhere}
+            .finding{padding:.85rem 1rem;background:#fbf7ee;border-left:4px solid #a6631b;margin:1rem 0}
+            .finding p:last-child{margin-bottom:0}
+            .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:.8rem 0 1.2rem}
+            .metric{border:1px solid var(--line);border-radius:5px;padding:.7rem .8rem;overflow-wrap:anywhere}
+            .metric strong{display:block;font-size:1.5rem;line-height:1.2;font-variant-numeric:tabular-nums}
+            .metric small{display:block;margin-top:.3rem}
+            .rule{padding:.8rem 1rem;background:#f2f6f8;border:1px solid var(--line);border-radius:5px}
+            .rule p:last-child{margin-bottom:0}
+            figure{margin:.7rem 0 1rem;border:1px solid var(--line);padding:.6rem;border-radius:5px;break-inside:avoid}
+            svg{display:block;width:100%;height:auto;background:white}
+            figcaption{margin-top:.25rem;overflow-wrap:anywhere}
+            .chart-key{display:flex;flex-wrap:wrap;gap:1rem;color:var(--muted);font-size:.8rem;margin:.4rem 0}
+            .swatch{display:inline-block;width:.9rem;height:.65rem;border:1px solid #e5c48e;background:#fff0d9;margin-right:.3rem}
+            table{width:100%;border-collapse:collapse;font-size:.84rem;overflow-wrap:anywhere}
+            th,td{padding:.48rem .4rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+            th{background:#edf3f6;color:#526b7c;font-size:.76rem}
+            td.num{text-align:right;font-variant-numeric:tabular-nums}tr.focus{background:#fff4e0}
+            .table-scroll{overflow-x:auto}dl{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:.35rem .65rem;font-size:.83rem}
+            dt{font-weight:700;color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+            article{border-top:1px solid var(--line);padding:.8rem 0}
+            footer{border-top:1px solid var(--line);padding-top:.75rem;font-size:.8rem;color:var(--muted)}
+            ol,ul{padding-left:1.5rem}
+            @page{size:auto;margin:12mm}
+            @media print{html{background:white}body{font-size:11pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+            main{margin:0;padding:0;max-width:none;box-shadow:none}h1,h2,h3{break-after:avoid}
+            tr,.metrics,.finding,.rule{break-inside:avoid}thead{display:table-header-group}.table-scroll{overflow:visible}}
+            @media(max-width:640px){main{margin:0;padding:1rem}.metrics{grid-template-columns:1fr}
+            dl{grid-template-columns:1fr}.brand{gap:.5rem}}
             </style></head><body><main><header>
+            <div class="brand"><strong>Metric<span>Break</span></strong><span class="meta">Engineering investigation report</span></div>
             """);
         Element(html, "h1", title);
         Element(html, "p", $"Recording: {investigation.Recording.RecordingName} · {sampleCount.ToString("N0", CultureInfo.InvariantCulture)} samples");
-        html.Append("</header><section><h2>Investigation notes</h2><p class=\"note\">");
-        html.Append(WebUtility.HtmlEncode(TextOr(investigation.Metadata?.Description, "No investigation notes were saved.")));
-        html.Append("</p></section>");
+        html.Append("</header>");
 
         var bookmarks = InvestigationBookmarkMutations.Sort(investigation.Bookmarks!);
         var hit = investigation.Session.BreakpointHit;
@@ -63,6 +93,9 @@ public sealed class InvestigationHtmlReportService(
             bookmark.Chart is { } view &&
             TryResolveWindow(focus, view, sampleCount, out var start, out var count) &&
             focus >= start && focus - start < count);
+        var rule = hit?.BreakpointId is Guid id
+            ? investigation.Breakpoints.FirstOrDefault(breakpoint => breakpoint.BreakpointId == id)
+            : null;
         html.Append("<section>");
         Element(html, "h2", hit is null ? "Replay position" : "Breakpoint hit");
         if (hit is not null)
@@ -70,16 +103,17 @@ public sealed class InvestigationHtmlReportService(
             if (!string.IsNullOrWhiteSpace(hit.Label))
                 Element(html, "p", hit.Label);
 
-            var rule = hit.BreakpointId is Guid id
-                ? investigation.Breakpoints.FirstOrDefault(breakpoint => breakpoint.BreakpointId == id)
-                : null;
+            html.Append("<div class=\"rule\">");
             WriteBreakpointDefinition(html, rule);
+            html.Append("</div>");
         }
 
-        if (!TryWriteEvidence(html, investigation, recordingId, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true, out error))
+        if (!TryWriteEvidence(html, investigation, recordingId, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true, rule, out error))
             return false;
 
-        html.Append("</section>");
+        html.Append("</section><section><h2>Investigation notes</h2><p class=\"note\">");
+        html.Append(WebUtility.HtmlEncode(TextOr(investigation.Metadata?.Description, "No investigation notes were saved.")));
+        html.Append("</p></section>");
         if (bookmarks.Count > 0)
         {
             html.Append("<section><h2>Bookmarks</h2>");
@@ -94,7 +128,7 @@ public sealed class InvestigationHtmlReportService(
                 }
 
                 if (bookmark.BookmarkId != focusBookmark?.BookmarkId &&
-                    !TryWriteEvidence(html, investigation, recordingId, sampleCount, bookmark.SampleSequence, bookmark.Chart, includeSampleSummary: false, out error))
+                    !TryWriteEvidence(html, investigation, recordingId, sampleCount, bookmark.SampleSequence, bookmark.Chart, includeSampleSummary: false, null, out error))
                     return false;
 
                 html.Append("</article>");
@@ -102,7 +136,11 @@ public sealed class InvestigationHtmlReportService(
             html.Append("</section>");
         }
 
-        html.Append("</main></body></html>");
+        html.Append("<section><h2>Reproduce in MetricBreak</h2>");
+        Element(html, "p", "Open the same saved investigation with its original recording. Use the saved replay position or breakpoint definition and navigate to the numbered samples in the evidence table. Select the labeled channels and compare the recorded values with this report.");
+        html.Append("</section>");
+        WriteSource(html, investigation, sampleCount);
+        html.Append("<footer>Retain the original recording and investigation JSON for reproducible replay. Recorded observations and statistical findings are evidence, not automatic root-cause diagnoses. To share a PDF, use your browser’s Print → Save as PDF.</footer></main></body></html>");
         file = new InvestigationHtmlReportFile(Encoding.UTF8.GetBytes(html.ToString()), $"{ExportFileStem(investigation)}.html");
         return true;
     }
@@ -188,46 +226,116 @@ public sealed class InvestigationHtmlReportService(
         long sequence,
         BookmarkChartSnapshot? chart,
         bool includeSampleSummary,
+        BreakpointExportSnapshot? rule,
         out ProjectStoreError? error)
     {
-        if (!TryResolveWindow(sequence, chart, sampleCount, out var start, out var count) ||
-            !samples.TryRead(recordingId, start, count, out var window, out _, out _) ||
-            window is null)
+        if (!TryResolveWindow(sequence, chart, sampleCount, out var start, out var count))
         {
             error = new ProjectStoreError("SampleReadFailed", "Unable to read the investigation samples.");
             return false;
         }
 
+        // Keep explicitly saved evidence windows. For a primary hit with no saved
+        // window, provide enough post-hit context to see a typical recovery.
+        if (includeSampleSummary && chart is null && sequence >= 0 && sequence < sampleCount)
+        {
+            start = sampleCount <= 250 ? 0 : Math.Max(0, sequence - 60);
+            count = (int)Math.Min(sampleCount - start, sampleCount <= 250 ? sampleCount : sequence - start + 121);
+        }
+
+        if (!samples.TryRead(recordingId, start, count, out var window, out _, out _) ||
+            window is null || window.Samples.Count == 0)
+        {
+            error = new ProjectStoreError("SampleReadFailed", "Unable to read the investigation samples.");
+            return false;
+        }
+
+        var focus = window.Samples.FirstOrDefault(sample => sample.Sequence == sequence);
+        var episode = InvestigationReportEpisode.Measure(rule, window, sequence);
         if (includeSampleSummary)
         {
-            var focus = window.Samples.FirstOrDefault(sample => sample.Sequence == sequence);
+            html.Append("<div class=\"finding\"><h3>Finding</h3>");
             Element(html, "p", focus is null
-                ? $"Sample {sequence}"
+                ? $"Sample {sequence} (outside the evidence window)."
                 : $"Sample {sequence} · {FormatSampleTime(focus.TimestampNanoseconds)}");
+            if (episode is { } run)
+            {
+                var rows = window.Samples;
+                var end = run.ClearIndex is int clear
+                    ? $"First observed non-matching sample: {rows[clear].Sequence} · {FormatSampleTime(rows[clear].TimestampNanoseconds)}."
+                    : "Recovery is not established by the included continuous samples.";
+                Element(html, "p", $"Observed matching samples {rows[run.FirstIndex].Sequence} through {rows[run.LastIndex].Sequence}. {end}");
+                if (run.Complete)
+                    Element(html, "p", "Duration is measured from the first observed matching sample to the first continuous non-matching sample, without interpolation.");
+                if (!run.Complete)
+                    Element(html, "p", "The matching interval may be incomplete: a window edge, missing value or recording discontinuity prevents a complete duration from being established.");
+            }
+            else
+            {
+                Element(html, "p", "The saved replay position or breakpoint hit is shown without inferring a matching interval or a root cause.");
+            }
+            html.Append("</div>");
         }
 
         var rightAxisNames = chart?.RightAxisNames ?? investigation.UiState?.RightAxisChannelNames ?? [];
+        var columns = ResolveColumns(chart, investigation, window.Channels).ToList();
+        if (episode is { } observed && columns.All(column => column.ChannelId != observed.Channel.ChannelId))
+            columns.Add(new SheetColumn(ColumnHeader(observed.Channel), observed.Channel.Name, observed.Channel.ChannelId));
         var series = new List<ReportSeries>();
-        foreach (var column in ResolveColumns(chart, investigation, window.Channels))
+        foreach (var column in columns)
         {
             if (column.ChannelId is not Guid channelId)
                 continue;
 
             var values = window.Samples
                 .Select(sample => sample.Channels.TryGetValue(channelId, out var value) &&
-                    value is double numeric && double.IsFinite(numeric) ? numeric : (double?)null)
+                    value is double numeric && double.IsFinite(numeric) &&
+                    (!sample.TypedChannels.TryGetValue(channelId, out var typed) || typed.ValueType == "Numeric") ? numeric : (double?)null)
                 .ToArray();
             if (values.Any(value => value.HasValue))
-                series.Add(new ReportSeries(column.Header, values, rightAxisNames.Contains(column.Name, StringComparer.OrdinalIgnoreCase)));
+                series.Add(new ReportSeries(channelId, column.Header, values, rightAxisNames.Contains(column.Name, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        if (includeSampleSummary)
+        {
+            html.Append("<div class=\"metrics\">");
+            if (episode is { } run)
+            {
+                Metric(html, run.DurationSeconds is decimal seconds ? $"{seconds.ToString("0.#########", CultureInfo.InvariantCulture)} s" : "Not established",
+                    "Matching interval duration");
+                Metric(html, (run.LastIndex - run.FirstIndex + 1).ToString("N0", CultureInfo.InvariantCulture), "Observed matching samples");
+                var below = run.Operator is ComparisonOperator.LessThan or ComparisonOperator.LessThanOrEqual;
+                Metric(html, Exact(run.ExtremeValue), $"{(below ? "Minimum" : "Maximum")} · {ColumnHeader(run.Channel)}");
+            }
+            else
+            {
+                Metric(html, sequence.ToString(CultureInfo.InvariantCulture), "Highlighted sample");
+                Metric(html, window.Samples.Count.ToString("N0", CultureInfo.InvariantCulture), "Evidence samples");
+                Metric(html, series.Count.ToString(CultureInfo.InvariantCulture), "Numeric chart channels");
+            }
+            html.Append("</div><h3>Recorded evidence</h3>");
+            Element(html, "p", $"Evidence window: samples {window.Samples[0].Sequence}–{window.Samples[^1].Sequence} of {sampleCount.ToString("N0", CultureInfo.InvariantCulture)}.");
+            Element(html, "p", $"{FormatSampleTime(window.Samples[0].TimestampNanoseconds)} to {FormatSampleTime(window.Samples[^1].TimestampNanoseconds)} (source order).");
         }
 
         if (series.Count == 0)
             Element(html, "p", "No numeric values are available for a chart in this window.");
         else
-            WriteChart(html, window.Samples, series, sequence, window.Discontinuities);
+            WriteChart(html, window.Samples, series, sequence, window.Discontinuities, episode);
+
+        if (includeSampleSummary)
+            WriteKeySamples(html, investigation, window, columns, sequence, episode);
 
         error = null;
         return true;
+    }
+
+    private static void Metric(StringBuilder html, string value, string label)
+    {
+        html.Append("<div class=\"metric\">");
+        Element(html, "strong", value);
+        Element(html, "small", label);
+        html.Append("</div>");
     }
 
     private static void WriteChart(
@@ -235,57 +343,85 @@ public sealed class InvestigationHtmlReportService(
         IReadOnlyList<SampleRangeItemResponse> samples,
         IReadOnlyList<ReportSeries> series,
         long focusSequence,
-        IReadOnlyList<RecordingDiscontinuityResponse> discontinuities)
+        IReadOnlyList<RecordingDiscontinuityResponse> discontinuities,
+        InvestigationReportEpisode? episode)
     {
         var boundaries = discontinuities.Select(gap => gap.NextSequence).ToHashSet();
-        const int left = 72, right = 828, top = 22, bottom = 270;
+        const int left = 104, right = 876, top = 12, bottom = 108;
         var first = samples[0].Sequence;
         var last = samples[^1].Sequence;
         double X(long sequence) => first == last
             ? (left + right) / 2d
             : left + (right - left) * (sequence - first) / (double)(last - first);
 
-        var leftRange = AxisRange(series.Where(item => !item.RightAxis));
-        var rightRange = AxisRange(series.Where(item => item.RightAxis));
-        html.Append("""
-            <figure><svg viewBox="0 0 900 310" role="img" aria-label="Recorded values by sample">
-            <path d="M72 22V270H828V22 M72 146H828 M72 22H828" fill="none" stroke="#c7d1dc"/>
-            """);
-        if (leftRange is { } l)
-        {
-            WriteLabel(html, left - 6, top + 4, "end", Number(l.Max));
-            WriteLabel(html, left - 6, bottom, "end", Number(l.Min));
-        }
-        if (rightRange is { } r)
-        {
-            WriteLabel(html, right + 6, top + 4, "start", Number(r.Max));
-            WriteLabel(html, right + 6, bottom, "start", Number(r.Min));
-        }
-        WriteLabel(html, (int)X(first), bottom + 22, "middle", first.ToString(CultureInfo.InvariantCulture));
-        if (last != first)
-            WriteLabel(html, (int)X(last), bottom + 22, "middle", last.ToString(CultureInfo.InvariantCulture));
-
         var focusIndex = -1;
-        if (focusSequence >= first && focusSequence <= last)
-        {
-            for (var index = 0; index < samples.Count; index++)
-                if (samples[index].Sequence == focusSequence)
-                {
-                    focusIndex = index;
-                    break;
-                }
+        for (var index = 0; index < samples.Count; index++)
+            if (samples[index].Sequence == focusSequence) { focusIndex = index; break; }
 
-            var x = Coordinate(X(focusSequence));
-            html.Append($"""<path d="M{x} {top}V{bottom}" stroke="#754600" stroke-dasharray="5 4" />""");
-        }
-
+        html.Append("<div class=\"chart-key\">");
+        if (episode is not null)
+            html.Append("<span><span class=\"swatch\"></span>Observed matching interval</span>");
+        html.Append("<span>Dashed vertical line: highlighted sample</span></div>");
         for (var index = 0; index < series.Count; index++)
         {
             var item = series[index];
-            var (min, max) = (item.RightAxis ? rightRange : leftRange)!.Value;
+            var threshold = episode is { } matching && matching.Channel.ChannelId == item.ChannelId
+                ? matching.Threshold : (double?)null;
+            var min = item.Values.Min()!.Value;
+            var max = item.Values.Max()!.Value;
+            if (threshold is double limit)
+            {
+                min = Math.Min(min, limit);
+                max = Math.Max(max, limit);
+            }
             var scale = Math.Max(Math.Abs(min), Math.Abs(max));
             var span = scale == 0 ? 0 : max / scale - min / scale;
+            double Y(double value) => span == 0 ? (top + bottom) / 2d :
+                bottom - (bottom - top) * ((value / scale - min / scale) / span);
             var color = _colors[index % _colors.Length];
+
+            html.Append("<figure>");
+            Element(html, "h3", item.Label);
+            html.Append("""<svg viewBox="0 0 900 145" role="img" aria-label="Recorded values by sample sequence">""");
+            if (episode is { } run)
+            {
+                var from = X(samples[run.FirstIndex].Sequence);
+                var to = X(samples[run.ClearIndex ?? run.LastIndex].Sequence);
+                // A single matching sample without a known recovery is a point,
+                // not an invented duration; render a small marker instead.
+                if (to > from)
+                    html.Append($"""<rect x="{Coordinate(from)}" y="{top}" width="{Coordinate(to - from)}" height="{bottom - top}" fill="#fff0d9"/>""");
+                else
+                    html.Append($"""<path d="M{Coordinate(from)} {top}V{bottom}" stroke="#a6631b" stroke-width="3"/>""");
+            }
+
+            html.Append($"""<path d="M{left} {top}V{bottom}H{right}V{top}H{left} M{left} {(top + bottom) / 2}H{right}" fill="none" stroke="#d9e1e6"/>""");
+            // Sequence is the authoritative horizontal coordinate. The actual
+            // timestamps are reported in the evidence table (including duplicates).
+            var ticks = new[] { first, first + (last - first) / 2, last }.Distinct();
+            foreach (var tick in ticks)
+                WriteLabel(html, (int)X(tick), bottom + 20, tick == first ? "start" : tick == last ? "end" : "middle",
+                    tick.ToString(CultureInfo.InvariantCulture));
+            if (min == max)
+                WriteLabel(html, left - 6, (top + bottom) / 2 + 4, "end", Number(min));
+            else
+            {
+                WriteLabel(html, left - 6, top + 4, "end", Number(max));
+                WriteLabel(html, left - 6, bottom, "end", Number(min));
+            }
+
+            if (threshold is double thresholdValue)
+            {
+                var y = Coordinate(Y(thresholdValue));
+                html.Append($"""<path d="M{left} {y}H{right}" stroke="#a6631b" stroke-dasharray="4 3"/>""");
+            }
+
+            if (focusIndex >= 0)
+            {
+                var x = Coordinate(X(focusSequence));
+                html.Append($"""<path d="M{x} {top}V{bottom}" stroke="#754600" stroke-dasharray="5 4" />""");
+            }
+
             var path = new StringBuilder();
             var previousPresent = false;
             for (var point = 0; point < item.Values.Length; point++)
@@ -297,49 +433,153 @@ public sealed class InvestigationHtmlReportService(
                     previousPresent = false;
                     continue;
                 }
-
-                var y = span == 0 ? (top + bottom) / 2d : bottom - (bottom - top) * ((value / scale - min / scale) / span);
                 var x = Coordinate(X(samples[point].Sequence));
-                var position = Coordinate(y);
-                path.Append(previousPresent ? 'L' : 'M').Append(x).Append(' ').Append(position);
+                var y = Coordinate(Y(value));
+                path.Append(previousPresent ? 'L' : 'M').Append(x).Append(' ').Append(y);
                 if (!previousPresent && (point + 1 == item.Values.Length || !item.Values[point + 1].HasValue || boundaries.Contains(samples[point + 1].Sequence)))
-                    html.Append($"""<circle cx="{x}" cy="{position}" r="3" fill="{color}" />""");
-
+                    html.Append($"""<circle cx="{x}" cy="{y}" r="3" fill="{color}" />""");
                 previousPresent = true;
             }
-            var dash = item.RightAxis ? """ stroke-dasharray="6 3" """ : "";
-            html.Append($"""<path d="{path}" fill="none" stroke="{color}" stroke-width="2"{dash}/>""");
-        }
+            html.Append($"""<path d="{path}" fill="none" stroke="{color}" stroke-width="2"/>""");
+            if (focusIndex >= 0 && item.Values[focusIndex] is double focused)
+                html.Append($"""<circle cx="{Coordinate(X(focusSequence))}" cy="{Coordinate(Y(focused))}" r="4" fill="{color}" stroke="white"/>""");
 
-        html.Append("</svg><figcaption>Sample sequence. The vertical dashed marker shows the highlighted sample when it is inside the chart window.<ul>");
-        for (var index = 0; index < series.Count; index++)
-        {
-            var item = series[index];
-            html.Append($"""<li style="color:{_colors[index % _colors.Length]}">""");
-            html.Append(WebUtility.HtmlEncode(item.Label)).Append(item.RightAxis ? " · right axis" : " · left axis");
+            html.Append("</svg><figcaption>");
+            html.Append(WebUtility.HtmlEncode(item.Label)).Append(item.RightAxis ? " · right axis" : " · left axis")
+                .Append(" in saved chart; independent scale in report");
             if (focusIndex >= 0 && item.Values[focusIndex] is double focusValue)
-                html.Append(" · value at marker: ").Append(Number(focusValue));
-            html.Append("</li>");
+                html.Append(" · value at marker: ").Append(Exact(focusValue));
+            if (threshold is double displayedThreshold)
+                html.Append(" · dashed horizontal line: threshold ").Append(Exact(displayedThreshold));
+            html.Append("</figcaption></figure>");
         }
-        html.Append("</ul></figcaption></figure>");
+        Element(html, "p", "Aligned by sample sequence; no resampling or values inserted. Traces break at missing values and recording discontinuities. The shaded span, when present, covers only the observed matching run.");
     }
 
-    private static (double Min, double Max)? AxisRange(IEnumerable<ReportSeries> series)
+    private static void WriteKeySamples(
+        StringBuilder html,
+        ExportedInvestigation investigation,
+        RecordingSampleWindowResponse window,
+        IReadOnlyList<SheetColumn> columns,
+        long focus,
+        InvestigationReportEpisode? episode)
     {
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
-        foreach (var item in series)
+        const int maxRows = 60, maxColumns = 6;
+        var rows = window.Samples;
+        var labels = new SortedDictionary<long, List<string>>();
+        var omitted = false;
+        void Add(long sequence, string label)
         {
-            foreach (var value in item.Values)
+            if (sequence < rows[0].Sequence || sequence > rows[^1].Sequence)
+                return;
+            if (!labels.TryGetValue(sequence, out var existing))
             {
-                if (value is double number)
-                {
-                    min = Math.Min(min, number);
-                    max = Math.Max(max, number);
-                }
+                if (labels.Count >= maxRows) { omitted = true; return; }
+                labels[sequence] = existing = [];
             }
+            if (existing.Count < 8) existing.Add(label);
+            else omitted = true;
         }
-        return double.IsFinite(min) ? (min, max) : null;
+        Add(focus, investigation.Session.BreakpointHit is null ? "Replay position" : "Saved breakpoint hit");
+        if (episode is { } run)
+        {
+            if (run.StartKnown && run.FirstIndex > 0)
+                Add(rows[run.FirstIndex - 1].Sequence, "Before matching run");
+            // Keep supporting channel extrema inside the observed run. They
+            // describe values only, not inferred symptoms or causal relationships.
+            foreach (var column in columns.Where(column => column.ChannelId.HasValue &&
+                column.ChannelId != run.Channel.ChannelId).Take(5))
+            {
+                var minimum = double.PositiveInfinity;
+                var minimumIndex = -1;
+                for (var index = run.FirstIndex; index <= run.LastIndex; index++)
+                    if (rows[index].Channels.TryGetValue(column.ChannelId!.Value, out var value) &&
+                        value is double numeric && double.IsFinite(numeric) && numeric < minimum)
+                    {
+                        minimum = numeric;
+                        minimumIndex = index;
+                    }
+                if (minimumIndex >= 0)
+                    Add(rows[minimumIndex].Sequence, $"Matching-run minimum: {column.Header}");
+            }
+            Add(rows[run.FirstIndex].Sequence, run.StartKnown ? "First matching sample" : "First observed matching sample");
+            Add(rows[run.LastIndex].Sequence, "Last observed matching sample");
+            if (run.ClearIndex is int clear)
+                Add(rows[clear].Sequence, "First non-matching sample");
+            Add(rows[run.ExtremeIndex].Sequence, $"Matching-run extreme: {run.Channel.Name}");
+        }
+        // Priority: hit and matching-run boundaries, then saved source events,
+        // stages, bookmarks, and context boundaries. Output remains in sequence order.
+        if (investigation.Timeline is { } timeline)
+        {
+            var sampleTimes = rows.ToDictionary(row => row.Sequence, row => row.TimestampNanoseconds);
+            string TimelineTime(TimelineEntrySnapshot entry) =>
+                sampleTimes.TryGetValue(entry.SampleSequence, out var timestamp) &&
+                long.TryParse(timestamp, NumberStyles.Integer, CultureInfo.InvariantCulture, out var nanos) &&
+                nanos == entry.TimestampNanoseconds ? "" : $" (source time: {FormatTime(entry.TimestampNanoseconds)})";
+            foreach (var entry in timeline.Events.OrderBy(entry => entry.SampleSequence))
+                Add(entry.SampleSequence, $"Event: {entry.Name}{TimelineTime(entry)}" + (string.IsNullOrWhiteSpace(entry.Description) ? "" : $" — {entry.Description}"));
+            foreach (var entry in timeline.Stages.OrderBy(entry => entry.SampleSequence))
+                Add(entry.SampleSequence, $"Stage: {entry.Name}{TimelineTime(entry)}");
+        }
+        foreach (var bookmark in InvestigationBookmarkMutations.Sort(investigation.Bookmarks!))
+            Add(bookmark.SampleSequence, $"Bookmark: {TextOr(bookmark.Title, $"Sample {bookmark.SampleSequence}")}");
+        foreach (var boundary in window.Discontinuities)
+            Add(boundary.NextSequence, $"Recording discontinuity: {boundary.Classification}");
+        Add(rows[0].Sequence, "Evidence window start");
+        Add(rows[^1].Sequence, "Evidence window end");
+
+        Element(html, "h3", "Key samples and events");
+        var displayed = columns.Where(column => column.ChannelId.HasValue)
+            .OrderByDescending(column => column.ChannelId == episode?.Channel.ChannelId)
+            .Take(maxColumns).ToArray();
+        html.Append("<div class=\"table-scroll\"><table><thead><tr><th>Sequence / time</th><th>Observation</th>");
+        foreach (var column in displayed)
+            Element(html, "th", column.Header);
+        html.Append("</tr></thead><tbody>");
+        foreach (var row in rows)
+        {
+            if (!labels.TryGetValue(row.Sequence, out var observations))
+                continue;
+            html.Append(row.Sequence == focus ? "<tr class=\"focus\">" : "<tr>");
+            Element(html, "td", $"#{row.Sequence} · {FormatSampleTime(row.TimestampNanoseconds)}");
+            Element(html, "td", string.Join(" · ", observations));
+            foreach (var column in displayed)
+            {
+                var id = column.ChannelId!.Value;
+                var value = row.TypedChannels.TryGetValue(id, out var typed) && typed.Value is not null
+                    ? typed.Value is double numeric && double.IsFinite(numeric) ? Exact(numeric) :
+                        Convert.ToString(typed.Value, CultureInfo.InvariantCulture) ?? "Missing"
+                    : row.Channels.TryGetValue(id, out var number) && number is double n && double.IsFinite(n)
+                        ? Exact(n) : "Missing";
+                Element(html, "td", value);
+            }
+            html.Append("</tr>");
+        }
+        html.Append("</tbody></table></div>");
+        if (omitted)
+            Element(html, "p", "Evidence table limited to 60 key samples and 8 observations per sample; additional entries were omitted.");
+        if (columns.Count(column => column.ChannelId.HasValue) > maxColumns)
+            Element(html, "p", "Evidence table limited to six channels; additional selected numeric channels remain available in the charts.");
+        Element(html, "p", "Source event and stage names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included.");
+    }
+
+    private static void WriteSource(StringBuilder html, ExportedInvestigation investigation, long sampleCount)
+    {
+        var recording = investigation.Recording;
+        html.Append("<section><h2>Source and traceability</h2><dl>");
+        void Row(string label, string value) { Element(html, "dt", label); Element(html, "dd", value); }
+        Row("Source file", recording.SourceName);
+        Row("Recording", recording.RecordingName);
+        Row("Samples", sampleCount.ToString("N0", CultureInfo.InvariantCulture));
+        Row("Source bytes", recording.SourceSizeInBytes.ToString("N0", CultureInfo.InvariantCulture));
+        Row("Source content hash", recording.SourceContentHash);
+        Row("Investigation ID", investigation.InvestigationId.ToString());
+        Row("Saved export time", investigation.ExportedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        Row("Recording ID (saved)", recording.RecordingId.ToString());
+        if (recording.TimestampMapping is { } mapping)
+            Row("Timestamp mapping", $"Column {mapping.ColumnIndex} · {mapping.Format}");
+        html.Append("</dl></section>");
     }
 
     private static void WriteLabel(StringBuilder html, int x, int y, string anchor, string value)
@@ -352,10 +592,11 @@ public sealed class InvestigationHtmlReportService(
         html.Append('<').Append(tag).Append('>').Append(WebUtility.HtmlEncode(value)).Append("</").Append(tag).Append('>');
 
     private static string TextOr(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value;
+    private static string Exact(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     private static string Number(double value) => value.ToString("G5", CultureInfo.InvariantCulture);
     private static string Coordinate(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private sealed record ReportSeries(string Label, double?[] Values, bool RightAxis);
+    private sealed record ReportSeries(Guid ChannelId, string Label, double?[] Values, bool RightAxis);
 }
 
 public sealed record InvestigationHtmlReportFile(byte[] Content, string FileName);

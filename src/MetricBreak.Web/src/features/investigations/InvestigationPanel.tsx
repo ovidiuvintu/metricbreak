@@ -616,7 +616,7 @@ export function InvestigationPanel({
 
             <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
                 Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
-                HTML report downloads the evidence, charts, and notes; JSON downloads the saved investigation document.
+                HTML report downloads printable engineering evidence, charts, and notes (open it in your browser to print or save as PDF); JSON downloads the saved investigation document.
                 Save without a project, or choose a project when this investigation should live with that project's recordings.
             </Alert>
 

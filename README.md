@@ -191,10 +191,12 @@ A project is optional. An investigation saves the context needed to resume your 
 | Export | What it provides |
 | --- | --- |
 | Excel | One worksheet per bookmark, with sample/time, notes, channel values, matching chart selections and saved evidence window; falls back to a short context window if needed |
-| HTML report | Standalone offline report of the hit or replay position, saved rule and chart context, with notes |
+| HTML report | Printable, standalone engineering investigation report: saved hit or replay position, rule, matching interval when supported by continuous evidence, aligned channel charts, key samples and source events, bookmarks, notes and source traceability |
 | JSON | Selected saved investigation revision in a versioned document |
 
-Exports are evidence documents, not a self-contained portable investigation package that bundles and restores the original recording. For Excel and JSON, follow the save/export choices when there are unsaved edits; the HTML report saves changes before export. Keep the source data and workspace backup in addition to exports.
+Exports are evidence documents, not a self-contained portable investigation package that bundles and restores the original recording. For all three formats, choose which saved investigation revision to export when there are unsaved edits. Keep the source data and workspace backup in addition to exports.
+
+Open a downloaded HTML report in your browser and choose **Print → Save as PDF** for a shareable document. It is offline and requires no MetricBreak installation to read. The report uses sample sequence and the saved evidence window, or a bounded context around the primary hit when no window is saved. Numeric charts use independent vertical scales with the same horizontal sequence coordinate; they stop across missing values and recording discontinuities. For a simple numeric inequality breakpoint, the matching-run duration is measured only when both the start and the first non-matching sample are established within continuous evidence. For clipped windows, gaps, missing readings, complex/stateful rules or unsupported conditions, the report does not invent a duration. Key sample rows are bounded and any omitted entries are indicated. Anomaly findings can be included via saved bookmarks and promoted breakpoints; the report does not rerun anomaly scans or infer root cause.
 
 See [Bookmark evidence workflow](docs/bookmark-evidence-workflow.md) and [example investigation](docs/MetricBreak-Example-Investigation.md).
 
