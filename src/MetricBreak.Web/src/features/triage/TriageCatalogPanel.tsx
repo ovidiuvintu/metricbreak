@@ -34,6 +34,7 @@ import {
 import {
   createDefaultTriageRules,
   createMissingChannelRule,
+  createRuleDraft,
   rulesFromDrafts,
   type TriageRuleDraft,
 } from "./triageRules";
@@ -599,7 +600,7 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
               {`${dataQuality.missingRows.toLocaleString()} missing-row gaps · ${dataQuality.duplicateRows.toLocaleString()} duplicate timestamp groups · ${dataQuality.missingValues.toLocaleString()} missing channel values · ${dataQuality.invalidFiles.toLocaleString()} file${dataQuality.invalidFiles === 1 ? "" : "s"} with import issues`}
             </Typography>
             {dataQuality.missingChannels.length > 0 && (
-              <Typography variant="caption" display="block">
+              <Typography variant="caption" sx={{ display: "block" }}>
                 {`Channels with missing values: ${dataQuality.missingChannels.join(", ")}`}
               </Typography>
             )}

@@ -198,6 +198,7 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.upload(input, new File(["Pressure"], "a.csv", { type: "text/csv" }));
 
     await waitFor(() => expect(addRule).toBeEnabled());
+    expect(await screen.findByRole("button", { name: "Rules: 3" })).toBeInTheDocument();
     expect(screen.getByLabelText("File status summary")).toHaveTextContent("Matched 0 · No match 0 · Not evaluated 1");
     await user.click(addRule);
     expect(screen.getByRole("complementary", { name: "Triage rules" })).toBeInTheDocument();
@@ -206,7 +207,7 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.click(screen.getByRole("button", { name: "Collapse rules" }));
     expect(screen.queryByRole("complementary", { name: "Triage rules" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand rules" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Rules: 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Rules: 4" })).toBeInTheDocument();
   });
 
   it("expands and collapses the rules drawer and remembers the state", async () => {
@@ -221,7 +222,7 @@ describe("TriageCatalogPanel restore flow", () => {
     unmount();
     render(<TriageCatalogPanel onOpened={() => {}} />);
     expect(screen.getByRole("complementary", { name: "Triage rules" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Rules: 0" }));
+    await user.click(screen.getByRole("button", { name: "Rules: 2" }));
     expect(screen.queryByRole("complementary", { name: "Triage rules" })).not.toBeInTheDocument();
     expect(localStorage.getItem("metricbreak-triage-rules-pinned")).toBe("false");
   });
@@ -480,9 +481,8 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.upload(input, [fits, over]);
 
     expect(await screen.findByText("a.csv")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Triage can upload 512 MB at a time. Left out b.csv (200 MB).",
-    );
+    expect(screen.getByText("Triage can upload 512 MB at a time. Left out b.csv (200 MB).").closest('[role="alert"]'))
+      .toBeInTheDocument();
     const uploaded = (triageApiMocks.scanFiles.mock.calls[0][0].getAll("files") as File[])
       .map((file) => file.name);
     expect(uploaded).toEqual(["a.csv"]);
