@@ -18,7 +18,7 @@ interface InvestigationBookmarksListProps {
 }
 
 export function InvestigationBookmarksList({
-  bookmarks, loading, disabled, saved, timestampOrigin, currentSequence, onSeek, onEdit, onDelete,
+  bookmarks, loading, disabled, timestampOrigin, currentSequence, onSeek, onEdit, onDelete,
 }: InvestigationBookmarksListProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const ordered = [...bookmarks].sort((left, right) =>
