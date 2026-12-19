@@ -147,6 +147,31 @@ internal static class ProjectEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status404NotFound);
 
+        app.MapPost("/api/projects/{projectId:guid}/delete",
+            (Guid projectId, DeleteProjectRequest request, ProjectWorkspaceStore store,
+                ProjectLocationSettings settings) =>
+            WithProjectStorageErrors(() =>
+            {
+                if (request.Confirmation != "DELETE")
+                    return Results.BadRequest(new { ErrorCode = "ConfirmationRequired", Error = "Type DELETE to confirm permanent project deletion." });
+
+                if (!store.TryDeleteProject(projectId, request.RootPath, settings.Get().Folder, out var result, out var error))
+                {
+                    var failure = error ?? new ProjectStoreError("ProjectDeleteFailed", "Unable to delete the project.");
+                    return failure.Code is "ProjectNotOpen" or "ProjectNotFound"
+                        ? Results.NotFound(ToErrorBody(failure))
+                        : Results.Conflict(ToErrorBody(failure));
+                }
+
+                return Results.Ok(result);
+            }, app.Logger, "Unable to delete the project safely. Check its files and permissions before retrying."))
+            .WithName("DeleteProject")
+            .WithTags(_projectTag)
+            .Produces<ProjectDeletionResult>()
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
         app.MapGet(
             "/api/projects/{projectId:guid}/investigations",
             (

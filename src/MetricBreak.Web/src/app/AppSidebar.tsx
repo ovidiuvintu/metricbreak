@@ -50,6 +50,7 @@ const projectNavigation = [
 
 const generalNavigation = [
   { id: "dashboard", label: "Dashboard", icon: DashboardOutlinedIcon },
+  { id: "projects", label: "Projects", icon: FolderOpenOutlinedIcon },
   { id: "settings", label: "Settings", icon: SettingsOutlinedIcon },
 ] as const;
 

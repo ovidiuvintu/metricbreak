@@ -282,6 +282,131 @@ public sealed class ProjectWorkspaceStore
         Directory.Delete(directory);
     }
 
+    // Delete only the project-owned storage. Files alongside .metricbreak may be
+    // original customer data, even when the project was created in that folder.
+    // The HTTP endpoint holds exclusive workspace access during this operation.
+    internal bool TryDeleteProject(
+        Guid projectId,
+        string? expectedRootPath,
+        string projectsFolder,
+        out ProjectDeletionResult? result,
+        out ProjectStoreError? error)
+    {
+        result = null;
+        error = null;
+        if (!_projectRoots.TryGetValue(projectId, out var root))
+        {
+            error = new("ProjectNotOpen", "Open the project before deleting it.");
+            return false;
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!string.Equals(root, expectedRootPath, comparison))
+        {
+            error = new("ProjectChanged", "The project location changed. Refresh the project list and try again.");
+            return false;
+        }
+
+        var fullRoot = Path.GetFullPath(root);
+        var storage = GetProjectDirectory(fullRoot);
+        if (string.Equals(fullRoot, Path.GetPathRoot(fullRoot), comparison) ||
+            ContainsPath(fullRoot, _workspaceStatePath) ||
+            ContainsPath(fullRoot, _knownProjectRootsPath) ||
+            ContainsPath(fullRoot, Path.GetFullPath(projectsFolder)))
+        {
+            error = new("UnsafeProjectPath", "The project folder contains workspace state or is a protected folder.");
+            return false;
+        }
+
+        ManagedWorkspaceFiles.EnsureLocalDirectories(storage);
+        if (!TryLoadManifest(fullRoot, out var manifest, out error) || manifest is null)
+            return false;
+        if (manifest.ProjectId != projectId)
+        {
+            error = new("ProjectChanged", "The project manifest no longer matches this project. Refresh and try again.");
+            return false;
+        }
+
+        var known = LoadKnownProjectRoots();
+        if (known.Concat(_projectRoots.Values).Any(path =>
+            ContainsPath(storage, Path.GetFullPath(path))))
+        {
+            error = new("UnsafeProjectPath", "The project storage contains another known project.");
+            return false;
+        }
+
+        // Reject links before touching any files, including the manifest itself.
+        EnsureDeletionTreeHasNoLinks(storage);
+
+        var clearLast = false;
+        if (File.Exists(_workspaceStatePath))
+        {
+            var last = JsonSerializer.Deserialize<WorkspaceState>(
+                File.ReadAllText(_workspaceStatePath), _jsonOptions);
+            clearLast = last is not null &&
+                string.Equals(Path.GetFullPath(last.LastProjectRootPath), fullRoot, comparison);
+        }
+
+        // Rename first so no partially deleted project is visible as a valid
+        // project. If metadata cannot be updated, restore the directory before
+        // any file is permanently removed.
+        var staged = Path.Combine(fullRoot, $".metricbreak-deleting-{Guid.NewGuid():N}");
+        Directory.Move(storage, staged);
+        try
+        {
+            if (clearLast)
+                ManagedWorkspaceFiles.Delete(_workspaceStatePath);
+
+            lock (_knownProjectRootsGate)
+            {
+                var remaining = known.Where(path =>
+                    !string.Equals(Path.GetFullPath(path), fullRoot, comparison)).ToArray();
+                AtomicJsonFile.Write(_knownProjectRootsPath,
+                    JsonSerializer.Serialize(new KnownProjectRoots(remaining), _jsonOptions));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Directory.Move(staged, storage);
+            if (clearLast)
+                PersistLastOpenedProject(fullRoot);
+            throw;
+        }
+
+        _projectRoots.TryRemove(projectId, out _);
+        string? cleanupWarning = null;
+        try
+        {
+            DeleteDirectoryTree(staged);
+            // Only remove an empty project folder; never remove original
+            // recordings, exports, or other user files at the project root.
+            if (!Directory.EnumerateFileSystemEntries(fullRoot).Any())
+                Directory.Delete(fullRoot);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            cleanupWarning = $"Project removed from MetricBreak, but cleanup was incomplete. Review {staged} and {fullRoot} before deleting any remaining files.";
+        }
+
+        result = new(Directory.Exists(fullRoot), cleanupWarning);
+        return true;
+    }
+
+    private static void EnsureDeletionTreeHasNoLinks(string directory)
+    {
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Project storage contains a symbolic link or junction. Deletion was refused.");
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Project storage contains a symbolic link or junction. Deletion was refused.");
+            if ((attributes & FileAttributes.Directory) != 0)
+                EnsureDeletionTreeHasNoLinks(entry);
+        }
+    }
+
     public bool TryCloseProject(
         Guid projectId,
         out ProjectStoreError? error)
