@@ -93,8 +93,10 @@ test("retains one recording chart and disposes previews and replaced recordings"
   await page.getByRole("button", { name: "Investigations", exact: true }).click();
   const project = page.getByRole("region", { name: "Chart lifecycle project", exact: true });
   for (let cycle = 0; cycle < 3; cycle++) {
-    await project.getByRole("button", { name: "Charts", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "All selected channels", exact: true })).toBeVisible();
+    const charts = project.getByRole("button", { name: "Charts", exact: true });
+    if (await charts.getAttribute("aria-expanded") === "false") await charts.click();
+    await project.getByRole("button", { name: /^Pressure/ }).click();
+    await expect(page.getByRole("heading", { name: "Pressure", exact: true })).toBeVisible();
     await expect.poll(async () => (await chartState(page)).ids.length).toBe(2);
     await chartState(page, true);
     await project.getByRole("button", { name: "Source", exact: true }).click();
