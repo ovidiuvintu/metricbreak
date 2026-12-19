@@ -6,7 +6,7 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.1 — active development / beta candidate.** The core CSV investigation workflow, calculated channels, anomaly discovery, rule-based triage, evidence exports, and Windows/Docker launch workflows are implemented. Final release validation is not yet established. See [Beta limits and release validation](#beta-limits-and-release-validation) before distributing a build. Back up important recordings and investigations.
+> **Version: 0.1.0-beta.2 — active development / beta candidate.** The core CSV investigation workflow, calculated channels, anomaly discovery, rule-based triage, evidence exports, and Windows/Docker launch workflows are implemented. Final release validation is not yet established. See [Beta limits and release validation](#beta-limits-and-release-validation) before distributing a build. Back up important recordings and investigations.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing is one demonstration domain; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
