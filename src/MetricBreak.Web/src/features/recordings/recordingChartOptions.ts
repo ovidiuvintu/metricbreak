@@ -751,7 +751,7 @@ export function buildRecordingChartOption({
     left: hasRightAxis ? 12 : 16,
     right: hasRightAxis ? 16 : 12,
     top: 42,
-    bottom: 40,
+    bottom: 30,
     containLabel: true,
   };
   const baseXAxis = {

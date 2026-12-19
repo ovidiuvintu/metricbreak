@@ -79,7 +79,8 @@ export function StateTransitionTimeline({
       role="list"
       aria-label="Boolean and categorical state timeline"
       sx={{
-        flex: "0 0 144px",
+        flex: "0 0 auto",
+        maxHeight: 144,
         minHeight: 0,
         overflowY: "auto",
         borderTop: 1,
