@@ -12,10 +12,11 @@ namespace MetricBreak.Domain.Replay;
 public sealed class ReplaySession
 {
     private readonly ITelemetryReader _reader;
+    private readonly Lazy<RecordingContinuity> _continuity;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IBreakpoint, StatefulBreakpointEvaluator.CompiledHits> _compiled = new();
 
     private StatefulBreakpointEvaluator.CompiledHits Compile(IBreakpoint breakpoint) =>
-        _compiled.GetValue(breakpoint, rule => StatefulBreakpointEvaluator.Compile(rule, SampleCount, _readSample));
+        _compiled.GetValue(breakpoint, rule => StatefulBreakpointEvaluator.Compile(rule, SampleCount, _readSample, _continuity.Value));
 
     private BreakpointHit? EvaluateHit(
         IBreakpoint breakpoint, SamplePosition position, TelemetrySample sample,
@@ -108,6 +109,7 @@ public sealed class ReplaySession
 
         _reader = reader;
         _readSample = sequence => _reader.Read(sequence);
+        _continuity = new Lazy<RecordingContinuity>(() => RecordingContinuity.Analyze(_reader));
 
         _cursor = new ReplayCursor(
             recording.Id,

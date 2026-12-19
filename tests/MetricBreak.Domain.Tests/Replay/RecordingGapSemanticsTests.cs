@@ -28,7 +28,7 @@ public sealed class RecordingGapSemanticsTests
     [Theory]
     [InlineData(StatefulConditionKind.None)]
     [InlineData(StatefulConditionKind.Flatline)]
-    public void CharacterizesExistingElapsedWindowConcernInBothDirections(StatefulConditionKind kind)
+    public void StatefulHoldDoesNotQualifyAcrossRecordingGap(StatefulConditionKind kind)
     {
         var session = Session(i => i is 14 or 15 or 16 ? 10 : 0);
         var options = new StatefulBreakpointOptions(kind, MinHoldSamples: 2, MinHoldSeconds: 5,
@@ -36,10 +36,9 @@ public sealed class RecordingGapSemanticsTests
         var rule = new ConditionalBreakpoint(Guid.NewGuid(), Channel, ComparisonOperator.GreaterThan, 5, stateful: options);
         var breakpoints = new BreakpointCollection();
         breakpoints.Add(rule);
-        // Characterization, not evidence that the condition held during the unobserved interval.
-        Assert.Equal(15, session.RunToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Null(session.RunToBreakpoints(breakpoints));
         session.Seek(17);
-        Assert.Equal(15, session.RunBackwardToBreakpoints(breakpoints)?.Position.SequenceNumber);
+        Assert.Null(session.RunBackwardToBreakpoints(breakpoints));
     }
 
     private static ReplaySession Session(Func<int, double> value)

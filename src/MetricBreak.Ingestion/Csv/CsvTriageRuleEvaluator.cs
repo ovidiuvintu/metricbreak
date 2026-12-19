@@ -636,7 +636,7 @@ public static class CsvTriageRuleEvaluator
         var reader = imported.Reader;
         if (StatefulBreakpointEvaluator.IsStateful(breakpoint))
         {
-            var hits = StatefulBreakpointEvaluator.Compile(breakpoint, reader.SampleCount, reader.Read, cancellationToken).HitSampleIndices;
+            var hits = StatefulBreakpointEvaluator.Compile(breakpoint, reader.SampleCount, reader.Read, imported.Continuity, cancellationToken).HitSampleIndices;
             return hits.Length == 0
                 ? new HitCount(0, null, null)
                 : new HitCount(hits.Length, hits[0], reader.Read(hits[0]).Timestamp.UnixNanoseconds);
