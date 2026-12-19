@@ -33,15 +33,16 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
   const boundaries = new Set((data.discontinuities ?? []).map((gap) => gap.nextSequence));
   const unitGroups = [...new Set(numeric.map((channel) => channel.unit?.trim() || channel.name))];
   const multiAxis = channelId === null && unitGroups.length > 1;
+  const axisGutter = 64;
   const axisFor = (channel: (typeof numeric)[number]) => unitGroups.indexOf(channel.unit?.trim() || channel.name);
   const yAxis = multiAxis
     ? unitGroups.map((unit, index) => ({
       type: "value" as const,
       name: unit,
       nameLocation: "middle" as const,
-      nameGap: 42,
+       nameGap: 36,
       position: index % 2 === 0 ? "left" as const : "right" as const,
-      offset: Math.floor(index / 2) * 48,
+       offset: Math.floor(index / 2) * axisGutter,
       scale: true,
       axisLabel: { color: colors.get(numeric.find((channel) => (channel.unit?.trim() || channel.name) === unit)?.channelId ?? "") },
       axisLine: { show: true, lineStyle: { color: colors.get(numeric.find((channel) => (channel.unit?.trim() || channel.name) === unit)?.channelId ?? "") } },
@@ -65,7 +66,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
         pageTextStyle: { color: theme.palette.text.primary },
         pageIconColor: theme.palette.text.secondary,
       },
-       grid: { left: multiAxis ? 70 + Math.ceil(unitGroups.length / 2) * 48 : 70, right: multiAxis ? 30 + Math.floor(unitGroups.length / 2) * 48 : 30, top: 50, bottom: 100 },
+       grid: { left: multiAxis ? 70 + Math.ceil(unitGroups.length / 2) * axisGutter : 70, right: multiAxis ? 30 + Math.floor(unitGroups.length / 2) * axisGutter : 30, top: 50, bottom: 100 },
       xAxis: {
         type: "value", show: true, name: "Sequence", nameLocation: "middle", nameGap: 32,
         min: 0, max: Math.max(0, data.totalSamples - 1),
