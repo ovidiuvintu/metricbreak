@@ -217,6 +217,9 @@ describe("investigation explorer", () => {
   });
 
   it("opens inactive investigation breakpoints without exposing another investigation's editor", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [
+      { channelId: "flow", name: "Flow", unit: null, valueType: "Numeric", values: [1] },
+    ] });
     const user = userEvent.setup();
     const { onOpenBreakpoints } = renderExplorer({ activeInvestigationId: "other", activeProjectId: "p", sessionId: "session" });
     const project = await screen.findByRole("region", { name: "Pump tests" });
@@ -224,6 +227,8 @@ describe("investigation explorer", () => {
     await user.click(within(project).getByRole("button", { name: "Breakpoints" }));
     expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveAttribute("aria-current", "true");
     await user.click(within(project).getByRole("button", { name: "Charts" }));
+    expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveAttribute("aria-current", "true");
+    await user.click(await within(project).findByRole("button", { name: "Flow" }));
     expect(within(project).getByRole("button", { name: "Breakpoints" })).not.toHaveAttribute("aria-current");
     expect(within(project).getByRole("button", { name: "Breakpoints" })).toHaveStyle({ borderLeftWidth: "0px" });
     expect(within(project).getByRole("button", { name: "Charts" })).toHaveAttribute("aria-current", "true");
@@ -386,7 +391,7 @@ describe("investigation explorer", () => {
     expect(screen.getByText("Editor mode: analysis")).toBeVisible();
   });
 
-  it("selects combined charts in the owning investigation's preview", async () => {
+  it("selects a channel chart in the owning investigation's preview", async () => {
     vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [
       { channelId: "flow", name: "Flow", unit: null, valueType: "Numeric", values: [1] },
     ] });
@@ -395,7 +400,9 @@ describe("investigation explorer", () => {
     const project = await screen.findByRole("region", { name: "Pump tests" });
     await user.click(within(project).getByRole("button", { name: "Expand investigation" }));
     await user.click(within(project).getByRole("button", { name: "Charts" }));
-    expect(await screen.findByText("Chart: All selected channels")).toBeVisible();
+    expect(screen.queryByText(/^Chart:/)).not.toBeInTheDocument();
+    await user.click(await within(project).findByRole("button", { name: "Flow" }));
+    expect(await screen.findByText("Chart: Flow")).toBeVisible();
     expect(screen.queryByText(/^Read-only chart ·/)).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Investigation - Pressure draft");
     expect(screen.queryByText("Unsaved changes · Pressure draft")).not.toBeInTheDocument();

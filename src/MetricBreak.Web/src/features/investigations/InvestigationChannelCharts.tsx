@@ -61,9 +61,6 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
   return <Stack sx={{ pl: 2 }}>
     <Button disabled={disabled} aria-expanded={expanded} aria-current={selected ? "true" : undefined} onClick={() => {
       setExpanded((value) => !value);
-      const chart = { url, channelId: null, channelName: null };
-      setLocalChartSelection(chart);
-      onSelect(chart);
     }}
       startIcon={expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{
@@ -79,17 +76,6 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
     <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>
       {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
         !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
-          <Button disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => {
-              const chart = { url, channelId: null, channelName: null };
-              setLocalChartSelection(chart);
-              onSelect(chart);
-            }}
-            aria-current={currentChartSelection?.channelId === null ? "true" : undefined}
-            sx={{
-              justifyContent: "start", textTransform: "none", borderRadius: 0,
-              borderBottom: currentChartSelection?.channelId === null ? 2 : 0, borderColor: chartUnderlineColor,
-              fontWeight: currentChartSelection?.channelId === null ? 600 : 400,
-            }}>All selected channels</Button>
           {overview.channels.map((channel) => {
             const isSelected = currentChartSelection?.channelId === channel.channelId;
             return <Button key={channel.channelId} disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => {

@@ -23,21 +23,18 @@ const overview = {
 beforeEach(() => vi.resetAllMocks());
 
 describe("investigation channel previews", () => {
-  it("lists one chart per selected channel and one combined chart", async () => {
+  it("lists one chart per selected channel without a combined chart", async () => {
     vi.mocked(apiRequest).mockResolvedValue(overview);
     const onSelect = vi.fn();
     render(<InvestigationChannelCharts sessionId="session" selectedChannelIds={["pressure", "mode"]} disabled={false} onSelect={onSelect} />);
     await userEvent.click(screen.getByRole("button", { name: "Charts" }));
-    expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
+    expect(onSelect).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Mode" })).toBeVisible();
-    for (const name of ["All selected channels", "Pressure (bar)", "Mode"]) {
+    expect(screen.queryByRole("button", { name: "All selected channels" })).not.toBeInTheDocument();
+    for (const name of ["Pressure (bar)", "Mode"]) {
       expect(within(screen.getByRole("button", { name })).getByTestId("ShowChartIcon")).toHaveAttribute("aria-hidden", "true");
     }
-    await userEvent.click(screen.getByRole("button", { name: "All selected channels" }));
-    expect(screen.getByRole("button", { name: "All selected channels" })).toHaveAttribute("aria-current", "true");
-    expect(screen.getByRole("button", { name: "All selected channels" })).toHaveStyle({ borderBottomWidth: "2px" });
-    expect(onSelect).toHaveBeenCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: null, channelName: null });
     await userEvent.click(screen.getByRole("button", { name: "Pressure (bar)" }));
     expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: "pressure", channelName: "Pressure" });
   });
@@ -48,13 +45,10 @@ describe("investigation channel previews", () => {
     render(<ThemeProvider theme={theme}><InvestigationChannelCharts sessionId="session" disabled={false} onSelect={vi.fn()} /></ThemeProvider>);
 
     await userEvent.click(screen.getByRole("button", { name: "Charts" }));
-    const combined = await screen.findByRole("button", { name: "All selected channels" });
-    expect(combined).toHaveStyle({ borderBottomColor: "#38BDF8", borderBottomWidth: "2px" });
 
     const channel = screen.getByRole("button", { name: "Pressure (bar)" });
     await userEvent.click(channel);
     expect(channel).toHaveStyle({ borderBottomColor: "#38BDF8", borderBottomWidth: "2px" });
-    expect(combined).toHaveStyle({ borderBottomWidth: "0px" });
   });
 
   it("ignores a late response from a previous investigation and shows errors", async () => {
