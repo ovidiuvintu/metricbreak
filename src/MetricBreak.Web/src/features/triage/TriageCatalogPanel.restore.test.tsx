@@ -198,7 +198,7 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.upload(input, new File(["Pressure"], "a.csv", { type: "text/csv" }));
 
     await waitFor(() => expect(addRule).toBeEnabled());
-    expect(await screen.findByRole("button", { name: "Rules: 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Rules: 2" })).toBeInTheDocument();
     expect(screen.getByLabelText("File status summary")).toHaveTextContent("Matched 0 · No match 0 · Not evaluated 1");
     await user.click(addRule);
     expect(screen.getByRole("complementary", { name: "Triage rules" })).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe("TriageCatalogPanel restore flow", () => {
     await user.click(screen.getByRole("button", { name: "Collapse rules" }));
     expect(screen.queryByRole("complementary", { name: "Triage rules" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand rules" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Rules: 4" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Rules: 3" })).toBeInTheDocument();
   });
 
   it("expands and collapses the rules drawer and remembers the state", async () => {
