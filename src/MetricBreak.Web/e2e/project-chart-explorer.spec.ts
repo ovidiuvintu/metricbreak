@@ -365,11 +365,50 @@ test("uses the active project for the sample", async ({ page }) => {
   await expect(page.getByText(/Breakpoint hit at sample 92/)).toBeVisible();
   await page.getByRole("button", { name: "Step backward", exact: true }).click();
   await expect(page.getByText("Current sample: 91")).toBeVisible();
+  const hitPanel = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Dismiss breakpoint hit", exact: true }) });
+  await expect(hitPanel).toContainText("Last breakpoint hit at sample 92");
+
+  // Seeking to the first stage preserves the hit. There is ample recorded
+  // time before the next match to verify the compact playback indicator.
+  await page.getByRole("tab", { name: "Timeline", exact: true }).click();
+  await page.getByRole("tab", { name: "Stages (4)", exact: true }).click();
+  await page.getByRole("button", { name: /^Steady pumping/ }).click();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await expect(hitPanel).toContainText("Last breakpoint hit at sample 92");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect(hitPanel).toContainText("Last breakpoint hit at sample 92");
+  await expect(page.getByRole("button", { name: "Bookmark hit", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "What changed before this hit?", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Go to hit", exact: true }).click();
+  await expect(page.getByText("Current sample: 92")).toBeVisible();
+  await page.getByRole("button", { name: "Step backward", exact: true }).click();
+  await expect(page.getByText("Current sample: 91")).toBeVisible();
   await page.getByRole("button", { name: "Bookmark hit", exact: true }).click();
   await expect(page.getByText("Save the investigation", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Investigations", exact: true }).click();
   await expect(page.getByRole("region", { name: "Existing sample destination", exact: true }).getByRole("listitem")).toHaveCount(1);
   expect(projectCreations).toBe(0);
+
+  // Replacing the recording clears the previous recording's hit context.
+  await page.getByRole("button", { name: "Recordings", exact: true }).click();
+  await expect(hitPanel).toContainText("Last breakpoint hit at sample 92");
+  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  const discard = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
+  await discard.getByRole("button", { name: "Discard and continue", exact: true }).click();
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  const timestamp = wizard.getByRole("combobox", { name: "Timestamp column", exact: true });
+  const pressure = wizard.getByRole("checkbox", { name: "Pressure", exact: true });
+  await expect(timestamp.or(pressure)).toBeVisible();
+  if (await timestamp.isVisible()) await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await pressure.check();
+  await wizard.getByRole("button", { name: "Configure breakpoints", exact: true }).click();
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await wizard.getByRole("button", { name: /^Debug/ }).click();
+  await expect(page.getByText("20 samples")).toBeVisible();
+  await expect(hitPanel).toHaveCount(0);
 });
 
 test("reports sample project creation failure and allows retry", async ({ page }) => {
