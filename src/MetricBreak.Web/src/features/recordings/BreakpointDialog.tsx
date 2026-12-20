@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
-  Box,
   Button,
   Dialog,
   DialogActions,
@@ -16,6 +15,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { BreakpointChannelOptionLabel } from "./BreakpointChannelOptionLabel";
 import { useTheme } from "@mui/material/styles";
 
 import { getSeriesColor } from "../../theme/chartTheme";
@@ -53,6 +53,8 @@ export interface BreakpointDialogDraft {
 interface BreakpointDialogProps {
   open: boolean;
   channels: ChannelMetadata[];
+  /** Chart selection is display-only; every imported channel stays eligible. */
+  plottedChannelIds?: readonly string[];
   /** Recording minimum and maximum for each numeric channel. */
   channelExtents?: Record<string, ChannelExtent>;
   /** Chart series colors keyed by channel id. Missing channels use the palette by index. */
@@ -82,46 +84,6 @@ function uniqueMarkerNames(entries: readonly TimelineEntry[]): string[] {
   return names;
 }
 
-function ChannelOptionLabel({
-  name,
-  color,
-  range,
-}: {
-  name: string;
-  color: string;
-  range?: string | null;
-}) {
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, width: "100%" }}>
-      <Box
-        aria-hidden
-        sx={{
-          width: 8,
-          height: 8,
-          borderRadius: "50%",
-          flexShrink: 0,
-          bgcolor: color,
-        }}
-      />
-      <Box component="span" sx={{ minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
-        {name}
-      </Box>
-      {range && (
-        <Box
-          component="span"
-          sx={{
-            flexShrink: 0,
-            color: "text.secondary",
-            fontSize: "0.75rem",
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          {range}
-        </Box>
-      )}
-    </Box>
-  );
-}
 
 const operators: {
   value: ComparisonOperator;
@@ -141,6 +103,7 @@ const operators: {
 export function BreakpointDialog({
   open,
   channels,
+  plottedChannelIds,
   channelExtents = {},
   seriesColors = {},
   busy,
@@ -322,6 +285,11 @@ export function BreakpointDialog({
               <MenuItem value="timeline">Event or stage</MenuItem>
             </Select>
           </FormControl>}
+          {(kind === "comparison" || kind === "missing") && (
+            <Typography variant="caption" color="text.secondary">
+              All imported channels are available, even when not displayed on the chart.
+            </Typography>
+          )}
           {kind === "timeline" ? (
             <>
               <FormControl fullWidth size="small">
@@ -382,9 +350,10 @@ export function BreakpointDialog({
                   <MenuItem value="recording">Recording time gap</MenuItem>
                   {channels.map((channel) => (
                     <MenuItem key={channel.channelId} value={channel.channelId}>
-                      <ChannelOptionLabel
+                      <BreakpointChannelOptionLabel
                         name={`${channel.name} empty`}
                         color={seriesColorById[channel.channelId]}
+                        hidden={plottedChannelIds !== undefined && !plottedChannelIds.includes(channel.channelId)}
                         range={formatChannelExtent(channelExtents[channel.channelId])}
                       />
                     </MenuItem>
@@ -418,9 +387,10 @@ export function BreakpointDialog({
                 const channel = channels.find((item) => item.channelId === selected);
                 if (!channel) return "";
                 return (
-                  <ChannelOptionLabel
+                  <BreakpointChannelOptionLabel
                     name={channel.name}
                     color={seriesColorById[channel.channelId]}
+                    hidden={plottedChannelIds !== undefined && !plottedChannelIds.includes(channel.channelId)}
                     range={formatChannelExtent(channelExtents[channel.channelId])}
                   />
                 );
@@ -432,9 +402,10 @@ export function BreakpointDialog({
                   value={channel.channelId}
                   sx={{ width: "100%" }}
                 >
-                  <ChannelOptionLabel
+                  <BreakpointChannelOptionLabel
                     name={channel.name}
                     color={seriesColorById[channel.channelId]}
+                    hidden={plottedChannelIds !== undefined && !plottedChannelIds.includes(channel.channelId)}
                     range={formatChannelExtent(channelExtents[channel.channelId])}
                   />
                 </MenuItem>

@@ -121,9 +121,7 @@ export function ChannelSelectionPanel({
             variant="caption"
             sx={{ color: "text.primary", fontWeight: 600, fontSize: "0.75rem" }}
           >
-            {showAxisControls
-              ? `${selectedChannelIds.length} of ${channels.length} on chart`
-              : `${selectedChannelIds.length} of ${channels.length} selected`}
+            {`${selectedChannelIds.length} of ${channels.length} on chart`}
           </Typography>
 
           {showAxisControls ? (

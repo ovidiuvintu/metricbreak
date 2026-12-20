@@ -122,6 +122,105 @@ test("saves breakpoints, bookmarks, notes, replay position and selected channels
   await expect(page.getByText("Bookmarks (1)", { exact: true })).toBeVisible();
 });
 
+test("hidden breakpoint channels stay hidden in both directions and in saved investigations", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await wizard.getByRole("checkbox", { name: "Pressure", exact: true }).check();
+  await expect(wizard.getByRole("checkbox", { name: "Rate", exact: true })).not.toBeChecked();
+  await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
+  await wizard.getByRole("button", { name: "Add", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Add Breakpoint" });
+  await editor.getByRole("combobox").nth(1).click();
+  await page.getByRole("option", { name: /Rate.*Not on chart/ }).click();
+  await editor.getByRole("spinbutton", { name: "Threshold" }).fill("14");
+  await editor.getByRole("button", { name: "Create Breakpoint" }).click();
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await wizard.getByRole("button", { name: /^Debug/ }).click();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+
+  const hit = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Dismiss breakpoint hit", exact: true }) });
+  const channels = page.getByRole("tabpanel", { name: "Channels", exact: true });
+  const rate = channels.getByRole("checkbox", { name: "Rate", exact: true });
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  await expect(hit).toContainText("Breakpoint hit at sample 10");
+  await expect(hit).toContainText("Rate is not on chart.");
+  await page.getByRole("tab", { name: "Channels", exact: true }).click();
+  await expect(rate).not.toBeChecked();
+  await expect(channels.getByRole("checkbox", { name: "Pressure", exact: true })).toBeChecked();
+
+  await hit.getByRole("button", { name: "Show channel", exact: true }).click();
+  await expect(rate).toBeChecked();
+  await expect(hit.getByRole("button", { name: "Show channel", exact: true })).toHaveCount(0);
+  await rate.uncheck();
+  await expect(hit.getByRole("button", { name: "Show channel", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  await expect(hit).toContainText("Breakpoint hit at sample 11");
+  await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
+  await expect(page.getByRole("switch", { name: "Toggle Rate > 14", exact: true })).toBeChecked();
+  await page.getByRole("button", { name: "Previous hit for Rate > 14", exact: true }).click();
+  await expect(hit).toContainText("Breakpoint hit at sample 10");
+  await page.getByRole("tab", { name: "Channels", exact: true }).click();
+  await expect(rate).not.toBeChecked();
+
+  await hit.getByRole("button", { name: "Bookmark hit", exact: true }).click();
+  await expect(page.getByText(/1 bookmark/)).toBeVisible();
+  const save = await openSaveDialog(page, "Save as investigation");
+  await save.getByRole("textbox", { name: "Investigation name" }).fill("Hidden rate investigation");
+  const exported = page.waitForResponse(response =>
+    response.request().method() === "POST" && /\/api\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
+  await save.getByRole("button", { name: "Save as investigation", exact: true }).click();
+  const exportResponse = await exported;
+  expect(exportResponse.ok()).toBe(true);
+  const saved = exportResponse.request().postDataJSON();
+  expect(saved.uiState.selectedChannelNames).toEqual(["Pressure"]);
+  expect(saved.bookmarks[0].sampleSequence).toBe(10);
+  expect(saved.bookmarks[0].chart.channelNames).toEqual(expect.arrayContaining(["Pressure", "Rate"]));
+  await expect(page.getByText("Saved investigation Hidden rate investigation.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+  await expect(hit.getByRole("button", { name: "Show channel", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Channels", exact: true }).click();
+  await expect(rate).not.toBeChecked();
+  await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
+  await expect(page.getByRole("switch", { name: "Toggle Rate > 14", exact: true })).toBeChecked();
+});
+
+test("a composite breakpoint can run with no channels on the chart", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(pressureCsv);
+  const wizard = page.getByRole("dialog", { name: /pressure\.csv/ });
+  await expect(wizard.getByRole("checkbox", { name: "Pressure", exact: true })).not.toBeChecked();
+  await expect(wizard.getByRole("checkbox", { name: "Rate", exact: true })).not.toBeChecked();
+  await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
+  await wizard.getByRole("button", { name: "Add Composite", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Create composite breakpoint" });
+  await editor.getByRole("combobox", { name: "Channel" }).nth(1).click();
+  await page.getByRole("option", { name: /Rate.*Not on chart/ }).click();
+  await editor.getByRole("spinbutton", { name: "Threshold" }).nth(0).fill("150");
+  await editor.getByRole("spinbutton", { name: "Threshold" }).nth(1).fill("16");
+  await editor.getByRole("button", { name: "Create breakpoint" }).click();
+  await expect(editor).toHaveCount(0);
+  await wizard.getByRole("button", { name: "Continue", exact: true }).click();
+  await wizard.getByRole("button", { name: /^Run/ }).click();
+
+  const hit = page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 10" });
+  await expect(hit).toContainText("2 related channels are not on chart.");
+  await expect(page.getByText("No channels on chart", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Channels", exact: true }).click();
+  const pressure = page.getByRole("checkbox", { name: "Pressure", exact: true });
+  const rate = page.getByRole("checkbox", { name: "Rate", exact: true });
+  await expect(pressure).not.toBeChecked();
+  await expect(rate).not.toBeChecked();
+  await hit.getByRole("button", { name: "Show related channels", exact: true }).click();
+  await expect(pressure).toBeChecked();
+  await expect(rate).toBeChecked();
+});
+
 test("cancel and failed saves leave the ad hoc investigation unpublished", async ({ page }) => {
   test.setTimeout(120_000);
   await openPressureWithoutProject(page);

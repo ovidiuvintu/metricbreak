@@ -47,3 +47,44 @@ describe("BreakpointDialog anomaly drafts", () => {
     expect(screen.getByRole("button", { name: "Create Breakpoint" })).toBeDisabled();
   });
 });
+
+describe("BreakpointDialog channel visibility", () => {
+  const channels = [
+    { channelId: "a", name: "Pressure", unit: "psi" },
+    { channelId: "b", name: "Rate", unit: "bpm" },
+    { channelId: "c", name: "Hydraulic horsepower", unit: "hhp" },
+  ];
+
+  it("can create a threshold with hold on an unplotted channel", async () => {
+    const user = userEvent.setup();
+    const callbacks = props();
+    render(<BreakpointDialog {...callbacks} channels={channels} plottedChannelIds={["a"]} />);
+    await user.click(screen.getAllByRole("combobox")[1]);
+    expect(screen.getByRole("option", { name: /Pressure/ })).not.toHaveTextContent("Not on chart");
+    const option = screen.getByRole("option", { name: /Hydraulic horsepower.*Not on chart/ });
+    await user.click(option);
+    await user.type(screen.getByRole("spinbutton", { name: "Threshold" }), "1500");
+    await user.type(screen.getByRole("spinbutton", { name: "Minimum hold samples" }), "3");
+    await user.click(screen.getByRole("button", { name: "Create Breakpoint" }));
+    expect(callbacks.onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      channelId: "c", threshold: 1500, stateful: expect.objectContaining({ minHoldSamples: 3 }),
+    }));
+  }, 15_000);
+
+  it("can select a hidden channel for missing data with no plots", async () => {
+    const user = userEvent.setup();
+    const callbacks = props();
+    render(<BreakpointDialog {...callbacks} channels={channels} plottedChannelIds={[]} />);
+    await user.click(screen.getAllByRole("combobox")[0]);
+    await user.click(screen.getByRole("option", { name: "Missing data" }));
+    await user.click(screen.getAllByRole("combobox")[1]);
+    await user.click(screen.getByRole("option", { name: /Rate empty.*Not on chart/ }));
+    const seconds = screen.getByRole("spinbutton", { name: "Longer than (seconds)" });
+    await user.clear(seconds);
+    await user.type(seconds, "5");
+    await user.click(screen.getByRole("button", { name: "Create Breakpoint" }));
+    expect(callbacks.onCreateMissingData).toHaveBeenCalledWith(expect.objectContaining({
+      channelId: "b", minimumSeconds: 5,
+    }));
+  }, 15_000);
+});
