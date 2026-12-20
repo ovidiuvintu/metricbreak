@@ -7,7 +7,7 @@ const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const screenshotDirectory = join(repository, "docs", "screenshots");
 const readmePath = join(repository, "README.md");
 const pumpCsv = fileURLToPath(new URL("../public/samples/pump-trip.csv", import.meta.url));
-const anomalyCsv = fileURLToPath(new URL("../../../tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
+const anomalyCsv = fileURLToPath(new URL("../../../tests/fixtures/recordings/anomaly-regression.csv", import.meta.url));
 const startMarker = "<!-- metricbreak-screenshots:start -->";
 const endMarker = "<!-- metricbreak-screenshots:end -->";
 
@@ -185,7 +185,7 @@ test("capture the documentation gallery from the real application", async ({ pag
   const discard = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
   if (await discard.isVisible()) await discard.getByRole("button", { name: "Discard and continue", exact: true }).click();
   await page.locator('input[type="file"]').first().setInputFiles(anomalyCsv);
-  const wizard = page.getByRole("dialog", { name: /synthetic_frac_job_log_3hr_anomalies\.csv/ });
+  const wizard = page.getByRole("dialog", { name: /anomaly-regression\.csv/ });
   const timestamp = wizard.getByRole("combobox", { name: "Timestamp column", exact: true });
   const pressure = wizard.getByRole("checkbox", { name: "Treating_Pressure_psi", exact: true });
   await expect(timestamp.or(pressure)).toBeVisible();

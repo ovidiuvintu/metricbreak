@@ -10,7 +10,7 @@ namespace MetricBreak.Api.Tests.Sessions;
 public sealed class AnomalyScanEndpointTests
 {
     [Fact]
-    public async Task Scan_SupportedBundledRecording_ReturnsTypedEvidenceWithoutChangingSessionState()
+    public async Task Scan_GeneratedRegressionRecording_ReturnsTypedEvidenceWithoutChangingSessionState()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
@@ -18,19 +18,19 @@ public sealed class AnomalyScanEndpointTests
         var importer = new CsvRecordingImporter();
         var fixtures = new[]
         {
-            "synthetic_frac_job_log_3hr_anomalies.csv",
+            "anomaly-regression.csv",
         };
         var evidenceTypes = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var fixture in fixtures)
         {
-            var imported = importer.Import(Path.Combine(root, "tests", "fixtures", "recordings", "fracturing", fixture), null, Guid.NewGuid());
+            var imported = importer.Import(Path.Combine(root, "tests", "fixtures", "recordings", fixture), null, Guid.NewGuid());
             var sessionId = factory.SessionManager.Create(imported);
             using var stateBefore = await client.GetAsync($"/api/sessions/{sessionId}");
             Assert.Equal(HttpStatusCode.OK, stateBefore.StatusCode);
             using var stateBeforeJson = await JsonDocument.ParseAsync(await stateBefore.Content.ReadAsStreamAsync());
             var originalSequence = stateBeforeJson.RootElement.GetProperty("currentSample").GetProperty("sequence").GetInt64();
-            var originalSample = imported.Reader.Read(5520);
+            var originalSample = imported.Reader.Read(760);
 
             using var response = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/anomaly-scan", new
             {
@@ -93,7 +93,7 @@ public sealed class AnomalyScanEndpointTests
             using var filteredJson = await JsonDocument.ParseAsync(await filteredResponse.Content.ReadAsStreamAsync());
             Assert.Contains(filteredJson.RootElement.GetProperty("suggestions").EnumerateArray(), item =>
                 item.GetProperty("channelId").GetGuid() == wellhead.Id &&
-                item.GetProperty("startSequence").GetInt64() <= 2520 && item.GetProperty("endSequence").GetInt64() >= 2669);
+                item.GetProperty("startSequence").GetInt64() == 100 && item.GetProperty("endSequence").GetInt64() == 249);
             using var unknownChannel = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/anomaly-scan", new { channelId = Guid.NewGuid() });
             Assert.Equal(HttpStatusCode.BadRequest, unknownChannel.StatusCode);
 
@@ -101,11 +101,14 @@ public sealed class AnomalyScanEndpointTests
             Assert.Equal(HttpStatusCode.OK, stateAfter.StatusCode);
             using var stateAfterJson = await JsonDocument.ParseAsync(await stateAfter.Content.ReadAsStreamAsync());
             Assert.Equal(originalSequence, stateAfterJson.RootElement.GetProperty("currentSample").GetProperty("sequence").GetInt64());
-            Assert.Same(originalSample, imported.Reader.Read(5520));
+            Assert.Same(originalSample, imported.Reader.Read(760));
         }
 
         Assert.Contains(nameof(SpikeEvidence), evidenceTypes);
         Assert.Contains(nameof(StepChangeEvidence), evidenceTypes);
+        Assert.Contains(nameof(FlatlineEvidence), evidenceTypes);
+        Assert.Contains(nameof(ChannelDropoutEvidence), evidenceTypes);
+        Assert.Contains(nameof(RecordingGapEvidence), evidenceTypes);
     }
 
     [Fact]

@@ -56,15 +56,11 @@ Sensitive's other 15 additional suggestions are flatline and step-change observa
 
 ## Realistic and unrelated recording validation
 
-Existing bundled fracturing recordings and detector tests validate the following documented observations:
+The current tests use the [generated regression fixtures](../tests/fixtures/recordings/README.md): a 30-sample pressure dropout and 12-sample gap, a 150-sample wellhead freeze, a five-sample negative pressure glitch, and a pump-count reduction with explicit start and confirmation sequences. The scanner regression checks exact planted evidence, filtering and bounded retention. Larger retention tests use deterministic in-memory signals.
 
-- the bundled 3-hour recording checks a 30-sample treating-pressure dropout and a 12-sample estimated recording gap;
-- the bundled 3-hour recording checks a 150-sample wellhead-pressure freeze;
-- the bundled 8-hour multi-fault recording checks a five-sample negative pressure glitch and a documented pump-count reduction.
+### Historical Balanced complete-scan comparison
 
-### Balanced complete-scan comparison with three injected events
-
-`FracRecordingValidationTests` imports the complete `tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv` recording and scans all 38 imported numeric channels with Balanced defaults. Its ground truth is `tests/fixtures/recordings/fracturing/answer-keys/3hr_anomalies_timeline_audit.md`, whose anomaly numbers 1, 2 and 5 correspond to the requested ANOM-01, ANOM-02 and ANOM-05 scenarios. Spreadsheet rows include the header, so sequence = CSV row - 2 for these events; all precede the omitted-row gap. The test checks the documented start and end timestamps and representative input values, rather than relying only on row numbers.
+The following measurements are historical Phase 2.8 results from a superseded three-hour recording, no longer included in the repository. They are not assertions on the new generated recordings or measurements from the current algorithms.
 
 A scan with the default 1,000-result limit produced 1,975 total suggestions and returned 1,000; it was truncated. A second scan with `maximumSuggestions: 10000` returned all 1,975, enabling inspection of the full ranked output. In this run:
 
@@ -76,13 +72,13 @@ A scan with the default 1,000-result limit produced 1,975 total suggestions and 
 
 The freeze is detected but not visible under the default result cap in this recording; increasing the cap in a validation run is not a remedy for default users. ANOM-05's pressure rise is a missed statistical pattern for this scan, not evidence that the underlying event did not occur. Both result truncation and sensitivity to sustained ramps warrant investigation before claiming readiness for public integration. The audit describes the frozen value as approximately 8092.45 psi, whereas the CSV and flatline evidence show 8209.80 psi; the time window and 150 identical values agree. The separately bundled smooth-controlled audit uses different event numbering (its screenout is ANOM-04) and must not be conflated with this fixture.
 
-These are limited statistical observations and do not establish diagnosis of equipment failures or screenout behavior. The test requires the freeze and pump-count evidence in the untruncated scan but does not require the pressure miss or default truncation omission to persist.
+These are limited statistical observations and do not establish diagnosis of equipment failures or screenout behavior. At the time, the test required the freeze and pump-count evidence in the untruncated scan without requiring the pressure miss or default truncation omission to persist.
 
 ### Historical pre-2.9.2 retention investigation
 
 The measurements in this section describe the earlier Phase 2.8 scoring implementation, not the later 2.2.0, 2.3.0, or 2.3.1 scorers. For the immediate pre-change 2.2.0 measurements and revised production results, see [Phase 2.9.2 statistical normalization](phase-2.9.2-statistical-normalization.md).
 
-The complete-recording test prints reproducible ranking diagnostics for Balanced scans with limits of 100, 1,000 and 10,000. For this recording the freeze ranked **1,229 of 1,975**, with severity 0.9375 and confidence 0.95. The rank-1,000 cutoff severity was approximately 0.999997. Ranking compares severity first, then confidence, then sequence and identity; higher confidence cannot compensate for a lower severity. The existing inspector requests 100 findings, not the scanner's default 1,000, and warns when results are truncated. In this run the freeze was absent there too.
+The earlier complete-recording test printed ranking diagnostics for Balanced scans with limits of 100, 1,000 and 10,000. For this recording the freeze ranked **1,229 of 1,975**, with severity 0.9375 and confidence 0.95. The rank-1,000 cutoff severity was approximately 0.999997. Ranking compares severity first, then confidence, then sequence and identity; higher confidence cannot compensate for a lower severity. The existing inspector requests 100 findings, not the scanner's default 1,000, and warns when results are truncated. In this run the freeze was absent there too.
 
 | Findings | All 1,975 | Top 1,000 | Top 100 |
 |---|---:|---:|---:|

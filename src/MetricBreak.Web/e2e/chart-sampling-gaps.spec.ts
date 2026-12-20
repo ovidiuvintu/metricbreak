@@ -5,7 +5,7 @@ import { createProject } from "./project-helpers.ts";
 
 for (const fixture of [
   { name: "timestamp-gaps.csv", count: 5100, gaps: [{ sequence: 1000, seconds: 30 }, { sequence: 5000, seconds: 60 }], firstPageGaps: 2 },
-  { name: "fracking_telemetry_3hr.csv", count: 10740, gaps: [{ sequence: 7200, seconds: 60 }], firstPageGaps: 0 },
+  { name: "sequence-gap-regression.csv", count: 10740, gaps: [{ sequence: 7200, seconds: 60 }], firstPageGaps: 0 },
 ]) {
   test(`shows missing timestamp intervals in ${fixture.name} without changing sample sequence navigation`, async ({ page, request, context }, testInfo) => {
     test.setTimeout(120_000);

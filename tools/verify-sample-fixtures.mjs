@@ -5,7 +5,7 @@ import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const manifests = ["tests/fixtures/recordings", "archive/samples"];
+const manifests = ["tests/fixtures/recordings"];
 const args = process.argv.slice(2);
 const normalize = args.length === 1 && args[0] === "--normalize-line-endings";
 const hash = bytes => createHash("sha256").update(bytes).digest("hex").toUpperCase();
@@ -56,7 +56,7 @@ function main() {
       if (existsSync(temp)) unlinkSync(temp);
     }
   }
-  console.log(`Verified ${count} historical CSVs against their original SHA-256; normalized ${pending.length} CRLF checkout(s).`);
+  console.log(`Verified ${count} generated regression CSVs against their SHA-256; normalized ${pending.length} CRLF checkout(s).`);
 }
 
 try {

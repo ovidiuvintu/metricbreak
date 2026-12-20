@@ -7,38 +7,38 @@ namespace MetricBreak.Domain.Tests.Anomalies;
 public sealed class FlatlineRecordingTests
 {
     [Fact]
-    public void BundledRecordingFindsFrozenPressureWithoutMovingReplay()
+    public void GeneratedRegressionRecordingFindsFrozenPressureWithoutMovingReplay()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "MetricBreak.slnx")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "tests", "fixtures", "recordings", "fracturing", "synthetic_frac_job_log_3hr_anomalies.csv");
+        var path = Path.Combine(root.FullName, "tests", "fixtures", "recordings", "anomaly-regression.csv");
         var imported = new CsvRecordingImporter().Import(path, null,
             Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99"));
         var channel = Assert.Single(imported.Channels, item => item.Name == "Wellhead_Pressure_psi");
         var replay = new ReplaySession(imported.Recording, imported.Reader);
         replay.StepForward();
         var position = replay.Position;
-        var original = imported.Reader.Read(2520);
+        var original = imported.Reader.Read(100);
         var findings = new List<FlatlineEvidence>();
         FlatlineDetector.DetectChannel(imported.Reader, channel, new AnomalyScanOptions(), findings.Add);
-        var frozen = Assert.Single(findings, item => item.StartSequence <= 2520 && item.EndSequence >= 2669);
-        Assert.InRange(frozen.StartSequence, 2519, 2520);
-        Assert.InRange(frozen.EndSequence, 2669, 2670);
+        var frozen = Assert.Single(findings, item => item.StartSequence <= 100 && item.EndSequence >= 249);
+        Assert.Equal(100, frozen.StartSequence);
+        Assert.Equal(249, frozen.EndSequence);
         Assert.Equal(150, frozen.SampleCount);
         Assert.Equal(position, replay.Position);
-        Assert.Same(original, imported.Reader.Read(2520));
+        Assert.Same(original, imported.Reader.Read(100));
     }
 
     [Fact]
-    public void SynchronizedFreezeDemoContainsGroupedAndChannelSpecificEvents()
+    public void GeneratedFreezeRecordingContainsGroupedAndChannelSpecificEvents()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "MetricBreak.slnx")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "tests", "fixtures", "recordings", "diagnostics", "synchronized_freeze_demo.csv");
+        var path = Path.Combine(root.FullName, "tests", "fixtures", "recordings", "grouped-freeze-regression.csv");
         var imported = new CsvRecordingImporter().Import(path, null,
             Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99"));
 

@@ -117,7 +117,7 @@ See [development and deployment](docs/development.md) for more details, includin
 6. Bookmark an interesting sample and add your observation. Choose **Save investigation** for the bundled sample, or **Save as investigation** for a new draft. New drafts can be saved under **No project** or in a project.
 7. Return to **Investigations** to reopen the investigation or export its evidence.
 
-The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Frac Forensic Demo Pack](docs/demo-packs/frac-forensic-demo-pack/README.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
+The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
 
 ## Core concepts
 
@@ -281,14 +281,11 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | Dashboard → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
 | [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
 | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
-| [Historical frac forensic demo](docs/demo-packs/frac-forensic-demo-pack/README.md) | Guided pressure, proppant and slurry-rate breakpoint demonstration |
 | [Calculated-channel guide](docs/calculated-channels.md) | Hydraulic horsepower and stage-based engineering calculations |
-| [Synchronized freeze fixture](tests/fixtures/recordings/diagnostics/synchronized_freeze_demo.csv) | Inspect concurrent flatlines, channel dropout and temporal grouping |
 | [Generated HPLC exercise](samples/chromatography/walkthroughs/GENERATED_DEMO.md) | Matched chromatography scenarios, presets and answer keys |
 | [Heart-rate telemetry](samples/healthcare/heart_rate_3hr_1s_30channels_events_stages.csv) | Multichannel health-style telemetry with events and stages |
 | [Sample catalog](samples/README.md) | Generate domain demos; checked-in samples and walkthroughs |
-| [Historical regression fixtures](tests/fixtures/recordings/README.md) | Preserved test inputs and older guided exercises |
-| [Legacy demo archive](archive/samples/README.md) | Older recordings retained during migration |
+| [Generated regression fixtures](tests/fixtures/recordings/README.md) | Small deterministic inputs for automated tests |
 | [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
 
 All examples and demo thresholds are educational fixtures. Results on real customer data must be validated against engineering context; they are not a substitute for a qualified technical assessment.
@@ -387,7 +384,7 @@ Check the actual version/build in **Settings → About** or `/api/about`. The RE
 | Gap visualization and continuity | [Recording discontinuities](docs/recording-discontinuities.md) |
 | Bookmarks and evidence | [Bookmark workflow](docs/bookmark-evidence-workflow.md) |
 | Runtime sessions and memory | [Session lifecycle](docs/session-lifecycle.md) |
-| Hydraulic-fracturing demo | [Frac Forensic Demo Pack](docs/demo-packs/frac-forensic-demo-pack/README.md) |
+| Hydraulic-fracturing demo | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) |
 | Release notes and third-party notices | [Release notes](RELEASE-NOTES.md), [Third-party notices](docs/THIRD_PARTY_NOTICES.md) |
 
 ## Contributing

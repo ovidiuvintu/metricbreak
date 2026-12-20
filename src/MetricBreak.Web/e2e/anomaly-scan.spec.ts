@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { createProject } from "./project-helpers.ts";
 
-const anomalyCsv = fileURLToPath(new URL("../../../tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
+const anomalyCsv = fileURLToPath(new URL("../../../tests/fixtures/recordings/anomaly-regression.csv", import.meta.url));
 
 test.beforeEach(async ({ request }, testInfo) => {
   const openProjects = await request.get("/api/projects/open");
@@ -26,7 +26,7 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await page.goto("/");
   await createProject(page, "Anomaly scan project");
   await page.locator('input[type="file"]').first().setInputFiles(anomalyCsv);
-  const wizard = page.getByRole("dialog", { name: /synthetic_frac_job_log_3hr_anomalies\.csv/ });
+  const wizard = page.getByRole("dialog", { name: /anomaly-regression\.csv/ });
   await wizard.getByRole("checkbox", { name: "Treating_Pressure_psi" }).check();
   await wizard.getByRole("button", { name: "Configure breakpoints" }).click();
   await wizard.getByRole("button", { name: "Continue" }).click();

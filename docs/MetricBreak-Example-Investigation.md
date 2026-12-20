@@ -1,123 +1,22 @@
-# MetricBreak example investigation
+# Example investigation — hydraulic fracturing
 
-## Investigating a treating-pressure rise
+Use the current deterministic [fracturing demo walkthrough](../samples/fracturing/walkthroughs/GENERATED_DEMO.md) to create an investigation.
 
-This walkthrough uses the hydraulic-fracturing sample to create a project, save an investigation in it, and mark the evidence with bookmarks.
+1. Generate the `frac-multiple-faults` recording from the repository root:
+   ```powershell
+   dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-multiple-faults
+   ```
+2. Create a project, choose **Import CSV**, and select `samples/fracturing/recordings/frac-multiple-faults.csv`. Use the matching preset from `samples/fracturing/presets/`. Select pressure, rate, pump count and blender/suction channels. Open the debugger.
+3. In **Breakpoints**, find the first hits for each of the planted conditions, stepping backward before each event to inspect the lead-up.
 
-### 1. Open MetricBreak in your browser
+| Observation | First sample | UTC (2026-11-22) |
+| --- | ---: | --- |
+| Blender suction cavitation signature | 2400 | 14:40:00 |
+| Simulated pump trip | 3600 | 15:00:00 |
+| Screenout-like signature | 7200 | 16:00:00 |
+| Illustrative over-pressure threshold | 7240 | 16:00:40 |
 
-Open Edge or Chrome and go to [http://localhost:5173](http://localhost:5173). This is the default address for the local development build. If the web terminal shows a different address, use the address it prints.
+4. Bookmark each hit from the replay cursor or hit action. Add an annotation describing the recorded values and the question you want to investigate. Use the **Values** inspector to distinguish measured channels from calculated ones.
+5. Save the investigation in the project, reopen it in **Investigations**, and verify the breakpoints, replay location and bookmarks. Generate the engineering investigation report.
 
-If the page does not load, start the local API and web app. From the repository root, run the API in one terminal and leave it running:
-
-```powershell
-dotnet run --project src/MetricBreak.Api --launch-profile http
-```
-
-In a second terminal, run the web app. Run `npm ci` the first time to install its dependencies.
-
-```powershell
-cd src/MetricBreak.Web
-npm ci
-npm run dev
-```
-
-Return to the browser and open the address printed by Vite.
-
-### 2. Import the sample recording
-
-1. Select **Recordings** in the sidebar, then select **Import CSV**.
-2. In **Import CSV Recording**, select **Select CSV File** and choose `tests/fixtures/recordings/fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv` from the repository.
-3. Confirm the timestamp mapping uses the **Timestamp** column and the format detected for values such as `2026-11-08T10:00:00Z`. Select **Import Recording**.
-4. In **Channels**, select `Treating_Press_psi` and `Slurry_Rate_bpm` for the chart. Clear other chart selections if the traces are hard to read.
-
-The recording starts at **10:00:00 UTC** on **November 8, 2026** and contains **10,800 telemetry samples** at one-second intervals. The events and stages at the bottom of the CSV provide context for those samples.
-
-**Investigation question.** Was slurry rate falling immediately before treating pressure rose above 7,000 psi at **Breakdown**, and did the same pattern occur at the next crossing?
-
-### 3. Create, open, and save a project
-
-A project is a folder on the machine running the API. It groups investigations and keeps a copy of each recording those investigations use. The **Project** list in **Investigations** shows every project that is currently open.
-
-**Create a project**
-
-1. Select the project name in the toolbar.
-2. Select **New project…**.
-3. Set **Project Name** to **Hydraulic fracturing treatment**.
-4. Select **Create Project**.
-
-MetricBreak creates a folder under the projects folder configured in **Settings → Projects** and writes the project to `.metricbreak\project.mbproj.json` inside it. The toolbar project menu displays the project name and root path.
-
-**Use the project.** When you save an investigation, choose **Hydraulic fracturing treatment** in the **Project** list so the investigation is filed in this folder. Its saved investigations appear under the project in **Investigations**. Select one and choose **Open investigation** to load it and its recording copy. To close the project, choose **Close project…** in the toolbar menu and confirm. The folder stays on disk.
-
-**Open a project.** In the toolbar project menu, select **Open project…** and choose the project from the list. Its investigations return to the tree. After the API restarts, MetricBreak opens the last project that was still open, so a restart of this example should show it without using **Open project…** again.
-
-**Save a project.** **Create Project** writes the folder immediately. Each later **Save as investigation** or **Save investigation**, with this project selected, writes that investigation into `.metricbreak` and copies the recording there. The original CSV stays where you imported it from. Bookmark changes are written into the investigation when you save each bookmark.
-
-### 4. Turn a chart observation into a breakpoint
-
-1. Open the recording inspector’s **Timeline** tab. Under **Events**, select **Breakdown**. This moves the replay cursor to **10:38:00 UTC**, sequence **2280**.
-2. Find the jump in the pressure trace at the replay cursor. Right-click the **Current sample** label, the cursor, or the chart at that sample and choose **Customize breakpoint at sample…**. You can also open **Breakpoints** in the inspector and select **Add**.
-3. In the breakpoint dialog, choose channel **Treating_Press_psi**, operator **Rising Edge**, and threshold **7000**. Select **Create Breakpoint**.
-
-This rule marks the first sample above 7,000 psi after an immediately preceding sample at or below 7,000 psi. It gives you a repeatable way to find crossings across the recording.
-
-### 5. Examine the first hit and save the investigation
-
-An investigation is the saved debugging session for one recording. It keeps the name, the notes, the replay position, the breakpoints, the selected channels, the chart layout, and the bookmarks.
-
-1. From **Breakdown**, use **Step backward** once. Open **Values** and verify that you are at **10:37:59 UTC**, sequence **2279**. Treating pressure is **5,521.7 psi** and slurry rate is **44.884 bbl/min**.
-2. Open **Breakpoints** and use **Next hit** on the 7,000 psi rule. The cursor should return to **10:38:00 UTC**, sequence **2280**. In **Values**, confirm **7,490.4 psi** and **45.061 bbl/min**.
-3. In the sidebar, open **Investigations**. Under **Project**, select **Hydraulic fracturing treatment**. Set **Investigation name** to **Treating pressure crossings at Breakdown and Pad**. Enter the investigation question in **Description / notes**, then select **Save as investigation**.
-
-The button label changes to **Save investigation**. Use that after you change the notes, the cursor, the breakpoints, or the chart. It updates this same investigation. If the chart layout changed and you switch to another investigation, MetricBreak asks whether to discard that unsaved layout.
-
-The **Investigations** explorer groups saved investigations under open projects. Select one to preview its saved notes and bookmarks, then choose **Open investigation** to reload the cursor, breakpoints, notes, channels, and bookmarks. **Current investigation / draft** returns to the active editor. The preview can delete a saved investigation after confirmation; the active investigation cannot be deleted there.
-
-### 6. Bookmark the samples you need to revisit
-
-A bookmark marks one sample inside the investigation you have saved or selected. Creating, editing, or deleting a bookmark writes that change into the investigation.
-
-**Mark the current sample.** In **Investigations**, **Quick bookmark** stores the replay cursor as **Sample 2,280** (or whichever sample is current) with no annotation. On the chart, right-click the **Current sample** label, the cursor, or a sample and choose **Bookmark this sample**. After playback stops on a breakpoint, **Bookmark hit** marks that sample the same way.
-
-**Add a title and a note.** Move the replay cursor to the sample, then select **Add with note…**. In **Add bookmark**, enter a **Title** and an **Annotation**, then select **Save**.
-
-**Return to a bookmark.** In the bookmark list, select the row. The replay cursor moves to that sample. On the chart, bookmarks are dashed violet lines; select one to seek there. The chart caption counts the bookmarks on the current page. On the dashboard, **Continue investigating** shows the latest bookmark and **Go to bookmark** seeks to it. The **Investigation** tile shows how many bookmarks are saved.
-
-**Change a bookmark.** The edit control opens **Edit bookmark**, where you can change the title and annotation. The delete control removes the bookmark.
-
-For this investigation:
-
-1. With the cursor still on sequence **2280**, select **Add with note…**. Set **Title** to **Breakdown crossing** and **Annotation** to **Pressure 7,490.4 psi; slurry rate 45.061 bbl/min**. Select **Save**.
-2. Return to **Recordings**, step backward once, and return to **Investigations**. Add a bookmark titled **One sample before Breakdown** at sequence **2279**.
-
-For the preceding trend, inspect sequences **2277–2279**. Slurry rate reads **45.169 → 45.142 → 44.884 bbl/min**, then rises slightly at the crossing.
-
-### 7. Compare the next hit
-
-1. Return to **Recordings**, open **Breakpoints**, and use **Next hit** twice from sequence **2279**. The first jump returns to **Breakdown**. The second lands at **10:45:04 UTC**, sequence **2704**, four seconds after the **Pad** stage begins.
-2. Inspect **Values** at the hit. Step backward once to inspect the preceding sample. Then use the rule’s **Next hit** to return to sequence **2704**.
-3. Verify the preceding trend at sequences **2701–2703**. Slurry rate reads **70.963 → 72.169 → 73.132 bbl/min**, then continues rising at the crossing.
-4. Bookmark sequence **2704** as **Pad crossing**. To check reverse navigation, use **Previous hit** from sequence **2704**. It should return to sequence **2280**.
-
-All timestamps below are UTC on November 8, 2026. Sample sequences start at zero.
-
-| Sample | UTC time | Sequence | Treating pressure (psi) | Slurry rate (bbl/min) |
-|---|---|---:|---:|---:|
-| Before Breakdown crossing | 10:37:59 | 2279 | 5,521.7 | 44.884 |
-| Breakdown crossing | 10:38:00 | 2280 | 7,490.4 | 45.061 |
-| Before Pad crossing | 10:45:03 | 2703 | 6,993.2 | 73.132 |
-| Pad crossing | 10:45:04 | 2704 | 7,052.2 | 74.245 |
-
-### 8. Record the finding and reopen the evidence
-
-1. In **Investigations**, append this finding to **Description / notes**:
-
-   > Slurry rate fell during the three samples immediately before Breakdown, then rose slightly as treating pressure crossed 7,000 psi. At the Pad crossing, slurry rate was already rising and continued to rise through the crossing. The preceding slurry-rate decline occurred at Breakdown only among the two crossings examined. The recording establishes the order of the measured changes. The cause of the pressure rise remains open.
-
-2. Select **Save investigation**. Close the browser tab. For a full restart check, stop and restart the local API and web app, then open MetricBreak again at the web address from step 1. The API restores **Hydraulic fracturing treatment**, and reopening uses the recording copy stored in that project.
-3. Open **Investigations** and expand **Hydraulic fracturing treatment**. If the project is not open, use **Open project…** in the toolbar project menu to reopen it.
-4. Select **Treating pressure crossings at Breakdown and Pad**, then choose **Open investigation**.
-5. Check that the rule, notes, selected channels, and bookmarks are available. Select **Breakdown crossing** and verify that the replay cursor returns to sequence **2280**. Select **Pad crossing** and verify that it returns to **2704**.
-
-The investigation is complete when you can reopen the project and reproduce the finding from the saved bookmarks.
+These are synthetic recorded patterns, not confirmed equipment diagnoses. The timestamps and rule windows are defined independently in the generated answer key. The [bookmark evidence workflow](bookmark-evidence-workflow.md) explains changing, navigating and preserving annotations.

@@ -13,7 +13,7 @@ MetricBreak provides robust profiling, four deterministic candidate detectors, a
 
 `DropoutDetector` emits typed evidence through a callback; the combined scanner turns that evidence into ranked suggestions. Channel detection groups adjacent missing, null, NaN and infinite numeric values, preserving observed sequence numbers and reporting a recovery sample when available. Duration is unavailable if timestamps move backwards during the episode. Recording-gap detection uses a previously computed cadence profile and requires at least eight positive intervals, with at least 80% within 20% of the median. It reports positive intervals strictly greater than the preset multiplier and avoids large jumps adjacent to a backwards timestamp, where ordering is ambiguous. Missing sample counts are estimates, not fabricated samples. Gaps near reordered timestamps and genuinely irregular recordings may be missed. The detector polls cancellation at least every 1,024 reads and assumes telemetry remains unchanged across its passes. A callback can have received partial evidence before cancellation or an error; callers must discard it if an operation does not complete.
 
-The bundled `synthetic_frac_job_log_3hr_anomalies.csv` regression test checks the documented 30-sample treating-pressure dropout and the 12-sample estimated recording gap. Other standalone detectors are described below; the scanner combines their evidence without changing the source recording.
+The generated `anomaly-regression.csv` test checks the planted 30-sample treating-pressure dropout at 760–789 and 12-sample estimated recording gap before 950. Other standalone detectors are described below; the scanner combines their evidence without changing the source recording.
 
 ## Standalone spike evidence
 
@@ -23,7 +23,7 @@ A usable pooled MAD keeps the existing modified Z-score, `0.6745 * (value - medi
 
 Each side stops at an invalid value, a backwards timestamp, or an interval strictly above the median positive cadence times the preset sampling-gap multiplier. Duplicate timestamps remain valid. The detector profiles cadence if it is not supplied; if no positive cadence is available, positive gaps cannot be identified. Sparse or irregular cadence can therefore cause missed findings or false boundaries. Candidates without enough uninterrupted samples on both sides, including near recording ends, are not reported. Adjacent qualifying candidates merge only when their directions agree and no boundary intervenes; the highest value for an upward episode or lowest for a downward episode is the peak, with earliest ties retained. Reported candidates are not proof of failure; absence of candidates does not prove a recording is healthy. Each candidate uses bounded temporary memory and at most `O(W log W)` work per sample for window size `W`. Cadence profiling adds its documented recording-wide memory costs. Callers must discard callback results if detection is cancelled or throws.
 
-A regression test checks the documented five-sample negative pressure glitch in `tests/fixtures/recordings/fracturing/extended/synthetic_frac_job_log_multi_faults_8hr.csv`; this is not a comprehensive false-positive or calibration study.
+A regression test checks the planted five-sample negative pressure glitch at 600–604 in `tests/fixtures/recordings/anomaly-regression.csv`; this is not a comprehensive false-positive or calibration study.
 
 ## Standalone flatline evidence
 
@@ -31,7 +31,7 @@ A regression test checks the documented five-sample negative pressure glitch in 
 
 A run must contain at least 30, 10, or 5 samples for Conservative, Balanced, or Sensitive sensitivity respectively. Evidence includes sequence and timestamp boundaries, the first qualifying sequence, anchor, count, elapsed time, tolerance, and prior variability. Stable values at zero are not automatically discarded: a shutdown or quantized process can therefore produce a candidate, and this evidence alone cannot distinguish legitimate operation from a stuck sensor. No fault probability, severity, or operational criticality is implied. Long legitimate plateaus, sparse or very small variations, and cadence changes can lead to false positives or missed findings. Without a positive cadence, unexpected positive gaps cannot be recognized. The callback may have received partial results before cancellation or an error; callers must discard them if detection fails. Quantized channels and runs starting without sufficient local history are particularly ambiguous. The detector uses bounded working memory, with up to 32 differences sorted per new anchor; cadence profiling has its separately documented memory cost.
 
-The bundled `synthetic_frac_job_log_3hr_anomalies.csv` regression test checks the documented 150-sample wellhead-pressure freeze; it is not a comprehensive false-positive or calibration study.
+The generated `anomaly-regression.csv` test checks the planted 150-sample wellhead-pressure freeze at 100–249; it is not a comprehensive false-positive or calibration study.
 
 ## Standalone step-change evidence
 

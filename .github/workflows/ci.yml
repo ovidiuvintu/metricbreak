@@ -71,6 +71,12 @@ jobs:
           cache: npm
           cache-dependency-path: src/MetricBreak.Web/package-lock.json
 
+      - name: Verify generated regression fixtures
+        working-directory: .
+        run: |
+          node tools/generate-regression-fixtures.mjs
+          node tools/verify-sample-fixtures.mjs
+
       - run: npm ci
       - run: npm run lint
       - run: npm run test:run
