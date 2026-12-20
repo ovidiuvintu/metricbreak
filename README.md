@@ -6,9 +6,9 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.3 — Engineering Evaluation Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Version: 0.1.0-beta.4 — Engineering Evaluation Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.3)** — no .NET SDK, Node.js, or Docker installation required.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.4)** — no .NET SDK, Node.js, or Docker installation required.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
@@ -68,7 +68,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.3 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.3) and download `MetricBreak-0.1.0-beta.3-win-x64.zip`.
+1. Open the [beta.4 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.4) and download `MetricBreak-0.1.0-beta.4-win-x64.zip`.
 2. Extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
 4. Choose **Dashboard → Try the sample**, or open your own CSV.
@@ -334,7 +334,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
-- Beta.3 is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
+- Beta.4 is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup
 
@@ -392,7 +392,7 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.3`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.4`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
