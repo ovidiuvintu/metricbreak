@@ -64,4 +64,56 @@ describe("recording chart paging", () => {
     await expectAxis(5000, 9999);
     expect(props.onSeek).not.toHaveBeenCalled();
   });
+
+  it("realigns a paused sliding window on reset without seeking or leaving a manually browsed page", async () => {
+    vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
+      sessionId, start, count, totalSamples: 12000,
+      samples: Array.from({ length: count }, (_, index) => ({
+        sequence: start + index, timestampNanoseconds: String(start + index), channels: { pressure: start + index },
+      })),
+    }));
+    const onSeek = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<RecordingChart {...props} onSeek={onSeek} />);
+    await expectAxis(0, 4999);
+
+    // Reproduce the reported case: a 5,000-sample window with the replay
+    // cursor at 75%, then pause without moving the cursor.
+    rerender(<RecordingChart {...props} onSeek={onSeek} currentSequence={4442} playbackState="playing" />);
+    await expectAxis(692, 5691);
+    rerender(<RecordingChart {...props} onSeek={onSeek} currentSequence={4442} playbackState="paused" />);
+    await expectAxis(692, 5691);
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await expectAxis(0, 4999);
+    expect(screen.getByText(/Current sample: 4,442/)).toBeInTheDocument();
+    expect(onSeek).not.toHaveBeenCalled();
+
+    // Resetting an explicitly selected, aligned page must not jump to the
+    // cursor's page or to the start of the recording.
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await expectAxis(5000, 9999);
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await expectAxis(5000, 9999);
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it("realigns a later sliding window to the page containing the cursor", async () => {
+    vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
+      sessionId, start, count, totalSamples: 12000,
+      samples: Array.from({ length: count }, (_, index) => ({
+        sequence: start + index, timestampNanoseconds: String(start + index), channels: { pressure: start + index },
+      })),
+    }));
+    const onSeek = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<RecordingChart {...props} onSeek={onSeek} />);
+    await expectAxis(0, 4999);
+    rerender(<RecordingChart {...props} onSeek={onSeek} currentSequence={9442} playbackState="playing" />);
+    await expectAxis(5692, 10691);
+    rerender(<RecordingChart {...props} onSeek={onSeek} currentSequence={9442} playbackState="paused" />);
+    await expectAxis(5692, 10691);
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await expectAxis(5000, 9999);
+    expect(onSeek).not.toHaveBeenCalled();
+  });
 });

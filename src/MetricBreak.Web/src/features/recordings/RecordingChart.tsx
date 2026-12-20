@@ -520,6 +520,26 @@ export function RecordingChart({
   };
 
   const handleResetZoom = () => {
+    // Pausing playback intentionally retains the sliding window. An explicit
+    // reset should restore the normal page, not just the zoom percentages of
+    // that shifted window. Use stage-relative boundaries in stage view.
+    if (playbackState !== "playing" && !dragRef.current && rangeLength > 0 &&
+        (pageStart - rangeStart) % PAGE_SIZE !== 0) {
+      const anchor = !manualPageRef.current && currentSequence !== null &&
+        currentSequence >= pageStart && currentSequence < pageEnd
+        ? currentSequence
+        : pageStart;
+      const aligned = pageForSequence(anchor);
+      if (aligned !== pageStart) {
+        // Reset after the aligned samples and axes are installed. Do not seek,
+        // change the current stage, or request the entire recording.
+        pendingViewportRestoreRef.current = null;
+        pendingChartViewportRef.current = { kind: "reset" };
+        setCursorLabelX(null);
+        setPageStart(aligned);
+        return;
+      }
+    }
     withChart((chart) => resetViewport(chart));
   };
 
