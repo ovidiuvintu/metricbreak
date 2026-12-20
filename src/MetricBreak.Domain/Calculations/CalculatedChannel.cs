@@ -41,17 +41,18 @@ public static class CalculatedChannelEngine
             if (definition.Unit?.Length > 32 || !double.IsFinite(definition.Scale) || definition.Scale == 0)
                 throw new ArgumentException("Invalid calculated channel unit or scale.");
             var integral = definition.Operation == "Integrate";
-            if (definition.Operation is not ("Add" or "Subtract" or "Multiply" or "Divide" or "Integrate"))
+            var derivative = definition.Operation == "RateOfChange";
+            if (definition.Operation is not ("Add" or "Subtract" or "Multiply" or "Divide" or "Integrate" or "RateOfChange"))
                 throw new ArgumentException("Unsupported calculated channel operation.");
-            if (integral)
+            if (integral || derivative)
             {
                 if (definition.RightChannel is not null ||
                     definition.MaximumIntervalSeconds is not double max || !double.IsFinite(max) || max <= 0 ||
-                    (definition.ResetAtStage && stages.Count == 0))
-                    throw new ArgumentException("An integral requires a positive maximum interval and, for stage totals, stage markers.");
+                    (definition.ResetAtStage && (!integral || stages.Count == 0)))
+                    throw new ArgumentException("A time-based calculation requires a positive maximum interval and no right input. Stage resets require integration and stage markers.");
             }
             else if (definition.MaximumIntervalSeconds is not null || definition.ResetAtStage)
-                throw new ArgumentException("Interval and stage options apply only to integration.");
+                throw new ArgumentException("Interval options apply only to time-based calculations; stage resets apply only to integration.");
 
             Guid Input(string? name)
             {
@@ -62,7 +63,7 @@ public static class CalculatedChannelEngine
             }
 
             var left = Input(definition.LeftChannel);
-            var right = integral ? (Guid?)null : Input(definition.RightChannel);
+            var right = integral || derivative ? (Guid?)null : Input(definition.RightChannel);
             // Stable across catalog reopen; include the formula so different calculations cannot share an ID.
             var hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { source.RecordingId, Version = 1, definition }));
             var id = new Guid(hash.AsSpan(0, 16));
@@ -72,6 +73,10 @@ public static class CalculatedChannelEngine
         }
 
         // Materialize just the derived numeric columns in original sequence order, not another recording.
+        // Use the recording's discontinuity policy as well as the explicit interval limit.
+        var discontinuities = bound.Any(b => b.Definition.Operation == "RateOfChange")
+            ? RecordingContinuity.Analyze(source, cancellationToken).Discontinuities.Select(d => d.NextSequence).ToHashSet()
+            : null;
         var rows = new TelemetrySample[checked((int)source.SampleCount)];
         TelemetrySample? previous = null;
         for (long i = 0; i < source.SampleCount; i++)
@@ -100,6 +105,16 @@ public static class CalculatedChannelEngine
                             ? accumulated.Value + (prior.Value * 0.5 + a.Value * 0.5) * dt * b.Definition.Scale
                             : null;
                     }
+                }
+                else if (b.Definition.Operation == "RateOfChange")
+                {
+                    var prior = previous is null ? null : Finite(previous.GetValue(b.Left));
+                    var dt = previous is null ? 0 :
+                        (double)((decimal)sample.Timestamp.UnixNanoseconds - previous.Timestamp.UnixNanoseconds) / 1e9;
+                    value = a.HasValue && prior.HasValue && dt > 0 &&
+                        dt <= b.Definition.MaximumIntervalSeconds!.Value && !discontinuities!.Contains(i)
+                        ? (a.Value - prior.Value) / dt * b.Definition.Scale
+                        : null;
                 }
                 else
                 {

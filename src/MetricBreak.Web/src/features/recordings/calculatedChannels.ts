@@ -1,4 +1,4 @@
-export type CalculationOperation = "Add" | "Subtract" | "Multiply" | "Divide" | "Integrate";
+export type CalculationOperation = "Add" | "Subtract" | "Multiply" | "Divide" | "Integrate" | "RateOfChange";
 
 export interface CalculatedChannel {
   name: string;
@@ -61,6 +61,9 @@ export const calculationTemplates: CalculationTemplate[] = [
 export function describeCalculation(c: CalculatedChannel): string {
   if (c.operation === "Integrate") {
     return `Integral of ${c.leftChannel} × ${c.scale} per second; ${c.resetAtStage ? "stage" : "recording"} reset; max interval ${c.maximumIntervalSeconds}s`;
+  }
+  if (c.operation === "RateOfChange") {
+    return `Rate of change of ${c.leftChannel} × ${c.scale} per second; max interval ${c.maximumIntervalSeconds}s`;
   }
   const symbol = { Add: "+", Subtract: "−", Multiply: "×", Divide: "÷" }[c.operation];
   return `(${c.leftChannel} ${symbol} ${c.rightChannel}) × ${c.scale}`;

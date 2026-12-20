@@ -24,7 +24,7 @@ import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { CalculatedChannelEditor } from "./CalculatedChannelEditor";
-import type { CalculatedChannel } from "./calculatedChannels";
+import { describeCalculation, type CalculatedChannel } from "./calculatedChannels";
 import { ChannelSelectionPanel } from "./ChannelSelectionPanel";
 import { BreakpointPanel } from "./BreakpointPanel";
 import {
@@ -35,7 +35,8 @@ import {
 } from "./recordingApi";
 import type { CreateSessionResponse } from "./recordingTypes";
 import type { ChannelMetadata } from "./channelMetadata";
-import type { Breakpoint, CompositeBreakpoint } from "./breakpointApi";
+import { breakpointApi, type Breakpoint, type CompositeBreakpoint } from "./breakpointApi";
+import { bindPresetBreakpoints, parseForensicsPreset, type ForensicsPreset } from "./forensicsPreset";
 
 const steps = ["Channels", "Breakpoints", "Debug or run"] as const;
 
@@ -96,6 +97,9 @@ export function CsvOpenWizard({
   const [format, setFormat] = useState("");
   const [error, setError] = useState("");
   const [calculations, setCalculations] = useState<CalculatedChannel[]>([]);
+  const [preset, setPreset] = useState<ForensicsPreset | null>(null);
+  const [presetError, setPresetError] = useState("");
+  const [presetLoading, setPresetLoading] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [finishing, setFinishing] = useState(false);
   const [created, setCreated] = useState<CreateSessionResponse | null>(null);
@@ -127,6 +131,9 @@ export function CsvOpenWizard({
       setError("");
       setWarnings([]);
       setCalculations([]);
+      setPreset(null);
+      setPresetError("");
+      setPresetLoading(false);
       setCreated(null);
       if (initialFile) setLaunchId((id) => id + 1);
     }
@@ -139,6 +146,7 @@ export function CsvOpenWizard({
     mapping: { columnIndex: number; format: string },
     request: number,
     definitions: CalculatedChannel[] = [],
+    selectedPreset: ForensicsPreset | null = null,
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
     importingRef.current = true;
@@ -150,6 +158,31 @@ export function CsvOpenWizard({
       if (!stillCurrent(request)) {
         void releaseReplaySession(session.sessionId);
         return;
+      }
+      if (selectedPreset) {
+        try {
+          const importedChannels = await recordingApi.getChannels(session.sessionId);
+          const rules = bindPresetBreakpoints(selectedPreset, importedChannels);
+          for (const rule of rules) {
+            if (!stillCurrent(request)) throw new Error("Preset import cancelled.");
+            if (rule.logicalOperator) {
+              await breakpointApi.createComposite(session.sessionId, {
+                logicalOperator: rule.logicalOperator, conditions: rule.conditions,
+              });
+            } else {
+              await breakpointApi.create(session.sessionId, rule.conditions[0]);
+            }
+          }
+        } catch (failure) {
+          // Do not adopt a partially configured session. The API retains the
+          // imported recording in its catalog, as for other abandoned imports.
+          await releaseReplaySession(session.sessionId);
+          throw failure;
+        }
+        if (!stillCurrent(request)) {
+          void releaseReplaySession(session.sessionId);
+          return;
+        }
       }
       const loaded = await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
@@ -230,7 +263,7 @@ export function CsvOpenWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialFile, launchId, confirmTimestamp]);
 
-  const busy = phase === "reading" || phase === "importing" || finishing;
+  const busy = phase === "reading" || phase === "importing" || finishing || presetLoading;
   const imported = phase === "setup" || created !== null;
   const breakpointCount = breakpoints.length + compositeBreakpoints.length;
   const canContinueChannels = channels.length === 0 || selectedChannelIds.length > 0;
@@ -268,6 +301,9 @@ export function CsvOpenWizard({
     setError("");
     setPreview(null);
     setCalculations([]);
+    setPreset(null);
+    setPresetError("");
+    setPresetLoading(false);
     setCreated(null);
     setStep(0);
     void readFile(selected, request, confirmTimestamp);
@@ -402,6 +438,8 @@ export function CsvOpenWizard({
                   const next = Number(event.target.value);
                   setColumnIndex(next);
                   setCalculations([]);
+                  setPreset(null);
+                  setPresetError("");
                   if (format) void reloadPreview({ columnIndex: next, format });
                 }}
               >
@@ -433,12 +471,72 @@ export function CsvOpenWizard({
               </Select>
             </FormControl>
 
-            <CalculatedChannelEditor
+            <Stack spacing={1}>
+              {!preset && (
+                <Button component="label" variant="outlined" disabled={busy || calculations.length > 0}
+                  sx={{ alignSelf: "flex-start" }}>
+                  Load forensics preset (optional)
+                  <input type="file" accept=".json,application/json" hidden aria-label="Choose forensics preset"
+                    disabled={busy || calculations.length > 0}
+                    onChange={async event => {
+                      const selected = event.target.files?.[0];
+                      event.target.value = "";
+                      if (!selected) return;
+                      const request = requestRef.current;
+                      setPresetLoading(true);
+                      setPresetError("");
+                      try {
+                        if (selected.size > 32768) throw new Error("Preset exceeds the 32 KB limit.");
+                        const loaded = parseForensicsPreset(await selected.text(),
+                          preview.columns.filter(column => column.index !== columnIndex).map(column => column.name));
+                        if (!stillCurrent(request)) return;
+                        setPreset(loaded);
+                        setCalculations(loaded.calculatedChannels);
+                        setError("");
+                      } catch (failure) {
+                        if (stillCurrent(request)) setPresetError(failure instanceof Error ? failure.message : "Invalid preset.");
+                      } finally {
+                        if (stillCurrent(request)) setPresetLoading(false);
+                      }
+                    }} />
+                </Button>
+              )}
+              {presetError && <Alert severity="error" onClose={() => setPresetError("")}>{presetError}</Alert>}
+              {preset && (
+                <Alert severity="info" action={<Button size="small" color="inherit" disabled={busy}
+                  onClick={() => { setPreset(null); setCalculations([]); setPresetError(""); setError(""); }}>
+                  Remove preset
+                </Button>}>
+                  <Typography variant="body2">{preset.name}</Typography>
+                  <Typography variant="caption" component="div">
+                    {preset.calculatedChannels.length} calculations and {preset.breakpoints.length} breakpoints will be created on import.
+                    Review the input channel names and units before continuing.
+                  </Typography>
+                  {preset.breakpoints.map(rule => (
+                    <Typography key={rule.name} variant="caption" component="div">{rule.severity}: {rule.name}</Typography>
+                  ))}
+                  {preset.anomalyScans.map((scan, index) => (
+                    <Typography key={index} variant="caption" component="div">
+                      Optional scan: {scan.channelName} — {scan.sensitivity} ({scan.types.join(", ")})
+                    </Typography>
+                  ))}
+                </Alert>
+              )}
+            </Stack>
+            {preset ? (
+              <Stack spacing={0.5}>
+                {calculations.map(calculation => (
+                  <Typography key={calculation.name} variant="body2">
+                    {calculation.name}: {describeCalculation(calculation)}
+                  </Typography>
+                ))}
+              </Stack>
+            ) : <CalculatedChannelEditor
               key={`${file?.name}-${columnIndex}`}
               columns={preview.columns.filter(column => column.index !== columnIndex).map(column => column.name)}
               definitions={calculations}
               onChange={(next) => { setCalculations(next); setError(""); }}
-            />
+            />}
 
             <Stack spacing={0.5}>
               <Typography variant="caption" color="text.secondary">
@@ -592,10 +690,10 @@ export function CsvOpenWizard({
         {phase === "timestamp" && (
           <Button
             variant="contained"
-            disabled={!file || !preview || columnIndex === "" || !format || error !== ""}
+            disabled={busy || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== ""}
             onClick={() => {
               if (!file || columnIndex === "" || !format) return;
-              void commitImport(file, { columnIndex, format }, requestRef.current, calculations);
+              void commitImport(file, { columnIndex, format }, requestRef.current, calculations, preset);
             }}
           >
             Continue

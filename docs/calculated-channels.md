@@ -29,9 +29,10 @@ These are optional engineering estimates, not measured channels or operational c
 
 ## Formula contract and data quality
 
-- Version 1 supports `Add`, `Subtract`, `Multiply`, `Divide`, `Integrate`. Custom calculations use recorded numeric channel names, with a finite nonzero scale and an explicitly entered output unit. No arbitrary code or expression evaluation.
+- Version 1 supports `Add`, `Subtract`, `Multiply`, `Divide`, `Integrate`, `RateOfChange`. Custom calculations use recorded numeric channel names, with a finite nonzero scale and an explicitly entered output unit. No arbitrary code or expression evaluation.
 - Add/subtract/multiply/divide use values at the same recorded sequence. Missing or nonfinite input, zero denominator or nonfinite result yields a missing derived value, never an invented zero.
 - Integration uses the actual timestamp difference in seconds and trapezoidal interpolation over a valid interval. A duplicate timestamp adds zero area. A backward timestamp, invalid input, or interval larger than the configured maximum invalidates the cumulative total until the next reset (or end of recording for recording-wide totals). Defaults in the stage templates are five seconds; adjust for the verified cadence. No gap bridging. At stage boundaries integration starts from zero when the first mapped value is valid.
+- Rate of change uses the signed difference between adjacent recorded values divided by actual elapsed seconds, times the scale. The first sample, a missing/nonfinite input, nonpositive interval, detected discontinuity or interval beyond the configured maximum yields a missing value. It resumes on the next valid pair; no stage reset or interpolation.
 - Up to 16 formulas, within the existing 100-channel and 32,400-sample total limits; no derived-to-derived dependencies. Only new numeric columns are precomputed. The reader overlays them on immutable recorded samples in original order. IDs are stable for the same recording ID and formula. Frozen-row detection uses measured channels only.
 - Anomalies on derived channels are mathematical observations; multiple related findings do not independently confirm a physical cause.
 
@@ -43,4 +44,8 @@ The existing multipart `POST /api/sessions` optionally accepts a `calculatedChan
 [{"version":1,"name":"Hydraulic horsepower","unit":"hp","operation":"Multiply","leftChannel":"treating_pressure_psi","rightChannel":"slurry_rate_bpm","scale":0.024509803921568627}]
 ```
 
-For `Integrate`, omit `rightChannel`; supply `maximumIntervalSeconds` and optionally `resetAtStage:true`. Invalid definitions fail the import before archive/catalog registration. `GET /api/sessions/{id}/channels` returns optional `calculation` metadata on derived channels. The existing investigation schema accepts an optional `recording.calculatedChannels` field; older documents without it continue to use recorded channels. For derived investigation evidence exports, the catalog must contain the matching recording and formulas: unrelated copies with the same raw bytes must not silently substitute different calculations.
+For `Integrate` and `RateOfChange`, omit `rightChannel`; supply a positive `maximumIntervalSeconds`. Only integration accepts `resetAtStage:true`. Invalid definitions fail the import before archive/catalog registration. `GET /api/sessions/{id}/channels` returns optional `calculation` metadata on derived channels. The existing investigation schema accepts an optional `recording.calculatedChannels` field; older documents without it continue to use recorded channels. For derived investigation evidence exports, the catalog must contain the matching recording and formulas: unrelated copies with the same raw bytes must not silently substitute different calculations.
+
+## Import preset example
+
+The [Stage 14 forensics walkthrough](../samples/README_FRAC_DEMO.md) includes a versioned JSON preset that can be loaded during explicit CSV import. It maps portable channel names to the imported session and creates the specified numeric and composite breakpoints using the existing API. Preset rule labels and anomaly scan recipes are informational; the saved investigation retains the native calculated-channel and breakpoint definitions.

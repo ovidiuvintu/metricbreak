@@ -14,6 +14,7 @@ import {
   type BreakpointCoverageRelation,
   type BreakpointOperator,
   type CompositeBreakpoint,
+  type StatefulBreakpointOptions,
 } from "./breakpointApi";
 import type { ChannelMetadata } from "./channelMetadata";
 
@@ -138,12 +139,12 @@ export function BreakpointPanel({
   const names = new Map(channels.map(c => [c.channelId, c.name]));
   const scopeName = (channelId: string) =>
     isRecordingGap(channelId) ? "Recording" : (names.get(channelId) ?? channelId);
-  const format = (c: { channelId: string; operator: BreakpointOperator; threshold: number; value?: string }) =>
+  const format = (c: { channelId: string; operator: BreakpointOperator; threshold: number; value?: string; stateful?: StatefulBreakpointOptions | null }) =>
     timelineLabel(c.operator, c.value) ??
     (c.operator === "FrozenRow" ? `Row unchanged > ${c.threshold}s`
       : c.operator === "MissingLongerThan"
       ? `${scopeName(c.channelId)} missing > ${c.threshold}s`
-      : `${names.get(c.channelId) ?? c.channelId} ${symbols[c.operator]} ${c.operator === "Changed" ? "" : c.value ?? c.threshold.toLocaleString()}`);
+      : `${names.get(c.channelId) ?? c.channelId} ${symbols[c.operator]} ${c.operator === "Changed" ? "" : c.value ?? c.threshold.toLocaleString()}${c.stateful?.kind === "RateOfChange" ? " /s" : ""}`);
   const total = breakpoints.length + compositeBreakpoints.length;
   const coverageById = new Map(coverage.map(item => [item.breakpointId, item]));
 

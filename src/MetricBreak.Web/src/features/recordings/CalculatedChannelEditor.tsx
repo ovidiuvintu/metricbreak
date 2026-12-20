@@ -19,10 +19,11 @@ export function CalculatedChannelEditor({ columns, definitions, onChange }: Prop
   const [confirmed, setConfirmed] = useState(false);
   const selected = template === "" ? null : calculationTemplates[Number(template)];
   const integral = draft.operation === "Integrate";
+  const timeBased = integral || draft.operation === "RateOfChange";
   const valid = draft.name.trim().length > 0 && draft.name.trim().length <= 100 &&
     ![...columns, ...definitions.map(d => d.name)].some(n => n.toLowerCase() === draft.name.trim().toLowerCase()) &&
     (draft.unit?.length ?? 0) <= 32 && columns.includes(draft.leftChannel) &&
-    (integral ? Number.isFinite(draft.maximumIntervalSeconds) && Number(draft.maximumIntervalSeconds) > 0 : columns.includes(draft.rightChannel ?? "")) &&
+    (timeBased ? Number.isFinite(draft.maximumIntervalSeconds) && Number(draft.maximumIntervalSeconds) > 0 : columns.includes(draft.rightChannel ?? "")) &&
     Number.isFinite(draft.scale) && draft.scale !== 0 && (selected === null || confirmed) &&
     definitions.length < 16 && columns.length + definitions.length < 100;
   function chooseTemplate(value: string) {
@@ -34,7 +35,7 @@ export function CalculatedChannelEditor({ columns, definitions, onChange }: Prop
   function add() {
     if (!valid) return;
     onChange([...definitions, { ...draft, name: draft.name.trim(), unit: draft.unit?.trim() || null,
-      rightChannel: integral ? null : draft.rightChannel, maximumIntervalSeconds: integral ? draft.maximumIntervalSeconds : null,
+      rightChannel: timeBased ? null : draft.rightChannel, maximumIntervalSeconds: timeBased ? draft.maximumIntervalSeconds : null,
       resetAtStage: integral && draft.resetAtStage === true }]);
     setExpanded(false);
     chooseTemplate("");
@@ -65,10 +66,10 @@ export function CalculatedChannelEditor({ columns, definitions, onChange }: Prop
           {!selected && (
             <TextField select size="small" label="Operation" value={draft.operation} onChange={e => {
               const operation = e.target.value as CalculationOperation;
-              setDraft({ ...draft, operation, rightChannel: operation === "Integrate" ? null : "",
-                maximumIntervalSeconds: operation === "Integrate" ? 5 : null, resetAtStage: false });
+              setDraft({ ...draft, operation, rightChannel: operation === "Integrate" || operation === "RateOfChange" ? null : "",
+                maximumIntervalSeconds: operation === "Integrate" || operation === "RateOfChange" ? 5 : null, resetAtStage: false });
             }}>
-              {(["Add", "Subtract", "Multiply", "Divide", "Integrate"] as const).map(op => <MenuItem key={op} value={op}>{op}</MenuItem>)}
+              {(["Add", "Subtract", "Multiply", "Divide", "Integrate", "RateOfChange"] as const).map(op => <MenuItem key={op} value={op}>{op}</MenuItem>)}
             </TextField>
           )}
           <TextField select size="small" label={selected?.inputs[0] ?? "Input channel A"} value={draft.leftChannel}
@@ -76,7 +77,7 @@ export function CalculatedChannelEditor({ columns, definitions, onChange }: Prop
             <MenuItem value="">Choose recorded channel</MenuItem>
             {columns.map(name => <MenuItem key={name} value={name}>{name}</MenuItem>)}
           </TextField>
-          {!integral && (
+          {!timeBased && (
             <TextField select size="small" label={selected?.inputs[1] ?? "Input channel B"} value={draft.rightChannel ?? ""}
               onChange={e => { setDraft({ ...draft, rightChannel: e.target.value }); setConfirmed(false); }}>
               <MenuItem value="">Choose recorded channel</MenuItem>
@@ -84,11 +85,11 @@ export function CalculatedChannelEditor({ columns, definitions, onChange }: Prop
             </TextField>
           )}
           {!selected && <TextField size="small" type="number" label="Scale multiplier" value={Number.isFinite(draft.scale) ? draft.scale : ""} onChange={e => setDraft({ ...draft, scale: e.target.value === "" ? NaN : Number(e.target.value) })} />}
-          {integral && <>
+          {timeBased && <>
             <TextField size="small" type="number" label="Maximum interval (seconds)" value={draft.maximumIntervalSeconds ?? ""}
               onChange={e => setDraft({ ...draft, maximumIntervalSeconds: Number(e.target.value) })} />
-            {!selected && <FormControlLabel label="Reset at explicit stage markers" control={<Checkbox checked={!!draft.resetAtStage} onChange={(_, checked) => setDraft({ ...draft, resetAtStage: checked })} />} />}
-            <Typography variant="caption">Integral uses actual timestamp intervals. Missing or backward data, or an interval beyond the limit, makes the total unknown until its next reset.</Typography>
+            {integral && !selected && <FormControlLabel label="Reset at explicit stage markers" control={<Checkbox checked={!!draft.resetAtStage} onChange={(_, checked) => setDraft({ ...draft, resetAtStage: checked })} />} />}
+            <Typography variant="caption">{integral ? "Integral uses actual timestamp intervals. Missing or backward data, or an interval beyond the limit, makes the total unknown until its next reset." : "Rate of change uses adjacent recorded samples and actual seconds. The first sample, missing inputs, duplicate or backward timestamps, and recording gaps give no derivative."}</Typography>
           </>}
           {selected && <FormControlLabel label="I confirmed the mapped channels and input units" control={<Checkbox checked={confirmed} onChange={(_, checked) => setConfirmed(checked)} />} />}
           <Button variant="contained" disabled={!valid} onClick={add} sx={{ alignSelf: "flex-start" }}>Add calculation</Button>
