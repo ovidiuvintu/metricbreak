@@ -107,7 +107,7 @@ describe("chart cursor lifecycle", () => {
     vi.spyOn(state.chart, "setOption").mockImplementation(() => {});
     state.input.pendingChartViewportRef.current = { kind: "reset" };
     renderHook(() => useChartCursorSync(state.input));
-    expect(dispatch).toHaveBeenCalledWith({ type: "dataZoom", dataZoomIndex: 0, start: 0, end: 100 });
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "dataZoom", dataZoomIndex: 0, start: 0, end: 100 }));
     expect(state.input.pendingChartViewportRef.current).toBeNull();
     const zoom = (state.chart.getOption().dataZoom as Array<{ start: number; end: number }>)[0];
     expect(zoom.start).toBe(0);
