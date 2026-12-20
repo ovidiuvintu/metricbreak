@@ -144,3 +144,4 @@ pnpm-debug.log*
 # ============================================================
 
 ScaffoldingReadMe.txt
+/metricbreak/
