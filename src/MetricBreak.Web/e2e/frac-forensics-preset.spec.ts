@@ -31,10 +31,13 @@ test("loads the stage 14 pack and navigates to cavitation, screenout precursor a
   await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await page.getByRole("button", { name: /^Next hit for Blender_Tub_Level_pct/ }).click();
   await expect(page.getByText(/^Current sample: 10\b/)).toBeVisible();
+  await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await page.getByRole("button", { name: /^Next hit for Pressure_Rate_of_Change_psi_sec/ }).click();
   await expect(page.getByText(/^Current sample: 18\b/)).toBeVisible();
+  await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await page.getByRole("button", { name: /^Next hit for Treating_Pressure_psi/ }).click();
   await expect(page.getByText(/^Current sample: 20\b/)).toBeVisible();
+  await page.getByRole("tab", { name: "Breakpoints", exact: true }).click();
   await page.getByRole("button", { name: /^Previous hit for Pressure_Rate_of_Change_psi_sec/ }).click();
   await expect(page.getByText(/^Current sample: 18\b/)).toBeVisible();
 });
