@@ -330,6 +330,13 @@ export function RecordingDashboard({
     });
   const [breakpointHitsRefreshKey, setBreakpointHitsRefreshKey] = useState(0);
   const [breakpointHit, setBreakpointHit] = useState<PinnedBreakpointHit | null>(null);
+  const pinnedHitChannelIds = breakpointHit ? hitChannelIds(
+    breakpointHit.channelId,
+    breakpointChannelIdsFor(breakpointHit.breakpointId, breakpoints, compositeBreakpoints),
+  ) : [];
+  const hiddenHitChannels = channels.filter(channel =>
+    pinnedHitChannelIds.includes(channel.channelId) && !selectedChannelIds.includes(channel.channelId));
+
   // Dismiss only the notification; the hit remains available to saved evidence.
   const [breakpointHitDismissed, setBreakpointHitDismissed] = useState(false);
 
@@ -861,7 +868,6 @@ export function RecordingDashboard({
   const rememberBreakpointStop = (stop: BreakpointStopDetails | null | undefined) => {
     if (!stop) return;
     const hit = stop.hits?.[0];
-    revealChannel(hit?.channelId);
     const label = (() => {
       if (!hit) return null;
       if (hit.operator === "TimelineEvent" || hit.operator === "TimelineStage") {
@@ -1447,18 +1453,26 @@ export function RecordingDashboard({
     title?: string | null;
     annotation?: string | null;
     channelId?: string | null;
+    evidenceChannelIds?: string[];
   }) => {
     const chart = captureBookmarkChart({
       sampleSequence: Number(payload.sampleSequence),
       sampleCount: session?.sampleCount ?? 0,
       channels,
-      selectedChannelIds: payload.channelId && !selectedChannelIds.includes(payload.channelId)
-        ? [...selectedChannelIds, payload.channelId] : selectedChannelIds,
+      // Keep hidden hit channels in the bookmark evidence without changing the live plot.
+      selectedChannelIds: [...new Set([
+        ...(payload.evidenceChannelIds ?? []).filter(id => !selectedChannelIds.includes(id)),
+        ...selectedChannelIds,
+        ...(payload.channelId ? [payload.channelId] : []),
+      ])],
       axisPins,
       rightAxisChannelIds: effectiveRightAxisIds,
       viewport: readViewport() ?? null,
     });
-    const bookmark = createDraftBookmark({ ...payload, chart });
+    const bookmark = createDraftBookmark({
+      sampleSequence: payload.sampleSequence, timestampNanoseconds: payload.timestampNanoseconds,
+      title: payload.title, annotation: payload.annotation, chart,
+    });
     const isDuplicate = (item: { sampleSequence: number; title?: string | null; annotation?: string | null }) =>
       item.sampleSequence === bookmark.sampleSequence &&
       (item.title?.trim() || null) === (bookmark.title?.trim() || null) &&
@@ -1523,6 +1537,7 @@ export function RecordingDashboard({
     timestampNanoseconds?: number | string;
     title?: string;
     annotation?: string;
+    evidenceChannelIds?: string[];
   }) => {
     if (!session?.currentSample) {
       setLoadError("No recording is loaded.");
@@ -1540,12 +1555,12 @@ export function RecordingDashboard({
     if (timestampNanoseconds == null) {
       void readBookmarkSample(session.sessionId, sequence).then((sample) => {
         if (sample) captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds: sample.timestampNanoseconds,
-          title: payload?.title, annotation: payload?.annotation });
+          title: payload?.title, annotation: payload?.annotation, evidenceChannelIds: payload?.evidenceChannelIds });
       });
       return;
     }
 
-    captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds, title: payload?.title, annotation: payload?.annotation });
+    captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds, title: payload?.title, annotation: payload?.annotation, evidenceChannelIds: payload?.evidenceChannelIds });
   };
 
   const readBookmarkSample = async (sessionId: string, sequence: number) => {
@@ -1570,7 +1585,10 @@ export function RecordingDashboard({
     // current replay sample. The existing request guard rejects stale sessions.
     const sample = await readBookmarkSample(session.sessionId, sequence);
     if (sample && activeSessionIdRef.current === session.sessionId) {
-      captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds: sample.timestampNanoseconds });
+      captureDraftBookmark({
+        sampleSequence: sequence, timestampNanoseconds: sample.timestampNanoseconds,
+        evidenceChannelIds: pinnedHitChannelIds,
+      });
     }
   };
 
@@ -2785,16 +2803,17 @@ export function RecordingDashboard({
             busy={loading || seeking || breakpointBusy || playbackBusy}
             onGoToHit={() => void handleNavigateToSample(breakpointHit.sequence)}
             onBookmarkHit={() => void handleBookmarkHit()}
+            hiddenChannelNames={hiddenHitChannels.map(channel => channel.name)}
+            onShowChannels={() => handleChannelSelectionChange([
+              ...selectedChannelIds, ...hiddenHitChannels.map(channel => channel.channelId),
+            ])}
             onDismiss={() => setBreakpointHitDismissed(true)}
           >
             <HitChangePanel
               key={`${session.sessionId}:${breakpointHit.breakpointId ?? "hit"}:${breakpointHit.sequence}`}
               sessionId={session.sessionId}
               hitSequence={breakpointHit.sequence}
-              breakpointChannelIds={hitChannelIds(
-                breakpointHit.channelId,
-                breakpointChannelIdsFor(breakpointHit.breakpointId, breakpoints, compositeBreakpoints),
-              )}
+              breakpointChannelIds={pinnedHitChannelIds}
               watchedChannelIds={selectedChannelIds}
               onJumpToSample={(sequence) => void handleNavigateToSample(sequence)}
               onBookmark={(payload) => {
@@ -2804,6 +2823,7 @@ export function RecordingDashboard({
                   timestampNanoseconds: payload.timestampNanoseconds,
                   title: payload.title,
                   annotation: payload.annotation,
+                  evidenceChannelIds: pinnedHitChannelIds,
                 });
               }}
             />
@@ -2940,6 +2960,7 @@ export function RecordingDashboard({
       <BreakpointDialog
         open={breakpointDialogOpen}
         channels={channels}
+        plottedChannelIds={selectedChannelIds}
         channelExtents={channelExtents}
         seriesColors={valueSeriesColors}
         busy={breakpointBusy}
@@ -2961,6 +2982,7 @@ export function RecordingDashboard({
       <CompositeBreakpointDialog
         open={compositeDialogOpen}
         channels={channels}
+        plottedChannelIds={selectedChannelIds}
         channelExtents={channelExtents}
         seriesColors={valueSeriesColors}
         busy={breakpointBusy}

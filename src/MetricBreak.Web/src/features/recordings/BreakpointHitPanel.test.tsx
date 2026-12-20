@@ -12,8 +12,9 @@ function renderPanel() {
     onGoToHit: vi.fn(),
     onBookmarkHit: vi.fn(),
     onDismiss: vi.fn(),
+    onShowChannels: vi.fn(),
   };
-  function panel(currentSequence: number, playing = false, busy = false, sequence = 92) {
+  function panel(currentSequence: number, playing = false, busy = false, sequence = 92, hiddenChannelNames: string[] = []) {
     return (
       <ThemeProvider theme={theme}>
         <BreakpointHitPanel
@@ -22,6 +23,7 @@ function renderPanel() {
           currentSequence={currentSequence}
           playing={playing}
           busy={busy}
+          hiddenChannelNames={hiddenChannelNames}
           {...handlers}
         >
           <button>What changed before this hit?</button>
@@ -34,6 +36,27 @@ function renderPanel() {
 }
 
 describe("BreakpointHitPanel", () => {
+  it("reveals hidden channels only on explicit request and never while playing or busy", async () => {
+    const user = userEvent.setup();
+    const { rerender, panel, onShowChannels } = renderPanel();
+    rerender(panel(92, false, false, 92, ["Rate"]));
+    expect(screen.getByText("Rate is not on chart.")).toBeVisible();
+    expect(onShowChannels).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Show channel" }));
+    expect(onShowChannels).toHaveBeenCalledOnce();
+
+    rerender(panel(92, false, false, 92, ["Pressure", "Rate"]));
+    expect(screen.getByText("2 related channels are not on chart.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show related channels" })).toBeEnabled();
+    rerender(panel(92, false, true, 92, ["Pressure", "Rate"]));
+    expect(screen.getByRole("button", { name: "Show related channels" })).toBeDisabled();
+    rerender(panel(92, true, false, 92, ["Rate"]));
+    expect(screen.queryByRole("button", { name: "Show channel" })).not.toBeInTheDocument();
+    rerender(panel(92));
+    expect(screen.queryByRole("button", { name: "Show channel" })).not.toBeInTheDocument();
+    expect(onShowChannels).toHaveBeenCalledOnce();
+  });
+
   it("retains the hit while the cursor moves, and keeps hit-specific actions accessible", async () => {
     const user = userEvent.setup();
     const { rerender, panel, onGoToHit, onBookmarkHit } = renderPanel();

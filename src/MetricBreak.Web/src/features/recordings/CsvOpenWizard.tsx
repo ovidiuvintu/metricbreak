@@ -266,7 +266,6 @@ export function CsvOpenWizard({
   const busy = phase === "reading" || phase === "importing" || finishing || presetLoading;
   const imported = phase === "setup" || created !== null;
   const breakpointCount = breakpoints.length + compositeBreakpoints.length;
-  const canContinueChannels = channels.length === 0 || selectedChannelIds.length > 0;
 
   function requestClose() {
     if (busy) return;
@@ -326,7 +325,7 @@ export function CsvOpenWizard({
           {title}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Select channels to start an investigation, or configure breakpoints before opening it.
+          Choose which channels to display, or configure breakpoints before opening the investigation.
         </Typography>
       </DialogTitle>
 
@@ -359,7 +358,7 @@ export function CsvOpenWizard({
         {phase === "pick" && (
           <Stack spacing={1.5} sx={{ alignItems: "flex-start", pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Choose a CSV, then select the channels for your investigation.
+              Choose a CSV, then select the channels to display.
             </Typography>
             <Button component="label" variant="contained" startIcon={<UploadFileIcon />}>
               Choose CSV
@@ -565,7 +564,7 @@ export function CsvOpenWizard({
             <Typography variant="body2" color="text.secondary">
               {guide
                 ? "Select Treating pressure, Slurry rate, and Active pumps. During the simulated pump trip, all three fall."
-                : "Select the channels to display."}
+                : "Select the channels to display. All imported channels remain available for breakpoints, even if none are plotted."}
               {created
                 ? ` This file has ${created.sampleCount.toLocaleString()} samples and ${channels.length} channels.`
                 : ""}
@@ -619,7 +618,7 @@ export function CsvOpenWizard({
               </Typography>
             )}
             <Typography variant="body2" color="text.secondary">
-              {selectedChannelIds.length} {selectedChannelIds.length === 1 ? "channel" : "channels"} selected.
+              {selectedChannelIds.length} {selectedChannelIds.length === 1 ? "channel" : "channels"} on chart.
               {" "}
               {breakpointCount === 0
                 ? "No breakpoints yet, so a run plays straight through."
@@ -706,8 +705,8 @@ export function CsvOpenWizard({
         )}
         {phase === "setup" && sessionReady && step === 0 && (
           <>
-            <Button disabled={!canContinueChannels || finishing} onClick={() => setStep(1)}>Configure breakpoints</Button>
-            <Button variant="contained" disabled={!canContinueChannels || finishing} onClick={() => void finish("investigate")}>
+            <Button disabled={finishing} onClick={() => setStep(1)}>Configure breakpoints</Button>
+            <Button variant="contained" disabled={finishing} onClick={() => void finish("investigate")}>
               {finishing ? "Saving…" : "Open investigation"}
             </Button>
           </>

@@ -4,6 +4,7 @@ import {
   DialogTitle, FormControl, IconButton, InputLabel, MenuItem,
   Select, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
+import { BreakpointChannelOptionLabel } from "./BreakpointChannelOptionLabel";
 import { useTheme } from "@mui/material/styles";
 import { getSeriesColor } from "../../theme/chartTheme";
 import AddIcon from "@mui/icons-material/Add";
@@ -23,6 +24,7 @@ type DraftCondition = { key: number; channelId: string; operator: ComparisonOper
 interface CompositeBreakpointDialogProps {
   open: boolean;
   channels: ChannelMetadata[];
+  plottedChannelIds?: readonly string[];
   channelExtents?: Record<string, ChannelExtent>;
   seriesColors?: Record<string, string>;
   busy: boolean;
@@ -31,46 +33,6 @@ interface CompositeBreakpointDialogProps {
   onCreate: (request: CreateCompositeBreakpointRequest) => Promise<void> | void;
 }
 
-function ChannelOptionLabel({
-  name,
-  color,
-  range,
-}: {
-  name: string;
-  color: string;
-  range?: string | null;
-}) {
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, width: "100%" }}>
-      <Box
-        aria-hidden
-        sx={{
-          width: 8,
-          height: 8,
-          borderRadius: "50%",
-          flexShrink: 0,
-          bgcolor: color,
-        }}
-      />
-      <Box component="span" sx={{ minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
-        {name}
-      </Box>
-      {range && (
-        <Box
-          component="span"
-          sx={{
-            flexShrink: 0,
-            color: "text.secondary",
-            fontSize: "0.75rem",
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          {range}
-        </Box>
-      )}
-    </Box>
-  );
-}
 
 const operators: { value: ComparisonOperator; label: string }[] = [
   { value: "GreaterThan", label: ">" },
@@ -85,7 +47,7 @@ const operators: { value: ComparisonOperator; label: string }[] = [
 ];
 
 export function CompositeBreakpointDialog({
-  open, channels, channelExtents = {}, seriesColors = {}, busy, error, onClose, onCreate,
+  open, channels, plottedChannelIds, channelExtents = {}, seriesColors = {}, busy, error, onClose, onCreate,
 }: CompositeBreakpointDialogProps) {
   const theme = useTheme();
   const seriesColorById = useMemo(() => {
@@ -137,7 +99,7 @@ export function CompositeBreakpointDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            Pause replay when all conditions match (AND), or when any condition matches (OR).
+            Pause replay when all conditions match (AND), or when any condition matches (OR). All imported channels are available, including hidden channels.
           </Typography>
           <ToggleButtonGroup exclusive size="small" fullWidth value={logicalOperator}
             onChange={(_, value: LogicalOperator | null) => { if (value) setLogicalOperator(value); }}>
@@ -163,18 +125,20 @@ export function CompositeBreakpointDialog({
                       const channel = channels.find((item) => item.channelId === selected);
                       if (!channel) return "";
                       return (
-                        <ChannelOptionLabel
+                        <BreakpointChannelOptionLabel
                           name={channel.name}
                           color={seriesColorById[channel.channelId]}
+                          hidden={plottedChannelIds !== undefined && !plottedChannelIds.includes(channel.channelId)}
                           range={formatChannelExtent(channelExtents[channel.channelId])}
                         />
                       );
                     }}>
                     {channels.map(channel => (
                       <MenuItem key={channel.channelId} value={channel.channelId} sx={{ width: "100%" }}>
-                        <ChannelOptionLabel
+                        <BreakpointChannelOptionLabel
                           name={channel.name}
                           color={seriesColorById[channel.channelId]}
+                          hidden={plottedChannelIds !== undefined && !plottedChannelIds.includes(channel.channelId)}
                           range={formatChannelExtent(channelExtents[channel.channelId])}
                         />
                       </MenuItem>

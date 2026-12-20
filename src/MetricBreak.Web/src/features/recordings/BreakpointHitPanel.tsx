@@ -12,13 +12,15 @@ interface BreakpointHitPanelProps {
   onGoToHit: () => void;
   onBookmarkHit: () => void;
   onDismiss: () => void;
+  hiddenChannelNames?: string[];
+  onShowChannels?: () => void;
   children: ReactNode;
 }
 
 /** The hit describes a recorded observation, not the mutable replay cursor. */
 export function BreakpointHitPanel({
   sequence, label, currentSequence, playing, busy,
-  onGoToHit, onBookmarkHit, onDismiss, children,
+  onGoToHit, onBookmarkHit, onDismiss, hiddenChannelNames = [], onShowChannels, children,
 }: BreakpointHitPanelProps) {
   const atHit = !playing && currentSequence === sequence;
   const summary = `${atHit ? "Breakpoint hit" : "Last breakpoint hit"} at sample ${sequence.toLocaleString()}${label ? ` (${label})` : ""}.`;
@@ -63,6 +65,18 @@ export function BreakpointHitPanel({
                     >
                         Go to hit
                     </Button>
+          )}
+          {!playing && hiddenChannelNames.length > 0 && onShowChannels && (
+            <>
+              <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>
+                {hiddenChannelNames.length === 1
+                  ? `${hiddenChannelNames[0]} is not on chart.`
+                  : `${hiddenChannelNames.length} related channels are not on chart.`}
+              </Typography>
+              <Button size="small" variant="outlined" color="inherit" disabled={busy} onClick={onShowChannels}>
+                {hiddenChannelNames.length === 1 ? "Show channel" : "Show related channels"}
+              </Button>
+            </>
           )}
           {!playing && (
                     <Button
