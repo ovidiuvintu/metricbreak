@@ -117,7 +117,7 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   const focusedViewport = await chartViewport();
   expect(focusedViewport.min).toBeLessThan(300);
   expect(focusedViewport.max).toBeGreaterThan(319);
-  await page.getByRole("button", { name: "Reset zoom", exact: true }).click();
+  await page.getByRole("button", { name: "Fit page", exact: true }).click();
   await expect.poll(async () => (await chartViewport()).width).toBeCloseTo(fullViewport.width, 0);
   await finding.getByRole("button", { name: "Go to event location 300" }).click();
   await expect.poll(async () => (await chartViewport()).width).toBeCloseTo(focusedViewport.width, 0);

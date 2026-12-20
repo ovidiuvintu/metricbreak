@@ -79,7 +79,7 @@ describe("recording chart stage view", () => {
     await expectAxis(200, 5199);
     rerender(<RecordingChart {...props} currentSequence={4500} playbackState="paused" />);
     await expectAxis(200, 5199);
-    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await user.click(screen.getByRole("button", { name: "Fit page" }));
     await expectAxis(100, 5099);
     expect(screen.getByText("Current stage: First")).toBeInTheDocument();
     expect(props.onSeek).not.toHaveBeenCalled();
