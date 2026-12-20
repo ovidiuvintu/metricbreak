@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   Box,
@@ -14,6 +14,8 @@ import {
 import NavigateBeforeIcon from "@mui/icons-material/NavigateBefore";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 
+import type { TooltipProps } from "@mui/material";
+import { useTooltipsEnabled } from "../../theme/tooltipPreferenceContext";
 import type { CurrentSample } from "./sessionTypes";
 import { describeCalculation } from "./calculatedChannels";
 import type { ChannelMetadata } from "./channelMetadata";
@@ -100,6 +102,19 @@ function numericChangeColor(
   return undefined;
 }
 
+// A tooltip can outlive its anchor during a scroll. Keep the overlay in the
+// viewport rather than allowing absolute positioning to expand document overflow.
+const valueTooltipSlots: TooltipProps["slotProps"] = {
+  popper: {
+    disablePortal: false,
+    popperOptions: { strategy: "fixed" },
+    modifiers: [{ name: "preventOverflow", options: { altAxis: true, padding: 8 } }],
+  },
+  tooltip: {
+    sx: { maxWidth: "min(300px, calc(100vw - 32px))", overflowWrap: "anywhere" },
+  },
+};
+
 export function ChannelList({
   sample,
   previousSample,
@@ -111,6 +126,33 @@ export function ChannelList({
   onPreviousChange,
 }: ChannelListProps) {
   const [showAll, setShowAll] = useState(false);
+  const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
+  const tooltipSuppressed = useRef(false);
+  const tooltipsEnabled = useTooltipsEnabled();
+
+  const closeTooltipsForScroll = () => {
+    // Also reject a delayed hover callback queued just before scrolling.
+    tooltipSuppressed.current = true;
+    setActiveTooltip(null);
+  };
+
+  const allowTooltip = () => {
+    tooltipSuppressed.current = false;
+  };
+
+  const tooltipProps = (channelId: string, kind: string): Partial<TooltipProps> => {
+    const key = `${channelId}:${kind}`;
+    return {
+      open: tooltipsEnabled && activeTooltip === key,
+      onOpen: () => {
+        if (tooltipsEnabled && !tooltipSuppressed.current) setActiveTooltip(key);
+      },
+      onClose: () => setActiveTooltip(current => current === key ? null : current),
+      placement: "left",
+      disableInteractive: true,
+      slotProps: valueTooltipSlots,
+    };
+  };
 
   const selectedIds = new Set(selectedChannelIds ?? []);
 
@@ -125,6 +167,11 @@ export function ChannelList({
   return (
     <Paper
       variant="outlined"
+      onScrollCapture={closeTooltipsForScroll}
+      onWheelCapture={closeTooltipsForScroll}
+      onPointerMoveCapture={allowTooltip}
+      onFocusCapture={allowTooltip}
+      onTouchStartCapture={allowTooltip}
       sx={{
         width: "100%",
         minWidth: 0,
@@ -184,10 +231,15 @@ export function ChannelList({
 
       {/* One grid for every row, so values share a right edge and units share a left edge. */}
       <Box
+        role="region"
+        aria-label="Channel values"
         sx={{
           width: "100%",
+          minWidth: 0,
           overflowX: "hidden",
           overflowY: "auto",
+          scrollbarGutter: "stable",
+          overscrollBehavior: "contain",
           flex: 1,
           minHeight: 0,
           display: "grid",
@@ -240,7 +292,7 @@ export function ChannelList({
                       flexShrink: 0,
                     }}
                   />
-                  <Tooltip title={channel.calculation ? `Calculated: ${describeCalculation(channel.calculation)}` : channel.name} arrow placement="left">
+                  <Tooltip {...tooltipProps(channel.channelId, "name")} title={channel.calculation ? `Calculated: ${describeCalculation(channel.calculation)}` : channel.name} arrow>
                     <Typography
                       component="span"
                       variant="caption"
@@ -263,6 +315,7 @@ export function ChannelList({
                 }}
               >
                 <Tooltip
+                  {...tooltipProps(channel.channelId, "value")}
                   title={comparison === "N/A" ? "No value available" : comparison}
                   arrow
                 >
@@ -307,7 +360,7 @@ export function ChannelList({
                   }}
                 >
                   {unit && (
-                    <Tooltip title={unit} arrow>
+                    <Tooltip {...tooltipProps(channel.channelId, "unit")} title={unit} arrow>
                       <Typography
                         component="span"
                         variant="caption"
@@ -330,7 +383,7 @@ export function ChannelList({
                 }}
               >
                 <Box sx={{ display: "flex" }}>
-                  <Tooltip title={`Previous change: ${channel.name}`}>
+                  <Tooltip {...tooltipProps(channel.channelId, "previous")} title={`Previous change: ${channel.name}`}>
                     <span>
                       <IconButton
                         size="small"
@@ -343,7 +396,7 @@ export function ChannelList({
                       </IconButton>
                     </span>
                   </Tooltip>
-                  <Tooltip title={`Next change: ${channel.name}`}>
+                  <Tooltip {...tooltipProps(channel.channelId, "next")} title={`Next change: ${channel.name}`}>
                     <span>
                       <IconButton
                         size="small"
