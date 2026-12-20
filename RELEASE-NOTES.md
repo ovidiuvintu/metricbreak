@@ -1,30 +1,51 @@
-# MetricBreak v0.1.0-beta.2
+# MetricBreak v0.1.0-beta.3
 
-Second beta release of the offline-first telemetry debugger.
-What's new
-- Printable engineering investigation reports with synchronized charts, breakpoint evidence, event chronology, bookmarks, and source traceability.
-- Matching-interval duration calculations that respect recording discontinuities.
-- Automated README screenshot gallery generated from the running application.
-- Improved documentation and investigation examples.
-Core capabilities
-- Import CSV telemetry with typed channels and replay in either direction.
-- Discover statistical anomalies and investigate recorded events.
+Third beta release of the offline-first telemetry debugger, focused on
+engineering investigations, usability, and representative industrial datasets.
+
+## What's new
+
+- Calculated channels for derived engineering measurements.
+- Hydraulic fracturing stage forensics sample and reusable presets.
+- Deterministic synthetic telemetry generator.
+- Hydraulic fracturing and chromatography investigation scenarios.
+- Organized sample datasets with answer keys and demonstration guides.
+- Removal of legacy recordings in favor of deterministic regression fixtures.
+- Improved chart navigation, pointer behavior, and tooltip positioning.
+- Renamed Reset zoom to Fit page to clarify chart navigation.
+- Expanded automated regression and end-to-end testing.
+- Refreshed README documentation and application screenshots.
+- Repository cleanup and packaging improvements.
+
+## Core capabilities
+
+- Import CSV recordings with typed channels.
+- Replay recorded telemetry forward and backward.
 - Define conditional, composite, and stateful breakpoints.
-- Annotate bookmarks and save or reopen investigations.
-- Review multiple recordings with triage rules.
-- Create and delete projects while protecting files outside managed project storage.
-- Reuse compatible running Windows instances and protect local data against concurrent backends.
-- Run the self-contained Windows package or Docker containers.
-- Find the product version and build identifier in Settings > About or /api/about.
-Beta limitations
-- A clean-Windows, offline first-launch validation remains outstanding.
+- Discover statistical anomalies automatically.
+- Investigate recording discontinuities and sensor abnormalities.
+- Calculate derived engineering channels.
+- Bookmark evidence and save or reopen investigations.
+- Review multiple recordings through triage rules.
+- Generate printable engineering investigation reports.
+- Operate locally without uploading operational data to the cloud.
+
+## Beta limitations
+
 - Validation against real-world industrial recordings is ongoing.
-- The web build still reports existing React hook dependency and bundle-size warnings.
-- Statistical anomaly suggestions are not automatic equipment diagnoses.
+- Statistical anomaly suggestions are not confirmed equipment diagnoses.
+- Synthetic datasets are intended for demonstration and testing.
+- Clean-Windows offline installation validation remains outstanding.
 - Back up important recordings and investigations before upgrading.
-Installation
-Extract the Windows ZIP archive and run Launch.cmd. No .NET SDK or Node.js installation is required.
 
-The release packaging command appends the exact build identifier and runtime to the copy included with each downloadable archive.</WritingBlock>
+## Installation
 
-This is more informative for customers because it differentiates what changed in beta.2 from the existing functionality.
+1. Download the Windows ZIP archive from GitHub Releases.
+2. Extract the entire archive into a local directory.
+3. Run Launch.cmd.
+4. Open the built-in sample or import your own CSV recording.
+
+No .NET SDK, Node.js, or Docker installation is required.
+
+The release packaging command appends the exact build identifier and
+runtime to the copy included with each downloadable archive.
