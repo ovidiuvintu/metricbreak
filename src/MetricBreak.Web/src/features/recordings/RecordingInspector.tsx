@@ -54,7 +54,12 @@ export function RecordingInspector({
           sx={{
             flex: "1 1 0%",
             minHeight: 0,
-            ...(index === 3 || index === 4 ? {
+            minWidth: 0,
+            ...(index === 2 ? {
+              // ChannelList owns the Values scrollbar and its stable gutter.
+              overflow: "hidden",
+              display: activeTab === index ? "block" : "none",
+            } : index === 3 || index === 4 ? {
               overflowY: "auto",
               overflowX: "hidden",
               scrollbarGutter: "stable",
