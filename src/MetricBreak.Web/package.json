@@ -12,6 +12,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "e2e": "dotnet build ../MetricBreak.Api && playwright test",
+    "e2e:generated": "tsc --project tsconfig.generated-samples.json --noEmit && dotnet build ../MetricBreak.Api && dotnet build ../../tools/MetricBreak.SampleGenerator && playwright test --config playwright.generated-samples.config.ts",
     "e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
