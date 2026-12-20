@@ -6,9 +6,11 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.2 — active development / beta candidate.** The core CSV investigation workflow, calculated channels, anomaly discovery, rule-based triage, evidence exports, and Windows/Docker launch workflows are implemented. Final release validation is not yet established. See [Beta limits and release validation](#beta-limits-and-release-validation) before distributing a build. Back up important recordings and investigations.
+> **Version: 0.1.0-beta.3 — Engineering Evaluation Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing is one demonstration domain; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.3)** — no .NET SDK, Node.js, or Docker installation required.
+
+MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
 
 <!-- metricbreak-screenshots:start -->
@@ -64,7 +66,14 @@ All screenshots use bundled or generated synthetic data.
 
 The launcher builds the web UI, publishes a self-contained API with bundled web assets, and opens <http://127.0.0.1:5069/>. The initial build may need internet access to restore dependencies. The running application does not require it.
 
-**From a built package:** Extract the entire Windows package, then run `Launch.cmd` inside it. No .NET SDK, Node.js, or internet access is required at runtime. When launched from a source checkout, the equivalent package is in `artifacts\metricbreak-windows`.
+**From the downloadable beta:**
+
+1. Open the [beta.3 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.3) and download `MetricBreak-0.1.0-beta.3-win-x64.zip`.
+2. Extract the entire ZIP to a local folder.
+3. Run `Launch.cmd` inside the extracted folder.
+4. Choose **Dashboard → Try the sample**, or open your own CSV.
+
+No .NET SDK, Node.js, Docker, or internet access is required at runtime. When launched from a source checkout, the equivalent package is in `artifacts\metricbreak-windows`. Back up important recordings and investigations before upgrading.
 
 #### Startup, port conflicts and upgrades
 
@@ -143,7 +152,7 @@ The goal is to answer questions such as: When did a pressure limit first get cro
 - Typed CSV ingestion for numeric, Boolean, categorical and missing values. Timestamp-column and format selection are available when needed.
 - Sample sequence is authoritative, including duplicate and backward timestamps. The source CSV is not reordered or rewritten; missing readings are not filled with zero or interpolated values.
 - Select **Import CSV** in Recordings for the explicit import wizard, including optional calculated channels and breakpoint configuration. Dashboard **Open CSV** and drag-and-drop provide quick entry when no extra configuration is needed.
-- Imported events and stages appear in the Timeline, alongside the recording's existing channels and values. The repository contains synthetic sample recordings, including multi-hour frac, health-style and other telemetry examples.
+- Imported events and stages appear in the Timeline, alongside the recording's existing channels and values. The repository includes the built-in pump-trip demo, the Stage 14 forensics example, health-style telemetry and a deterministic generator for longer fracturing and chromatography recordings.
 - Local workspace catalog, optional project archives, and session management through the ASP.NET Core API.
 
 ### Replay and breakpoints
@@ -172,7 +181,7 @@ For stateful composites, qualified clauses remain true while their qualifying co
 
 ### Calculated channels
 
-Create optional derived numeric channels within **Import CSV → Add calculated channels (optional)**. Custom formulas support Add, Subtract, Multiply, Divide and Integrate with recorded numeric inputs, a scale and an output unit. Calculated channels work with charts, replay, breakpoints, anomaly detection and bookmarks.
+Create optional derived numeric channels within **Import CSV → Add calculated channels (optional)**. Custom calculations use recorded numeric inputs, a scale and an output unit. Supported operations include Add, Subtract, Multiply, Divide and Integrate. The Stage 14 preset also demonstrates a pressure-rate derivative. Calculated channels work with charts, replay, breakpoints, anomaly detection and bookmarks.
 
 Optional hydraulic-fracturing templates include:
 
@@ -191,6 +200,12 @@ Templates are engineering estimates, not measured signals or operational recomme
 
 See [Calculated channels](docs/calculated-channels.md) for exact formula semantics, templates, limitations and the API payload.
 
+### Reusable import presets
+
+Choose **Load forensics preset (optional)** in the explicit CSV import wizard to load a compatible JSON preset containing calculated channels and native breakpoint rules. Review the channel mappings and definitions before continuing. Presets are portable across recordings with compatible channel names and units; they do not represent a full investigation or project backup.
+
+The [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) includes an example preset for investigating a synthetic suction-cavitation scenario and a later screenout precursor. Generated fracturing and chromatography exercises include their own matched presets and answer keys. Rule names, severity labels and optional anomaly-scan recipes are preset metadata; the normal breakpoint expressions are created on import and scan recipes are run separately. This is import preset support, not a general investigation-profile manager.
+
 ### Automated anomaly discovery
 
 **Find anomalies** is an optional, on-demand statistical scan of numeric channels for spikes/outliers, flatlines, step changes, channel dropouts and recording timestamp gaps. Sensitivity presets are Conservative, Balanced (default) and Sensitive.
@@ -208,7 +223,7 @@ Existing clients can use `POST /api/sessions/{sessionId}/anomaly-scan`; optional
 ### Charts and debugger inspection
 
 - Plot selected numeric channels with independent colors and left/right axis assignments. **Layout: By unit** stacks synchronized plots; recognized channel-name suffixes (`_bpm`, `_psi`, `_lbs`, `_gpt`) can infer units when metadata is absent. Inferred units are not verified. Stacked layout is a temporary view.
-- **Sequence** is the chart X-axis: adjacent observations stay adjacent, duplicate timestamps remain separate, and no synthetic observations are inserted. Paginated windows, pointer-wheel zoom, drag zoom, Shift+drag pan, **Reset zoom**, and full-treatment/current-stage scopes are supported.
+- **Sequence** is the chart X-axis: adjacent observations stay adjacent, duplicate timestamps remain separate, and no synthetic observations are inserted. Paginated windows, pointer-wheel zoom, drag zoom, Shift+drag pan, **Fit page**, and full-treatment/current-stage scopes are supported. Fit page restores the full chart page, not the entire recording; use the toolbar or shortcut `0` without moving the replay cursor.
 - Numeric traces break at actual recording discontinuities and missing channel values. Consecutive samples where all selected series are missing are shaded as **No Data**.
 - Inspect discontinuity markers for exact boundary samples, elapsed interval, representative cadence and estimated excess interval. Confirmed gaps use a stable Balanced cadence policy, independent of anomaly sensitivity or chart viewport. Irregular cadence alone cannot establish missing observations. A recorded 61-second interval at a representative one-second cadence has an estimated 60-second excess, not 61 seconds of known missing measurements.
 - Stepping crosses a gap between actual samples; recorded-time playback waits across elapsed intervals. No virtual samples or interpolated values are invented.
@@ -288,6 +303,16 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | [Generated regression fixtures](tests/fixtures/recordings/README.md) | Small deterministic inputs for automated tests |
 | [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
 
+The built-in sample is included in the Windows application. Additional scenario files and presets are available in the source repository or can be generated separately. To generate the matched demonstration files, run from a source checkout with the .NET 10 SDK:
+
+```powershell
+dotnet run --project tools/MetricBreak.SampleGenerator -- --list
+dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-multiple-faults
+dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario hplc-instrument-faults
+```
+
+By default, generated recordings, presets and answer keys are stored under `samples/<domain>/`. See the [generator guide](tools/MetricBreak.SampleGenerator/README.md) for output options, reproducibility and all scenarios. Regression fixtures are verified independently of the larger demonstrations.
+
 All examples and demo thresholds are educational fixtures. Results on real customer data must be validated against engineering context; they are not a substitute for a qualified technical assessment.
 
 ## Beta limits and release validation
@@ -308,7 +333,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
-- No public-beta readiness or clean-machine installation claim is made without passing the full release suite against the exact build. Existing frontend warning, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability checks need release validation.
+- Beta.3 is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup
 
@@ -349,6 +374,14 @@ npm run test:run
 npm run build
 npm run e2e:install
 npm run e2e
+npm run e2e:generated
+```
+
+From the repository root, verify the deterministic regression fixtures:
+
+```powershell
+node tools/generate-regression-fixtures.mjs
+node tools/verify-sample-fixtures.mjs
 ```
 
 Before distributing the Windows beta, return to the repository root, close the running package safely, and validate the actual launcher:
@@ -357,6 +390,8 @@ Before distributing the Windows beta, return to the repository root, close the r
 .\Launch-MetricBreak.cmd -BuildOnly
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
+
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.3`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
@@ -396,3 +431,4 @@ All contributions must follow [docs/ORIGINATION.md](docs/ORIGINATION.md). Keep t
 Licensed under the [Apache License, Version 2.0](LICENSE). See [third-party notices](docs/THIRD_PARTY_NOTICES.md) for bundled dependencies.
 
 Copyright © 2026 OPV Software (subject to confirmation of the legal rights holder).
+
