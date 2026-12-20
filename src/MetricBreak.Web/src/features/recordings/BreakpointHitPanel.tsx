@@ -1,5 +1,6 @@
 import CloseIcon from "@mui/icons-material/Close";
 import { Alert, Button, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import BookmarkAddOutlinedIcon from "@mui/icons-material/BookmarkAddOutlined";
 import type { ReactNode } from "react";
 
 interface BreakpointHitPanelProps {
@@ -58,9 +59,14 @@ export function BreakpointHitPanel({
             </Button>
           )}
           {!playing && (
-            <Button size="small" color="inherit" disabled={busy} onClick={onBookmarkHit}>
-              Bookmark hit
-            </Button>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<BookmarkAddOutlinedIcon />}
+                        onClick={onBookmarkHit}
+                    >
+                        Bookmark hit
+                    </Button>
           )}
         </Stack>
         {atHit && (
