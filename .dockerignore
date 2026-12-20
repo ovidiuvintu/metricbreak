@@ -10,3 +10,5 @@ tests/
 benchmarks/
 docs/*
 !docs/THIRD_PARTY_NOTICES.md
+
+archive/

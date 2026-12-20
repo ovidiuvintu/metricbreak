@@ -142,15 +142,30 @@ describe("AnomalyScanPanel", () => {
     render(<AnomalyScanPanel sessionId="large-episode" onJumpToSample={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Find anomalies" }));
     const expand = await screen.findByRole("button", { name: "Expand episode at sample 10" });
-    expect(screen.queryByRole("list", { name: "Episode findings" })).not.toBeInTheDocument();
+    // Check DOM mounting, including hidden content, rather than repeatedly computing
+    // accessible names for every button in up to 51 full MUI finding cards.
+    const mountedFindings = () => screen.queryByLabelText("Episode findings");
+    expect(mountedFindings()).not.toBeInTheDocument();
     fireEvent.click(expand);
-    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(50);
+    expect(expand).toHaveAttribute("aria-expanded", "true");
+    const findingsList = screen.getByRole("list", { name: "Episode findings" });
+    expect(findingsList.children).toHaveLength(50);
+    expect(findingsList.querySelectorAll('button[aria-label^="Zoom to "]')).toHaveLength(50);
     expect(screen.queryByText("Finding 50")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show more findings (1 remaining)" }));
-    expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(51);
+
+    const showMore = screen.getByText("Show more findings (1 remaining)", { selector: "button" });
+    fireEvent.click(showMore);
+    expect(findingsList.children).toHaveLength(51);
+    expect(findingsList.querySelectorAll('button[aria-label^="Zoom to "]')).toHaveLength(51);
     expect(screen.getByText("Finding 50")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse episode at sample 10" }));
-    expect(screen.queryByRole("list", { name: "Episode findings" })).not.toBeInTheDocument();
+    expect(showMore).not.toBeInTheDocument();
+
+    // The same disclosure button changes its accessible name when expanded.
+    expect(expand).toHaveAccessibleName("Collapse episode at sample 10");
+    fireEvent.click(expand);
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(mountedFindings()).not.toBeInTheDocument();
+    expect(findingsList).not.toBeInTheDocument();
     expect(scanAnomalies).toHaveBeenCalledTimes(1);
   });
 

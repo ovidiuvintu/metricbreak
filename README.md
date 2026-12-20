@@ -279,14 +279,16 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | Example | Use |
 | --- | --- |
 | Dashboard → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
-| [samples/diagnostics/sample.csv](samples/diagnostics/sample.csv) | Tiny CSV import and replay |
-| [Synthetic three-hour frac log with anomalies](samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv) | Multi-channel anomaly/breakpoint exploration |
-| [Frac forensic demo](docs/demo-packs/frac-forensic-demo-pack/README.md) | Guided pressure, proppant and slurry-rate breakpoint demonstration |
+| [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
+| [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
+| [Historical frac forensic demo](docs/demo-packs/frac-forensic-demo-pack/README.md) | Guided pressure, proppant and slurry-rate breakpoint demonstration |
 | [Calculated-channel guide](docs/calculated-channels.md) | Hydraulic horsepower and stage-based engineering calculations |
-| [Synchronized freeze fixture](samples/diagnostics/synchronized_freeze_demo.csv) | Inspect concurrent flatlines, channel dropout and temporal grouping |
-| [HPLC chromatography exercise](samples/chromatography/metricbreak_hplc_demo_guide.md) | Two 15-minute injections, six injected instrument abnormalities, and a clean reference |
+| [Synchronized freeze fixture](tests/fixtures/recordings/diagnostics/synchronized_freeze_demo.csv) | Inspect concurrent flatlines, channel dropout and temporal grouping |
+| [Generated HPLC exercise](samples/chromatography/walkthroughs/GENERATED_DEMO.md) | Matched chromatography scenarios, presets and answer keys |
 | [Heart-rate telemetry](samples/healthcare/heart_rate_3hr_1s_30channels_events_stages.csv) | Multichannel health-style telemetry with events and stages |
-| [Sample catalog](samples/README.md) | Organized by domain, extended stress-test recordings and separate answer keys |
+| [Sample catalog](samples/README.md) | Generate domain demos; checked-in samples and walkthroughs |
+| [Historical regression fixtures](tests/fixtures/recordings/README.md) | Preserved test inputs and older guided exercises |
+| [Legacy demo archive](archive/samples/README.md) | Older recordings retained during migration |
 | [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
 
 All examples and demo thresholds are educational fixtures. Results on real customer data must be validated against engineering context; they are not a substitute for a qualified technical assessment.

@@ -64,7 +64,7 @@ Existing bundled fracturing recordings and detector tests validate the following
 
 ### Balanced complete-scan comparison with three injected events
 
-`FracRecordingValidationTests` imports the complete `samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv` recording and scans all 38 imported numeric channels with Balanced defaults. Its ground truth is `samples/fracturing/answer-keys/3hr_anomalies_timeline_audit.md`, whose anomaly numbers 1, 2 and 5 correspond to the requested ANOM-01, ANOM-02 and ANOM-05 scenarios. Spreadsheet rows include the header, so sequence = CSV row - 2 for these events; all precede the omitted-row gap. The test checks the documented start and end timestamps and representative input values, rather than relying only on row numbers.
+`FracRecordingValidationTests` imports the complete `tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv` recording and scans all 38 imported numeric channels with Balanced defaults. Its ground truth is `tests/fixtures/recordings/fracturing/answer-keys/3hr_anomalies_timeline_audit.md`, whose anomaly numbers 1, 2 and 5 correspond to the requested ANOM-01, ANOM-02 and ANOM-05 scenarios. Spreadsheet rows include the header, so sequence = CSV row - 2 for these events; all precede the omitted-row gap. The test checks the documented start and end timestamps and representative input values, rather than relying only on row numbers.
 
 A scan with the default 1,000-result limit produced 1,975 total suggestions and returned 1,000; it was truncated. A second scan with `maximumSuggestions: 10000` returned all 1,975, enabling inspection of the full ranked output. In this run:
 

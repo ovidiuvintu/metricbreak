@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "2ea089d4f2bfbbb470572b7e506dde15e6e9a08d",
+  "files": [
+    {
+      "originalPath": "samples/fracturing/answer-keys/metricbreak_fracturing_answer_key.csv",
+      "path": "archive/samples/fracturing/answer-keys/metricbreak_fracturing_answer_key.csv",
+      "sha256": "BEB6763629887DD65766A3410C13874E5859BEFBB7D8187CB936AA6E71039546",
+      "bytes": 786
+    },
+    {
+      "originalPath": "samples/fracturing/answer-keys/smooth_controlled_anomalies_ground_truth.csv",
+      "path": "archive/samples/fracturing/answer-keys/smooth_controlled_anomalies_ground_truth.csv",
+      "sha256": "85C1550E4021965C6B480EAA31234ABDA09DFA033CF741B028B38D60F3C84C45",
+      "bytes": 2219
+    },
+    {
+      "originalPath": "samples/fracturing/extended/frac_job_telemetry_log_2026-11-22.csv",
+      "path": "archive/samples/fracturing/extended/frac_job_telemetry_log_2026-11-22.csv",
+      "sha256": "EB49100E0EBE1CD6060ADA201222D84BD40007DDA32BA28181C0BB6BB426B470",
+      "bytes": 10221805
+    },
+    {
+      "originalPath": "samples/fracturing/extended/hydraulic_fracturing_4hr_1s_gaps_frozen.csv",
+      "path": "archive/samples/fracturing/extended/hydraulic_fracturing_4hr_1s_gaps_frozen.csv",
+      "sha256": "96D40ED43CD5B2803F5AF5DC0A25BBDC6BD3509EDC2BE0D35CC2DB5277C77519",
+      "bytes": 5075281
+    },
+    {
+      "originalPath": "samples/fracturing/extended/hydraulic_fracturing_4hr_1s_unannotated_faults.csv",
+      "path": "archive/samples/fracturing/extended/hydraulic_fracturing_4hr_1s_unannotated_faults.csv",
+      "sha256": "59FEAEC0BCAB4784B45052AE657DCD73A143DC2DBB8123169B189D0651E03334",
+      "bytes": 5074477
+    },
+    {
+      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_8hr.csv",
+      "path": "archive/samples/fracturing/extended/synthetic_frac_job_log_8hr.csv",
+      "sha256": "AD957AC5411A8BEDF45D5DB96128F71DFE39CABA1DFF7688761CE56B81E06503",
+      "bytes": 10110908
+    },
+    {
+      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_anomalies_8hr.csv",
+      "path": "archive/samples/fracturing/extended/synthetic_frac_job_log_anomalies_8hr.csv",
+      "sha256": "519A8EFEA5ECDFE4FA0EB144D326A07A44C44BA6778180F5FFCD7D0ECC1132D4",
+      "bytes": 9832715
+    },
+    {
+      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_clean_8hr.csv",
+      "path": "archive/samples/fracturing/extended/synthetic_frac_job_log_clean_8hr.csv",
+      "sha256": "E20BE33BE19A6F0DBBE18D8177C3C1C66FEE0435623B2E114ED5D4A341E0AE98",
+      "bytes": 9639196
+    },
+    {
+      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_clean_milestones_8hr.csv",
+      "path": "archive/samples/fracturing/extended/synthetic_frac_job_log_clean_milestones_8hr.csv",
+      "sha256": "CF2B1BB946241B948C163053EA5D4FF44C7387B922C03D6AABB3DF8FFA093671",
+      "bytes": 9342526
+    },
+    {
+      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_corrupted_8hr.csv",
+      "path": "archive/samples/fracturing/extended/synthetic_frac_job_log_corrupted_8hr.csv",
+      "sha256": "08E22AA7A5D3638FD6D95D4E3D3731FAD30C090724AF4DDE7E4F5BC488B784B9",
+      "bytes": 10434816
+    },
+    {
+      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_smooth_steps_anomalies_8hr.csv",
+      "path": "archive/samples/fracturing/extended/synthetic_frac_job_log_smooth_steps_anomalies_8hr.csv",
+      "sha256": "B886E94E9894CE6CDA0E387BC4FA91074378F99D8F201E4F1BA8ABD1F8E95030",
+      "bytes": 10121331
+    },
+    {
+      "originalPath": "samples/fracturing/fracking_telemetry_3hr.csv",
+      "path": "archive/samples/fracturing/fracking_telemetry_3hr.csv",
+      "sha256": "07C51A521136F8EC7D0690465EDC34E48F824EF128FD183962640DD30BAF5346",
+      "bytes": 1518208
+    },
+    {
+      "originalPath": "samples/fracturing/metricbreak_fracturing_3hr.csv",
+      "path": "archive/samples/fracturing/metricbreak_fracturing_3hr.csv",
+      "sha256": "A9EB3B5343FD733E5658D0866A4DCE07366ACACD9B72CAA32B6D76C1A4C2445D",
+      "bytes": 2554891
+    },
+    {
+      "originalPath": "samples/fracturing/synthetic_frac_job_log_3hr.csv",
+      "path": "archive/samples/fracturing/synthetic_frac_job_log_3hr.csv",
+      "sha256": "21A31A9B82A549BF3681AD93EF3F0FE81E64F1E0753C2E3149249DF3A1A69EB2",
+      "bytes": 2323481
+    }
+  ]
+}

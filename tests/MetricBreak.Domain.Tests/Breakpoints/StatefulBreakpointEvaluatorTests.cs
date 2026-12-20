@@ -232,11 +232,11 @@ public sealed class StatefulBreakpointEvaluatorTests
     {
         const string file = "synthetic_frac_job_log_3hr_anomalies.csv";
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "samples", "fracturing", file)))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "tests", "fixtures", "recordings", "fracturing", file)))
             directory = directory.Parent;
         Assert.NotNull(directory);
 
-        var path = Path.Combine(directory.FullName, "samples", "fracturing", file);
+        var path = Path.Combine(directory.FullName, "tests", "fixtures", "recordings", "fracturing", file);
         var imported = new CsvRecordingImporter().Import(path);
         var options = op switch
         {

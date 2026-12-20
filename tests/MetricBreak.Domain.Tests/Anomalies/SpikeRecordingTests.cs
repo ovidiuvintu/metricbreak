@@ -15,7 +15,7 @@ public sealed class SpikeRecordingTests
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "MetricBreak.slnx")))
             root = root.Parent;
         Assert.NotNull(root);
-        var path = Path.Combine(root.FullName, "samples", "fracturing", "extended", "synthetic_frac_job_log_multi_faults_8hr.csv");
+        var path = Path.Combine(root.FullName, "tests", "fixtures", "recordings", "fracturing", "extended", "synthetic_frac_job_log_multi_faults_8hr.csv");
         using var source = File.OpenText(path);
         var parsed = new IndexedCsvTelemetryParser().Parse(source);
         var recordingId = Guid.Parse("d60a1a64-de8d-4c8f-b9f2-4ed18b688f99");

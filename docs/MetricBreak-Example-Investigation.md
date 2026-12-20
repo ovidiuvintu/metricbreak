@@ -27,7 +27,7 @@ Return to the browser and open the address printed by Vite.
 ### 2. Import the sample recording
 
 1. Select **Recordings** in the sidebar, then select **Import CSV**.
-2. In **Import CSV Recording**, select **Select CSV File** and choose `samples/fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv` from the repository.
+2. In **Import CSV Recording**, select **Select CSV File** and choose `tests/fixtures/recordings/fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv` from the repository.
 3. Confirm the timestamp mapping uses the **Timestamp** column and the format detected for values such as `2026-11-08T10:00:00Z`. Select **Import Recording**.
 4. In **Channels**, select `Treating_Press_psi` and `Slurry_Rate_bpm` for the chart. Clear other chart selections if the traces are hard to read.
 

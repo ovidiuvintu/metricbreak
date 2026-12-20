@@ -18,27 +18,30 @@ beforeEach(() => {
 });
 
 describe("ChooseProjectDialog", () => {
-  it("explains project choices and disabled actions in tooltips", async () => {
+  it.each([
+    { role: "combobox", name: "Existing project", explanation: "Search projects in the configured projects folder and currently open projects. Change the projects folder in Settings to find projects elsewhere." },
+    { role: "group", name: "Open selected project unavailable. Select an existing project first.", explanation: "Select an existing project first." },
+    { role: "group", name: "Create project unavailable. Enter a project name first.", explanation: "Enter a project name first." },
+    { role: "textbox", name: "New project name", explanation: "Enter a name for a new project in the configured projects folder." },
+  ])("explains $name in a tooltip", async ({ role, name, explanation }) => {
     const user = userEvent.setup();
     render(<ChooseProjectDialog open onClose={vi.fn()} onSelected={vi.fn()} />);
-    const input = screen.getByRole("combobox", { name: "Existing project" });
-    await waitFor(() => expect(input).toBeEnabled());
-    await user.hover(input);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Change the projects folder in Settings");
-    await user.unhover(input);
-    await user.hover(screen.getByRole("group", { name: /Open selected project unavailable/ }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Select an existing project first.");
-    await user.unhover(screen.getByRole("group", { name: /Open selected project unavailable/ }));
-    await user.hover(screen.getByRole("group", { name: /Create project unavailable/ }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Enter a project name first.");
-    await user.unhover(screen.getByRole("group", { name: /Create project unavailable/ }));
-    const name = screen.getByRole("textbox", { name: "New project name" });
-    await user.hover(name);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Enter a name for a new project");
-    await user.unhover(name);
-    await user.type(name, "New project");
-    await user.hover(screen.getByRole("button", { name: "Create project" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Create the project and use it for this investigation.");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Existing project" })).toBeEnabled());
+
+    await user.hover(screen.getByRole(role, { name }));
+    expect(await screen.findByRole("tooltip", { name: explanation })).toHaveTextContent(explanation);
+  });
+
+  it("explains the enabled create action after entering a name", async () => {
+    const user = userEvent.setup();
+    render(<ChooseProjectDialog open onClose={vi.fn()} onSelected={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Existing project" })).toBeEnabled());
+    await user.type(screen.getByRole("textbox", { name: "New project name" }), "New project");
+    const create = screen.getByRole("button", { name: "Create project" });
+    expect(create).toBeEnabled();
+    await user.hover(create);
+    const explanation = "Create the project and use it for this investigation.";
+    expect(await screen.findByRole("tooltip", { name: explanation })).toHaveTextContent(explanation);
   });
 
   it("offers the disabled open action explanation by keyboard", async () => {
@@ -65,7 +68,7 @@ describe("ChooseProjectDialog", () => {
     await user.type(input, "elsewhere");
     await user.click(screen.getByRole("option", { name: /Open elsewhere/ }));
     await user.hover(screen.getByRole("button", { name: "Open selected project" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Open the selected project for this investigation.");
+    expect(await screen.findByRole("tooltip", { name: "Open the selected project for this investigation." })).toHaveTextContent("Open the selected project for this investigation.");
     await user.click(screen.getByRole("button", { name: "Open selected project" }));
     await waitFor(() => expect(onSelected).toHaveBeenCalledWith(other));
     expect(projectApi.openProject).toHaveBeenCalledWith({ rootPath: other.rootPath });
