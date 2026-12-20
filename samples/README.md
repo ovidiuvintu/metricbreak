@@ -4,6 +4,20 @@ Start with **Dashboard → Try the sample** for the built-in pump-trip exercise.
 
 The remaining files are optional, manually imported synthetic data. Start with one of the recommended recordings below. All recordings are illustrative, not operational data or validated physical models.
 
+## Generate new synthetic recordings
+
+The [deterministic .NET sample generator](../tools/MetricBreak.SampleGenerator/README.md) creates matched clean/fault scenarios for hydraulic fracturing and chromatography, and a maximum-size performance scenario. From the repository root:
+
+```powershell
+dotnet run --project tools/MetricBreak.SampleGenerator -- --list
+dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-multiple-faults
+dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario hplc-instrument-faults
+```
+
+Generated recordings, import presets and answer keys are written into the corresponding domain's `recordings/`, `presets/` and `answer-keys/` folders. Use `--all` for the entire catalog, including a large performance file, or `--output <folder>` to create a separate demo pack. Existing samples are not removed by the generator. The [modernization plan](../docs/sample-modernization.md) lists scenario checkpoints and the safe legacy-fixture migration gate.
+
+For the new scenarios, see the [fracturing walkthrough](fracturing/walkthroughs/GENERATED_DEMO.md) and [HPLC walkthrough](chromatography/walkthroughs/GENERATED_DEMO.md).
+
 ## Recommended demos
 
 | Recording | Purpose | Samples / nominal cadence |

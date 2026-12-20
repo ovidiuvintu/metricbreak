@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "frac-multiple-faults",
+  "description": "Three separate planted process disturbances with recovery between them.",
+  "seed": 142026,
+  "nominalGridSamples": 10800,
+  "recordedSamples": 10800,
+  "intervalMilliseconds": 1000,
+  "startTimestampUtc": "2026-11-22T14:00:00.000Z",
+  "recordingSha256": "92CC97B9CFED307C13307E9FE7CE387917AE916E81B561788DEBD38FB4BDA2D2",
+  "events": [
+    {
+      "id": "FRAC-01",
+      "type": "CavitationSignature",
+      "channels": [
+        "Blender_Tub_Level_pct",
+        "Suction_Pressure_psi",
+        "Slurry_Rate_bpm",
+        "Treating_Pressure_psi"
+      ],
+      "description": "Synthetic supply starvation signature; not a causal diagnosis.",
+      "startTick": 2400,
+      "endTickExclusive": 2460,
+      "startTimestampUtc": "2026-11-22T14:40:00.000Z",
+      "endTimestampUtcExclusive": "2026-11-22T14:41:00.000Z",
+      "firstRecordedTimestampUtc": "2026-11-22T14:40:00.000Z",
+      "firstRecordedSequence": 2400,
+      "lastRecordedSequence": 2459,
+      "nextRecordedSequence": 2460,
+      "breakpointName": "Blender suction cavitation",
+      "expectedFirstHitTick": 2400,
+      "expectedFirstHitSequence": 2400
+    },
+    {
+      "id": "FRAC-02",
+      "type": "PumpTrip",
+      "channels": [
+        "Active_Pump_Count",
+        "Slurry_Rate_bpm",
+        "Treating_Pressure_psi"
+      ],
+      "description": "Simulated reduction from 16 to 12 pumps, then recovery.",
+      "startTick": 3600,
+      "endTickExclusive": 3720,
+      "startTimestampUtc": "2026-11-22T15:00:00.000Z",
+      "endTimestampUtcExclusive": "2026-11-22T15:02:00.000Z",
+      "firstRecordedTimestampUtc": "2026-11-22T15:00:00.000Z",
+      "firstRecordedSequence": 3600,
+      "lastRecordedSequence": 3719,
+      "nextRecordedSequence": 3720,
+      "breakpointName": "Pump trip",
+      "expectedFirstHitTick": 3600,
+      "expectedFirstHitSequence": 3600
+    },
+    {
+      "id": "FRAC-03",
+      "type": "ScreenoutSignature",
+      "channels": [
+        "Treating_Pressure_psi",
+        "Slurry_Rate_bpm",
+        "Bottomhole_Proppant_ppg"
+      ],
+      "description": "A sustained pressure rise with falling rate; screenout is a hypothesis.",
+      "startTick": 7200,
+      "endTickExclusive": 7320,
+      "startTimestampUtc": "2026-11-22T16:00:00.000Z",
+      "endTimestampUtcExclusive": "2026-11-22T16:02:00.000Z",
+      "firstRecordedTimestampUtc": "2026-11-22T16:00:00.000Z",
+      "firstRecordedSequence": 7200,
+      "lastRecordedSequence": 7319,
+      "nextRecordedSequence": 7320,
+      "breakpointName": "Screenout signature",
+      "expectedFirstHitTick": 7200,
+      "expectedFirstHitSequence": 7200
+    },
+    {
+      "id": "FRAC-04",
+      "type": "OverPressure",
+      "channels": [
+        "Treating_Pressure_psi"
+      ],
+      "description": "Synthetic pressure reaches the illustrative 9200 psi threshold.",
+      "startTick": 7240,
+      "endTickExclusive": 7320,
+      "startTimestampUtc": "2026-11-22T16:00:40.000Z",
+      "endTimestampUtcExclusive": "2026-11-22T16:02:00.000Z",
+      "firstRecordedTimestampUtc": "2026-11-22T16:00:40.000Z",
+      "firstRecordedSequence": 7240,
+      "lastRecordedSequence": 7319,
+      "nextRecordedSequence": 7320,
+      "breakpointName": "Over-pressure demonstration limit",
+      "expectedFirstHitTick": 7240,
+      "expectedFirstHitSequence": 7240
+    },
+    {
+      "id": "FRAC-05",
+      "type": "RateCut",
+      "channels": [
+        "Slurry_Rate_bpm",
+        "Treating_Pressure_psi"
+      ],
+      "description": "Planted rate cut and pressure decrease; subsequent recovery is illustrative.",
+      "startTick": 7320,
+      "endTickExclusive": 7350,
+      "startTimestampUtc": "2026-11-22T16:02:00.000Z",
+      "endTimestampUtcExclusive": "2026-11-22T16:02:30.000Z",
+      "firstRecordedTimestampUtc": "2026-11-22T16:02:00.000Z",
+      "firstRecordedSequence": 7320,
+      "lastRecordedSequence": 7349,
+      "nextRecordedSequence": 7350
+    }
+  ],
+  "rulesExpectedNeverToMatch": [
+    "Extreme pressure reading"
+  ]
+}

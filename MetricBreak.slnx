@@ -11,4 +11,7 @@
     <Project Path="tests/MetricBreak.Api.Tests/MetricBreak.Api.Tests.csproj" />
     <Project Path="tests/MetricBreak.Domain.Tests/MetricBreak.Domain.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MetricBreak.SampleGenerator/MetricBreak.SampleGenerator.csproj" />
+  </Folder>
 </Solution>

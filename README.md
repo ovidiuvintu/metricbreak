@@ -287,6 +287,7 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | [HPLC chromatography exercise](samples/chromatography/metricbreak_hplc_demo_guide.md) | Two 15-minute injections, six injected instrument abnormalities, and a clean reference |
 | [Heart-rate telemetry](samples/healthcare/heart_rate_3hr_1s_30channels_events_stages.csv) | Multichannel health-style telemetry with events and stages |
 | [Sample catalog](samples/README.md) | Organized by domain, extended stress-test recordings and separate answer keys |
+| [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
 
 All examples and demo thresholds are educational fixtures. Results on real customer data must be validated against engineering context; they are not a substitute for a qualified technical assessment.
 
