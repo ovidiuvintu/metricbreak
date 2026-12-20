@@ -2361,7 +2361,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             {visibleInvestigationBookmarkCount > 0
               ? ` · ${visibleInvestigationBookmarkCount} bookmark${visibleInvestigationBookmarkCount === 1 ? "" : "s"} (dashed violet — click to seek)`
               : ""}
-            {" · Click seek · Drag zoom · Shift+pan · Wheel at pointer · Dbl-click reset"}
+            {" · Click seek · Drag zoom · Shift+pan · Wheel at pointer · Dbl-click fit page"}
           </Typography>
           {pageCount > 1 && (
             <ButtonGroup size="small" variant="outlined" aria-label="Chart page navigation" sx={{ flexShrink: 0 }}>

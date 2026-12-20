@@ -83,7 +83,7 @@ describe("recording chart paging", () => {
     await expectAxis(692, 5691);
     rerender(<RecordingChart {...props} onSeek={onSeek} currentSequence={4442} playbackState="paused" />);
     await expectAxis(692, 5691);
-    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await user.click(screen.getByRole("button", { name: "Fit page" }));
     await expectAxis(0, 4999);
     expect(screen.getByText(/Current sample: 4,442/)).toBeInTheDocument();
     expect(onSeek).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("recording chart paging", () => {
     // cursor's page or to the start of the recording.
     await user.click(screen.getByRole("button", { name: "Next" }));
     await expectAxis(5000, 9999);
-    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await user.click(screen.getByRole("button", { name: "Fit page" }));
     await expectAxis(5000, 9999);
     expect(onSeek).not.toHaveBeenCalled();
   });
@@ -112,7 +112,7 @@ describe("recording chart paging", () => {
     await expectAxis(5692, 10691);
     rerender(<RecordingChart {...props} onSeek={onSeek} currentSequence={9442} playbackState="paused" />);
     await expectAxis(5692, 10691);
-    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await user.click(screen.getByRole("button", { name: "Fit page" }));
     await expectAxis(5000, 9999);
     expect(onSeek).not.toHaveBeenCalled();
   });

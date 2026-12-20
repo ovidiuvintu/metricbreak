@@ -197,10 +197,10 @@ export function RecordingChartToolbar({
         variant="outlined"
         onClick={handleResetZoom}
         disabled={loading || samples.length === 0}
-        title="Reset zoom (0)"
+        title="Fit current chart page (0)"
         sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
       >
-        Reset zoom
+        Fit page
       </Button>
     </Box>
   );
