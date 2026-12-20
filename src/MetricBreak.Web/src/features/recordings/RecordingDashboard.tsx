@@ -68,6 +68,7 @@ import { ProjectDashboard } from "../projects/ProjectDashboard";
 import { projectApi } from "../projects/projectApi";
 import { FirstInvestigationGuide } from "./FirstInvestigationGuide";
 import { HitChangePanel } from "./HitChangePanel";
+import { BreakpointHitPanel } from "./BreakpointHitPanel";
 import { breakpointChannelIdsFor, hitChannelIds } from "./hitChange";
 import {
   FIRST_INVESTIGATION_FILE,
@@ -296,10 +297,6 @@ export function RecordingDashboard({
   const savedNotesRef = useRef("");
   const breakpointBaselineRef = useRef<string | null>(null);
   const persistedInvestigationIdRef = useRef<string | null>(null);
-  const bookmarkHitSampleRef = useRef<{
-    sequence: number;
-    timestampNanoseconds: number;
-  } | null>(null);
   const continueAfterSaveRef = useRef(false);
 
   const [breakpointDialogOpen, setBreakpointDialogOpen] =
@@ -313,7 +310,6 @@ export function RecordingDashboard({
   const [investigationSetupHint, setInvestigationSetupHint] = useState<string | null>(null);
   const [bookmarkSnackOpen, setBookmarkSnackOpen] = useState(false);
   const [bookmarkSnackMessage, setBookmarkSnackMessage] = useState("");
-  const [bookmarkSnackPrompt, setBookmarkSnackPrompt] = useState(false);
   const {
     viewportFocusRequestId, viewportFocusSequence, viewportFocusRange, restoreChartViewportRequestId,
     restoreChartViewport, focusViewport, restoreViewport, readViewport,
@@ -334,6 +330,8 @@ export function RecordingDashboard({
     });
   const [breakpointHitsRefreshKey, setBreakpointHitsRefreshKey] = useState(0);
   const [breakpointHit, setBreakpointHit] = useState<PinnedBreakpointHit | null>(null);
+  // Dismiss only the notification; the hit remains available to saved evidence.
+  const [breakpointHitDismissed, setBreakpointHitDismissed] = useState(false);
 
   const [compositeDialogOpen, setCompositeDialogOpen] = useState(false);
   const [channelExtents, setChannelExtents] = useState<Record<string, ChannelExtent>>({});
@@ -407,6 +405,8 @@ export function RecordingDashboard({
       setSessionDropTick((tick) => tick + 1);
       setPlaybackState("stopped");
       setSession(null);
+      setBreakpointHit(null);
+      setBreakpointHitDismissed(false);
       setChannels([]);
       setSelectedChannelIds([]);
       setBreakpoints([]);
@@ -674,6 +674,7 @@ export function RecordingDashboard({
 
       if (!isSameSession) {
         setBreakpointHit(null);
+        setBreakpointHitDismissed(false);
       }
 
       console.debug("Recording loaded:", {
@@ -879,24 +880,23 @@ export function RecordingDashboard({
       channelId: hit?.channelId ?? null,
       label,
     });
+    setBreakpointHitDismissed(false);
     setInspectorTab(2);
-    bookmarkHitSampleRef.current = {
-      sequence: stop.sequence,
-      timestampNanoseconds: stop.timestampNanoseconds,
-    };
-    setBookmarkSnackMessage(`Stopped at sample ${stop.sequence.toLocaleString()}`);
-    setBookmarkSnackPrompt(true);
-    setBookmarkSnackOpen(true);
+    setBookmarkSnackOpen(false);
     focusViewport(stop.sequence);
   };
 
-  const handleReset = () => {
-    setBreakpointHit(null);
-    return executeReplay(
+  const handleReset = async () => {
+    const updated = await executeReplay(
       async (sessionId) =>
         (await replayApi.reset(sessionId)).session,
       "Unable to reset replay.",
     );
+    if (updated && activeSessionIdRef.current === updated.sessionId) {
+      setBreakpointHit(null);
+      setBreakpointHitDismissed(false);
+    }
+    return updated;
   };
 
   // Chart click-to-seek uses the same playback-aware transaction as dragging.
@@ -1176,6 +1176,8 @@ export function RecordingDashboard({
       const updated = await replayApi.stopPlayback(sessionId);
       if (activeSessionIdRef.current === sessionId) {
         setSession(updated);
+        setBreakpointHit(null);
+        setBreakpointHitDismissed(false);
         playbackStateRef.current = "stopped";
         setPlaybackState("stopped");
       }
@@ -1311,6 +1313,7 @@ export function RecordingDashboard({
     setReplayCursorVisible(true);
     await executeReplay(async (sessionId) => {
       const response = await breakpointApi.runTo(sessionId, breakpointId, direction);
+      if (activeSessionIdRef.current !== sessionId) return response.session;
       setFocusedBreakpointId(breakpointId);
       if (response.hitBreakpoint) {
         rememberBreakpointStop(response.stop);
@@ -1354,7 +1357,6 @@ export function RecordingDashboard({
       setBreakpointDialogOpen(false);
       if (breakpointDraft?.sourceSessionId) {
         setBookmarkSnackMessage("Breakpoint created.");
-        setBookmarkSnackPrompt(false);
         setBookmarkSnackOpen(true);
       } else setInspectorTab(1);
       setBreakpointDraft(null);
@@ -1395,7 +1397,6 @@ export function RecordingDashboard({
       setBreakpointDialogOpen(false);
       if (breakpointDraft?.sourceSessionId) {
         setBookmarkSnackMessage("Breakpoint created.");
-        setBookmarkSnackPrompt(false);
         setBookmarkSnackOpen(true);
       } else setInspectorTab(1);
       const promoted = !!breakpointDraft?.sourceSessionId;
@@ -1464,7 +1465,6 @@ export function RecordingDashboard({
       (item.annotation?.trim() || null) === (bookmark.annotation?.trim() || null);
     if (chartInvestigationBookmarks.some(isDuplicate)) {
       setBookmarkSnackMessage("This observation is already bookmarked.");
-      setBookmarkSnackPrompt(false);
       setBookmarkSnackOpen(true);
       return;
     }
@@ -1480,7 +1480,6 @@ export function RecordingDashboard({
         ? `Bookmarked sample ${bookmark.sampleSequence.toLocaleString()} in draft investigation`
         : `Bookmarked sample ${bookmark.sampleSequence.toLocaleString()}`,
     );
-    setBookmarkSnackPrompt(false);
     setBookmarkSnackOpen(true);
   };
 
@@ -1561,6 +1560,17 @@ export function RecordingDashboard({
       if (activeSessionIdRef.current === sessionId && request === bookmarkRequestRef.current)
         setLoadError(error instanceof Error ? error.message : "Unable to read the bookmark sample.");
       return null;
+    }
+  };
+
+  const handleBookmarkHit = async () => {
+    if (!session || !breakpointHit) return;
+    const sequence = breakpointHit.sequence;
+    // Read the exact hit observation (including its timestamp), not the
+    // current replay sample. The existing request guard rejects stale sessions.
+    const sample = await readBookmarkSample(session.sessionId, sequence);
+    if (sample && activeSessionIdRef.current === session.sessionId) {
+      captureDraftBookmark({ sampleSequence: sequence, timestampNanoseconds: sample.timestampNanoseconds });
     }
   };
 
@@ -2419,6 +2429,7 @@ export function RecordingDashboard({
       if (!loadedChannels || !isCurrentRequest() || activeSessionIdRef.current !== opened.sessionId) return;
 
       const savedHit = document.session.breakpointHit;
+      setBreakpointHitDismissed(false);
       setBreakpointHit(savedHit
         ? {
             sequence: savedHit.sequenceNumber,
@@ -2765,19 +2776,19 @@ export function RecordingDashboard({
           />
         )}
 
-        {breakpointHit && section === "recordings" && session && (
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={1}
-            sx={{ flexShrink: 0, mb: 0.5, alignItems: "flex-start" }}
+        {breakpointHit && !breakpointHitDismissed && section === "recordings" && session && (
+          <BreakpointHitPanel
+            sequence={breakpointHit.sequence}
+            label={breakpointHit.label}
+            currentSequence={session.currentSample?.sequence ?? -1}
+            playing={playbackState === "playing"}
+            busy={loading || seeking || breakpointBusy || playbackBusy}
+            onGoToHit={() => void handleNavigateToSample(breakpointHit.sequence)}
+            onBookmarkHit={() => void handleBookmarkHit()}
+            onDismiss={() => setBreakpointHitDismissed(true)}
           >
-            <Alert severity="info" sx={{ flex: 1 }}>
-              Breakpoint hit at sample {breakpointHit.sequence.toLocaleString()}
-              {breakpointHit.label ? ` (${breakpointHit.label})` : ""}.
-              Step backward to inspect the lead-up. This event stays pinned when the cursor moves.
-            </Alert>
             <HitChangePanel
-              key={`${breakpointHit.breakpointId ?? "hit"}:${breakpointHit.sequence}`}
+              key={`${session.sessionId}:${breakpointHit.breakpointId ?? "hit"}:${breakpointHit.sequence}`}
               sessionId={session.sessionId}
               hitSequence={breakpointHit.sequence}
               breakpointChannelIds={hitChannelIds(
@@ -2786,14 +2797,17 @@ export function RecordingDashboard({
               )}
               watchedChannelIds={selectedChannelIds}
               onJumpToSample={(sequence) => void handleNavigateToSample(sequence)}
-              onBookmark={(payload) => handleQuickBookmark({
-                sequence: payload.sequence,
-                timestampNanoseconds: payload.timestampNanoseconds,
-                title: payload.title,
-                annotation: payload.annotation,
-              })}
+              onBookmark={(payload) => {
+                if (activeSessionIdRef.current !== session.sessionId) return;
+                handleQuickBookmark({
+                  sequence: payload.sequence,
+                  timestampNanoseconds: payload.timestampNanoseconds,
+                  title: payload.title,
+                  annotation: payload.annotation,
+                });
+              }}
             />
-          </Stack>
+          </BreakpointHitPanel>
         )}
 
         <Snackbar
@@ -3050,34 +3064,11 @@ export function RecordingDashboard({
 
       <Snackbar
         open={bookmarkSnackOpen}
-        autoHideDuration={bookmarkSnackPrompt ? 8000 : 4000}
+        autoHideDuration={4000}
         onClose={(_event, reason) => {
-          if (reason === "clickaway") return;
-          setBookmarkSnackOpen(false);
-          setBookmarkSnackPrompt(false);
+          if (reason !== "clickaway") setBookmarkSnackOpen(false);
         }}
         message={bookmarkSnackMessage}
-        action={
-          bookmarkSnackPrompt ? (
-            <Button
-              color="inherit"
-              size="small"
-              onClick={() => {
-                const hit = bookmarkHitSampleRef.current;
-                setBookmarkSnackOpen(false);
-                setBookmarkSnackPrompt(false);
-                handleQuickBookmark(hit
-                  ? {
-                      sequence: hit.sequence,
-                      timestampNanoseconds: hit.timestampNanoseconds,
-                    }
-                  : undefined);
-              }}
-            >
-              Bookmark hit
-            </Button>
-          ) : undefined
-        }
       />
     </>
   );

@@ -92,16 +92,45 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 10" })).toBeVisible();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+  // The pinned hit is independent of the cursor or an individual notification.
+  const dismissHit = page.getByRole("button", { name: "Dismiss breakpoint hit", exact: true });
+  const hitPanel = page.getByRole("alert").filter({ has: dismissHit });
+  await page.getByRole("button", { name: "Step backward", exact: true }).click();
+  await expect(page.getByText("Current sample: 9")).toBeVisible();
+  await expect(hitPanel).toContainText("Last breakpoint hit at sample 10");
+  await page.getByRole("button", { name: "Step forward", exact: true }).click();
+  await expect(hitPanel).toContainText("Breakpoint hit at sample 10");
+  await page.getByRole("button", { name: "Step backward", exact: true }).click();
+  await page.getByRole("button", { name: "Go to hit", exact: true }).click();
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+  await dismissHit.click();
+  await expect(hitPanel).toHaveCount(0);
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  await expect(hitPanel).toContainText("Breakpoint hit at sample 11");
+  await page.getByRole("button", { name: "Stop playback", exact: true }).click();
+  await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await expect(hitPanel).toHaveCount(0);
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  await expect(hitPanel).toContainText("Breakpoint hit at sample 10");
   await page.getByRole("button", { name: "Reset replay" }).click();
   await expect(page.getByText("Current sample: 0")).toBeVisible();
+  await expect(hitPanel).toHaveCount(0);
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   await page.getByRole("button", { name: "Find next hit" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Breakpoint hit at sample 10" })).toBeVisible();
   await expect(page.getByText("Current sample: 10")).toBeVisible();
 
-  // Bookmark the hit.
-  await page.getByRole("button", { name: "Bookmark hit" }).click();
+  // Bookmark the pinned sample, not the cursor, and hide only the notification.
+  await page.getByRole("button", { name: "Step backward", exact: true }).click();
+  await expect(page.getByText("Current sample: 9")).toBeVisible();
+  await expect(hitPanel).toContainText("Last breakpoint hit at sample 10");
+  await page.getByRole("button", { name: "Bookmark hit", exact: true }).click();
   await expect(page.getByText(/1 bookmark/)).toBeVisible();
+  await dismissHit.click();
+  await expect(hitPanel).toHaveCount(0);
+  await expect(page.getByText("Current sample: 9")).toBeVisible();
 
   // Save changes to the investigation created in the project.
   await page.getByRole("button", { name: "Save investigation", exact: true }).click();
@@ -112,6 +141,8 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await saveDialog.getByRole("button", { name: "Save investigation", exact: true }).click();
   await expect(page.getByText(`Saved investigation ${investigationName}.`)).toBeVisible();
   const exported: ExportInvestigationRequest = (await exportRequest).postDataJSON();
+  expect(exported.breakpointHit?.sequenceNumber).toBe(10);
+  expect(exported.bookmarks?.map(item => item.sampleSequence)).toEqual([10]);
   const savedViewport = exported.uiState?.chartViewport;
   expect(savedViewport).toBeTruthy();
   if (!savedViewport) throw new Error("The investigation must save its chart viewport.");
@@ -143,6 +174,7 @@ test("imports a CSV, hits a breakpoint, bookmarks it, saves and reopens the inve
   await reopened.getByRole("button", { name: "Recordings", exact: true }).click();
   await expect(reopened.getByRole("button", { name: `Investigation: ${investigationName}` })).toBeVisible();
   await expect(reopened.getByText("20 samples")).toBeVisible();
+  await expect(reopened.getByRole("alert").filter({ hasText: "Last breakpoint hit at sample 10" })).toBeVisible();
   await returning.close();
 
   // Reload restores the active investigation. Selecting it must show its editor
