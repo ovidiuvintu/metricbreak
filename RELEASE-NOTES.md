@@ -1,27 +1,29 @@
-# MetricBreak v0.1.0-beta.4
+# MetricBreak v0.1.0-beta.5
 
-Debugger Usability and Reliability — engineering evaluation release of the
+Independent Breakpoint Channels — engineering evaluation release of the
 offline-first debugger for recorded time-series telemetry.
 
 MetricBreak brings familiar software debugging workflows to engineering
 recordings: discover unexpected behavior, define conditions, replay the
 surrounding observations, and preserve evidence for further investigation.
 
-## What's new in beta.4
+## What's new in beta.5
 
-- The breakpoint-hit panel preserves the last recorded hit while the replay
-  cursor moves. It distinguishes the current hit from the last hit.
-- **Go to hit** returns to the original matching sample without starting
-  playback; **Bookmark hit** preserves that sample even when the cursor
-  is elsewhere.
-- **What changed before this hit?** remains available while inspecting the
-  lead-up to an event.
-- Dismiss the hit panel without disabling the breakpoint or discarding saved
-  evidence. A subsequent hit opens the panel again.
-- Playback shows a compact hit indicator. Reset, stop, or replacing the
-  recording clears the previous hit; saved investigations can restore their
-  own evidence.
-- Updated debugger button styling, documentation, and regression coverage.
+- Chart visibility is independent of breakpoint evaluation. Create rules on
+  any applicable imported channel, including calculated channels, even when
+  the channel is not displayed.
+- The single and composite breakpoint editors identify unplotted channels
+  as **Not on chart**. Hiding a channel does not disable its breakpoints.
+- Replay and forward/backward breakpoint navigation no longer automatically
+  reveal hidden breakpoint channels. Use **Show channel** or
+  **Show related channels** in the hit panel when you want to inspect them.
+- You can configure and run an investigation with no channels plotted,
+  and reveal channels when needed.
+- **Bookmark hit** preserves relevant hidden-channel evidence without
+  changing the live chart. Saved investigations restore chart selection
+  independently of their breakpoint definitions.
+- Expanded regression coverage for hidden channels, calculated channels,
+  composite breakpoints, hit navigation, and saved investigations.
 
 ## Core capabilities
 
@@ -32,7 +34,9 @@ surrounding observations, and preserve evidence for further investigation.
 - Discover statistical anomalies and inspect grouped episodes.
 - Create calculated engineering channels and load reusable import presets.
 - Inspect recording discontinuities without inventing missing observations.
-- Bookmark evidence and save or reopen investigations.
+- Inspect pinned breakpoint hits with **Go to hit** and
+  **What changed before this hit?**, bookmark evidence, and save or reopen
+  investigations.
 - Review multiple recordings through deterministic triage rules.
 - Export printable HTML engineering investigation reports, Excel bookmark
   context, and JSON investigation documents.
@@ -53,7 +57,7 @@ surrounding observations, and preserve evidence for further investigation.
 
 ## Installation
 
-1. Download `MetricBreak-0.1.0-beta.4-win-x64.zip` from GitHub Releases.
+1. Download `MetricBreak-0.1.0-beta.5-win-x64.zip` from GitHub Releases.
 2. Extract the entire archive into a local directory.
 3. Run `Launch.cmd`.
 4. Choose **Try the sample** or import your own CSV recording.
