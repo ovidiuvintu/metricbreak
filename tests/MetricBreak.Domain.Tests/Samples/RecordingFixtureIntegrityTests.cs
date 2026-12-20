@@ -6,7 +6,7 @@ namespace MetricBreak.Domain.Tests.Samples;
 public sealed class RecordingFixtureIntegrityTests
 {
     [Fact]
-    public void HistoricalRecordingFixtures_MatchManifestBytes()
+    public void GeneratedRecordingFixtures_MatchManifestBytes()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "MetricBreak.slnx")))
@@ -28,7 +28,7 @@ public sealed class RecordingFixtureIntegrityTests
             Assert.True(expected.Add(relative), $"Duplicate fixture entry: {relative}");
 
             var path = Path.Combine(root.FullName, relative);
-            Assert.True(File.Exists(path), $"Missing historical fixture: {relative}");
+            Assert.True(File.Exists(path), $"Missing generated fixture: {relative}");
             using var stream = File.OpenRead(path);
             Assert.Equal(entry.GetProperty("bytes").GetInt64(), stream.Length);
             Assert.Equal(entry.GetProperty("sha256").GetString(), Convert.ToHexString(SHA256.HashData(stream)));

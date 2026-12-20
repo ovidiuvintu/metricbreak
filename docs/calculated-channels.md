@@ -4,9 +4,9 @@ Calculated channels are optional numeric channels, evaluated locally from record
 
 ## Create a hydraulic-fracturing investigation
 
-1. Select **Import CSV** (or **Import recording**), then select a recording such as `archive/samples/fracturing/metricbreak_fracturing_3hr.csv`.
+1. Generate the `frac-clean` recording from the repository root: `dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-clean`. Select **Import CSV** (or **Import recording**) and choose `samples/fracturing/recordings/frac-clean.csv`. For this manual exercise, do not load the preset; it already defines calculated channels.
 2. Confirm its timestamp column and format. Expand **Add calculated channels (optional)**.
-3. Choose **Frac: Hydraulic horsepower**. Map `treating_pressure_psi` to pressure and `slurry_rate_bpm` to rate. Verify the values actually use psi and barrels/minute (bpm).
+3. Choose **Frac: Hydraulic horsepower**. Map `Treating_Pressure_psi` to pressure and `Slurry_Rate_bpm` to rate. Verify the values actually use psi and barrels/minute (bpm).
 4. Confirm units and click **Add calculation**. Optionally add rate deviation (actual versus setpoint) or clean/slurry ratio. Each formula is explicit and independently removable before import.
 5. Continue. Select the calculated numeric channel in the channel list. It is marked **Calculated**, with its formula in the tooltip.
 6. Configure a numeric breakpoint or open the investigation directly. Use the existing replay, reverse navigation, charts, anomaly scan and bookmark tools.
@@ -41,7 +41,7 @@ These are optional engineering estimates, not measured channels or operational c
 The existing multipart `POST /api/sessions` optionally accepts a `calculatedChannels` JSON array. Existing clients omit it. For example:
 
 ```json
-[{"version":1,"name":"Hydraulic horsepower","unit":"hp","operation":"Multiply","leftChannel":"treating_pressure_psi","rightChannel":"slurry_rate_bpm","scale":0.024509803921568627}]
+[{"version":1,"name":"Hydraulic horsepower","unit":"hp","operation":"Multiply","leftChannel":"Treating_Pressure_psi","rightChannel":"Slurry_Rate_bpm","scale":0.024509803921568627}]
 ```
 
 For `Integrate` and `RateOfChange`, omit `rightChannel`; supply a positive `maximumIntervalSeconds`. Only integration accepts `resetAtStage:true`. Invalid definitions fail the import before archive/catalog registration. `GET /api/sessions/{id}/channels` returns optional `calculation` metadata on derived channels. The existing investigation schema accepts an optional `recording.calculatedChannels` field; older documents without it continue to use recorded channels. For derived investigation evidence exports, the catalog must contain the matching recording and formulas: unrelated copies with the same raw bytes must not silently substitute different calculations.

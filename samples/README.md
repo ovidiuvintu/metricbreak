@@ -2,7 +2,7 @@
 
 Start with **Dashboard → Try the sample** for the built-in pump-trip exercise. Its bundled CSV is [here](../src/MetricBreak.Web/public/samples/pump-trip.csv); the runtime URL has not changed.
 
-Use this directory for customer-facing synthetic recordings and walkthroughs, not historical regression fixtures. All data are instructional, not operational data or validated physical models.
+Use this directory for customer-facing synthetic recordings and walkthroughs, not automated regression fixtures. All data are instructional, not operational data or validated physical models.
 
 ## Generate a demo
 
@@ -43,11 +43,8 @@ The [sample generator](../tools/MetricBreak.SampleGenerator/README.md) writes ea
 
 Both also act as application regression fixtures. Preserve their existing paths and data.
 
-## Historical recordings
+## Automated tests
 
-The previous large historical recordings have been separated by purpose, not deleted.
+Test-only CSVs are generated deterministically and documented in [regression fixtures](../tests/fixtures/recordings/README.md). The older recordings, archived answer keys and associated demo packs are no longer needed in the checkout. The built-in, Stage 14 and healthcare recordings are retained as current examples.
 
-- [Regression fixtures](../tests/fixtures/recordings/README.md) — exact recordings used by .NET tests and the browser/screenshot tests, with their original answer keys where available. Older frac and HPLC walkthroughs remain available there.
-- [Archive](../archive/samples/README.md) — older demo-only frac recordings and audits, preserved byte-for-byte pending migration validation.
-
-For a blind exercise, distribute the chosen recording and preset but keep the answer key private. Do not distribute the entire archive or regression fixture collection as a customer demo. Do not check customer recordings into the repository.
+For a blind exercise, distribute the chosen recording and preset but keep the answer key private. Do not distribute the regression fixture collection as a customer demo. Do not check customer recordings into the repository.

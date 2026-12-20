@@ -224,19 +224,19 @@ public sealed class StatefulBreakpointEvaluatorTests
     }
 
     [Theory]
-    [InlineData("Wellhead_Pressure_psi", ComparisonOperator.Equal, 0, 2529, 2669)]
-    [InlineData("Active_Pump_Count", ComparisonOperator.LessThan, -2, 3906, 3906)]
-    [InlineData("Treating_Pressure_psi", ComparisonOperator.GreaterThan, 10, 8520, 8940)]
-    public void ThreeHourCsv_TriageAndReplayDetectAuditedAnomalies(
+    [InlineData("Wellhead_Pressure_psi", ComparisonOperator.Equal, 0, 109, 109)]
+    [InlineData("Active_Pump_Count", ComparisonOperator.LessThan, -2, 420, 420)]
+    [InlineData("Screenout_Pressure_psi", ComparisonOperator.GreaterThan, 10, 1071, 1071)]
+    public void GeneratedCsv_TriageAndReplayDetectPlantedAnomalies(
         string channelName, ComparisonOperator op, double threshold, int from, int through)
     {
-        const string file = "synthetic_frac_job_log_3hr_anomalies.csv";
+        const string file = "anomaly-regression.csv";
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "tests", "fixtures", "recordings", "fracturing", file)))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "tests", "fixtures", "recordings", file)))
             directory = directory.Parent;
         Assert.NotNull(directory);
 
-        var path = Path.Combine(directory.FullName, "tests", "fixtures", "recordings", "fracturing", file);
+        var path = Path.Combine(directory.FullName, "tests", "fixtures", "recordings", file);
         var imported = new CsvRecordingImporter().Import(path);
         var options = op switch
         {

@@ -1,66 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "2ea089d4f2bfbbb470572b7e506dde15e6e9a08d",
   "files": [
     {
-      "originalPath": "samples/chromatography/answer-keys/metricbreak_hplc_answer_key.csv",
-      "path": "tests/fixtures/recordings/chromatography/answer-keys/metricbreak_hplc_answer_key.csv",
-      "sha256": "1E69CDA33967DA0832F660B8ED436BC30A53326263E57E33AF6BB99CD4BD8615",
-      "bytes": 1871
+      "path": "tests/fixtures/recordings/anomaly-regression.csv",
+      "sha256": "F2013D9F3DE22ED8572BC4FD9AC9A5FB18CC5078812311B34F61AB18AE150214",
+      "bytes": 75625
     },
     {
-      "originalPath": "samples/chromatography/metricbreak_hplc_instrument_faults.csv",
-      "path": "tests/fixtures/recordings/chromatography/metricbreak_hplc_instrument_faults.csv",
-      "sha256": "C8054B9DF51EBE19A75C3D9490757F89F5CEE54371BFE5775B95D359C9A57B3B",
-      "bytes": 787483
-    },
-    {
-      "originalPath": "samples/chromatography/metricbreak_hplc_reference.csv",
-      "path": "tests/fixtures/recordings/chromatography/metricbreak_hplc_reference.csv",
-      "sha256": "A1D0280708C9508F818E5DF96A9819699E81357AD564AC60864485B20E6EE9A2",
-      "bytes": 789571
-    },
-    {
-      "originalPath": "samples/diagnostics/sample.csv",
-      "path": "tests/fixtures/recordings/diagnostics/sample.csv",
-      "sha256": "71107FE5F26F42F18791407A07B17690C76C5328AA7362C5C398AF3BE4A08594",
-      "bytes": 111
-    },
-    {
-      "originalPath": "samples/diagnostics/synchronized_freeze_demo.csv",
-      "path": "tests/fixtures/recordings/diagnostics/synchronized_freeze_demo.csv",
-      "sha256": "A9115CE1ED6345C8EB4030592727288AF3ECD3FE6C3B7F5F011941F7544F65B6",
-      "bytes": 4126
-    },
-    {
-      "originalPath": "samples/fracturing/extended/hydraulic_fracturing_stage_data_4hr_1hz.csv",
-      "path": "tests/fixtures/recordings/fracturing/extended/hydraulic_fracturing_stage_data_4hr_1hz.csv",
-      "sha256": "70AE811020CB45C90DF82F8855CA079DD68323C7FB2A8EED02CD09BFF13C502D",
-      "bytes": 5091589
-    },
-    {
-      "originalPath": "samples/fracturing/extended/synthetic_frac_job_log_multi_faults_8hr.csv",
-      "path": "tests/fixtures/recordings/fracturing/extended/synthetic_frac_job_log_multi_faults_8hr.csv",
-      "sha256": "4D6CEA4A3C9627C090F32E5B2A2518DDCDA504E2B952D7912925B21F56ADFB6B",
-      "bytes": 10471989
-    },
-    {
-      "originalPath": "samples/fracturing/hydraulic_fracturing_3hr_1sec_treatment_data.csv",
-      "path": "tests/fixtures/recordings/fracturing/hydraulic_fracturing_3hr_1sec_treatment_data.csv",
-      "sha256": "DEAA539CFC48711C6BA2D9E574492FE0D00632796F9F7B004FD189EA5300F411",
-      "bytes": 3182184
-    },
-    {
-      "originalPath": "samples/fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv",
-      "path": "tests/fixtures/recordings/fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv",
-      "sha256": "3DB2192E661477BAB350E8C40D893CDAEF1A1D23203D99F7643A54CCEEE57D6C",
-      "bytes": 2699144
-    },
-    {
-      "originalPath": "samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv",
-      "path": "tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv",
-      "sha256": "13FFD89A239F5CD33B689C4117ABC9C8401E3AFA115D9CA29F7832D6640B2F2E",
-      "bytes": 2878234
+      "path": "tests/fixtures/recordings/grouped-freeze-regression.csv",
+      "sha256": "BF4CCBCAB3C2EEC6DA27622874241A91FC3D33433C5022D389C2D0A34F03C8F5",
+      "bytes": 4986
     }
   ]
 }

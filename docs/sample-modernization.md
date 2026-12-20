@@ -1,6 +1,6 @@
 # Synthetic sample modernization
 
-The new generator is the authoritative source for new scenario recordings. The historical recordings retain their original bytes; phase two separates regression fixtures and the demo archive from the public sample catalog.
+The new generator is the authoritative source for new scenario recordings. The current catalog contains generated scenarios, curated demos and independent deterministic regression fixtures; the old recordings and their archive are removed.
 
 ## First-generation catalog
 
@@ -43,19 +43,15 @@ All times are UTC on 2026-11-22. The nominal tick grid starts at 14:00:00. In th
 
 These are illustrative training conditions, not operating recommendations. Do not equate statistical suggestions with diagnoses. More subtle anomaly recall/precision calibration is a separate validation effort.
 
-## Phase 2: isolate existing fixtures and archive legacy demos
+## Regression migration and validation
 
-The CSVs are moved, not regenerated or deleted. The [regression fixture inventory](../tests/fixtures/recordings/README.md) maps nine relocated inputs to their existing consumers. The built-in pump-trip, Stage 14 pack and healthcare recording are retained in their existing locations. The original exact detector counts, timestamps, matching windows, fixture data and browser workflow assertions remain unchanged. The [legacy demo archive](../archive/samples/README.md) contains the remaining older fracturing variants and audits. Both collections include original path and SHA-256 manifests. Generated scenarios remain opt-in and separate from these archived inputs.
+The old customer and regression recordings were replaced, not duplicated. The two small test-only recordings in [the new regression fixture inventory](../tests/fixtures/recordings/README.md) encode exact planted anomaly windows independently of the customer demo generator. The old full-recording detector-count snapshots were specific to the retired inputs; exact planted boundaries, evidence, deterministic rankings, retention and forward/reverse behavior are now asserted on the new fixtures. Large-scale rank/retention regression coverage remains in the synthetic `MixedAnomalyRetentionTests` suite.
 
-### Validation and final retirement gate
+Timeline parser tests generate current frac/HPLC scenarios or construct purpose-built in-memory CSVs for wall-clock timestamps, quoted descriptions and empty timelines. The browser anomaly discovery, promotion, bookmark, save/reopen workflow and screenshot capture use the same new anomaly regression CSV.
 
-1. Build the generator and run its regression tests.
-2. Generate the new scenarios into a separate folder, import them in the actual application, load their presets and navigate to documented hits.
-3. Run `node tools/verify-sample-fixtures.mjs --normalize-line-endings` (safe CRLF-only correction for existing Windows checkouts). Run all existing .NET tests, frontend tests, browser E2E tests and the README screenshot workflow against the relocated fixtures. Confirm the fixture integrity test passes.
-4. Review the legacy tutorials and archive links. Keep any scenarios still useful for engineering demonstrations, or update the walkthrough before retiring its recording.
-5. Only after those gates pass, create a backup/tag and separately approve removing the demo-only archive. Do not delete regression fixtures simply because similar generated scenarios exist; validate each replacement and retain or improve its exact evidence assertions.
+The built-in pump-trip, Stage 14 and healthcare demos remain available. The old archive, regression inputs, answer keys and obsolete demo references have been removed from the current checkout; no Git history is rewritten.
 
-The chart sampling-gaps test creates its own CSV buffer with the historical fracking_telemetry_3hr.csv filename; it does not read the archived file. The archived source is retained for comparison. No test expects the archive to be included in a deployed package.
+Before merging the migration, run the [generated recording acceptance suite](generated-sample-validation.md), the existing .NET/frontend/Playwright tests and screenshot workflow. Confirm `node tools/generate-regression-fixtures.mjs` and `node tools/verify-sample-fixtures.mjs` both pass. No production runtime change is needed.
 
 ## Recommended demo distribution
 
