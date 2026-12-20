@@ -23,7 +23,7 @@ A usable pooled MAD keeps the existing modified Z-score, `0.6745 * (value - medi
 
 Each side stops at an invalid value, a backwards timestamp, or an interval strictly above the median positive cadence times the preset sampling-gap multiplier. Duplicate timestamps remain valid. The detector profiles cadence if it is not supplied; if no positive cadence is available, positive gaps cannot be identified. Sparse or irregular cadence can therefore cause missed findings or false boundaries. Candidates without enough uninterrupted samples on both sides, including near recording ends, are not reported. Adjacent qualifying candidates merge only when their directions agree and no boundary intervenes; the highest value for an upward episode or lowest for a downward episode is the peak, with earliest ties retained. Reported candidates are not proof of failure; absence of candidates does not prove a recording is healthy. Each candidate uses bounded temporary memory and at most `O(W log W)` work per sample for window size `W`. Cadence profiling adds its documented recording-wide memory costs. Callers must discard callback results if detection is cancelled or throws.
 
-A regression test checks the documented five-sample negative pressure glitch in `samples/fracturing/extended/synthetic_frac_job_log_multi_faults_8hr.csv`; this is not a comprehensive false-positive or calibration study.
+A regression test checks the documented five-sample negative pressure glitch in `tests/fixtures/recordings/fracturing/extended/synthetic_frac_job_log_multi_faults_8hr.csv`; this is not a comprehensive false-positive or calibration study.
 
 ## Standalone flatline evidence
 

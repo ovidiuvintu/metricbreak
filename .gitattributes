@@ -1,0 +1,4 @@
+# Regression/archival CSVs must retain the exact LF bytes used by the baseline.
+# Do not convert these CSVs to CRLF on Windows checkout.
+tests/fixtures/recordings/**/*.csv text eol=lf
+archive/samples/**/*.csv text eol=lf

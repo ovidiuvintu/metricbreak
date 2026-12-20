@@ -7,7 +7,7 @@ const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const screenshotDirectory = join(repository, "docs", "screenshots");
 const readmePath = join(repository, "README.md");
 const pumpCsv = fileURLToPath(new URL("../public/samples/pump-trip.csv", import.meta.url));
-const anomalyCsv = fileURLToPath(new URL("../../../samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
+const anomalyCsv = fileURLToPath(new URL("../../../tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
 const startMarker = "<!-- metricbreak-screenshots:start -->";
 const endMarker = "<!-- metricbreak-screenshots:end -->";
 

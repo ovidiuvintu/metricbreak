@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { createProject } from "./project-helpers.ts";
 
-const anomalyCsv = fileURLToPath(new URL("../../../samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
+const anomalyCsv = fileURLToPath(new URL("../../../tests/fixtures/recordings/fracturing/synthetic_frac_job_log_3hr_anomalies.csv", import.meta.url));
 
 test.beforeEach(async ({ request }, testInfo) => {
   const openProjects = await request.get("/api/projects/open");

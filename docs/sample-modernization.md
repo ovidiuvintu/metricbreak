@@ -1,6 +1,6 @@
 # Synthetic sample modernization
 
-The new generator is the authoritative source for new scenario recordings. Existing checked-in samples retain their original bytes and paths during this transition.
+The new generator is the authoritative source for new scenario recordings. The historical recordings retain their original bytes; phase two separates regression fixtures and the demo archive from the public sample catalog.
 
 ## First-generation catalog
 
@@ -43,31 +43,19 @@ All times are UTC on 2026-11-22. The nominal tick grid starts at 14:00:00. In th
 
 These are illustrative training conditions, not operating recommendations. Do not equate statistical suggestions with diagnoses. More subtle anomaly recall/precision calibration is a separate validation effort.
 
-## Safe migration gate
+## Phase 2: isolate existing fixtures and archive legacy demos
 
-1. Build generator and run its regression suite.
-2. Generate new scenarios into a separate folder; verify they open in the actual application, load all native presets and navigate to the expected hits.
-3. Keep the existing historical regression fixtures and Stage 14 regression fixture byte-for-byte. Later either move them to `tests/fixtures/` and update all paths, or replace each test with equivalent or stronger coverage from the generator. Record a mapping from each old test to its replacement; do not silently weaken existing anomaly acceptance windows.
-4. Review old documentation, screenshot generation, demo workflows, benchmark references and answer keys. Update or retain references deliberately, especially example investigations and the built-in pump-trip sample.
-5. Run .NET tests, frontend tests, browser E2E tests and README screenshot tests. Only then remove old demo-only recordings whose use has been replaced. Keep a git revision/tag or separate archival ZIP of legacy fixtures before deletion.
+The CSVs are moved, not regenerated or deleted. The [regression fixture inventory](../tests/fixtures/recordings/README.md) maps nine relocated inputs to their existing consumers. The built-in pump-trip, Stage 14 pack and healthcare recording are retained in their existing locations. The original exact detector counts, timestamps, matching windows, fixture data and browser workflow assertions remain unchanged. The [legacy demo archive](../archive/samples/README.md) contains the remaining older fracturing variants and audits. Both collections include original path and SHA-256 manifests. Generated scenarios remain opt-in and separate from these archived inputs.
 
-### Test-dependent legacy datasets to preserve during migration
+### Validation and final retirement gate
 
-- `samples/fracturing/synthetic_frac_job_log_3hr_anomalies.csv`
-- `samples/fracturing/extended/synthetic_frac_job_log_multi_faults_8hr.csv`
-- `samples/fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv`
-- `samples/fracturing/hydraulic_fracturing_3hr_1sec_treatment_data.csv`
-- `samples/fracturing/extended/hydraulic_fracturing_stage_data_4hr_1hz.csv`
-- `samples/healthcare/heart_rate_3hr_1s_30channels_events_stages.csv`
-- `samples/chromatography/metricbreak_hplc_reference.csv`
-- `samples/chromatography/metricbreak_hplc_instrument_faults.csv`
-- `samples/diagnostics/sample.csv`
-- `samples/diagnostics/synchronized_freeze_demo.csv`
-- `samples/frac_stage_14_screenout_cavitation.csv` and `samples/frac_forensics_presets.json`
-- `src/MetricBreak.Web/e2e/fixtures/pressure.csv`
-- `src/MetricBreak.Web/public/samples/pump-trip.csv` (also part of the built-in app experience)
+1. Build the generator and run its regression tests.
+2. Generate the new scenarios into a separate folder, import them in the actual application, load their presets and navigate to documented hits.
+3. Run `node tools/verify-sample-fixtures.mjs --normalize-line-endings` (safe CRLF-only correction for existing Windows checkouts). Run all existing .NET tests, frontend tests, browser E2E tests and the README screenshot workflow against the relocated fixtures. Confirm the fixture integrity test passes.
+4. Review the legacy tutorials and archive links. Keep any scenarios still useful for engineering demonstrations, or update the walkthrough before retiring its recording.
+5. Only after those gates pass, create a backup/tag and separately approve removing the demo-only archive. Do not delete regression fixtures simply because similar generated scenarios exist; validate each replacement and retain or improve its exact evidence assertions.
 
-The chart sampling-gaps test generates its own CSV buffer with the historic `fracking_telemetry_3hr.csv` filename; its historical boundary values remain test evidence, not a direct file dependency. Retain associated audit documents and answer keys until references have been reviewed.
+The chart sampling-gaps test creates its own CSV buffer with the historical fracking_telemetry_3hr.csv filename; it does not read the archived file. The archived source is retained for comparison. No test expects the archive to be included in a deployed package.
 
 ## Recommended demo distribution
 
