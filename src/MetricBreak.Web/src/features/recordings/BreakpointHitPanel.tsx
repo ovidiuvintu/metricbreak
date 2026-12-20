@@ -63,6 +63,7 @@ export function BreakpointHitPanel({
                         variant="outlined"
                         size="small"
                         startIcon={<BookmarkAddOutlinedIcon />}
+                        disabled={busy}
                         onClick={onBookmarkHit}
                     >
                         Bookmark hit
