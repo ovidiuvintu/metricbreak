@@ -54,9 +54,15 @@ export function BreakpointHitPanel({
         >
           <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{summary}</Typography>
           {!playing && !atHit && (
-            <Button size="small" color="inherit" disabled={busy} onClick={onGoToHit}>
-              Go to hit
-            </Button>
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        color="inherit"
+                        disabled={busy}
+                        onClick={onGoToHit}
+                    >
+                        Go to hit
+                    </Button>
           )}
           {!playing && (
                     <Button
