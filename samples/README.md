@@ -8,6 +8,7 @@ The remaining files are optional, manually imported synthetic data. Start with o
 
 | Recording | Purpose | Samples / nominal cadence |
 | --- | --- | --- |
+| [Stage 14 cavitation and screenout](frac_stage_14_screenout_cavitation.csv) | [Forensics walkthrough](README_FRAC_DEMO.md) with [import preset](frac_forensics_presets.json), calculations and exact breakpoint hits | 22 / 1 Hz |
 | [Frac job, injected anomalies](fracturing/synthetic_frac_job_log_3hr_anomalies.csv) | [Frac forensic demo](../docs/demo-packs/frac-forensic-demo-pack/README.md); replay, breakpoints and anomaly discovery | 10,788 / 1 Hz |
 | [Frac treatment with timeline](fracturing/hydraulic_fracturing_treatment_3hr_1s_timeline.csv) | [Example investigation](../docs/MetricBreak-Example-Investigation.md); stages, events and bookmarks | 10,800 / 1 Hz |
 | [Frac engineering signals](fracturing/metricbreak_fracturing_3hr.csv) | [Calculated channels](../docs/calculated-channels.md) and multichannel engineering investigation | 10,800 / 1 Hz |
@@ -17,6 +18,7 @@ The remaining files are optional, manually imported synthetic data. Start with o
 
 ## Folder organization
 
+- The Stage 14 CSV, preset JSON and walkthrough are paired at the samples root for the short forensics demo.
 - [fracturing/](fracturing/) — main three-hour hydraulic-fracturing examples. Some include intentional data discontinuities or extra annotations.
   - [extended/](fracturing/extended/) — larger four- and eight-hour datasets, including clean, multi-fault, corrupted and unannotated variants; useful for performance, import robustness and calibration testing.
   - [answer-keys/](fracturing/answer-keys/) — audit documents and ground truth; not telemetry recordings.

@@ -48,6 +48,41 @@ public sealed class CalculatedChannelTests
     }
 
     [Fact]
+    public void Derivative_UsesActualTimeAndDoesNotBridgeInvalidIntervals()
+    {
+        var source = Source([(0, 100, 1), (1, 110, 1), (1, 200, 1), (2, 230, 1),
+            (10, 300, 1), (11, 290, 1), (12, null, 1), (13, 240, 1), (14, 260, 1),
+            (13, 300, 1), (14, 315, 1)]);
+        var result = CalculatedChannelEngine.Apply(source, Channels,
+            [new("Pressure derivative", "psi/s", "RateOfChange", "Pressure", MaximumIntervalSeconds: 2)]);
+        var id = result.Channels[^1].Id;
+        double?[] expected = [null, 10, null, 30, null, -10, null, null, 20, null, 15];
+        for (var index = 0; index < expected.Length; index++)
+        {
+            Assert.Equal(expected[index], result.Reader.Read(index).GetValue(id));
+            Assert.False(source.Read(index).HasChannel(id));
+        }
+        Assert.Throws<ArgumentException>(() => CalculatedChannelEngine.Apply(source, Channels,
+            [new("Invalid", null, "RateOfChange", "Pressure")]));
+        Assert.Throws<ArgumentException>(() => CalculatedChannelEngine.Apply(source, Channels,
+            [new("Invalid", null, "RateOfChange", "Pressure", "Rate", MaximumIntervalSeconds: 2)]));
+        Assert.Throws<ArgumentException>(() => CalculatedChannelEngine.Apply(source, Channels,
+            [new("Invalid", null, "RateOfChange", "Pressure", MaximumIntervalSeconds: 2, ResetAtStage: true)], [0L]));
+    }
+
+    [Fact]
+    public void Derivative_UsesIrregularPositiveIntervalsAndRejectsExplicitGap()
+    {
+        var source = Source([(0, 100, 1), (2, 140, 1), (5, 200, 1)]);
+        var result = CalculatedChannelEngine.Apply(source, Channels,
+            [new("Delta", "psi/s", "RateOfChange", "Pressure", Scale: 2, MaximumIntervalSeconds: 2)]);
+        var id = result.Channels[^1].Id;
+        Assert.Null(result.Reader.Read(0).GetValue(id));
+        Assert.Equal(40d, result.Reader.Read(1).GetValue(id));
+        Assert.Null(result.Reader.Read(2).GetValue(id));
+    }
+
+    [Fact]
     public void InvalidMath_ProducesMissingNotFalseZeroOrInfinity()
     {
         var source = Source([(0, 10, 0), (1, double.MaxValue, 2), (2, double.NaN, 5)]);
