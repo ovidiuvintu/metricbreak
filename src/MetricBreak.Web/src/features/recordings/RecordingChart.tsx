@@ -213,10 +213,14 @@ function keepPointerVisible(chart: EChartsType) {
   }
 
   viewport.dataset.cursorGuard = "true";
-  if (!viewport.style.cursor) viewport.style.cursor = "default";
-  let applied = viewport.style.cursor || "default";
+  // The plot is a replay surface, not a hyperlink. Use an arrow while
+  // hovering canvas shapes; keep explicit drag and resize cursors intact.
+  const plotCursor = (style?: string) =>
+    !style || style === "pointer" || style === "grab" ? "default" : style;
+  let applied = plotCursor(viewport.style.cursor);
+  if (viewport.style.cursor !== applied) viewport.style.cursor = applied;
   proxy.setCursor = (cursorStyle?: string) => {
-    const next = cursorStyle || "default";
+    const next = plotCursor(cursorStyle);
     if (next === applied) return;
     applied = next;
     setCursor.call(proxy, next);
