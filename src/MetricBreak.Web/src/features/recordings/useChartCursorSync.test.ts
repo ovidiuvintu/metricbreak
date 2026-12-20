@@ -99,6 +99,21 @@ describe("chart cursor lifecycle", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "dataZoom", dataZoomIndex: 0, start: 50, end: 100 });
   });
 
+  it("resets zoom percentages when a pending aligned page is ready", () => {
+    const state = fixture();
+    vi.mocked(state.chart.setOption).mockRestore();
+    state.chart.setOption({ dataZoom: [{ start: 25, end: 75 }] });
+    const dispatch = vi.spyOn(state.chart, "dispatchAction");
+    vi.spyOn(state.chart, "setOption").mockImplementation(() => {});
+    state.input.pendingChartViewportRef.current = { kind: "reset" };
+    renderHook(() => useChartCursorSync(state.input));
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "dataZoom", dataZoomIndex: 0, start: 0, end: 100 }));
+    expect(state.input.pendingChartViewportRef.current).toBeNull();
+    const zoom = (state.chart.getOption().dataZoom as Array<{ start: number; end: number }>)[0];
+    expect(zoom.start).toBe(0);
+    expect(zoom.end).toBe(100);
+  });
+
   it("cancels pending work without calling event APIs on a disposed instance", () => {
     const state = fixture();
     const { unmount } = renderHook(() => useChartCursorSync(state.input));
