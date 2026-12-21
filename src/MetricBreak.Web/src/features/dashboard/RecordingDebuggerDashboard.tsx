@@ -41,6 +41,7 @@ interface RecordingDebuggerDashboardProps {
     onQuickOpenFile: (file: File) => void;
     quickOpenBusy?: boolean;
     onTrySample?: () => void;
+    onExploreStageForensics?: () => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
@@ -78,6 +79,7 @@ export function RecordingDebuggerDashboard({
     onQuickOpenFile,
     quickOpenBusy = false,
     onTrySample,
+    onExploreStageForensics,
     onOpenRecording,
     onResumeDebugging,
     onManageBreakpoints,
@@ -230,6 +232,11 @@ export function RecordingDebuggerDashboard({
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
                     Try the sample to start automatically in a project, or drop a CSV here to investigate it without a project.
                 </Typography>
+                {onExploreStageForensics && (
+                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
+                        Stage Forensics is a 20–30 minute advanced example with four synthetic three-hour recordings.
+                    </Typography>
+                )}
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
                     {onTrySample && (
                         <Button
@@ -239,6 +246,13 @@ export function RecordingDebuggerDashboard({
                             disabled={quickOpenBusy}
                         >
                             Try the sample
+                        </Button>
+                    )}
+                    {onExploreStageForensics && (
+                        <Button variant="outlined" size="small"
+                            onClick={onExploreStageForensics} disabled={quickOpenBusy}
+                        >
+                            Explore Stage Forensics
                         </Button>
                     )}
                     <Button
@@ -499,6 +513,7 @@ export function RecordingDebuggerDashboard({
                 currentRecordingId={session.recordingId}
                 busy={quickOpenBusy}
                 onTrySample={onTrySample}
+                onExploreStageForensics={onExploreStageForensics}
                 onImport={onImport}
                 onQuickOpenFile={onQuickOpenFile}
                 onOpenRecording={onOpenRecording}
@@ -598,6 +613,7 @@ function StartAnotherRecording({
     currentRecordingId,
     busy,
     onTrySample,
+    onExploreStageForensics,
     onImport,
     onQuickOpenFile,
     onOpenRecording,
@@ -605,6 +621,7 @@ function StartAnotherRecording({
     currentRecordingId: string;
     busy: boolean;
     onTrySample?: () => void;
+    onExploreStageForensics?: () => void;
     onImport: () => void;
     onQuickOpenFile: (file: File) => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
@@ -662,6 +679,13 @@ function StartAnotherRecording({
                             disabled={busy || openingId !== null}
                         >
                             Try the sample
+                        </Button>
+                    )}
+                    {onExploreStageForensics && (
+                        <Button variant="outlined" size="small"
+                            onClick={onExploreStageForensics} disabled={busy || openingId !== null}
+                        >
+                            Explore Stage Forensics
                         </Button>
                     )}
                     <Button

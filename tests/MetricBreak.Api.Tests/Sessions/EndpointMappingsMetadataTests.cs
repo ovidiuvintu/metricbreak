@@ -104,6 +104,38 @@ public sealed class EndpointMappingsMetadataTests
             action => action.GetString() == "open-csv");
     }
 
+    [Theory]
+    [InlineData("frac-clean", 10800)]
+    [InlineData("frac-multiple-faults", 10800)]
+    [InlineData("frac-sensor-faults", 10800)]
+    [InlineData("frac-recording-gaps", 10785)]
+    public async Task StageForensicsSample_ReturnsDeterministicNativeCsvAndPreset(string id, int samples)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var url = $"/api/onboarding/stage-forensics/{id}";
+        using var response = await client.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        string json = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        string csv = root.GetProperty("csv").GetString()!;
+        Assert.StartsWith("Timestamp,Treating_Pressure_psi,", csv);
+        Assert.Equal(samples + 2, csv.Split("\n\n", StringSplitOptions.None)[0].Split('\n').Length);
+        Assert.Equal(1, root.GetProperty("preset").GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(id, root.GetProperty("preset").GetProperty("name").GetString());
+        Assert.Equal(json, await client.GetStringAsync(url));
+    }
+
+    [Fact]
+    public async Task StageForensicsSample_RejectsUnlistedScenario()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/api/onboarding/stage-forensics/performance-max");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public void GetSessionChannels_IsRegistered()
     {

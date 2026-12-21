@@ -90,43 +90,7 @@ public static class ScenarioWriter
     {
         string csv = Path.Combine(root, RecordingPath(scenario));
         Directory.CreateDirectory(Path.GetDirectoryName(csv)!);
-        int?[] sequences = new int?[scenario.TickCount];
-        int?[] observedTicks = new int?[scenario.TickCount];
-        int count = 0;
-        using (StreamWriter writer = new(csv, false, Utf8) { NewLine = "\n" })
-        {
-            writer.WriteLine("Timestamp," + string.Join(",", scenario.Channels.Select(Escape)));
-            writer.WriteLine("," + string.Join(",", scenario.Units.Select(unit => Escape($"[{unit}]"))));
-            for (int tick = 0; tick < scenario.TickCount; tick++)
-            {
-                SampleRow? row = scenario.Row(tick);
-                if (row is null) continue;
-                if (row.Values.Length != scenario.Channels.Length || row.TimestampTick < 0 ||
-                    row.TimestampTick >= scenario.TickCount)
-                    throw new InvalidDataException($"Invalid generated row at {scenario.Id} tick {tick}.");
-                sequences[tick] = count++;
-                observedTicks[tick] = row.TimestampTick;
-                writer.Write(Timestamp(scenario, row.TimestampTick));
-                foreach (decimal? value in row.Values)
-                {
-                    writer.Write(',');
-                    if (value.HasValue)
-                        writer.Write(Math.Round(value.Value, 3, MidpointRounding.AwayFromZero)
-                            .ToString("0.000", CultureInfo.InvariantCulture));
-                }
-                writer.WriteLine();
-            }
-            if (scenario.Timeline.Length > 0)
-            {
-                writer.WriteLine();
-                writer.WriteLine("Timestamp,Type,Name,Description");
-                foreach (Annotation annotation in scenario.Timeline.OrderBy(item => item.Tick))
-                {
-                    writer.WriteLine(string.Join(",", Timestamp(scenario, annotation.Tick), Escape(annotation.Type),
-                        Escape(annotation.Name), Escape(annotation.Description)));
-                }
-            }
-        }
+        (int?[] sequences, int?[] observedTicks, int count) = WriteCsvFile(csv, scenario);
         EventTruth Map(InjectedEvent item)
         {
             int[] present = Enumerable.Range(item.StartTick, item.EndTickExclusive - item.StartTick)
@@ -151,6 +115,60 @@ public static class ScenarioWriter
         WriteJson(Path.Combine(root, AnswerKeyPath(scenario)), key);
         if (scenario.Preset is not null) WriteJson(Path.Combine(root, PresetPath(scenario)), scenario.Preset);
         return key;
+    }
+
+    /// <summary>Render the same deterministic CSV used by the command-line generator.</summary>
+    public static string RenderCsv(Scenario scenario)
+    {
+        Validate(scenario);
+        using StringWriter writer = new(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        WriteRecording(scenario, writer);
+        return writer.ToString();
+    }
+
+    private static (int?[] Sequences, int?[] ObservedTicks, int Count) WriteCsvFile(string path, Scenario scenario)
+    {
+        using StreamWriter writer = new(path, false, Utf8) { NewLine = "\n" };
+        return WriteRecording(scenario, writer);
+    }
+
+    private static (int?[] Sequences, int?[] ObservedTicks, int Count) WriteRecording(Scenario scenario, TextWriter writer)
+    {
+        int?[] sequences = new int?[scenario.TickCount];
+        int?[] observedTicks = new int?[scenario.TickCount];
+        int count = 0;
+        writer.WriteLine("Timestamp," + string.Join(",", scenario.Channels.Select(Escape)));
+        writer.WriteLine("," + string.Join(",", scenario.Units.Select(unit => Escape($"[{unit}]"))));
+        for (int tick = 0; tick < scenario.TickCount; tick++)
+        {
+            SampleRow? row = scenario.Row(tick);
+            if (row is null) continue;
+            if (row.Values.Length != scenario.Channels.Length || row.TimestampTick < 0 ||
+                row.TimestampTick >= scenario.TickCount)
+                throw new InvalidDataException($"Invalid generated row at {scenario.Id} tick {tick}.");
+            sequences[tick] = count++;
+            observedTicks[tick] = row.TimestampTick;
+            writer.Write(Timestamp(scenario, row.TimestampTick));
+            foreach (decimal? value in row.Values)
+            {
+                writer.Write(',');
+                if (value.HasValue)
+                    writer.Write(Math.Round(value.Value, 3, MidpointRounding.AwayFromZero)
+                        .ToString("0.000", CultureInfo.InvariantCulture));
+            }
+            writer.WriteLine();
+        }
+        if (scenario.Timeline.Length > 0)
+        {
+            writer.WriteLine();
+            writer.WriteLine("Timestamp,Type,Name,Description");
+            foreach (Annotation annotation in scenario.Timeline.OrderBy(item => item.Tick))
+            {
+                writer.WriteLine(string.Join(",", Timestamp(scenario, annotation.Tick), Escape(annotation.Type),
+                    Escape(annotation.Name), Escape(annotation.Description)));
+            }
+        }
+        return (sequences, observedTicks, count);
     }
 
     private static void WriteJson<T>(string path, T value)

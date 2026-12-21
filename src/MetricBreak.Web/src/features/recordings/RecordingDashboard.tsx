@@ -1,3 +1,4 @@
+import { createStageForensicsProject, type SampleKind } from "./stageForensics";
 import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
 import { RecordingToolbar } from "./RecordingToolbar";
@@ -268,8 +269,8 @@ export function RecordingDashboard({
     file: File | null;
     confirmTimestamp: boolean;
   } | null>(null);
-  const pendingSampleRef = useRef(false);
-  const launchSampleRef = useRef<() => Promise<void>>(async () => {});
+  const pendingSampleRef = useRef<SampleKind | null>(null);
+  const launchSampleRef = useRef<(kind: SampleKind) => Promise<void>>(async () => {});
   const requestCsvWizardRef = useRef<
     (file: File | null, confirmTimestamp: boolean) => void
   >(() => {});
@@ -286,6 +287,8 @@ export function RecordingDashboard({
   const [initialScanSessionId, setInitialScanSessionId] = useState<string | null>(null);
   const clearInitialScan = useCallback(() => setInitialScanSessionId(null), []);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
+  const [stageForensicsProgress, setStageForensicsProgress] = useState<string | null>(null);
+  const stageForensicsBusyRef = useRef(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
   const [bookmarkEdits, setBookmarkEdits] = useState<Record<string, BookmarkEdit>>({});
@@ -436,7 +439,7 @@ export function RecordingDashboard({
     if (pending?.kind === "import")
       void releaseUnadoptedSession(pending.result.sessionId, activeSessionIdRef.current);
     pendingWizardRef.current = null;
-    pendingSampleRef.current = false;
+    pendingSampleRef.current = null;
     setSessionNavDiscardOpen(false);
     setLoading(false);
     loadedSessionIdRef.current = null;
@@ -1925,8 +1928,9 @@ export function RecordingDashboard({
           openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
         }
         if (pendingSampleRef.current) {
-          pendingSampleRef.current = false;
-          void launchSampleRef.current();
+          const kind = pendingSampleRef.current;
+          pendingSampleRef.current = null;
+          void launchSampleRef.current(kind);
         }
       }
     } catch (error) {
@@ -2053,16 +2057,44 @@ export function RecordingDashboard({
       setSampleRecordingBusy(false);
     }
   };
-  launchSampleRef.current = launchSampleRecording;
+  const launchStageForensics = async () => {
+    if (sampleRecordingBusy || stageForensicsBusyRef.current) return;
+    stageForensicsBusyRef.current = true;
+    setSampleRecordingBusy(true);
+    setStageForensicsProgress("Creating a new Stage Forensics project…");
+    setLoadError(null);
+    cancelLocalPlayback();
+    const version = loadVersionRef.current;
+    const sourceProjectId = currentProjectIdRef.current;
+    try {
+      const result = await createStageForensicsProject(setStageForensicsProgress);
+      if (!mountedRef.current || version !== loadVersionRef.current ||
+          sourceProjectId !== currentProjectIdRef.current) return;
+      await openInvestigationRef.current(result.investigationId, result.projectId, "recordings");
+      setImportSuccess(`Created ${result.projectName}. Open Investigations for all four exercises and the completed example.`);
+      setFirstInvestigationGuide(false);
+    } catch (error) {
+      if (mountedRef.current) setLoadError(errorMessage(error, "Unable to create Stage Forensics."));
+    } finally {
+      stageForensicsBusyRef.current = false;
+      if (mountedRef.current) {
+        setSampleRecordingBusy(false);
+        setStageForensicsProgress(null);
+      }
+    }
+  };
+  const launchSample = (kind: SampleKind) => kind === "stage-forensics"
+    ? launchStageForensics() : launchSampleRecording();
+  launchSampleRef.current = launchSample;
 
-  const openSampleRecording = () => {
-    if (sampleRecordingBusy || wizardOpen || loading) return;
+  const openSampleRecording = (kind: SampleKind = "pump-trip") => {
+    if (sampleRecordingBusy || stageForensicsBusyRef.current || wizardOpen || loading) return;
     if (hasUnsavedInvestigationWork()) {
-      pendingSampleRef.current = true;
+      pendingSampleRef.current = kind;
       setSessionNavDiscardOpen(true);
       return;
     }
-    void launchSampleRecording();
+    void launchSample(kind);
   };
 
   const registerSessionInActiveProject = async () => {
@@ -2698,6 +2730,7 @@ export function RecordingDashboard({
       onQuickOpenFile={(file) => requestCsvWizardRef.current(file, false)}
       quickOpenBusy={wizardOpen || sampleRecordingBusy}
       onTrySample={() => void openSampleRecording()}
+      onExploreStageForensics={() => void openSampleRecording("stage-forensics")}
       onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {
@@ -2881,7 +2914,7 @@ export function RecordingDashboard({
           : section === "investigations" ? investigationsView
           : section === "triage" ? (
             <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              <TriageCatalogPanel onOpened={handleTriageOpen} />
+              <TriageCatalogPanel onOpened={handleTriageOpen} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
             </Box>
           )
           : section === "recordings" ? (
@@ -2913,6 +2946,16 @@ export function RecordingDashboard({
           : section === "settings" ? settingsView
           : sectionPlaceholder}
       </Box>
+
+      <Dialog open={stageForensicsProgress !== null} aria-labelledby="stage-forensics-title">
+        <DialogTitle id="stage-forensics-title">Creating Stage Forensics</DialogTitle>
+        <DialogContent>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }} role="status">
+            <CircularProgress size={24} />
+            <DialogContentText>{stageForensicsProgress}</DialogContentText>
+          </Stack>
+        </DialogContent>
+      </Dialog>
 
       <CsvOpenWizard
         open={wizardOpen}
@@ -3016,7 +3059,7 @@ export function RecordingDashboard({
           continueAfterSaveRef.current = false;
           abandonPendingNavigation();
           pendingWizardRef.current = null;
-          pendingSampleRef.current = false;
+          pendingSampleRef.current = null;
         }}
         onSave={() => { void handleSaveInvestigation(); }}
       />
@@ -3027,7 +3070,7 @@ export function RecordingDashboard({
           setSessionNavDiscardOpen(false);
           abandonPendingNavigation();
           pendingWizardRef.current = null;
-          pendingSampleRef.current = false;
+          pendingSampleRef.current = null;
         }}
       >
         <DialogTitle>Save investigation before leaving this recording?</DialogTitle>
@@ -3043,7 +3086,7 @@ export function RecordingDashboard({
               setSessionNavDiscardOpen(false);
               abandonPendingNavigation();
               pendingWizardRef.current = null;
-              pendingSampleRef.current = false;
+              pendingSampleRef.current = null;
             }}
           >
             Cancel
@@ -3074,8 +3117,9 @@ export function RecordingDashboard({
                 openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
               }
               if (pendingSampleRef.current) {
-                pendingSampleRef.current = false;
-                void launchSampleRef.current();
+                const kind = pendingSampleRef.current;
+                pendingSampleRef.current = null;
+                void launchSampleRef.current(kind);
               }
             }}
           >

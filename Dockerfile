@@ -32,6 +32,7 @@ RUN --mount=type=secret,id=extra-ca,required=false \
     fi
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/MetricBreak.Web/package.json src/MetricBreak.Web/package.json
+COPY src/MetricBreak.SampleData/ src/MetricBreak.SampleData/
 COPY src/MetricBreak.Domain/ src/MetricBreak.Domain/
 COPY src/MetricBreak.Ingestion/ src/MetricBreak.Ingestion/
 COPY src/MetricBreak.Api/ src/MetricBreak.Api/

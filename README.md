@@ -128,6 +128,12 @@ See [development and deployment](docs/development.md) for more details, includin
 
 The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
 
+### Explore the advanced sample project
+
+When you are ready for a longer demonstration, choose **Dashboard → Explore Stage Forensics**. This creates a separate project containing four matched synthetic three-hour recordings (reference treatment, process disturbances, sensor faults, and recording gaps), native threshold/composite/stateful breakpoints, calculated channels, four investigation exercises, and a completed example with five bookmarks. The Stage Forensics project also offers a one-click way to add its recordings to Triage. The original pump-trip sample remains unchanged.
+
+Follow the [Stage Forensics walkthrough](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) to investigate the events and export the completed report. It runs offline in the packaged application or Docker without requiring the CLI or downloading additional CSV files.
+
 ## Core concepts
 
 | Software debugging concept | MetricBreak equivalent |
@@ -297,6 +303,7 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | Example | Use |
 | --- | --- |
 | Dashboard → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
+| [Dashboard → Explore Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Built-in advanced project; four matched recordings and a completed investigation |
 | [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
 | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
 | [Calculated-channel guide](docs/calculated-channels.md) | Hydraulic horsepower and stage-based engineering calculations |
@@ -306,7 +313,7 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | [Generated regression fixtures](tests/fixtures/recordings/README.md) | Small deterministic inputs for automated tests |
 | [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
 
-The built-in sample is included in the Windows application. Additional scenario files and presets are available in the source repository or can be generated separately. To generate the matched demonstration files, run from a source checkout with the .NET 10 SDK:
+Both built-in sample experiences are included in the Windows application and Docker. Additional scenario files and presets are available in the source repository or can be generated separately. To generate the matched demonstration files, run from a source checkout with the .NET 10 SDK:
 
 ```powershell
 dotnet run --project tools/MetricBreak.SampleGenerator -- --list

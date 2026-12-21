@@ -2,6 +2,8 @@
 
 Start with **Dashboard → Try the sample** for the built-in pump-trip exercise. Its bundled CSV is [here](../src/MetricBreak.Web/public/samples/pump-trip.csv); the runtime URL has not changed.
 
+For a longer guided exercise, choose **Dashboard → Explore Stage Forensics** to create a complete sample project locally. See the [Stage Forensics walkthrough](fracturing/walkthroughs/STAGE_FORENSICS.md).
+
 Use this directory for customer-facing synthetic recordings and walkthroughs, not automated regression fixtures. All data are instructional, not operational data or validated physical models.
 
 ## Generate a demo
@@ -23,6 +25,8 @@ The [sample generator](../tools/MetricBreak.SampleGenerator/README.md) writes ea
 | `frac-screenout` | 10,800 | Pressure rise and rate cut |
 | `frac-cavitation` | 10,800 | Blender suction loss |
 | `frac-data-quality` | 10,785 | Missing values/rows, duplicate timestamp, stuck value and spike |
+| `frac-sensor-faults` | 10,800 | Isolated pressure spike, stuck temperature, missing suction readings |
+| `frac-recording-gaps` | 10,785 | Missing rows and duplicate timestamp only |
 | `frac-multiple-faults` | 10,800 | Combined investigation |
 | `frac-extended` | 28,800 | Longer clean treatment |
 | `hplc-reference` | 9,000 | Matched normal injections |

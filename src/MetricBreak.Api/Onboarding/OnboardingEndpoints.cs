@@ -1,3 +1,5 @@
+using MetricBreak.SampleGenerator;
+
 namespace MetricBreak.Api.Onboarding;
 
 internal static class OnboardingEndpoints
@@ -18,6 +20,13 @@ internal static class OnboardingEndpoints
             Additional: new[]
             {
                 new OnboardingSample(
+                    Id: "stage-forensics",
+                    Title: "Stage Forensics",
+                    Subtitle: "Investigate process disturbances, sensor faults and recording gaps across four synthetic stages.",
+                    ActionLabel: "Explore Stage Forensics",
+                    DurationLabel: "20–30 minutes · advanced exercise",
+                    Breakpoint: null),
+                new OnboardingSample(
                     Id: "synchronized-freeze",
                     Title: "Synchronized freeze",
                     Subtitle: "See multiple channels stop changing at the same time.",
@@ -36,6 +45,17 @@ internal static class OnboardingEndpoints
             .WithName("GetOnboardingCatalog")
             .WithTags("Onboarding")
             .Produces<OnboardingResponse>();
+
+        app.MapGet("/api/onboarding/stage-forensics/{id}", (string id) =>
+        {
+            // Only the four curated scenarios are exposed; no user-supplied paths or parameters.
+            if (id is not ("frac-clean" or "frac-multiple-faults" or "frac-sensor-faults" or "frac-recording-gaps"))
+                return Results.NotFound();
+            Scenario scenario = ScenarioCatalog.All().Single(item => item.Id == id);
+            return Results.Ok(new { Csv = ScenarioWriter.RenderCsv(scenario), scenario.Preset });
+        })
+            .WithName("GetStageForensicsSample")
+            .WithTags("Onboarding");
 
         return app;
     }
