@@ -6,9 +6,9 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.5 — Engineering Evaluation Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Version: 0.1.0-beta.6 — Engineering Evaluation Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. Beta.6 adds the comprehensive Stage Forensics sample project alongside the original Pump Trip starter. The focus of this release is real-world evaluation, bug fixes, reliability, and feedback. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.5)** — no .NET SDK, Node.js, or Docker installation required.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.6)** — no .NET SDK, Node.js, or Docker installation required.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
@@ -68,10 +68,10 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.5 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.5) and download `MetricBreak-0.1.0-beta.5-win-x64.zip`.
+1. Open the [beta.6 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.6) and download `MetricBreak-0.1.0-beta.6-win-x64.zip`.
 2. Extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
-4. Choose **Dashboard → Try the sample**, or open your own CSV.
+4. Choose **Dashboard → Try the sample** for the introductory pump-trip exercise, **Explore Stage Forensics** for a more complete investigation, or open your own CSV.
 
 No .NET SDK, Node.js, Docker, or internet access is required at runtime. When launched from a source checkout, the equivalent package is in `artifacts\metricbreak-windows`. Back up important recordings and investigations before upgrading.
 
@@ -130,9 +130,22 @@ The sample and anomaly results are illustrative, not automatic equipment diagnos
 
 ### Explore the advanced sample project
 
-When you are ready for a longer demonstration, choose **Dashboard → Explore Stage Forensics**. This creates a separate project containing four matched synthetic three-hour recordings (reference treatment, process disturbances, sensor faults, and recording gaps), native threshold/composite/stateful breakpoints, calculated channels, four investigation exercises, and a completed example with five bookmarks. The Stage Forensics project also offers a one-click way to add its recordings to Triage. The original pump-trip sample remains unchanged.
+Choose **Dashboard → Explore Stage Forensics** for a guided 20–30 minute investigation of four matched synthetic three-hour recordings. MetricBreak creates a separate project without replacing existing projects or investigations. The original pump-trip sample remains unchanged.
 
-Follow the [Stage Forensics walkthrough](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) to investigate the events and export the completed report. It runs offline in the packaged application or Docker without requiring the CLI or downloading additional CSV files.
+| Recording | Samples | Investigation focus |
+| --- | ---: | --- |
+| Stage 13 — Reference treatment | 10,800 | Normal operating behavior and expected milestones |
+| Stage 14 — Process disturbances | 10,800 | Low suction, pump-count reduction, and a screenout-like pressure rise |
+| Stage 15 — Sensor integrity | 10,800 | Isolated spike, flatline, and missing channel values |
+| Stage 16 — Recording integrity | 10,785 | Missing timestamp rows and a retained duplicate timestamp |
+
+The project includes four investigation exercises; preconfigured threshold, composite, stateful and missing-data breakpoints; four calculated engineering channels; and a completed Stage 14 example with five bookmarked observations, saved chart context and an exportable engineering report. Some breakpoint channels are intentionally not plotted, allowing the independent-channel replay workflow to be explored. Choose **Triage → Add Stage Forensics recordings** to review all four recordings with the existing triage rules.
+
+Follow the [Stage Forensics walkthrough](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) to investigate the events and export the completed report. It runs offline in the packaged application or Docker without requiring the CLI or downloading additional CSV files. All events and engineering thresholds in the samples are illustrative, not validated operational limits or automatic diagnoses.
+
+### Share evaluation feedback
+
+Try the introductory sample or Stage Forensics, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
 
 ## Core concepts
 
@@ -343,7 +356,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
-- Beta.5 is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
+- Beta.6 is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup
 
@@ -401,7 +414,7 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.5`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.6`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
@@ -429,7 +442,7 @@ Check the actual version/build in **Settings → About** or `/api/about`. The RE
 | Gap visualization and continuity | [Recording discontinuities](docs/recording-discontinuities.md) |
 | Bookmarks and evidence | [Bookmark workflow](docs/bookmark-evidence-workflow.md) |
 | Runtime sessions and memory | [Session lifecycle](docs/session-lifecycle.md) |
-| Hydraulic-fracturing demo | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) |
+| Hydraulic-fracturing demos | [Stage Forensics project](samples/fracturing/walkthroughs/STAGE_FORENSICS.md), [generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) |
 | Release notes and third-party notices | [Release notes](RELEASE-NOTES.md), [Third-party notices](docs/THIRD_PARTY_NOTICES.md) |
 
 ## Contributing
