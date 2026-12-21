@@ -52,7 +52,7 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
     ? resolveChartChannel(overview.channels, currentChartSelection)
     : undefined;
 
-  return <Stack sx={{ pl: 2 }}>
+  return <Stack sx={{ pl: 4 }}>
     <Button disabled={disabled} aria-expanded={expanded} aria-current={selected ? "true" : undefined} onClick={() => {
       setExpanded((value) => !value);
     }}
@@ -67,7 +67,7 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
       }}>
       <ShowChartIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Charts
     </Button>
-    <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 4 }}>
+    <Collapse in={expanded} unmountOnExit><Stack sx={{ pl: 6 }}>
       {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
         !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
           {overview.channels.map((channel) => {
@@ -85,6 +85,8 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
               aria-current={isSelected ? "true" : undefined}
               sx={{
                 justifyContent: "start", textTransform: "none", borderRadius: 0,
+                minWidth: 0, overflowWrap: "anywhere", textAlign: "left",
+                "& .MuiButton-startIcon": { flexShrink: 0 },
                 borderBottom: isSelected ? 2 : 0, borderColor: chartUnderlineColor,
                 fontWeight: isSelected ? 600 : 400,
               }}>{channel.name}{channel.unit ? ` (${channel.unit})` : ""}</Button>;

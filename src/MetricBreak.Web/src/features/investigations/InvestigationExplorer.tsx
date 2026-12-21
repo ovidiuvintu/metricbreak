@@ -58,7 +58,7 @@ const messageFor = (error: unknown, fallback: string) => error instanceof Error 
 
 function InvestigationFolder({ name, icon, children, onSelect, selected = false }: { name: string; icon: ReactNode; children: ReactNode; onSelect?: () => void; selected?: boolean }) {
   const [open, setOpen] = useState(false);
-  return <Box sx={{ pl: 2 }}>
+  return <Box sx={{ pl: 4 }}>
     <Button aria-expanded={open} aria-current={selected ? "true" : undefined} onClick={() => { setOpen((value) => !value); onSelect?.(); }}
       startIcon={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
       sx={{
@@ -71,7 +71,7 @@ function InvestigationFolder({ name, icon, children, onSelect, selected = false 
       }}>
       <Box component="span" sx={{ display: "inline-flex", mr: 1 }}>{icon}</Box>{name}
     </Button>
-    <Collapse in={open} unmountOnExit><Box sx={{ pl: 4 }}>{children}</Box></Collapse>
+    <Collapse in={open} unmountOnExit><Box sx={{ pl: 8 }}>{children}</Box></Collapse>
   </Box>;
 }
 
@@ -286,7 +286,7 @@ export function InvestigationExplorer({
           </IconButton>
         </Box>
         {allowExpansion && open && <>
-          <Box sx={{ pl: 2 }}>
+          <Box sx={{ pl: 7 }}>
             <Button
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "details" ? "true" : undefined}
               sx={{
@@ -301,7 +301,7 @@ export function InvestigationExplorer({
               <AnalyticsOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Analysis
             </Button>
           </Box>
-          <Box sx={{ pl: 2 }}>
+          <Box sx={{ pl: 7 }}>
             <Button
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "bookmarks" ? "true" : undefined}
               sx={{
@@ -316,7 +316,7 @@ export function InvestigationExplorer({
               <BookmarksOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />Bookmarks
             </Button>
           </Box>
-          <Box sx={{ pl: 2 }}>
+          <Box sx={{ pl: 7 }}>
             <Button
               disabled={busy}
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "breakpoints" ? "true" : undefined}
@@ -347,7 +347,8 @@ export function InvestigationExplorer({
             <Button
               aria-current={selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? "true" : undefined}
               sx={{
-                textTransform: "none", overflowWrap: "anywhere", borderRadius: 0.5,
+                justifyContent: "start", textAlign: "left", textTransform: "none", overflowWrap: "anywhere",
+                minWidth: 0, maxWidth: "100%", borderRadius: 0.5,
                 borderLeft: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? 3 : 0,
                 borderColor: "primary.main",
                 bgcolor: selection?.item.investigationId === entry.item.investigationId && selection.projectId === entry.projectId && selectionView === "source" ? "action.selected" : "transparent",

@@ -142,14 +142,21 @@ describe("investigation explorer", () => {
     const { onOpen } = renderExplorer({ activeInvestigationId: "p1", activeProjectId: "p", activeInvestigationName: "Flow review", sessionId: "session" });
     const project = await screen.findByRole("region", { name: "Pump tests" });
     expect(within(project).getByRole("button", { name: "Collapse investigation" })).toBeVisible();
+    for (const name of ["Analysis", "Bookmarks", "Breakpoints"]) {
+      expect(within(project).getByRole("button", { name }).parentElement).toHaveStyle({ paddingLeft: "56px" });
+    }
     for (const name of ["Charts", "Source"]) {
-      expect(within(project).getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+      const folder = within(project).getByRole("button", { name });
+      expect(folder).toHaveAttribute("aria-expanded", "false");
+      expect(folder.parentElement).toHaveStyle({ paddingLeft: "32px" });
     }
     await user.click(within(project).getByRole("button", { name: "Source" }));
     expect(within(project).getByRole("button", { name: "Source" })).toHaveAttribute("aria-current", "true");
     expect(within(project).getByRole("button", { name: "Source" })).toHaveStyle({ borderLeftWidth: "3px" });
     expect(await screen.findByRole("table", { name: "Source recording data" })).toBeVisible();
-    await user.click(within(project).getByRole("button", { name: "flow.csv" }));
+    const source = within(project).getByRole("button", { name: "flow.csv" });
+    expect(source.parentElement).toHaveStyle({ paddingLeft: "64px" });
+    await user.click(source);
     expect(screen.getByRole("heading", { name: "Source recording" })).toBeVisible();
     expect(screen.getByText("flow.csv · Read only")).toBeVisible();
     expect(onOpen).not.toHaveBeenCalled();

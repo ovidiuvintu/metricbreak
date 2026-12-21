@@ -32,8 +32,11 @@ describe("investigation channel previews", () => {
     expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Mode" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "All selected channels" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Charts" }).parentElement).toHaveStyle({ paddingLeft: "32px" });
     for (const name of ["Pressure (bar)", "Mode"]) {
-      expect(within(screen.getByRole("button", { name })).getByTestId("ShowChartIcon")).toHaveAttribute("aria-hidden", "true");
+      const channel = screen.getByRole("button", { name });
+      expect(channel.parentElement).toHaveStyle({ paddingLeft: "48px" });
+      expect(within(channel).getByTestId("ShowChartIcon")).toHaveAttribute("aria-hidden", "true");
     }
     await userEvent.click(screen.getByRole("button", { name: "Pressure (bar)" }));
     expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: "pressure", channelName: "Pressure" });
