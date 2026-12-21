@@ -1,12 +1,43 @@
-import { fireEvent, render, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BreakpointHitTimeline } from "./BreakpointHitTimeline";
-import { breakpointApi } from "./breakpointApi";
+import { breakpointApi, type BreakpointHitsResponse } from "./breakpointApi";
 
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("breakpoint hit sequence alignment", () => {
+  it("refreshes a sliding window without inserting a progress bar above the hit status", async () => {
+    let completeRefresh!: (response: BreakpointHitsResponse) => void;
+    const listHits = vi.spyOn(breakpointApi, "listHits")
+      .mockResolvedValueOnce({ hits: [], truncated: false })
+      .mockImplementationOnce(() => new Promise<BreakpointHitsResponse>((resolve) => {
+        completeRefresh = resolve;
+      }));
+    const props = {
+      sessionId: "session", pageStart: 10_698, pageEnd: 15_698,
+      sampleCount: 28_800, currentSequence: 14_448,
+      breakpoints: [{ breakpointId: "pressure", channelId: "pressure",
+        operator: "GreaterThan" as const, threshold: 9200, isEnabled: true }],
+      compositeBreakpoints: [],
+      channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }],
+      onHitClick: vi.fn(),
+    };
+    const { rerender } = render(<BreakpointHitTimeline {...props} />);
+    await screen.findByText(/^No hits on samples/);
+
+    // The 1 Hz playback moved the loaded window forward by one sample.
+    rerender(<BreakpointHitTimeline {...props}
+      pageStart={10_699} pageEnd={15_699} currentSequence={14_449} />);
+    expect(screen.getByText("Scanning breakpoint hits…")).toBeVisible();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(listHits).toHaveBeenLastCalledWith("session", 10_699, 15_699);
+
+    await act(async () => completeRefresh({ hits: [], truncated: false }));
+    expect(screen.getByText(/^No hits on samples/)).toBeVisible();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("aligns hits and clips lookback shading while seeking exact samples", async () => {
     vi.spyOn(breakpointApi, "listHits").mockResolvedValue({ hits: [
       { breakpointId: "pressure", sampleSequence: 11 },
