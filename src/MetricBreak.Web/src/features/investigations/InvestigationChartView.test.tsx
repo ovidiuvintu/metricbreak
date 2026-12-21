@@ -44,6 +44,85 @@ describe("investigation chart view", () => {
     expect(apiRequest).toHaveBeenCalledWith("/overview?projectId=p&includeSamples=true", expect.anything());
   });
 
+  it("resolves a saved chart after its recording is reimported with new channel IDs", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ ...data, discontinuities: [{ previousSequence: 0, nextSequence: 1 }] });
+    const url = "/api/investigations/saved/channel-overview?projectId=project";
+    const { rerender } = render(<InvestigationChartView selection={{
+      url, channelId: "old-pressure-id", channelName: "Pressure",
+      savedChannel: { name: "Pressure", unit: "psi", valueType: "Numeric" },
+    }} />);
+    const option = JSON.parse((await screen.findByTestId("chart")).textContent ?? "{}");
+    expect(option.series).toMatchObject([{
+      id: "p2", name: "Pressure", data: [[0, 10], [1, null], [1, 20], [2, 30]], connectNulls: false,
+    }]);
+    expect(screen.queryByText("The selected channel is no longer available.")).not.toBeInTheDocument();
+    rerender(<InvestigationChartView selection={{
+      url, channelId: "old-rate-id", channelName: "Rate",
+      savedChannel: { name: "Rate", unit: null, valueType: "Numeric" },
+    }} />);
+    expect(JSON.parse(screen.getByTestId("chart").textContent ?? "{}").series).toMatchObject([
+      { id: "r", name: "Rate", data: [[0, 2], [1, null], [1, 4], [2, 6]] },
+    ]);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses a valid samples query for an investigation without a project", async () => {
+    vi.mocked(apiRequest).mockResolvedValue(data);
+    render(<InvestigationChartView selection={{
+      url: "/api/investigations/saved/channel-overview", channelId: "old-rate-id", channelName: "Rate",
+      savedChannel: { name: "Rate", unit: null, valueType: "Numeric" },
+    }} />);
+    await screen.findByTestId("chart");
+    expect(apiRequest).toHaveBeenCalledWith("/api/investigations/saved/channel-overview?includeSamples=true", expect.anything());
+  });
+
+  it.each([
+    { name: "Pressure", unit: "kPa", valueType: "Numeric" },
+    { name: "Pressure", unit: "bar", valueType: "Categorical" },
+    { name: "Missing pressure", unit: "bar", valueType: "Numeric" },
+  ])("does not substitute a different channel for a missing saved descriptor ($name, $unit, $valueType)", async (savedChannel) => {
+    vi.mocked(apiRequest).mockResolvedValue(data);
+    render(<InvestigationChartView selection={{
+      url: "/overview?projectId=p", channelId: "p", channelName: savedChannel.name, savedChannel,
+    }} />);
+    expect(await screen.findByText("The selected channel is no longer available.")).toBeVisible();
+    expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
+  });
+
+  it("does not guess when a saved channel descriptor matches multiple channels", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ ...data, channels: [
+      ...data.channels, { ...data.channels[0], channelId: "duplicate-pressure", values: [7, 8, 9] },
+    ] });
+    render(<InvestigationChartView selection={{
+      url: "/overview?projectId=p", channelId: "old-pressure-id", channelName: "Pressure",
+      savedChannel: { name: "Pressure", unit: "bar", valueType: "Numeric" },
+    }} />);
+    expect(await screen.findByText("The selected channel is no longer available.")).toBeVisible();
+    expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
+  });
+
+  it("does not remap a missing live-session channel by name", async () => {
+    vi.mocked(apiRequest).mockResolvedValue(data);
+    render(<InvestigationChartView selection={{
+      url: "/api/sessions/session/channel-overview?channelIds=old-id", channelId: "old-id", channelName: "Pressure",
+    }} />);
+    expect(await screen.findByText("The selected channel is no longer available.")).toBeVisible();
+    expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
+  });
+
+  it("never plots the previous recording while another saved chart is loading", async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(data).mockImplementationOnce(() => new Promise(() => {}));
+    const selection = {
+      channelId: "old-pressure-id", channelName: "Pressure",
+      savedChannel: { name: "Pressure", unit: "bar", valueType: "Numeric" },
+    };
+    const { rerender } = render(<InvestigationChartView selection={{ ...selection, url: "/api/investigations/first/channel-overview" }} />);
+    await screen.findByTestId("chart");
+    rerender(<InvestigationChartView selection={{ ...selection, url: "/api/investigations/second/channel-overview" }} />);
+    expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Loading chart")).toBeVisible();
+  });
+
   it("breaks every series at an authoritative discontinuity without dropping samples", async () => {
     vi.mocked(apiRequest).mockResolvedValue({ ...data, discontinuities: [{ previousSequence: 0, nextSequence: 1 }] });
     render(<InvestigationChartView selection={{ url: "/overview?projectId=p", channelId: null, channelName: null }} />);

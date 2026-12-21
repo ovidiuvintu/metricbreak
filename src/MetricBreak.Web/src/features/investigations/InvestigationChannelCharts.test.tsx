@@ -39,6 +39,27 @@ describe("investigation channel previews", () => {
     expect(onSelect).toHaveBeenLastCalledWith({ url: "/api/sessions/session/channel-overview?channelIds=pressure%2Cmode", channelId: "pressure", channelName: "Pressure" });
   });
 
+  it("passes a stable saved-channel identity and highlights it after IDs are regenerated", async () => {
+    const onSelect = vi.fn();
+    vi.mocked(apiRequest).mockResolvedValueOnce(overview).mockResolvedValueOnce({
+      ...overview, channels: overview.channels.map(channel => ({ ...channel, channelId: `new-${channel.channelId}` })),
+    });
+    const props = { investigationId: "saved", projectId: "project", disabled: false, onSelect };
+    const { rerender } = render(<InvestigationChannelCharts key="before" {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Charts" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Pressure (bar)" }));
+    const selection = {
+      url: "/api/investigations/saved/channel-overview?projectId=project",
+      channelId: "pressure", channelName: "Pressure",
+      savedChannel: { name: "Pressure", unit: "bar", valueType: "Numeric" },
+    };
+    expect(onSelect).toHaveBeenLastCalledWith(selection);
+    rerender(<InvestigationChannelCharts key="after" {...props} activeChartSelection={selection} />);
+    await userEvent.click(screen.getByRole("button", { name: "Charts" }));
+    expect(await screen.findByRole("button", { name: "Pressure (bar)" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("button", { name: "Mode" })).not.toHaveAttribute("aria-current");
+  });
+
   it.each(["light", "dark"] as const)("uses electric cyan for selected chart underlines in %s mode", async (mode) => {
     vi.mocked(apiRequest).mockResolvedValue(overview);
     const theme = createMetricBreakTheme(mode);
