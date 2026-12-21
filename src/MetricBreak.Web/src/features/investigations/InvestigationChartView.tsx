@@ -4,9 +4,14 @@ import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 import { apiRequest } from "../../shared/api/httpClient";
 import { assignChartSeriesColors } from "../../theme/chartTheme";
-import type { ChartSelection, Overview } from "./InvestigationChannelCharts";
+import { resolveChartChannel, type ChartSelection, type Overview } from "./investigationChartSelection";
 
 export function InvestigationChartView({ selection }: { selection: ChartSelection }) {
+  // Never reuse another recording's sample data, even if its channel names match.
+  return <ChartForRecording key={selection.url} selection={selection} />;
+}
+
+function ChartForRecording({ selection }: { selection: ChartSelection }) {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const theme = useTheme();
@@ -16,7 +21,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
     const controller = new AbortController();
     setData(null);
     setError(null);
-    void apiRequest<Overview>(`${url}&includeSamples=true`, { signal: controller.signal }).then((result) => {
+    void apiRequest<Overview>(`${url}${url.includes("?") ? "&" : "?"}includeSamples=true`, { signal: controller.signal }).then((result) => {
       if (current) setData(result);
     }).catch((reason: unknown) => {
       if (current) setError(reason instanceof Error ? reason.message : "Unable to load chart data.");
@@ -27,7 +32,9 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
   const title = channelName ?? "All selected channels";
   if (error) return <Alert severity="error">{error}</Alert>;
   if (!data) return <CircularProgress aria-label="Loading chart" />;
-  const selected = channelId === null ? data.channels : data.channels.filter((channel) => channel.channelId === channelId);
+  const matched = resolveChartChannel(data.channels, selection);
+  const selected = channelId === null ? data.channels : matched ? [matched] : [];
+  if (!selected.length) return <Alert severity="error">The selected channel is no longer available.</Alert>;
   const colors = assignChartSeriesColors(theme.palette.mode, data.channelColorRoster ?? data.channels);
   const numeric = selected.filter((channel) => channel.valueType === "Numeric");
   const boundaries = new Set((data.discontinuities ?? []).map((gap) => gap.nextSequence));
@@ -48,7 +55,6 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
       axisLine: { show: true, lineStyle: { color: colors.get(numeric.find((channel) => (channel.unit?.trim() || channel.name) === unit)?.channelId ?? "") } },
     }))
     : { type: "value" as const, scale: true, axisLabel: { color: theme.palette.text.primary } };
-  if (!selected.length) return <Alert severity="error">The selected channel is no longer available.</Alert>;
   return <Box sx={{ p: 2, minWidth: 0 }}>
     <Typography variant="h6">{title}</Typography>
     <Typography variant="body2" color="text.secondary">Full recording · {data.totalSamples.toLocaleString()} samples</Typography>

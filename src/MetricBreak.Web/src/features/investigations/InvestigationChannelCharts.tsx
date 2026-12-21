@@ -4,21 +4,11 @@ import ShowChartIcon from "@mui/icons-material/ShowChart";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { apiRequest } from "../../shared/api/httpClient";
+import { resolveChartChannel, type ChartSelection, type Overview } from "./investigationChartSelection";
 
 const chartUnderlineColor = "#38BDF8";
 
-export interface Overview {
-  totalSamples: number;
-  channelColorRoster?: { channelId: string; name: string }[] | null;
-  discontinuities?: { previousSequence: number; nextSequence: number }[];
-  channels: { channelId: string; name: string; unit: string | null; valueType: string; values?: (number | null)[] }[];
-}
-
-export interface ChartSelection {
-  url: string;
-  channelId: string | null;
-  channelName: string | null;
-}
+export type { ChartSelection, Overview } from "./investigationChartSelection";
 
 interface Props {
   selected?: boolean;
@@ -58,6 +48,10 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
     return () => { current = false; controller.abort(); };
   }, [url]);
 
+  const selectedChannel = overview && currentChartSelection?.url === url
+    ? resolveChartChannel(overview.channels, currentChartSelection)
+    : undefined;
+
   return <Stack sx={{ pl: 2 }}>
     <Button disabled={disabled} aria-expanded={expanded} aria-current={selected ? "true" : undefined} onClick={() => {
       setExpanded((value) => !value);
@@ -77,9 +71,14 @@ export function InvestigationChannelCharts({ selected = false, activeChartSelect
       {loading ? <CircularProgress size={18} aria-label="Loading charts" /> : error ? <Alert severity="error">{error}</Alert> :
         !overview?.channels.length ? <Typography variant="caption">No selected channels.</Typography> : <>
           {overview.channels.map((channel) => {
-            const isSelected = currentChartSelection?.channelId === channel.channelId;
+            const isSelected = selectedChannel?.channelId === channel.channelId;
             return <Button key={channel.channelId} disabled={disabled} startIcon={<ShowChartIcon fontSize="small" />} onClick={() => {
-              const chart = { url, channelId: channel.channelId, channelName: channel.name };
+              const chart: ChartSelection = {
+                url, channelId: channel.channelId, channelName: channel.name,
+                ...(!sessionId ? {
+                  savedChannel: { name: channel.name, unit: channel.unit, valueType: channel.valueType },
+                } : {}),
+              };
               setLocalChartSelection(chart);
               onSelect(chart);
             }}
