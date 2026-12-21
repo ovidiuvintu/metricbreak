@@ -1,3 +1,4 @@
+import { loadStageForensicsFiles } from "../recordings/stageForensics";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -51,10 +52,11 @@ import { fitUpload, uploadLimitWarning } from "./triageUploadLimit";
 const MAX_TRIAGE_CHARTS = 8;
 
 interface TriageCatalogPanelProps {
+  showStageForensics?: boolean;
   onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
 }
 
-export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
+export function TriageCatalogPanel({ onOpened, showStageForensics = false }: TriageCatalogPanelProps) {
   const beginHandoff = useSessionHandoff();
   const restoredSession = loadTriageSessionState();
   const [folderPath] = useState(restoredSession?.folderPath ?? "");
@@ -142,6 +144,25 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
       removedFilePaths,
     });
   }, [folderPath, rules, filters, sort, lastScan, removedFilePaths]);
+
+  async function scanSampleRecordings() {
+    setBusy(true);
+    setError(null);
+    try {
+      const files = await loadStageForensicsFiles();
+      const existing = new Set((scan?.files ?? []).map(file => file.filePath));
+      const newFiles = files.filter(file => !existing.has(file.name));
+      if (!newFiles.length) {
+        setNotice("The Stage Forensics file names are already in this triage batch.");
+        return;
+      }
+      await addChosenFiles(newFiles, 0);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to load the Stage Forensics recordings.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function scanSelected(list: FileList | null) {
     const selected = list ? Array.from(list) : [];
@@ -503,6 +524,11 @@ export function TriageCatalogPanel({ onOpened }: TriageCatalogPanelProps) {
         >
           Choose CSV files
         </Button>
+        {showStageForensics && (
+          <Button size="small" disabled={busy} onClick={() => void scanSampleRecordings()}>
+            Add Stage Forensics recordings
+          </Button>
+        )}
         <Tooltip title={rulesOpen ? "Collapse the rules drawer" : "Expand the rules drawer"}>
           <Button
             size="small"

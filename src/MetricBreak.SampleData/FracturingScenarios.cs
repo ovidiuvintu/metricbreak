@@ -34,12 +34,16 @@ internal static class FracturingScenarios
         yield return Create("frac-data-quality", "A pressure spike, channel freeze, missing values, row gap and duplicate timestamp.", dataQuality: true);
         yield return Create("frac-multiple-faults", "Three separate planted process disturbances with recovery between them.",
             cavitation: true, pumpTrip: true, screenout: true);
+        yield return Create("frac-sensor-faults", "Isolated pressure spike, stuck temperature and missing suction readings.", sensorFaults: true);
+        yield return Create("frac-recording-gaps", "Missing timestamp rows and a duplicate timestamp, without sensor faults.", recordingGaps: true);
         yield return Create("frac-extended", "Eight-hour normal treatment with a stretched operational schedule.", ticks: 28800);
     }
 
     private static Scenario Create(string id, string description, bool cavitation = false, bool pumpTrip = false,
-        bool screenout = false, bool dataQuality = false, int ticks = 10800)
+        bool screenout = false, bool dataQuality = false, int ticks = 10800, bool sensorFaults = false, bool recordingGaps = false)
     {
+        sensorFaults |= dataQuality;
+        recordingGaps |= dataQuality;
         List<InjectedEvent> events = [];
         if (cavitation)
             events.Add(new("FRAC-01", "CavitationSignature", 2400, 2460, [Tub, Suction, Rate, Pressure],
@@ -56,16 +60,20 @@ internal static class FracturingScenarios
             events.Add(new("FRAC-05", "RateCut", 7320, 7350, [Rate, Pressure],
                 "Planted rate cut and pressure decrease; subsequent recovery is illustrative."));
         }
-        if (dataQuality)
+        if (sensorFaults)
         {
             events.Add(new("DQ-01", "Spike", 1800, 1801, [Pressure], "Unphysical one-sample pressure reading.", SensorSpikeRule, 1800));
             events.Add(new("DQ-02", "Flatline", 3000, 3120, [Temperature], "Synthetic stuck temperature sensor."));
             events.Add(new("DQ-03", "ChannelDropout", 4000, 4030, [Suction], "Missing suction readings with other channels present."));
-            events.Add(new("DQ-04", "RecordingGap", 4860, 4875, [], "Fifteen missing timestamp rows."));
-            events.Add(new("DQ-05", "DuplicateTimestamp", 6660, 6661, [], "Retained row repeats previous timestamp."));
             // The spike also exceeds the deliberately generic over-pressure threshold.
             events.Add(new("DQ-06", "ThresholdMatch", 1800, 1801, [Pressure],
                 "The reading crosses the same limit; this does not establish a real process upset.", OverPressureRule, 1800));
+        }
+
+        if (recordingGaps)
+        {
+            events.Add(new("DQ-04", "RecordingGap", 4860, 4875, [], "Fifteen missing timestamp rows."));
+            events.Add(new("DQ-05", "DuplicateTimestamp", 6660, 6661, [], "Retained row repeats previous timestamp."));
         }
 
         // Normal stage labels only. Deliberate fault labels live in the separate answer key.
@@ -85,7 +93,7 @@ internal static class FracturingScenarios
 
         SampleRow? Row(int tick)
         {
-            if (dataQuality && Signal.Between(tick, 4860, 4875)) return null;
+            if (recordingGaps && Signal.Between(tick, 4860, 4875)) return null;
             int phase = (int)((long)tick * 10800 / ticks);
             decimal target = phase < 300 ? 80m * phase / 300 :
                 phase >= 10200 ? 80m * (10799 - phase) / 599 : 80m;
@@ -123,14 +131,14 @@ internal static class FracturingScenarios
             }
 
             decimal pumpDischarge = pressure + 120 + Signal.Noise(Seed, tick, 10, 10);
-            if (dataQuality)
+            if (sensorFaults)
             {
                 if (tick == 1800) pressure = 11000; // only this sensor is corrupted
                 if (Signal.Between(tick, 3000, 3120)) temperature = BaselineTemperature(2999, 2999);
                 if (Signal.Between(tick, 4000, 4030)) suction = null;
             }
             decimal cleanRate = Math.Max(0, rate - surface * 2);
-            int timestampTick = dataQuality && tick == 6660 ? tick - 1 : tick;
+            int timestampTick = recordingGaps && tick == 6660 ? tick - 1 : tick;
             return new(timestampTick, [pressure, rate, cleanRate, surface, bottomhole, tub, suction,
                 pumpCount, target > 0 ? 0.85m : 0m, temperature, pumpDischarge, target]);
         }

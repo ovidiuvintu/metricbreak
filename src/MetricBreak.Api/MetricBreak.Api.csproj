@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../MetricBreak.SampleData/MetricBreak.SampleData.csproj" />
     <ProjectReference Include="..\MetricBreak.Domain\MetricBreak.Domain.csproj" />
     <ProjectReference Include="..\MetricBreak.Ingestion\MetricBreak.Ingestion.csproj" />
   </ItemGroup>

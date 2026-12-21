@@ -13,7 +13,7 @@ public sealed class SyntheticSampleGeneratorTests
     public static TheoryData<string> DemoIds => new()
     {
         "frac-clean", "frac-pump-trip", "frac-screenout", "frac-cavitation",
-        "frac-data-quality", "frac-multiple-faults", "frac-extended",
+        "frac-data-quality", "frac-multiple-faults", "frac-sensor-faults", "frac-recording-gaps", "frac-extended",
         "hplc-reference", "hplc-instrument-faults", "hplc-repeated-injections"
     };
 
@@ -25,8 +25,9 @@ public sealed class SyntheticSampleGeneratorTests
         Scenario scenario = ScenarioCatalog.All().Single(item => item.Id == id);
         AnswerKey key = Assert.Single(ScenarioWriter.Generate([scenario], folder.Path));
         string path = System.IO.Path.Combine(folder.Path, ScenarioWriter.RecordingPath(scenario));
+        Assert.Equal(File.ReadAllText(path), ScenarioWriter.RenderCsv(scenario));
         ImportedCsvRecording imported = new CsvRecordingImporter().Import(path);
-        Assert.Equal((long)scenario.TickCount - (id == "frac-data-quality" ? 15 : 0), imported.Reader.SampleCount);
+        Assert.Equal((long)scenario.TickCount - (id is "frac-data-quality" or "frac-recording-gaps" ? 15 : 0), imported.Reader.SampleCount);
         Assert.Equal(scenario.Channels, imported.Channels.Select(channel => channel.Name));
         Assert.Equal(scenario.Units, imported.Channels.Select(channel => channel.Unit));
         Assert.All(imported.Channels, channel => Assert.Equal(ChannelValueType.Numeric, channel.ValueType));
