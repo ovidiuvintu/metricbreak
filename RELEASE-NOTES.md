@@ -1,37 +1,39 @@
-# MetricBreak v0.1.0-beta.6
+# MetricBreak v0.1.0-beta.7
 
-**Engineering Evaluation Release — Stage Forensics**
+**Investigation Reliability Release**
 
 MetricBreak is an offline-first debugger for recorded time-series telemetry.
-This release introduces a comprehensive synthetic investigation project alongside
-the introductory Pump Trip sample. It is intended for hands-on evaluation by
-engineers investigating recordings from their own equipment and operations.
-The next development phase focuses on feedback, bug fixes and reliability.
+This maintenance release corrects chart previews for saved investigations and
+retains the full engineering evaluation workflow, including the introductory
+Pump Trip and comprehensive Stage Forensics sample projects.
 
-## What's new in beta.6
+## What's new in beta.7
 
-- **Stage Forensics sample project:** Choose **Dashboard → Explore Stage
-  Forensics** for a guided 20–30 minute engineering exercise. The sample
-  creates a separate project without replacing existing projects or investigations.
-- **Four deterministic, matched three-hour recordings:** A clean reference
-  treatment (Stage 13), multiple process disturbances (Stage 14), sensor
-  integrity issues (Stage 15), and recording gaps and duplicate timestamps
-  (Stage 16). The scenarios are generated locally without additional downloads.
-- **Ready-to-use investigation exercises:** Preconfigured threshold, composite,
-  hold-duration, rate-of-change, flatline, and missing-data breakpoints, with
-  hidden-channel rules demonstrating replay independently of chart visibility.
-  Calculated channels include hydraulic horsepower, treating-pressure rate of
-  change, proppant delivery rate, and stage slurry volume.
-- **Completed investigation example:** Review Stage 14 with five annotated
-  bookmarks, saved chart context, the pressure-limit breakpoint hit, and an
-  exportable engineering investigation report.
-- **Multi-recording triage:** Add all four Stage Forensics recordings directly
-  to the triage workspace using the existing rule set and review which files match.
-- **Guided walkthrough and regression coverage:** The Stage Forensics workflow
-  includes exercise instructions and an answer key. Automated coverage for
-  generation, provisioning and the end-to-end investigation workflow has been added.
-- The original three-minute Pump Trip sample remains available as a quick
-  introduction.
+- **Saved investigation chart reliability:** Corrected the “The selected channel
+  is no longer available” error when charting an inactive saved investigation.
+  Channel selections are resolved by their exact name, unit and value type
+  when temporary imports regenerate internal channel IDs.
+- **Recording isolation:** Chart previews do not display sample data from a
+  previously selected recording, even when the recordings share channel names.
+  Live replay sessions continue to resolve channels by their internal IDs.
+- **Project-free investigations:** Corrected the full-sample chart request
+  for saved investigations that are not associated with a project.
+- **Regression coverage:** Added tests for regenerated channel IDs, missing or
+  ambiguous channels, recording isolation, and gap preservation. The Stage
+  Forensics browser regression now opens Stage 16 charts while the Stage 14
+  replay session remains active.
+
+## Included sample projects
+
+- **Pump Trip:** A three-minute synthetic recording for a quick introduction
+  to replay, conditional breakpoints, and bookmarked evidence.
+- **Stage Forensics:** Four deterministic, matched three-hour recordings
+  covering a clean reference treatment, process disturbances, sensor integrity,
+  and recording gaps and duplicate timestamps. Five saved investigations,
+  including a completed Stage 14 example, demonstrate stateful and composite
+  breakpoints, hidden-channel rules, calculated channels, investigation reports,
+  and multi-recording triage. Start from **Dashboard → Explore Stage Forensics**.
+  The scenarios are generated locally without additional downloads.
 
 ## Core capabilities
 
@@ -71,7 +73,7 @@ The next development phase focuses on feedback, bug fixes and reliability.
 
 ## Installation
 
-1. Download `MetricBreak-0.1.0-beta.6-win-x64.zip` from GitHub Releases.
+1. Download `MetricBreak-0.1.0-beta.7-win-x64.zip` from GitHub Releases.
 2. Extract the entire archive into a local directory.
 3. Run `Launch.cmd`.
 4. Choose **Try the sample**, **Explore Stage Forensics**, or import your own CSV.
