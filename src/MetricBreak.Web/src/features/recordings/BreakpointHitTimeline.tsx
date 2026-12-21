@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Box, LinearProgress, Tooltip, Typography } from "@mui/material";
+import { Box, Tooltip, Typography } from "@mui/material";
 
 import {
   breakpointApi,
@@ -347,7 +347,8 @@ export function BreakpointHitTimeline({
 
   return (
     <Box sx={{ flexShrink: 0, pb: 0.25 }}>
-      {loading && <LinearProgress sx={{ height: 2 }} />}
+      {/* Keep hit refreshes in the existing status row. Mounting a progress bar
+          here changes the chart height on every sliding-window playback tick. */}
       {error && (
         <Typography variant="caption" color="error" sx={{ px: 0.5 }}>
           {error}
