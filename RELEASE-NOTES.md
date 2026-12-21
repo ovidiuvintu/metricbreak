@@ -1,27 +1,30 @@
-# MetricBreak v0.1.0-beta.7
+# MetricBreak v0.1.0-beta.8
 
-**Investigation Reliability Release**
+**Playback and Usability Release**
 
 MetricBreak is an offline-first debugger for recorded time-series telemetry.
-This maintenance release corrects chart previews for saved investigations and
-retains the full engineering evaluation workflow, including the introductory
-Pump Trip and comprehensive Stage Forensics sample projects.
+This maintenance release improves playback stability and investigation tree
+readability while preserving the full engineering evaluation workflow.
 
-## What's new in beta.7
+## What's new in beta.8
 
-- **Saved investigation chart reliability:** Corrected the “The selected channel
-  is no longer available” error when charting an inactive saved investigation.
-  Channel selections are resolved by their exact name, unit and value type
-  when temporary imports regenerate internal channel IDs.
-- **Recording isolation:** Chart previews do not display sample data from a
-  previously selected recording, even when the recordings share channel names.
-  Live replay sessions continue to resolve channels by their internal IDs.
-- **Project-free investigations:** Corrected the full-sample chart request
-  for saved investigations that are not associated with a project.
-- **Regression coverage:** Added tests for regenerated channel IDs, missing or
-  ambiguous channels, recording isolation, and gap preservation. The Stage
-  Forensics browser regression now opens Stage 16 charts while the Stage 14
-  replay session remains active.
+- **Playback UI stability:** Removed the animated breakpoint-hit loading bar
+  that appeared and disappeared during sliding-window playback. The existing
+  textual scanning status remains available, without the extra progress bar
+  changing the chart's available height on every refresh.
+- **Investigation tree readability:** Increased indentation for investigation
+  leaves, chart and source folders, and their children. Long source filenames
+  can wrap within the tree.
+- **Regression coverage:** Added checks for hit-status refresh without a
+  progress bar and for investigation tree indentation.
+
+## Reliability improvements retained from beta.7
+
+- Saved-investigation chart previews resolve regenerated channel IDs by exact
+  channel name, unit and value type.
+- Chart previews remain isolated from other recordings, even where channel
+  names overlap.
+- Project-free investigations request their full recording sample range.
 
 ## Included sample projects
 
@@ -73,7 +76,7 @@ Pump Trip and comprehensive Stage Forensics sample projects.
 
 ## Installation
 
-1. Download `MetricBreak-0.1.0-beta.7-win-x64.zip` from GitHub Releases.
+1. Download `MetricBreak-0.1.0-beta.8-win-x64.zip` from GitHub Releases.
 2. Extract the entire archive into a local directory.
 3. Run `Launch.cmd`.
 4. Choose **Try the sample**, **Explore Stage Forensics**, or import your own CSV.

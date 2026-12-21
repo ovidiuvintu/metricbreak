@@ -6,9 +6,9 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.7 — Investigation Reliability Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. This maintenance release fixes chart previews for saved investigations, including Stage 16 of the Stage Forensics sample project. Both Stage Forensics and the original Pump Trip starter remain available. The focus is real-world evaluation, bug fixes, reliability, and feedback. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Version: 0.1.0-beta.8 — Playback and Usability Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. This maintenance release removes the flickering breakpoint-hit loading bar during replay and improves the visual hierarchy of the investigation tree. It retains the saved-investigation chart reliability fixes. Both Stage Forensics and the original Pump Trip starter remain available. The focus is real-world evaluation, bug fixes, reliability, and feedback. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.7)** — no .NET SDK, Node.js, or Docker installation required.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.8)** — no .NET SDK, Node.js, or Docker installation required.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
@@ -68,7 +68,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.7 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.7) and download `MetricBreak-0.1.0-beta.7-win-x64.zip`.
+1. Open the [beta.8 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.8) and download `MetricBreak-0.1.0-beta.8-win-x64.zip`.
 2. Extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
 4. Choose **Dashboard → Try the sample** for the introductory pump-trip exercise, **Explore Stage Forensics** for a more complete investigation, or open your own CSV.
@@ -414,13 +414,13 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.7`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.8`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
 - [ ] Verify the .NET, frontend and browser suite is green on the exact release revision; repeat browser regression runs.
 - [ ] Verify anomaly rankings, discontinuity semantics and benchmark results on representative recordings.
-- [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior.
+- [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior. During playback of a long recording with enabled breakpoints, verify that the hit-status refresh no longer inserts a progress bar or causes the chart to pulse.
 - [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums.
 - [ ] Build the release ZIP, verify its SHA-256 checksum, and open the extracted package on a clean Windows machine with networking disabled and without SDK/Node dependencies.
 - [ ] Verify Docker build, healthy services, persistent storage after restart, and port-conflict recovery.
