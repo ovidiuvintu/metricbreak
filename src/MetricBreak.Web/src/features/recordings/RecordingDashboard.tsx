@@ -1,3 +1,4 @@
+import { createFourStageAdditiveProject, FOUR_STAGE_PROJECT } from "./fourStageAdditiveForensics";
 import { createStageForensicsProject, type SampleKind } from "./stageForensics";
 import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
@@ -287,8 +288,8 @@ export function RecordingDashboard({
   const [initialScanSessionId, setInitialScanSessionId] = useState<string | null>(null);
   const clearInitialScan = useCallback(() => setInitialScanSessionId(null), []);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
-  const [stageForensicsProgress, setStageForensicsProgress] = useState<string | null>(null);
-  const stageForensicsBusyRef = useRef(false);
+  const [sampleProjectProgress, setSampleProjectProgress] = useState<string | null>(null);
+  const sampleProjectBusyRef = useRef(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
   const [bookmarkEdits, setBookmarkEdits] = useState<Record<string, BookmarkEdit>>({});
@@ -2057,38 +2058,40 @@ export function RecordingDashboard({
       setSampleRecordingBusy(false);
     }
   };
-  const launchStageForensics = async () => {
-    if (sampleRecordingBusy || stageForensicsBusyRef.current) return;
-    stageForensicsBusyRef.current = true;
+  const launchForensicsSample = async (kind: Exclude<SampleKind, "pump-trip">) => {
+    const advanced = kind === "four-stage-additive";
+    const projectTitle = advanced ? FOUR_STAGE_PROJECT : "Stage Forensics";
+    if (sampleRecordingBusy || sampleProjectBusyRef.current) return;
+    sampleProjectBusyRef.current = true;
     setSampleRecordingBusy(true);
-    setStageForensicsProgress("Creating a new Stage Forensics project…");
+    setSampleProjectProgress(`Creating a new ${projectTitle} project…`);
     setLoadError(null);
     cancelLocalPlayback();
     const version = loadVersionRef.current;
     const sourceProjectId = currentProjectIdRef.current;
     try {
-      const result = await createStageForensicsProject(setStageForensicsProgress);
+      const result = await (advanced ? createFourStageAdditiveProject : createStageForensicsProject)(setSampleProjectProgress);
       if (!mountedRef.current || version !== loadVersionRef.current ||
           sourceProjectId !== currentProjectIdRef.current) return;
       await openInvestigationRef.current(result.investigationId, result.projectId, "recordings");
-      setImportSuccess(`Created ${result.projectName}. Open Investigations for all four exercises and the completed example.`);
+      setImportSuccess(`Created ${result.projectName}. Open Investigations for ${advanced ? "the exercise and the completed example with twelve bookmarked events" : "all four exercises and the completed example"}.`);
       setFirstInvestigationGuide(false);
     } catch (error) {
-      if (mountedRef.current) setLoadError(errorMessage(error, "Unable to create Stage Forensics."));
+      if (mountedRef.current) setLoadError(errorMessage(error, `Unable to create ${projectTitle}.`));
     } finally {
-      stageForensicsBusyRef.current = false;
+      sampleProjectBusyRef.current = false;
       if (mountedRef.current) {
         setSampleRecordingBusy(false);
-        setStageForensicsProgress(null);
+        setSampleProjectProgress(null);
       }
     }
   };
-  const launchSample = (kind: SampleKind) => kind === "stage-forensics"
-    ? launchStageForensics() : launchSampleRecording();
+  const launchSample = (kind: SampleKind) => kind === "pump-trip"
+    ? launchSampleRecording() : launchForensicsSample(kind);
   launchSampleRef.current = launchSample;
 
   const openSampleRecording = (kind: SampleKind = "pump-trip") => {
-    if (sampleRecordingBusy || stageForensicsBusyRef.current || wizardOpen || loading) return;
+    if (sampleRecordingBusy || sampleProjectBusyRef.current || wizardOpen || loading) return;
     if (hasUnsavedInvestigationWork()) {
       pendingSampleRef.current = kind;
       setSessionNavDiscardOpen(true);
@@ -2731,6 +2734,7 @@ export function RecordingDashboard({
       quickOpenBusy={wizardOpen || sampleRecordingBusy}
       onTrySample={() => void openSampleRecording()}
       onExploreStageForensics={() => void openSampleRecording("stage-forensics")}
+      onExploreFourStageAdditive={() => void openSampleRecording("four-stage-additive")}
       onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {
@@ -2947,12 +2951,12 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
-      <Dialog open={stageForensicsProgress !== null} aria-labelledby="stage-forensics-title">
-        <DialogTitle id="stage-forensics-title">Creating Stage Forensics</DialogTitle>
+      <Dialog open={sampleProjectProgress !== null} aria-labelledby="sample-project-title">
+        <DialogTitle id="sample-project-title">Creating sample project</DialogTitle>
         <DialogContent>
           <Stack direction="row" spacing={2} sx={{ alignItems: "center" }} role="status">
             <CircularProgress size={24} />
-            <DialogContentText>{stageForensicsProgress}</DialogContentText>
+            <DialogContentText>{sampleProjectProgress}</DialogContentText>
           </Stack>
         </DialogContent>
       </Dialog>

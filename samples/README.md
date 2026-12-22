@@ -4,6 +4,8 @@ Start with **Dashboard → Try the sample** for the built-in pump-trip exercise.
 
 For a longer guided exercise, choose **Dashboard → Explore Stage Forensics** to create a complete sample project locally. See the [Stage Forensics walkthrough](fracturing/walkthroughs/STAGE_FORENSICS.md).
 
+For the advanced exercise, choose **Dashboard → Explore Four-Stage Additive Forensics**. See the [walkthrough](fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md). The [bundled CSV](../src/MetricBreak.Web/public/samples/frac_four_stages_8hr_additives.csv) and [import preset](../src/MetricBreak.Web/public/samples/frac_four_stages_8hr_additives_presets.json) are also available for manual import. The CSV is checked in once under the web public assets so the sample works offline in Windows and Docker builds.
+
 Use this directory for customer-facing synthetic recordings and walkthroughs, not automated regression fixtures. All data are instructional, not operational data or validated physical models.
 
 ## Generate a demo
