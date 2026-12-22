@@ -256,12 +256,18 @@ export function resolveEffectiveRightAxisIds(
   return [...right];
 }
 
-export function axisPinsFromRightAxis(
-  rightAxisChannelIds: string[],
+/**
+ * A restored layout is a complete partition of the saved visible channels.
+ * Pin both sides so an automatic suggestion cannot silently move saved left-axis
+ * series to the right. If a saved selection cannot be resolved, keep Auto.
+ */
+export function axisPinsFromSavedLayout(
+  selectedChannelIds: string[] | null,
+  rightAxisChannelIds: string[] | null,
 ): AxisPins {
-  const pins: AxisPins = {};
-  for (const channelId of rightAxisChannelIds) {
-    pins[channelId] = "right";
-  }
-  return pins;
+  if (selectedChannelIds === null || rightAxisChannelIds === null) return {};
+  const right = new Set(rightAxisChannelIds);
+  return Object.fromEntries(
+    selectedChannelIds.map((channelId) => [channelId, right.has(channelId) ? "right" : "left"]),
+  );
 }

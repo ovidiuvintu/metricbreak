@@ -24,6 +24,20 @@ test("advanced frac treatment preserves full operational timeline and exact brea
   const { sessionId, sampleCount } = await response.json();
   expect(sampleCount).toBe(5400);
   await expect(page.getByText("Current sample: 0")).toBeVisible({ timeout: 30_000 });
+  // All selected channels used to end up on the right axis after reopening.
+  // Check the actual chart assignments, not just the saved document.
+  await page.getByRole("button", { name: "Configure Y axes" }).click();
+  const axisMenu = page.getByRole("menu", { name: "Channels plotted on right Y axis" });
+  for (const channel of ["Treating_Pressure_psi", "Wellhead_Pressure_psi"]) {
+    await expect(axisMenu.getByRole("menuitem", { name: new RegExp(channel) }))
+      .toContainText("Left axis (pinned)");
+  }
+  for (const channel of ["Slurry_Rate_bpm", "Slurry_Rate_Target_bpm", "Bottomhole_Proppant_ppg"]) {
+    await expect(axisMenu.getByRole("menuitem", { name: new RegExp(channel) }))
+      .toContainText("Right axis (pinned)");
+  }
+  await page.keyboard.press("Escape");
+  await expect(axisMenu).toHaveCount(0);
 
   const projects = await request.get("/api/projects/open");
   expect(projects.ok()).toBe(true);

@@ -89,7 +89,7 @@ import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { saveResumeSequence, getResumeSequence } from "../dashboard/replayResumeStorage";
 import type { InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
 import {
-  axisPinsFromRightAxis,
+  axisPinsFromSavedLayout,
   type AxisPins,
 } from "./chartAxisAssignment";
 import type { AppSection } from "../../app/AppSidebar";
@@ -1728,16 +1728,17 @@ export function RecordingDashboard({
     const nextSelected = selected
       ?? source.slice(0, 3).map((channel) => channel.channelId);
     setSelectedChannelIds(nextSelected);
-    const right = resolveSavedChannelIds(
+    const restoredRight = resolveSavedChannelIds(
       source,
       uiState.rightAxisChannelNames,
       uiState.rightAxisChannelIds,
-    ) ?? [];
+    );
+    const right = (restoredRight ?? []).filter((id) => nextSelected.includes(id));
     const currentIds = new Set(source.map((channel) => channel.channelId));
     const savedPins = uiState.axisPins ?? {};
     const pinsStillValid = Object.keys(savedPins).length > 0
       && Object.keys(savedPins).every((id) => currentIds.has(id));
-    const pins = pinsStillValid ? savedPins as AxisPins : axisPinsFromRightAxis(right);
+    const pins = pinsStillValid ? savedPins as AxisPins : axisPinsFromSavedLayout(selected, restoredRight);
     setAxisPins(pins);
     const viewport = uiState.chartViewport ?? null;
     if (viewport) {
