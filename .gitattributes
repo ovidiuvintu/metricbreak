@@ -5,3 +5,7 @@ tests/fixtures/recordings/manifest.json text eol=lf
 
 # The bundled advanced recording is byte-identical across checkouts.
 src/MetricBreak.Web/public/samples/frac_four_stages_8hr_additives.csv text eol=lf
+
+# Matched 90-minute treatment fixtures are reproducible across checkouts.
+src/MetricBreak.Web/public/samples/frac_stage_17_reference.csv text eol=lf
+src/MetricBreak.Web/public/samples/frac_stage_18_treatment.csv text eol=lf

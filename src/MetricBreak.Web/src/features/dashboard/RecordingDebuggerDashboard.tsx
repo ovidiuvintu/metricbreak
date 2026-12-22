@@ -42,7 +42,7 @@ interface RecordingDebuggerDashboardProps {
     quickOpenBusy?: boolean;
     onTrySample?: () => void;
     onExploreStageForensics?: () => void;
-    onExploreFourStageAdditive?: () => void;
+    onExploreFracTreatment?: () => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
@@ -81,7 +81,7 @@ export function RecordingDebuggerDashboard({
     quickOpenBusy = false,
     onTrySample,
     onExploreStageForensics,
-    onExploreFourStageAdditive,
+    onExploreFracTreatment,
     onOpenRecording,
     onResumeDebugging,
     onManageBreakpoints,
@@ -239,9 +239,9 @@ export function RecordingDebuggerDashboard({
                         Stage Forensics (intermediate) explores four synthetic three-hour recordings.
                     </Typography>
                 )}
-                {onExploreFourStageAdditive && (
+                {onExploreFracTreatment && (
                     <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                        Four-Stage Additive Forensics (advanced): eight hours, four stages, chemical delivery and sensor abnormalities.
+                        Advanced Frac Treatment: a 90-minute treatment with operational stages and four planted faults.
                     </Typography>
                 )}
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
@@ -262,11 +262,11 @@ export function RecordingDebuggerDashboard({
                             Explore Stage Forensics
                         </Button>
                     )}
-                    {onExploreFourStageAdditive && (
+                    {onExploreFracTreatment && (
                         <Button variant="outlined" size="small"
-                            onClick={onExploreFourStageAdditive} disabled={quickOpenBusy}
+                            onClick={onExploreFracTreatment} disabled={quickOpenBusy}
                         >
-                            Explore Four-Stage Additive Forensics
+                            Explore Advanced Frac Treatment
                         </Button>
                     )}
                     <Button
@@ -528,7 +528,7 @@ export function RecordingDebuggerDashboard({
                 busy={quickOpenBusy}
                 onTrySample={onTrySample}
                 onExploreStageForensics={onExploreStageForensics}
-                onExploreFourStageAdditive={onExploreFourStageAdditive}
+                onExploreFracTreatment={onExploreFracTreatment}
                 onImport={onImport}
                 onQuickOpenFile={onQuickOpenFile}
                 onOpenRecording={onOpenRecording}
@@ -629,7 +629,7 @@ function StartAnotherRecording({
     busy,
     onTrySample,
     onExploreStageForensics,
-    onExploreFourStageAdditive,
+    onExploreFracTreatment,
     onImport,
     onQuickOpenFile,
     onOpenRecording,
@@ -638,7 +638,7 @@ function StartAnotherRecording({
     busy: boolean;
     onTrySample?: () => void;
     onExploreStageForensics?: () => void;
-    onExploreFourStageAdditive?: () => void;
+    onExploreFracTreatment?: () => void;
     onImport: () => void;
     onQuickOpenFile: (file: File) => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
@@ -705,11 +705,11 @@ function StartAnotherRecording({
                             Explore Stage Forensics
                         </Button>
                     )}
-                    {onExploreFourStageAdditive && (
+                    {onExploreFracTreatment && (
                         <Button variant="outlined" size="small"
-                            onClick={onExploreFourStageAdditive} disabled={busy || openingId !== null}
+                            onClick={onExploreFracTreatment} disabled={busy || openingId !== null}
                         >
-                            Explore Four-Stage Additive Forensics
+                            Explore Advanced Frac Treatment
                         </Button>
                     )}
                     <Button

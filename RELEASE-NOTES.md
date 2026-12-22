@@ -1,31 +1,27 @@
-# MetricBreak v0.1.0-beta.9
+# MetricBreak v0.1.0-beta.10
 
-**Four-Stage Additive Forensics Release**
+**Frac Treatment Investigation Release**
 
 MetricBreak is an offline-first debugger for recorded time-series telemetry.
-This release introduces a comprehensive advanced sample project, completing
-the beginner, intermediate and advanced evaluation progression.
 
-## What's new in beta.9
+## What's new in beta.10
 
-- **Four-Stage Additive Forensics:** A bundled eight-hour, 1 Hz synthetic
-  hydraulic fracturing recording with 28,800 samples, four stages,
-  25 recorded channels and ten calculated engineering channels.
-- **Chemical delivery investigation:** Compare actual and target doses for
-  friction reducer, biocide, scale inhibitor and dry gel additive. Investigate
-  twelve planted process and sensor abnormalities using ten preconfigured
-  threshold, composite, flatline and missing-data breakpoints.
-- **Two saved investigations:** An exercise beginning at sample zero and a
-  completed example with twelve bookmarks, notes and focused chart context.
-  Review the evidence and export the engineering report or bookmark workbook.
-- **Offline onboarding:** Create the advanced project from the dashboard.
-  The CSV and native preset are bundled with the client; no external dataset,
-  cloud service or generator is needed at runtime. Existing projects are not
-  replaced.
-- **Documentation and regression coverage:** Added a walkthrough, answer key,
-  native-preset and project-creation tests, and a browser regression covering
-  the advanced recording, replay and saved evidence. Retained the dashboard's
-  project-free CSV import guidance.
+- **Advanced Frac Treatment:** One 90-minute, 1 Hz synthetic Stage 18
+  treatment with 5,400 samples, 19 recorded channels, four calculated channels,
+  three liquid additives and one dry additive.
+- Optional matched Stage 17 reference CSV for manual import and elapsed-time
+  recording comparison.
+- **Complete operational chronology:** Pre-job preparation, line test, acid,
+  breakdown, pad, proppant ramps, diverter, flush, pumps off, illustrative ISIP,
+  5-/10-/15-minute shut-in readings and handover in both recordings.
+- **Four preconfigured native breakpoints:** Friction reducer underdelivery,
+  pump trip, pressure sensor freeze and potential screenout. The treatment
+  exercise opens at sample zero; a completed example has four evidence bookmarks.
+- **Simpler sample portfolio:** Pump Trip and Stage Forensics are unchanged;
+  the original eight-hour recording and preset remain available for manual
+  import. Existing projects are not replaced.
+- Updated walkthrough, separate answer key, deterministic recording generator,
+  regression tests and browser validation scenarios.
 
 ## Reliability improvements retained from earlier betas
 
@@ -47,10 +43,9 @@ the beginner, intermediate and advanced evaluation progression.
   breakpoints, hidden-channel rules, calculated channels, investigation reports,
   and multi-recording triage. Start from **Dashboard → Explore Stage Forensics**.
   The scenarios are generated locally without additional downloads.
-- **Four-Stage Additive Forensics (advanced):** Investigate the longer treatment,
-  delivery discrepancies, process signatures and sensor faults. Start from
-  **Dashboard → Explore Four-Stage Additive Forensics** and compare the exercise
-  with the completed example.
+- **Advanced Frac Treatment:** A single compact 90-minute treatment with four
+  planted abnormalities, four breakpoints and a completed investigation.
+
 
 ## Core capabilities
 
@@ -90,10 +85,10 @@ the beginner, intermediate and advanced evaluation progression.
 
 ## Installation
 
-1. Download `MetricBreak-0.1.0-beta.9-win-x64.zip` from GitHub Releases.
+1. Download `MetricBreak-0.1.0-beta.10-win-x64.zip` from GitHub Releases.
 2. Extract the entire archive into a local directory.
 3. Run `Launch.cmd`.
-4. Choose **Try the sample**, **Explore Stage Forensics**, **Explore Four-Stage Additive Forensics**, or import your own CSV.
+4. Choose **Try the sample**, **Explore Stage Forensics**, **Explore Advanced Frac Treatment**, or import your own CSV.
 
 No .NET SDK, Node.js, Docker, or cloud account is required at runtime.
 Verify the actual product version and build identifier in **Settings → About**.
