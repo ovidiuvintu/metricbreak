@@ -35,7 +35,7 @@ Times are UTC on December 20, 2026. Windows use inclusive start and exclusive en
 
 ## Import and investigation
 
-In the built-in Four-Stage Additive Forensics project, the eight preset rules and the two native sensor-integrity rules below are already installed. The following instructions are for manual imports.
+In the original beta.9 built-in Four-Stage Additive Forensics project, the eight preset rules and the two native sensor-integrity rules below are already installed. The following instructions are for manual imports.
 
 1. Create/open a project, choose **Recordings → Import CSV**, and select the supplied CSV. Confirm Timestamp (UTC).
 2. At timestamp confirmation, choose **Load forensics preset (optional)** and select the matching JSON. Preview ten calculations and eight breakpoints.

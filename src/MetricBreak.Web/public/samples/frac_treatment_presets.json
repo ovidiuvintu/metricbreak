@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "name": "Advanced frac treatment",
+  "calculatedChannels": [
+    {
+      "name": "Hydraulic_Horsepower_HHP",
+      "unit": "hhp",
+      "operation": "Multiply",
+      "leftChannel": "Treating_Pressure_psi",
+      "scale": 0.02450980392156863,
+      "version": 1,
+      "rightChannel": "Slurry_Rate_bpm"
+    },
+    {
+      "name": "Pressure_Rate_of_Change_psi_sec",
+      "unit": "psi/s",
+      "operation": "RateOfChange",
+      "leftChannel": "Treating_Pressure_psi",
+      "scale": 1,
+      "version": 1,
+      "maximumIntervalSeconds": 1.5
+    },
+    {
+      "name": "Proppant_Delivery_Rate_lb_min",
+      "unit": "lb/min",
+      "operation": "Multiply",
+      "leftChannel": "Slurry_Rate_bpm",
+      "scale": 42,
+      "version": 1,
+      "rightChannel": "Proppant_Conc_ppg"
+    },
+    {
+      "name": "Friction_Reducer_Delivery_Ratio",
+      "unit": "ratio",
+      "operation": "Divide",
+      "leftChannel": "Friction_Reducer_gpt",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Friction_Reducer_Target_gpt"
+    }
+  ],
+  "breakpoints": [
+    {
+      "name": "Friction Reducer Underdelivery",
+      "severity": "Warning",
+      "logicalOperator": "And",
+      "conditions": [
+        {
+          "channelName": "Friction_Reducer_Delivery_Ratio",
+          "operator": "LessThan",
+          "threshold": 0.8,
+          "stateful": {
+            "kind": "None",
+            "minHoldSeconds": 10
+          }
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "GreaterThan",
+          "threshold": 50
+        }
+      ]
+    },
+    {
+      "name": "Pump Trip",
+      "severity": "Warning",
+      "logicalOperator": "And",
+      "conditions": [
+        {
+          "channelName": "Active_Pump_Count",
+          "operator": "LessThan",
+          "threshold": 0,
+          "stateful": {
+            "kind": "RateOfChange",
+            "lookbackSamples": 1
+          }
+        },
+        {
+          "channelName": "Slurry_Rate_Target_bpm",
+          "operator": "GreaterThanOrEqual",
+          "threshold": 79
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "GreaterThan",
+          "threshold": 50
+        }
+      ]
+    },
+    {
+      "name": "Pressure Sensor Freeze",
+      "severity": "Warning",
+      "logicalOperator": "And",
+      "conditions": [
+        {
+          "channelName": "Wellhead_Pressure_psi",
+          "operator": "GreaterThan",
+          "threshold": 0,
+          "stateful": {
+            "kind": "Flatline",
+            "minWindowSamples": 30,
+            "flatlineTolerance": 0,
+            "ignoreZeroValues": true
+          }
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "GreaterThan",
+          "threshold": 50
+        }
+      ]
+    },
+    {
+      "name": "Potential Screenout",
+      "severity": "Warning",
+      "logicalOperator": "And",
+      "conditions": [
+        {
+          "channelName": "Pressure_Rate_of_Change_psi_sec",
+          "operator": "GreaterThan",
+          "threshold": 25
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "LessThan",
+          "threshold": -0.1,
+          "stateful": {
+            "kind": "RateOfChange",
+            "lookbackSamples": 1
+          }
+        },
+        {
+          "channelName": "Bottomhole_Proppant_ppg",
+          "operator": "GreaterThanOrEqual",
+          "threshold": 2
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "LessThan",
+          "threshold": 75
+        }
+      ]
+    }
+  ],
+  "anomalyScans": [
+    {
+      "channelName": "Wellhead_Pressure_psi",
+      "sensitivity": "Balanced",
+      "types": [
+        "Flatline"
+      ]
+    },
+    {
+      "channelName": "Treating_Pressure_psi",
+      "sensitivity": "Balanced",
+      "types": [
+        "StepChange"
+      ]
+    }
+  ]
+}

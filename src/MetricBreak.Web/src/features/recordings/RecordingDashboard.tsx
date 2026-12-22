@@ -1,4 +1,4 @@
-import { createFourStageAdditiveProject, FOUR_STAGE_PROJECT } from "./fourStageAdditiveForensics";
+import { createFracTreatmentProject, FRAC_TREATMENT_PROJECT } from "./fracTreatmentForensics";
 import { createStageForensicsProject, type SampleKind } from "./stageForensics";
 import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
@@ -89,7 +89,7 @@ import { useWorkspace } from "../../workspace/WorkspaceProvider";
 import { saveResumeSequence, getResumeSequence } from "../dashboard/replayResumeStorage";
 import type { InvestigationHit, InvestigationUiState } from "../investigations/investigationTypes";
 import {
-  axisPinsFromRightAxis,
+  axisPinsFromSavedLayout,
   type AxisPins,
 } from "./chartAxisAssignment";
 import type { AppSection } from "../../app/AppSidebar";
@@ -1728,16 +1728,17 @@ export function RecordingDashboard({
     const nextSelected = selected
       ?? source.slice(0, 3).map((channel) => channel.channelId);
     setSelectedChannelIds(nextSelected);
-    const right = resolveSavedChannelIds(
+    const restoredRight = resolveSavedChannelIds(
       source,
       uiState.rightAxisChannelNames,
       uiState.rightAxisChannelIds,
-    ) ?? [];
+    );
+    const right = (restoredRight ?? []).filter((id) => nextSelected.includes(id));
     const currentIds = new Set(source.map((channel) => channel.channelId));
     const savedPins = uiState.axisPins ?? {};
     const pinsStillValid = Object.keys(savedPins).length > 0
       && Object.keys(savedPins).every((id) => currentIds.has(id));
-    const pins = pinsStillValid ? savedPins as AxisPins : axisPinsFromRightAxis(right);
+    const pins = pinsStillValid ? savedPins as AxisPins : axisPinsFromSavedLayout(selected, restoredRight);
     setAxisPins(pins);
     const viewport = uiState.chartViewport ?? null;
     if (viewport) {
@@ -2059,8 +2060,8 @@ export function RecordingDashboard({
     }
   };
   const launchForensicsSample = async (kind: Exclude<SampleKind, "pump-trip">) => {
-    const advanced = kind === "four-stage-additive";
-    const projectTitle = advanced ? FOUR_STAGE_PROJECT : "Stage Forensics";
+    const advanced = kind !== "stage-forensics";
+    const projectTitle = advanced ? FRAC_TREATMENT_PROJECT : "Stage Forensics";
     if (sampleRecordingBusy || sampleProjectBusyRef.current) return;
     sampleProjectBusyRef.current = true;
     setSampleRecordingBusy(true);
@@ -2070,11 +2071,13 @@ export function RecordingDashboard({
     const version = loadVersionRef.current;
     const sourceProjectId = currentProjectIdRef.current;
     try {
-      const result = await (advanced ? createFourStageAdditiveProject : createStageForensicsProject)(setSampleProjectProgress);
+      const result = advanced
+        ? await createFracTreatmentProject(setSampleProjectProgress)
+        : await createStageForensicsProject(setSampleProjectProgress);
       if (!mountedRef.current || version !== loadVersionRef.current ||
           sourceProjectId !== currentProjectIdRef.current) return;
       await openInvestigationRef.current(result.investigationId, result.projectId, "recordings");
-      setImportSuccess(`Created ${result.projectName}. Open Investigations for ${advanced ? "the exercise and the completed example with twelve bookmarked events" : "all four exercises and the completed example"}.`);
+      setImportSuccess(`Created ${result.projectName}. Open Investigations for ${advanced ? "the exercise and completed example with four bookmarks" : "all four exercises and the completed example"}.`);
       setFirstInvestigationGuide(false);
     } catch (error) {
       if (mountedRef.current) setLoadError(errorMessage(error, `Unable to create ${projectTitle}.`));
@@ -2734,7 +2737,7 @@ export function RecordingDashboard({
       quickOpenBusy={wizardOpen || sampleRecordingBusy}
       onTrySample={() => void openSampleRecording()}
       onExploreStageForensics={() => void openSampleRecording("stage-forensics")}
-      onExploreFourStageAdditive={() => void openSampleRecording("four-stage-additive")}
+      onExploreFracTreatment={() => void openSampleRecording("frac-treatment")}
       onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {

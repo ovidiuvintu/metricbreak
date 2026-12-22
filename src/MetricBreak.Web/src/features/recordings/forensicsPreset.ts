@@ -1,5 +1,5 @@
 import type { AnomalySensitivity, AnomalyType } from "./anomalyScanTypes";
-import type { BreakpointCondition, ComparisonOperator, LogicalOperator } from "./breakpointApi";
+import type { BreakpointCondition, ComparisonOperator, LogicalOperator, StatefulBreakpointOptions } from "./breakpointApi";
 import type { CalculatedChannel, CalculationOperation } from "./calculatedChannels";
 import type { ChannelMetadata } from "./channelMetadata";
 
@@ -7,7 +7,7 @@ interface PresetCondition {
   channelName: string;
   operator: ComparisonOperator;
   threshold: number;
-  stateful?: { kind: "RateOfChange"; lookbackSamples: number };
+  stateful?: StatefulBreakpointOptions;
 }
 
 interface PresetRule {
@@ -103,12 +103,21 @@ export function parseForensicsPreset(text: string, recordedNames: string[]): For
       let stateful: PresetCondition["stateful"];
       if (c.stateful != null) {
         const state = object(c.stateful);
-        // This first pack format supports the one-interval signed derivative only.
-        if (state.kind !== "RateOfChange" || state.lookbackSamples !== 1 ||
-            Object.keys(state).some(key => key !== "kind" && key !== "lookbackSamples")) {
+        const only = (...allowed: string[]) => Object.keys(state).every(key => allowed.includes(key));
+        if (state.kind === "RateOfChange" && state.lookbackSamples === 1 && only("kind", "lookbackSamples")) {
+          stateful = { kind: "RateOfChange", lookbackSamples: 1 };
+        } else if (state.kind === "None" && only("kind", "minHoldSeconds") &&
+            typeof state.minHoldSeconds === "number" && Number.isFinite(state.minHoldSeconds) && state.minHoldSeconds > 0) {
+          stateful = { kind: "None", minHoldSeconds: state.minHoldSeconds };
+        } else if (state.kind === "Flatline" && only("kind", "minWindowSamples", "flatlineTolerance", "ignoreZeroValues") &&
+            typeof state.minWindowSamples === "number" && Number.isSafeInteger(state.minWindowSamples) && state.minWindowSamples >= 2 &&
+            typeof state.flatlineTolerance === "number" && Number.isFinite(state.flatlineTolerance) && state.flatlineTolerance >= 0 &&
+            typeof state.ignoreZeroValues === "boolean") {
+          stateful = { kind: "Flatline", minWindowSamples: state.minWindowSamples,
+            flatlineTolerance: state.flatlineTolerance, ignoreZeroValues: state.ignoreZeroValues };
+        } else {
           throw new Error("Unsupported preset stateful condition.");
         }
-        stateful = { kind: "RateOfChange", lookbackSamples: 1 };
       }
       return {
         channelName: requireChannel(label(c.channelName), names),
