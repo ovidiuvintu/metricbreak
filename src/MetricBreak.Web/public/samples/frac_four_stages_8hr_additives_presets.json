@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "name": "Four-stage frac additive forensics - 8 hours",
+  "calculatedChannels": [
+    {
+      "name": "Hydraulic_Horsepower_HHP",
+      "unit": "hhp",
+      "operation": "Multiply",
+      "leftChannel": "Treating_Pressure_psi",
+      "scale": 0.02450980392156863,
+      "version": 1,
+      "rightChannel": "Slurry_Rate_bpm"
+    },
+    {
+      "name": "Pressure_Rate_of_Change_psi_sec",
+      "unit": "psi/s",
+      "operation": "RateOfChange",
+      "leftChannel": "Treating_Pressure_psi",
+      "scale": 1,
+      "version": 1,
+      "maximumIntervalSeconds": 1.5
+    },
+    {
+      "name": "Stage_Clean_Volume_bbl",
+      "unit": "bbl",
+      "operation": "Integrate",
+      "leftChannel": "Clean_Rate_bpm",
+      "scale": 0.016666666666666666,
+      "version": 1,
+      "maximumIntervalSeconds": 1.5,
+      "resetAtStage": true
+    },
+    {
+      "name": "Proppant_Delivery_Rate_lb_min",
+      "unit": "lb/min",
+      "operation": "Multiply",
+      "leftChannel": "Slurry_Rate_bpm",
+      "scale": 42,
+      "version": 1,
+      "rightChannel": "Proppant_Conc_ppg"
+    },
+    {
+      "name": "Friction_Reducer_Delivery_Ratio",
+      "unit": "ratio",
+      "operation": "Divide",
+      "leftChannel": "Friction_Reducer_gpt",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Friction_Reducer_Target_gpt"
+    },
+    {
+      "name": "Biocide_Delivery_Ratio",
+      "unit": "ratio",
+      "operation": "Divide",
+      "leftChannel": "Biocide_gpt",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Biocide_Target_gpt"
+    },
+    {
+      "name": "Scale_Inhibitor_Delivery_Ratio",
+      "unit": "ratio",
+      "operation": "Divide",
+      "leftChannel": "Scale_Inhibitor_gpt",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Scale_Inhibitor_Target_gpt"
+    },
+    {
+      "name": "Dry_Additive_Delivery_Ratio",
+      "unit": "ratio",
+      "operation": "Divide",
+      "leftChannel": "Dry_Gel_Additive_lb_min",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Dry_Gel_Additive_Target_lb_min"
+    },
+    {
+      "name": "Proppant_Deviation_ppg",
+      "unit": "ppg",
+      "operation": "Subtract",
+      "leftChannel": "Proppant_Conc_ppg",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Proppant_Conc_Target_ppg"
+    },
+    {
+      "name": "Wellhead_minus_Treating_psi",
+      "unit": "psi",
+      "operation": "Subtract",
+      "leftChannel": "Wellhead_Pressure_psi",
+      "scale": 1,
+      "version": 1,
+      "rightChannel": "Treating_Pressure_psi"
+    }
+  ],
+  "breakpoints": [
+    {
+      "name": "Pump trip",
+      "severity": "Critical",
+      "conditions": [
+        {
+          "channelName": "Active_Pump_Count",
+          "operator": "LessThan",
+          "threshold": 12
+        },
+        {
+          "channelName": "Slurry_Rate_Target_bpm",
+          "operator": "GreaterThanOrEqual",
+          "threshold": 70
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "LessThan",
+          "threshold": 72
+        }
+      ],
+      "logicalOperator": "And"
+    },
+    {
+      "name": "Liquid additive delivery deviation",
+      "severity": "Warning",
+      "conditions": [
+        {
+          "channelName": "Friction_Reducer_Delivery_Ratio",
+          "operator": "LessThan",
+          "threshold": 0.5
+        },
+        {
+          "channelName": "Biocide_Delivery_Ratio",
+          "operator": "LessThan",
+          "threshold": 0.5
+        },
+        {
+          "channelName": "Scale_Inhibitor_Delivery_Ratio",
+          "operator": "GreaterThan",
+          "threshold": 1.5
+        }
+      ],
+      "logicalOperator": "Or"
+    },
+    {
+      "name": "Extreme treating pressure reading",
+      "severity": "Warning",
+      "conditions": [
+        {
+          "channelName": "Treating_Pressure_psi",
+          "operator": "GreaterThan",
+          "threshold": 10200
+        }
+      ]
+    },
+    {
+      "name": "Blender suction cavitation",
+      "severity": "Critical",
+      "conditions": [
+        {
+          "channelName": "Blender_Tub_Level_pct",
+          "operator": "LessThan",
+          "threshold": 28
+        },
+        {
+          "channelName": "Suction_Pressure_psi",
+          "operator": "LessThan",
+          "threshold": 15
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "LessThan",
+          "threshold": 75
+        }
+      ],
+      "logicalOperator": "And"
+    },
+    {
+      "name": "Dry additive underfeed",
+      "severity": "Warning",
+      "conditions": [
+        {
+          "channelName": "Dry_Additive_Delivery_Ratio",
+          "operator": "LessThan",
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Screenout-like pressure and rate",
+      "severity": "Critical",
+      "conditions": [
+        {
+          "channelName": "Treating_Pressure_psi",
+          "operator": "GreaterThanOrEqual",
+          "threshold": 8800
+        },
+        {
+          "channelName": "Slurry_Rate_bpm",
+          "operator": "LessThan",
+          "threshold": 72
+        },
+        {
+          "channelName": "Bottomhole_Proppant_ppg",
+          "operator": "GreaterThanOrEqual",
+          "threshold": 2.5
+        }
+      ],
+      "logicalOperator": "And"
+    },
+    {
+      "name": "Proppant overfeed",
+      "severity": "Warning",
+      "conditions": [
+        {
+          "channelName": "Proppant_Deviation_ppg",
+          "operator": "GreaterThan",
+          "threshold": 0.8
+        }
+      ]
+    },
+    {
+      "name": "Wellhead pressure disagreement",
+      "severity": "Warning",
+      "conditions": [
+        {
+          "channelName": "Wellhead_minus_Treating_psi",
+          "operator": "GreaterThan",
+          "threshold": 250
+        }
+      ]
+    }
+  ],
+  "anomalyScans": [
+    {
+      "channelName": "Wellhead_Temp_F",
+      "sensitivity": "Balanced",
+      "types": [
+        "Flatline"
+      ]
+    },
+    {
+      "channelName": "Suction_Pressure_psi",
+      "sensitivity": "Sensitive",
+      "types": [
+        "Dropout"
+      ]
+    },
+    {
+      "channelName": "Treating_Pressure_psi",
+      "sensitivity": "Balanced",
+      "types": [
+        "Spike",
+        "StepChange"
+      ]
+    },
+    {
+      "channelName": "Slurry_Rate_bpm",
+      "sensitivity": "Sensitive",
+      "types": [
+        "StepChange"
+      ]
+    },
+    {
+      "channelName": "Friction_Reducer_gpt",
+      "sensitivity": "Balanced",
+      "types": [
+        "StepChange"
+      ]
+    },
+    {
+      "channelName": "Biocide_gpt",
+      "sensitivity": "Balanced",
+      "types": [
+        "StepChange"
+      ]
+    },
+    {
+      "channelName": "Scale_Inhibitor_gpt",
+      "sensitivity": "Balanced",
+      "types": [
+        "StepChange"
+      ]
+    },
+    {
+      "channelName": "Dry_Gel_Additive_lb_min",
+      "sensitivity": "Balanced",
+      "types": [
+        "StepChange"
+      ]
+    },
+    {
+      "channelName": "Wellhead_minus_Treating_psi",
+      "sensitivity": "Balanced",
+      "types": [
+        "StepChange"
+      ]
+    }
+  ]
+}

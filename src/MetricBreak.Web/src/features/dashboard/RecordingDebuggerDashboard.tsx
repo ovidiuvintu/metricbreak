@@ -42,6 +42,7 @@ interface RecordingDebuggerDashboardProps {
     quickOpenBusy?: boolean;
     onTrySample?: () => void;
     onExploreStageForensics?: () => void;
+    onExploreFourStageAdditive?: () => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
@@ -80,6 +81,7 @@ export function RecordingDebuggerDashboard({
     quickOpenBusy = false,
     onTrySample,
     onExploreStageForensics,
+    onExploreFourStageAdditive,
     onOpenRecording,
     onResumeDebugging,
     onManageBreakpoints,
@@ -219,22 +221,27 @@ export function RecordingDebuggerDashboard({
                     minHeight: 0,
                     flexDirection: "column",
                     alignItems: "center",
-                    justifyContent: "center",
+                    justifyContent: "safe center",
                     gap: 1.5,
                     px: 2,
                     textAlign: "center",
-                    overflow: "hidden",
+                    overflow: "auto",
                 }}
             >
                 <Typography variant="h6">
                     Recording Dashboard
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                    Try the sample to start automatically in a project, or drop a CSV here to investigate it without a project.
+                    Pump Trip (beginner) teaches the debugger in three minutes. Or drop a CSV here to investigate your own recording.
                 </Typography>
                 {onExploreStageForensics && (
                     <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                        Stage Forensics is a 20–30 minute advanced example with four synthetic three-hour recordings.
+                        Stage Forensics (intermediate) explores four synthetic three-hour recordings.
+                    </Typography>
+                )}
+                {onExploreFourStageAdditive && (
+                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
+                        Four-Stage Additive Forensics (advanced): eight hours, four stages, chemical delivery and sensor abnormalities.
                     </Typography>
                 )}
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
@@ -253,6 +260,13 @@ export function RecordingDebuggerDashboard({
                             onClick={onExploreStageForensics} disabled={quickOpenBusy}
                         >
                             Explore Stage Forensics
+                        </Button>
+                    )}
+                    {onExploreFourStageAdditive && (
+                        <Button variant="outlined" size="small"
+                            onClick={onExploreFourStageAdditive} disabled={quickOpenBusy}
+                        >
+                            Explore Four-Stage Additive Forensics
                         </Button>
                     )}
                     <Button
@@ -514,6 +528,7 @@ export function RecordingDebuggerDashboard({
                 busy={quickOpenBusy}
                 onTrySample={onTrySample}
                 onExploreStageForensics={onExploreStageForensics}
+                onExploreFourStageAdditive={onExploreFourStageAdditive}
                 onImport={onImport}
                 onQuickOpenFile={onQuickOpenFile}
                 onOpenRecording={onOpenRecording}
@@ -614,6 +629,7 @@ function StartAnotherRecording({
     busy,
     onTrySample,
     onExploreStageForensics,
+    onExploreFourStageAdditive,
     onImport,
     onQuickOpenFile,
     onOpenRecording,
@@ -622,6 +638,7 @@ function StartAnotherRecording({
     busy: boolean;
     onTrySample?: () => void;
     onExploreStageForensics?: () => void;
+    onExploreFourStageAdditive?: () => void;
     onImport: () => void;
     onQuickOpenFile: (file: File) => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
@@ -686,6 +703,13 @@ function StartAnotherRecording({
                             onClick={onExploreStageForensics} disabled={busy || openingId !== null}
                         >
                             Explore Stage Forensics
+                        </Button>
+                    )}
+                    {onExploreFourStageAdditive && (
+                        <Button variant="outlined" size="small"
+                            onClick={onExploreFourStageAdditive} disabled={busy || openingId !== null}
+                        >
+                            Explore Four-Stage Additive Forensics
                         </Button>
                     )}
                     <Button

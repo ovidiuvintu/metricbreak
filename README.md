@@ -128,7 +128,7 @@ See [development and deployment](docs/development.md) for more details, includin
 
 The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
 
-### Explore the advanced sample project
+### Intermediate sample — Stage Forensics
 
 Choose **Dashboard → Explore Stage Forensics** for a guided 20–30 minute investigation of four matched synthetic three-hour recordings. MetricBreak creates a separate project without replacing existing projects or investigations. The original pump-trip sample remains unchanged.
 
@@ -143,9 +143,21 @@ The project includes four investigation exercises; preconfigured threshold, comp
 
 Follow the [Stage Forensics walkthrough](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) to investigate the events and export the completed report. It runs offline in the packaged application or Docker without requiring the CLI or downloading additional CSV files. All events and engineering thresholds in the samples are illustrative, not validated operational limits or automatic diagnoses.
 
+### Advanced sample — Four-Stage Additive Forensics
+
+Choose **Dashboard → Explore Four-Stage Additive Forensics** in a build containing this sample. It creates a separate project with an eight-hour, 1 Hz synthetic recording (28,800 samples), four treatment stages, 25 recorded and ten calculated channels, three liquid additives, one dry gel additive, and twelve planted faults.
+
+The project contains **Investigate four stages**, starting at sequence zero with ten preconfigured rules, and **Completed additive forensics example**, with twelve bookmarks and focused channel context. Use Find next hit, show actual versus target additive channels, compare the pressure sensors, and export the completed report. The [advanced walkthrough](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md) explains both investigations. All values, faults and thresholds are illustrative. No core replay limits or behavior changed.
+
+| Sample | Level | Purpose |
+| --- | --- | --- |
+| Pump Trip | Beginner | Learn the debugger |
+| Stage Forensics | Intermediate | Explore the investigation, anomaly and triage capabilities |
+| Four-Stage Additive Forensics | Advanced | Investigate a longer recording and chemical delivery abnormalities |
+
 ### Share evaluation feedback
 
-Try the introductory sample or Stage Forensics, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
+Try one of the built-in samples, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
 
 ## Core concepts
 
@@ -316,7 +328,8 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | Example | Use |
 | --- | --- |
 | Dashboard → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
-| [Dashboard → Explore Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Built-in advanced project; four matched recordings and a completed investigation |
+| [Dashboard → Explore Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Built-in intermediate project; four matched recordings and a completed investigation |
+| [Dashboard → Explore Four-Stage Additive Forensics](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md) | Advanced eight-hour recording; additive delivery and sensor integrity |
 | [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
 | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
 | [Calculated-channel guide](docs/calculated-channels.md) | Hydraulic horsepower and stage-based engineering calculations |
