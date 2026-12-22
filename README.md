@@ -6,9 +6,9 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.8 — Playback and Usability Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. This maintenance release removes the flickering breakpoint-hit loading bar during replay and improves the visual hierarchy of the investigation tree. It retains the saved-investigation chart reliability fixes. Both Stage Forensics and the original Pump Trip starter remain available. The focus is real-world evaluation, bug fixes, reliability, and feedback. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Version: 0.1.0-beta.9 — Four-Stage Additive Forensics Release.** MetricBreak is available for beta evaluation by engineers using recorded telemetry from their own equipment, experiments, and operations. This release adds the built-in Four-Stage Additive Forensics project, with an eight-hour synthetic treatment, twelve planted anomalies, and a completed investigation. The beginner Pump Trip and intermediate Stage Forensics projects remain available, along with the existing playback and investigation reliability fixes. The focus is real-world evaluation, bug fixes, reliability, and feedback. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.8)** — no .NET SDK, Node.js, or Docker installation required.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.9)** — no .NET SDK, Node.js, or Docker installation required.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
@@ -68,10 +68,10 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.8 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.8) and download `MetricBreak-0.1.0-beta.8-win-x64.zip`.
+1. Open the [beta.9 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.9) and download `MetricBreak-0.1.0-beta.9-win-x64.zip`.
 2. Extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
-4. Choose **Dashboard → Try the sample** for the introductory pump-trip exercise, **Explore Stage Forensics** for a more complete investigation, or open your own CSV.
+4. Choose **Dashboard → Try the sample** (beginner), **Explore Stage Forensics** (intermediate), **Explore Four-Stage Additive Forensics** (advanced), or open your own CSV.
 
 No .NET SDK, Node.js, Docker, or internet access is required at runtime. When launched from a source checkout, the equivalent package is in `artifacts\metricbreak-windows`. Back up important recordings and investigations before upgrading.
 
@@ -145,7 +145,7 @@ Follow the [Stage Forensics walkthrough](samples/fracturing/walkthroughs/STAGE_F
 
 ### Advanced sample — Four-Stage Additive Forensics
 
-Choose **Dashboard → Explore Four-Stage Additive Forensics** in a build containing this sample. It creates a separate project with an eight-hour, 1 Hz synthetic recording (28,800 samples), four treatment stages, 25 recorded and ten calculated channels, three liquid additives, one dry gel additive, and twelve planted faults.
+Choose **Dashboard → Explore Four-Stage Additive Forensics**. It creates a separate project with an eight-hour, 1 Hz synthetic recording (28,800 samples), four treatment stages, 25 recorded and ten calculated channels, three liquid additives, one dry gel additive, and twelve planted faults.
 
 The project contains **Investigate four stages**, starting at sequence zero with ten preconfigured rules, and **Completed additive forensics example**, with twelve bookmarks and focused channel context. Use Find next hit, show actual versus target additive channels, compare the pressure sensors, and export the completed report. The [advanced walkthrough](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md) explains both investigations. All values, faults and thresholds are illustrative. No core replay limits or behavior changed.
 
@@ -427,14 +427,14 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.8`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.9`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
 - [ ] Verify the .NET, frontend and browser suite is green on the exact release revision; repeat browser regression runs.
 - [ ] Verify anomaly rankings, discontinuity semantics and benchmark results on representative recordings.
 - [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior. During playback of a long recording with enabled breakpoints, verify that the hit-status refresh no longer inserts a progress bar or causes the chart to pulse.
-- [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums.
+- [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open all three built-in sample projects in the packaged beta and verify the advanced sample opens at sequence zero, navigates to sample 1,560, and includes the completed investigation with twelve evidence bookmarks.
 - [ ] Build the release ZIP, verify its SHA-256 checksum, and open the extracted package on a clean Windows machine with networking disabled and without SDK/Node dependencies.
 - [ ] Verify Docker build, healthy services, persistent storage after restart, and port-conflict recovery.
 - [ ] Have an external engineer complete the first investigation using the tutorial without developer assistance.
@@ -455,7 +455,7 @@ Check the actual version/build in **Settings → About** or `/api/about`. The RE
 | Gap visualization and continuity | [Recording discontinuities](docs/recording-discontinuities.md) |
 | Bookmarks and evidence | [Bookmark workflow](docs/bookmark-evidence-workflow.md) |
 | Runtime sessions and memory | [Session lifecycle](docs/session-lifecycle.md) |
-| Hydraulic-fracturing demos | [Stage Forensics project](samples/fracturing/walkthroughs/STAGE_FORENSICS.md), [generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) |
+| Hydraulic-fracturing demos | [Stage Forensics project](samples/fracturing/walkthroughs/STAGE_FORENSICS.md), [Four-Stage Additive Forensics](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md), [generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) |
 | Release notes and third-party notices | [Release notes](RELEASE-NOTES.md), [Third-party notices](docs/THIRD_PARTY_NOTICES.md) |
 
 ## Contributing
