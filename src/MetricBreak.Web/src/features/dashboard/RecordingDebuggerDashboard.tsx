@@ -232,7 +232,7 @@ export function RecordingDebuggerDashboard({
                     Recording Dashboard
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                    Pump Trip (beginner) teaches the debugger in three minutes. Or drop a CSV here to investigate your own recording.
+                    Learn the debugger with Pump Trip (beginner), or drop a CSV here to investigate it without a project.
                 </Typography>
                 {onExploreStageForensics && (
                     <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
