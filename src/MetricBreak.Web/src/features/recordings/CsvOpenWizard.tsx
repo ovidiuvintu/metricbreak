@@ -5,6 +5,9 @@ import {
   Box,
   Button,
   CircularProgress,
+  Checkbox,
+  FormControlLabel,
+  TextField,
   Dialog,
   DialogActions,
   DialogContent,
@@ -25,6 +28,7 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { CalculatedChannelEditor } from "./CalculatedChannelEditor";
 import { describeCalculation, type CalculatedChannel } from "./calculatedChannels";
+import { csvMappingApi, type SaveCsvMappingRequest } from "./csvMappingApi";
 import { ChannelSelectionPanel } from "./ChannelSelectionPanel";
 import { BreakpointPanel } from "./BreakpointPanel";
 import {
@@ -95,6 +99,8 @@ export function CsvOpenWizard({
   const [preview, setPreview] = useState<TimestampPreview | null>(null);
   const [columnIndex, setColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
+  const [saveMapping, setSaveMapping] = useState(false);
+  const [mappingName, setMappingName] = useState("");
   const [error, setError] = useState("");
   const [calculations, setCalculations] = useState<CalculatedChannel[]>([]);
   const [preset, setPreset] = useState<ForensicsPreset | null>(null);
@@ -128,6 +134,8 @@ export function CsvOpenWizard({
       setPreview(null);
       setColumnIndex("");
       setFormat("");
+      setSaveMapping(false);
+      setMappingName("");
       setError("");
       setWarnings([]);
       setCalculations([]);
@@ -147,6 +155,7 @@ export function CsvOpenWizard({
     request: number,
     definitions: CalculatedChannel[] = [],
     selectedPreset: ForensicsPreset | null = null,
+    mappingToSave?: SaveCsvMappingRequest,
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
     importingRef.current = true;
@@ -191,8 +200,17 @@ export function CsvOpenWizard({
         setPhase("failed");
         return;
       }
+      const importWarnings = [...(session.warnings ?? [])];
+      if (mappingToSave) {
+        try {
+          await csvMappingApi.save(mappingToSave);
+        } catch (failure) {
+          importWarnings.push(`Recording opened, but the CSV mapping could not be saved: ${failure instanceof Error ? failure.message : "Unknown error"}`);
+        }
+      }
+      if (!stillCurrent(request)) return;
       setCreated(session);
-      setWarnings(session.warnings ?? []);
+      setWarnings(importWarnings);
       setPhase("setup");
       setStep(0);
     } catch (err) {
@@ -211,14 +229,17 @@ export function CsvOpenWizard({
       nextPreview = await recordingApi.previewTimestamp(selected);
       if (!stillCurrent(request)) return;
       setPreview(nextPreview);
-      setColumnIndex(nextPreview.suggestedColumnIndex);
-      setFormat(nextPreview.suggestedFormat);
+      // The API has validated any matched local mapping against this file.
+      setColumnIndex(nextPreview.appliedColumnIndex);
+      setFormat(nextPreview.appliedFormat);
+      setSaveMapping(false);
+      setMappingName(nextPreview.savedMapping?.name ?? selected.name.replace(/\.csv$/i, "").slice(0, 100));
 
       const detected = !nextPreview.ambiguous
         && nextPreview.suggestedFormat.trim().length > 0
         && Number.isInteger(nextPreview.suggestedColumnIndex);
 
-      if (detected && !confirm) {
+      if (detected && !confirm && !nextPreview.savedMapping && !nextPreview.mappingWarning) {
         await commitImport(
           selected,
           {
@@ -251,6 +272,7 @@ export function CsvOpenWizard({
     } catch (err) {
       if (!stillCurrent(request)) return;
       setError(err instanceof Error ? err.message : "Unable to read the timestamp column.");
+      setPreview(previous => previous ? { ...previous, preview: [] } : previous);
       setPhase("timestamp");
     }
   }
@@ -299,6 +321,8 @@ export function CsvOpenWizard({
     setPhase("reading");
     setError("");
     setPreview(null);
+    setSaveMapping(false);
+    setMappingName("");
     setCalculations([]);
     setPreset(null);
     setPresetError("");
@@ -415,7 +439,15 @@ export function CsvOpenWizard({
 
         {phase === "timestamp" && preview && columnIndex !== "" && (
           <Stack spacing={2}>
-            {preview.ambiguous && (
+            {preview.mappingWarning && <Alert severity="warning">{preview.mappingWarning}</Alert>}
+            {preview.savedMapping && (
+              <Alert severity={preview.savedMappingRejected ? "warning" : "info"}>
+                {preview.savedMappingRejected
+                  ? `Saved CSV mapping "${preview.savedMapping.name}" is incompatible with this file. Review the detected timestamp settings.`
+                  : `Matching CSV mapping: ${preview.savedMapping.name}. Review the normalized timestamp preview before continuing.`}
+              </Alert>
+            )}
+            {preview.ambiguous && preview.appliedFormat && (
               <Alert severity="info">
                 Several timestamp mappings fit this file. Confirm the column and format.
               </Alert>
@@ -469,6 +501,19 @@ export function CsvOpenWizard({
                 ))}
               </Select>
             </FormControl>
+
+            <Stack spacing={0.5}>
+              <FormControlLabel
+                control={<Checkbox checked={saveMapping} onChange={event => setSaveMapping(event.target.checked)} />}
+                label={preview.savedMapping ? "Update saved CSV mapping" : "Save CSV mapping for matching files"}
+              />
+              {saveMapping && (
+                <TextField size="small" label="Mapping name" value={mappingName}
+                  onChange={event => setMappingName(event.target.value)}
+                  slotProps={{ htmlInput: { maxLength: 100 } }}
+                  helperText="Reuses the timestamp settings when column names, order and units match." />
+              )}
+            </Stack>
 
             <Stack spacing={1}>
               {!preset && (
@@ -537,16 +582,18 @@ export function CsvOpenWizard({
               onChange={(next) => { setCalculations(next); setError(""); }}
             />}
 
-            <Stack spacing={0.5}>
-              <Typography variant="caption" color="text.secondary">
-                Normalized preview
-              </Typography>
-              {preview.preview.map((row) => (
-                <Typography key={row.sampleIndex} variant="body2">
-                  {row.raw} → {row.normalized}
+            {preview.preview.length > 0 && (
+              <Stack spacing={0.5}>
+                <Typography variant="caption" color="text.secondary">
+                  Normalized preview
                 </Typography>
-              ))}
-            </Stack>
+                {preview.preview.map((row) => (
+                  <Typography key={row.sampleIndex} variant="body2">
+                    {row.raw} → {row.normalized}
+                  </Typography>
+                ))}
+              </Stack>
+            )}
           </Stack>
         )}
 
@@ -689,10 +736,16 @@ export function CsvOpenWizard({
         {phase === "timestamp" && (
           <Button
             variant="contained"
-            disabled={busy || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== ""}
+            disabled={busy || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || (saveMapping && !mappingName.trim())}
             onClick={() => {
-              if (!file || columnIndex === "" || !format) return;
-              void commitImport(file, { columnIndex, format }, requestRef.current, calculations, preset);
+              if (!file || !preview || columnIndex === "" || !format) return;
+              const mappingToSave = saveMapping ? {
+                name: mappingName.trim(),
+                columns: preview.columns.map(column => ({ name: column.name, unit: column.unit ?? null })),
+                timestampColumnIndex: columnIndex,
+                timestampFormat: format,
+              } : undefined;
+              void commitImport(file, { columnIndex, format }, requestRef.current, calculations, preset, mappingToSave);
             }}
           >
             Continue

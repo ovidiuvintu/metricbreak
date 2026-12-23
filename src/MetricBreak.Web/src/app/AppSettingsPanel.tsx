@@ -7,6 +7,7 @@ import {
 } from "@mui/material";
 import type { PaletteMode } from "@mui/material";
 import { ProjectFolderSettings } from "./ProjectFolderSettings";
+import { CsvMappingSettings } from "./CsvMappingSettings";
 import { SettingsCard } from "./SettingsCard";
 import { TriageSettings } from "./TriageSettings";
 import { WorkspaceResetPanel } from "./WorkspaceResetPanel";
@@ -75,6 +76,7 @@ export function AppSettingsPanel({
 
         <TriageSettings />
         <ProjectFolderSettings />
+        <CsvMappingSettings />
       </Box>
 
       <SettingsCard title="About" description="Include this information when reporting a problem.">

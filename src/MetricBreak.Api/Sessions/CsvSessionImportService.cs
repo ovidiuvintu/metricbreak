@@ -1,4 +1,6 @@
 using MetricBreak.Api.Recordings;
+using MetricBreak.Api.CsvMappings;
+using System.Text.Json;
 using MetricBreak.Domain.Calculations;
 using MetricBreak.Ingestion.Csv;
 
@@ -8,16 +10,20 @@ public sealed class CsvSessionImportService
 {
     private readonly ReplaySessionManager _manager;
     private readonly RecordingCatalogStore _catalog;
+    private readonly CsvMappingStore _mappings;
     private readonly CsvRecordingImporter _importer = new();
 
     public CsvSessionImportService(
         ReplaySessionManager manager,
-        RecordingCatalogStore catalog)
+        RecordingCatalogStore catalog,
+        CsvMappingStore mappings)
     {
         ArgumentNullException.ThrowIfNull(manager);
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(mappings);
         _manager = manager;
         _catalog = catalog;
+        _mappings = mappings;
     }
 
     public Task<CreateSessionResponse> ImportAsync(
@@ -64,12 +70,28 @@ public sealed class CsvSessionImportService
         {
             using var reader = OpenReader(path);
             TimestampInspection inspection;
+            CsvMappingProfile? saved = null;
+            string? mappingWarning = null;
             try
             {
                 inspection = CsvTimestampInspector.Inspect(
                     reader,
                     mapping,
-                    cancellationToken);
+                    cancellationToken,
+                    (headers, units) =>
+                    {
+                        try
+                        {
+                            saved = _mappings.Find(headers, units);
+                            return saved?.Mapping;
+                        }
+                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                            or JsonException or ArgumentException or InvalidDataException)
+                        {
+                            mappingWarning = "The saved CSV mapping library could not be read. Using normal timestamp detection.";
+                            return null;
+                        }
+                    }, allowManualSelection: true);
             }
             catch (Exception exception)
             {
@@ -83,22 +105,22 @@ public sealed class CsvSessionImportService
                 detection.Columns
                     .Select(column => new TimestampColumnResponse(
                         column.Index,
-                        column.Name))
+                        column.Name, inspection.Units[column.Index]))
                     .ToArray(),
                 detection.ColumnIndex,
                 detection.ColumnName,
-                detection.Format.ToString(),
+                inspection.NeedsManualMapping ? "" : detection.Format.ToString(),
                 detection.Ambiguous,
                 applied.ColumnIndex,
-                applied.Format.ToString(),
-                applied.Origin.ToString(),
+                inspection.NeedsManualMapping ? "" : applied.Format.ToString(),
+                inspection.NeedsManualMapping ? null : applied.Origin.ToString(),
                 inspection.Preview
                     .Select(row => new TimestampPreviewRowResponse(
                         row.SampleIndex,
                         row.Raw,
                         row.Normalized))
                     .ToArray(),
-                inspection.Note));
+                inspection.Note, saved, inspection.SavedMappingRejected, mappingWarning));
         }, cancellationToken);
     }
 

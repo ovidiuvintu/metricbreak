@@ -1,4 +1,5 @@
 
+import type { CsvMappingProfile } from "./csvMappingApi";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
 import type { CreateSessionResponse } from "./recordingTypes";
 import type { SessionState } from "./sessionTypes";
@@ -7,16 +8,19 @@ import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeResponse } from "./sampleTypes";
 
 export interface TimestampPreview {
-  columns: { index: number; name: string }[];
+  columns: { index: number; name: string; unit?: string | null }[];
   suggestedColumnIndex: number;
   suggestedColumnName: string;
   suggestedFormat: string;
   ambiguous: boolean;
   appliedColumnIndex: number;
   appliedFormat: string;
-  timestampOrigin: "Unix" | "Elapsed";
+  timestampOrigin: "Unix" | "Elapsed" | null;
   preview: { sampleIndex: number; raw: string; normalized: string }[];
   note: string | null;
+  savedMapping?: CsvMappingProfile | null;
+  savedMappingRejected?: boolean;
+  mappingWarning?: string | null;
 }
 
 export function isCsvFile(file: File): boolean {

@@ -8,12 +8,48 @@ public static class CsvTimestampInspector
     public static TimestampInspection Inspect(
         TextReader reader,
         TimestampMapping? mapping = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<IReadOnlyList<string>, IReadOnlyList<string?>, TimestampMapping?>? suggestMapping = null,
+        bool allowManualSelection = false)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
         var table = CsvTable.Read(reader, cancellationToken);
-        return Inspect(table, mapping);
+        // Read the signature using the same CSV parser as import, never a split on commas.
+        var suggested = suggestMapping?.Invoke(table.Headers, table.Units);
+        if (mapping is not null)
+            return Inspect(table, mapping);
+
+        var rejected = false;
+        if (suggested is not null)
+        {
+            try { return Inspect(table, suggested); }
+            catch (FormatException)
+            {
+                // A vendor can change timestamp representation without changing its headers.
+                rejected = true;
+            }
+        }
+
+        try
+        {
+            var detected = Inspect(table, null);
+            detected.SavedMappingRejected = rejected;
+            return detected;
+        }
+        catch (FormatException exception) when (allowManualSelection)
+        {
+            // The header is usable even if no clock can be inferred. Leave the
+            // actual format unselected in the response; do not invent timestamps.
+            var placeholder = new TimestampMapping(0, TimestampFormat.Iso8601);
+            return new TimestampInspection(SyntheticDetection(table, placeholder, exception.Message),
+                placeholder, [], "Choose the timestamp column and format. " + exception.Message)
+            {
+                Units = table.Units,
+                SavedMappingRejected = rejected,
+                NeedsManualMapping = true
+            };
+        }
     }
 
     internal static TimestampInspection Inspect(
@@ -47,7 +83,7 @@ public static class CsvTimestampInspector
                 table.Rows,
                 applied,
                 recordNumbers: table.RecordNumbers),
-            RecoveryNote(table, applied, detection.Note));
+            RecoveryNote(table, applied, detection.Note)) { Units = table.Units };
     }
 
     private static TimestampDetection SyntheticDetection(
@@ -129,4 +165,8 @@ public sealed class TimestampInspection
     public IReadOnlyList<TimestampPreviewRow> Preview { get; }
 
     public string? Note { get; }
+
+    public IReadOnlyList<string?> Units { get; init; } = [];
+    public bool SavedMappingRejected { get; internal set; }
+    public bool NeedsManualMapping { get; init; }
 }
