@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Frac — common header aliases",
+  "rules": [
+    {
+      "canonicalName": "Treating_Pressure",
+      "targetUnit": "psi",
+      "aliases": ["TR_PRESS", "P_TREAT", "TREATING_PRESS", "Treating_Pressure_psi", "Treating_Pressure_kPa", "Treating_Pressure_MPa", "Treatment_Pressure"]
+    },
+    {
+      "canonicalName": "Wellhead_Pressure",
+      "targetUnit": "psi",
+      "aliases": ["WH_PRESS", "P_WELLHEAD", "Wellhead_Pressure_psi", "Wellhead_Pressure_kPa"]
+    },
+    {
+      "canonicalName": "Slurry_Rate",
+      "targetUnit": "bbl/min",
+      "aliases": ["SLRY_RATE", "SLURRY_FLOW", "Q_SLURRY", "Slurry_Rate_bpm", "Slurry_Rate_bbl_min", "Slurry_Rate_L_min"]
+    },
+    {
+      "canonicalName": "Clean_Rate",
+      "targetUnit": "bbl/min",
+      "aliases": ["CLN_RATE", "CLEAN_FLOW", "Q_CLEAN", "Clean_Rate_bpm", "Clean_Rate_bbl_min", "Clean_Rate_L_min"]
+    },
+    {
+      "canonicalName": "Proppant_Concentration",
+      "targetUnit": null,
+      "aliases": ["PROP_CONC", "PROP_CONC_PPG", "Proppant_Conc_ppg", "Sand_Concentration"]
+    },
+    {
+      "canonicalName": "Blender_Tub_Level",
+      "targetUnit": null,
+      "aliases": ["BLENDER_TUB_LEVEL_PCT", "BLDR_TUB_LEVEL", "Tub_Level_pct"]
+    },
+    {
+      "canonicalName": "Suction_Pressure",
+      "targetUnit": "psi",
+      "aliases": ["SUCT_PRESS", "P_SUCTION", "Suction_Pressure_psi"]
+    },
+    {
+      "canonicalName": "Wellhead_Temperature",
+      "targetUnit": "degF",
+      "aliases": ["WH_TEMP", "Wellhead_Temp_F", "Wellhead_Temp_C"]
+    },
+    {
+      "canonicalName": "Active_Pump_Count",
+      "targetUnit": null,
+      "aliases": ["Active_Pumps", "Pumps_Online"]
+    }
+  ]
+}
