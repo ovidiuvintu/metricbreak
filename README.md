@@ -1,10 +1,10 @@
 # MetricBreak
 
-**A debugger for recorded time-series telemetry**
+**Debug your data. No code required.**
 
 *Discover anomalies. Set breakpoints. Replay the evidence.*
 
-MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
+MetricBreak brings the power of software debugging to recorded engineering data. Replay time-series telemetry, find abnormal conditions, inspect related signals, compare recordings, and share reproducible investigations — without writing code. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
 > **Version: 0.1.0-beta.11 — Shareable Investigations.** Export saved investigations and their original recordings as ordinary ZIP files, then import independent editable copies on another machine. Three built-in projects support progressive learning, including a compact 90-minute advanced treatment. MetricBreak remains an offline-first beta for engineering evaluation. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
