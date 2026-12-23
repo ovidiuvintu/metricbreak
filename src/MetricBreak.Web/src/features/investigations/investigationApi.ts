@@ -194,6 +194,25 @@ export const investigationApi = {
         );
     },
 
+    importZip(file: File, projectId: string | null): Promise<{
+        investigationId: string;
+        projectId: string | null;
+        investigationName: string;
+    }> {
+        const form = new FormData();
+        form.append("file", file);
+        if (projectId) form.append("projectId", projectId);
+        return apiRequest("/api/investigations/import-zip", { method: "POST", body: form });
+    },
+
+    async downloadZip(investigationId: string, projectId?: string | null): Promise<void> {
+        const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+        await downloadInvestigationFile(
+            `/api/investigations/${encodeURIComponent(investigationId)}/investigation.zip${query}`,
+            "investigation.zip",
+        );
+    },
+
     async downloadHtmlReport(
         investigationId: string,
         projectId?: string | null,

@@ -295,8 +295,13 @@ A project is optional. An investigation saves the context needed to resume your 
 | Excel | One worksheet per bookmark, with sample/time, notes, channel values, matching chart selections and saved evidence window; falls back to a short context window if needed |
 | HTML report | Printable, standalone engineering investigation report: saved hit or replay position, rule, matching interval when supported by continuous evidence, aligned channel charts, key samples and source events, bookmarks, notes and source traceability |
 | JSON | Selected saved investigation revision in a versioned document |
+| ZIP | Self-contained, editable copy of a saved investigation and its original CSV |
 
-Exports are evidence documents, not a self-contained portable investigation package that bundles and restores the original recording. For all three formats, choose which saved investigation revision to export when there are unsaved edits. Keep the source data and workspace backup in addition to exports.
+**Share an investigation:** save your work, then open **Investigations** and choose **Export ZIP** for the active saved investigation (or **Export selected ZIP** on a saved preview). The ZIP contains `investigation.json` and the complete, unmodified `recording.csv`. It includes the last saved revision only; it does not include unsaved edits, other project recordings, revision history, or unbookmarked anomaly suggestions.
+
+To receive a ZIP from another engineer, choose **Import investigation ZIP**, select the file and destination (an open project or **No project**), then open the imported copy in the investigation tree. No access to the sender’s project or recording path is required. Each import creates new investigation and recording identities; existing investigations are not overwritten. The importer validates the document schema, bounded archive contents, sample count, original CSV SHA-256 and restore compatibility. Both upload and expanded CSV are limited to 512 MiB and the JSON document to 16 MiB; ordinary recording sample/channel limits still apply. Older saved chart layouts that lack channel names must be reopened and saved in the current app before sharing. ZIP files contain the full recording and saved notes, not encrypted or redacted data. Share only as authorized.
+
+JSON, HTML and Excel remain evidence exports that do not bundle the original CSV. Keep workspace backups in addition to any exports.
 
 Open a downloaded HTML report in your browser and choose **Print → Save as PDF** for a shareable document. It is offline and requires no MetricBreak installation to read. The report uses sample sequence and the saved evidence window, or a bounded context around the primary hit when no window is saved. Numeric charts use independent vertical scales with the same horizontal sequence coordinate; they stop across missing values and recording discontinuities. For a simple numeric inequality breakpoint, the matching-run duration is measured only when both the start and the first non-matching sample are established within continuous evidence. For clipped windows, gaps, missing readings, complex/stateful rules or unsupported conditions, the report does not invent a duration. Key sample rows are bounded and any omitted entries are indicated. Anomaly findings can be included via saved bookmarks and promoted breakpoints; the report does not rerun anomaly scans or infer root cause.
 
@@ -374,7 +379,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 | Triage batch | Up to 8 files; 512 MB aggregate upload budget |
 | UI anomaly retention | Up to 100 individual findings or 100 episodes; episode grouping processes up to 10,000 eligible findings |
 | Hosting | Local Windows package or Docker; no required cloud account, production multi-user service or live telemetry ingestion |
-| Saved evidence | Local investigations/revisions, Excel/HTML/JSON exports; no bundled portable investigation restore format |
+| Saved evidence | Local investigations/revisions, Excel/HTML/JSON evidence exports, portable ZIP import/export |
 
 **Known limitations and pending verification:**
 

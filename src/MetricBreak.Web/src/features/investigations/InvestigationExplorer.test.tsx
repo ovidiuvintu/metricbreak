@@ -16,7 +16,7 @@ vi.mock("./investigationApi", () => ({ investigationApi: {
   listProjectInvestigations: vi.fn(),
   getInvestigation: vi.fn(), listBookmarks: vi.fn(),
   deleteProjectInvestigation: vi.fn(),
-  downloadHtmlReport: vi.fn(), downloadBookmarkWorkbook: vi.fn(),
+  downloadHtmlReport: vi.fn(), downloadBookmarkWorkbook: vi.fn(), downloadZip: vi.fn(), importZip: vi.fn(),
 } }));
 
 const workspaceItem = { investigationId: "w1", investigationName: "Pressure review", recordingName: "pressure.csv", relativePath: "", exportedAtUtc: "2026-01-01", sourceContentHash: "", sourceSizeInBytes: 1 };
@@ -310,6 +310,51 @@ describe("investigation explorer", () => {
     await user.click(screen.getByRole("button", { name: "Excel" }));
     expect(investigationApi.downloadBookmarkWorkbook).toHaveBeenCalledWith("p1", "p");
     expect(screen.queryByRole("button", { name: "Job" })).not.toBeInTheDocument();
+  });
+
+  it("confirms that a ZIP includes the original CSV and exports the selected saved investigation", async () => {
+    const user = userEvent.setup();
+    renderExplorer({ hasSession: false });
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /^Pump tests/ }));
+    await user.click(within(project).getByRole("button", { name: /Flow review/ }));
+    await user.click(screen.getByRole("button", { name: "Export selected ZIP" }));
+    const dialog = screen.getByRole("dialog", { name: "Export investigation ZIP" });
+    expect(within(dialog).getByText(/entire original CSV recording/)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Download ZIP" }));
+    expect(investigationApi.downloadZip).toHaveBeenCalledWith("p1", "p");
+  });
+
+  it("imports a ZIP into a selected project without opening or replacing the active replay", async () => {
+    const user = userEvent.setup();
+    vi.mocked(investigationApi.importZip).mockResolvedValue({
+      investigationId: "new-copy", projectId: "p", investigationName: "Shared review",
+    });
+    const { onListChanged, onOpen } = renderExplorer({ activeProjectId: "p" });
+    await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(screen.getByRole("button", { name: "Import investigation ZIP" }));
+    const dialog = screen.getByRole("dialog", { name: "Import investigation ZIP" });
+    const file = new File(["zip bytes"], "investigation.zip", { type: "application/zip" });
+    await user.upload(within(dialog).getByLabelText("Investigation ZIP file"), file);
+    await user.click(within(dialog).getByRole("button", { name: "Import ZIP" }));
+    expect(investigationApi.importZip).toHaveBeenCalledWith(file, "p");
+    expect(await screen.findByText(/Imported "Shared review"/)).toBeVisible();
+    expect(onListChanged).toHaveBeenCalledOnce();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps an invalid ZIP import open and reports the error", async () => {
+    const user = userEvent.setup();
+    vi.mocked(investigationApi.importZip).mockRejectedValue(new Error("The CSV content does not match."));
+    const { onListChanged } = renderExplorer({ hasSession: false });
+    await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(screen.getByRole("button", { name: "Import investigation ZIP" }));
+    const dialog = screen.getByRole("dialog", { name: "Import investigation ZIP" });
+    await user.upload(within(dialog).getByLabelText("Investigation ZIP file"),
+      new File(["bad zip"], "bad.zip", { type: "application/zip" }));
+    await user.click(within(dialog).getByRole("button", { name: "Import ZIP" }));
+    expect(await within(dialog).findByText("The CSV content does not match.")).toBeVisible();
+    expect(onListChanged).not.toHaveBeenCalled();
   });
 
   it("confirms deletion in the correct project", async () => {

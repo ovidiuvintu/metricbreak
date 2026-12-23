@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   Alert, Box, Button, CircularProgress, Collapse, Dialog, DialogActions,
   DialogContent,  DialogContentText, DialogTitle, IconButton, List, ListItemButton,
-  ListItemText, Stack, TextField, Typography,
+  ListItemText, Stack, TextField, Typography, MenuItem,
 
 
 } from "@mui/material";
@@ -100,6 +100,12 @@ export function InvestigationExplorer({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importProjectId, setImportProjectId] = useState("");
+  const [zipError, setZipError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<{ investigationId: string; projectId: string | null; name: string } | null>(null);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [openProjectOpen, setOpenProjectOpen] = useState(false);
 
@@ -218,6 +224,9 @@ export function InvestigationExplorer({
   }, [selection, selectionView, revision, refresh]);
 
   const activeProjectKey = activeProjectId ?? "";
+  const activeSavedGroup = activeInvestigationId
+    ? groups.find(group => group.items.some(item => item.investigationId === activeInvestigationId))
+    : undefined;
   const isActive = hasSession && selection && selection.item.investigationId === activeInvestigationId &&
     selection.projectId === activeProjectKey;
 
@@ -252,6 +261,60 @@ export function InvestigationExplorer({
       else await investigationApi.downloadBookmarkWorkbook(id, projectId);
     } catch (err) {
       setDetailError(messageFor(err, "Unable to download the investigation."));
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  function beginImport() {
+    setImportProjectId(groups.some(group => group.projectId === activeProjectId && !group.error) ? activeProjectId ?? "" : "");
+    setImportFile(null);
+    setZipError(null);
+    setImportNotice(null);
+    setImportOpen(true);
+  }
+
+  async function importZip() {
+    if (!importFile || actionBusy || busy) return;
+    setZipError(null);
+    if (importFile.size === 0 || importFile.size > 512 * 1024 * 1024) {
+      setZipError("Choose a non-empty ZIP of at most 512 MiB.");
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const imported = await investigationApi.importZip(importFile, importProjectId || null);
+      const key = imported.projectId ?? "";
+      setExpanded(previous => ({ ...previous, [key]: true }));
+      setSelectedProjectId(key);
+      setOfflineExpanded(true);
+      setProjectQuery("");
+      setImportOpen(false);
+      setImportFile(null);
+      setImportNotice(`Imported "${imported.investigationName}". Open the new copy in the investigation tree.`);
+      setRefresh(value => value + 1);
+      onListChanged();
+    } catch (err) {
+      setZipError(messageFor(err, "Unable to import the investigation ZIP."));
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  function beginShare(investigationId: string, projectId: string | null, name: string) {
+    setZipError(null);
+    setShareTarget({ investigationId, projectId, name });
+  }
+
+  async function shareZip() {
+    if (!shareTarget || busy || actionBusy) return;
+    setZipError(null);
+    setActionBusy(true);
+    try {
+      await investigationApi.downloadZip(shareTarget.investigationId, shareTarget.projectId);
+      setShareTarget(null);
+    } catch (err) {
+      setZipError(messageFor(err, "Unable to download the investigation ZIP."));
     } finally {
       setActionBusy(false);
     }
@@ -376,6 +439,9 @@ export function InvestigationExplorer({
             <CloudOffOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
             Offline
           </Button>
+          <Button variant="outlined" size="small" disabled={busy || actionBusy || loading}
+            onClick={beginImport}>Import investigation ZIP</Button>
+          {importNotice && <Alert severity="success" onClose={() => setImportNotice(null)}>{importNotice}</Alert>}
           <TextField
             size="small"
             label="Search Projects"
@@ -457,9 +523,16 @@ export function InvestigationExplorer({
       <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column" }}>
         {hasSession ? (
           <Stack spacing={1} sx={{ flexShrink: 0, p: 1, borderBottom: 1, borderColor: "divider" }}>
-            <Typography role="status" variant="subtitle2">
-              Investigation - {activeInvestigationName}
-            </Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+              <Typography role="status" variant="subtitle2">
+                Investigation - {activeInvestigationName}
+              </Typography>
+              {activeInvestigationId && activeSavedGroup && <Button size="small" variant="outlined"
+                disabled={busy || actionBusy}
+                onClick={() => beginShare(activeInvestigationId, activeSavedGroup.projectId || null, activeInvestigationName)}>
+                Export ZIP
+              </Button>}
+            </Stack>
           </Stack>
         ) : null}
         <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
@@ -500,6 +573,10 @@ export function InvestigationExplorer({
           <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button variant="contained" disabled={busy || actionBusy} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
+            <Button variant="outlined" disabled={busy || actionBusy}
+              onClick={() => beginShare(selection.item.investigationId, selection.projectId || null, displayName(selection.item))}>
+              Export selected ZIP
+            </Button>
             <Button disabled={busy || actionBusy} title="Download engineering report; print or save as PDF in your browser" onClick={() => void download("html")}>HTML report</Button>
             <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>
@@ -521,6 +598,50 @@ export function InvestigationExplorer({
       </Box>
             <CreateProjectDialog open={createProjectOpen} onClose={() => setCreateProjectOpen(false)} onCreated={onProjectOpened} />
             <OpenProjectDialog open={openProjectOpen} onClose={() => setOpenProjectOpen(false)} onOpened={onProjectOpened} />
+            <Dialog open={shareTarget !== null} onClose={() => !actionBusy && setShareTarget(null)}>
+              <DialogTitle>Export investigation ZIP</DialogTitle>
+              <DialogContent>
+                <DialogContentText>
+                  Export the last saved revision of "{shareTarget?.name}" and its entire original CSV recording.
+                  Unsaved changes are not included. The ZIP contains operational data and notes; share it only with authorized recipients.
+                </DialogContentText>
+                {zipError && <Alert severity="error" sx={{ mt: 2 }}>{zipError}</Alert>}
+              </DialogContent>
+              <DialogActions>
+                <Button disabled={actionBusy} onClick={() => setShareTarget(null)}>Cancel</Button>
+                <Button variant="contained" disabled={busy || actionBusy} onClick={() => void shareZip()}>
+                  {actionBusy ? "Preparing ZIP…" : "Download ZIP"}
+                </Button>
+              </DialogActions>
+            </Dialog>
+            <Dialog open={importOpen} onClose={() => !actionBusy && setImportOpen(false)}>
+              <DialogTitle>Import investigation ZIP</DialogTitle>
+              <DialogContent>
+                <Stack spacing={2} sx={{ pt: 1 }}>
+                  <DialogContentText>
+                    Choose a ZIP exported by MetricBreak. A new independent investigation and recording will be saved in the destination.
+                  </DialogContentText>
+                  <TextField select fullWidth size="small" label="Destination project" value={importProjectId}
+                    disabled={actionBusy} onChange={event => setImportProjectId(event.target.value)}>
+                    <MenuItem value="">No project</MenuItem>
+                    {groups.filter(group => group.projectId && !group.error).map(group =>
+                      <MenuItem key={group.projectId} value={group.projectId}>{group.name}</MenuItem>)}
+                  </TextField>
+                  <Button component="label" variant="outlined" disabled={actionBusy}>
+                    {importFile?.name ?? "Choose ZIP"}
+                    <input hidden type="file" accept=".zip,application/zip" aria-label="Investigation ZIP file"
+                      onChange={event => { setImportFile(event.target.files?.[0] ?? null); setZipError(null); }} />
+                  </Button>
+                  {zipError && <Alert severity="error">{zipError}</Alert>}
+                </Stack>
+              </DialogContent>
+              <DialogActions>
+                <Button disabled={actionBusy} onClick={() => setImportOpen(false)}>Cancel</Button>
+                <Button variant="contained" disabled={busy || actionBusy || !importFile} onClick={() => void importZip()}>
+                  {actionBusy ? "Importing…" : "Import ZIP"}
+                </Button>
+              </DialogActions>
+            </Dialog>
             <Dialog open={deleteTarget !== null} onClose={() => !actionBusy && setDeleteTarget(null)}>
               <DialogTitle>Delete investigation?</DialogTitle>
               <DialogContent>

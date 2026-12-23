@@ -15,6 +15,8 @@ internal static class InvestigationEndpoints
     public static IEndpointRouteBuilder MapInvestigationEndpoints(
         this IEndpointRouteBuilder app)
     {
+        app.MapInvestigationZipEndpoints();
+
         app.MapGet("/api/investigations", (
             [FromQuery] string? recordingName,
             WorkspaceInvestigationStore workspaceStore) =>
