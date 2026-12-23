@@ -133,6 +133,7 @@ internal static class SessionEndpoints
                 [FromForm] int? timestampColumn,
                 [FromForm] string? timestampFormat,
                 [FromForm] string? calculatedChannels,
+                [FromForm] string? channelMappings,
                 CsvSessionImportService importService,
                 CancellationToken cancellationToken) =>
             {
@@ -157,8 +158,24 @@ internal static class SessionEndpoints
                             return Results.BadRequest(new { Error = "Invalid calculated channel definitions." });
                         }
                     }
+                    IReadOnlyList<CsvChannelMapping>? mapped = null;
+                    if (!string.IsNullOrWhiteSpace(channelMappings))
+                    {
+                        if (channelMappings.Length > 131072)
+                            return Results.BadRequest(new { Error = "CSV channel mappings are too large." });
+                        try
+                        {
+                            mapped = JsonSerializer.Deserialize<CsvChannelMapping[]>(channelMappings,
+                                new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                                ?? throw new JsonException();
+                        }
+                        catch (JsonException)
+                        {
+                            return Results.BadRequest(new { Error = "Invalid CSV channel mappings." });
+                        }
+                    }
                     var response = await importService.ImportAsync(
-                        file, mapping, cancellationToken, definitions);
+                        file, mapping, cancellationToken, definitions, mapped);
 
                     return Results.Created(
                         $"/api/sessions/{response.SessionId}",
@@ -475,7 +492,7 @@ internal static class SessionEndpoints
                     imported = importer.Import(
                         archivePath,
                         entry.ReadTimestampMapping(),
-                        recordingId: entry.RecordingId).WithCalculatedChannels(entry.CalculatedChannels);
+                        recordingId: entry.RecordingId, channelMappings: entry.ChannelMappings).WithCalculatedChannels(entry.CalculatedChannels);
                 }
                 catch (Exception exception) when (
                     exception is ArgumentException or FormatException or InvalidDataException)

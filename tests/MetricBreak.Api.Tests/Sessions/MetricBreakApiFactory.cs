@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MetricBreak.Api.Investigations;
+using MetricBreak.Api.CsvMappings;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
@@ -61,6 +62,8 @@ public class MetricBreakApiFactory
 
             // Replace the production workspace store
             // with a test-specific instance.
+            services.RemoveAll<CsvMappingStore>();
+            services.AddSingleton(new CsvMappingStore(Path.Combine(Path.GetDirectoryName(_catalogPath)!, "csv-mappings.json")));
             services.RemoveAll<ProjectLocationSettings>();
             services.AddSingleton(new ProjectLocationSettings(
                 Path.Combine(Path.GetDirectoryName(_catalogPath)!, "project-location.json"),

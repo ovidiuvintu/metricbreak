@@ -2,7 +2,12 @@ namespace MetricBreak.Api.Investigations;
 
 public static class InvestigationSchema
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
+    public const int UnmappedVersion = 3;
+
+    public static bool IsSupported(ExportedInvestigation investigation) =>
+        investigation.SchemaVersion == CurrentVersion ||
+        (investigation.SchemaVersion == UnmappedVersion && investigation.Recording?.ChannelMappings is not { Count: > 0 });
 }
 
 public sealed record InvestigationMetadataSnapshot(

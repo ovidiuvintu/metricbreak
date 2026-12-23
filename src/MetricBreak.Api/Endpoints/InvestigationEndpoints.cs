@@ -417,7 +417,8 @@ internal static class InvestigationEndpoints
                             file,
                             TimestampMappingSnapshots.ToMapping(investigation.Recording.TimestampMapping),
                             cancellationToken,
-                            investigation.Recording.RecordingId);
+                            investigation.Recording.RecordingId,
+                            investigation.Recording.ChannelMappings);
 
                     if (!manager.TryImportInvestigation(
                             imported,

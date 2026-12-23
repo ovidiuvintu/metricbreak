@@ -1,3 +1,4 @@
+import type { CsvChannelMapping } from "./channelMappings";
 import type { CalculatedChannel } from "./calculatedChannels";
 
 export type ChannelValueType = "Numeric" | "Boolean" | "Categorical";
@@ -8,6 +9,7 @@ export interface ChannelMetadata {
   unit: string | null;
   valueType?: ChannelValueType;
   calculation?: CalculatedChannel | null;
+  sourceMapping?: CsvChannelMapping | null;
 }
 
 export interface ChannelExtent {

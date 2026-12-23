@@ -1,4 +1,5 @@
 using MetricBreak.Api.Investigations;
+using MetricBreak.Api.CsvMappings;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Triage;
@@ -12,7 +13,8 @@ internal sealed class WorkspaceReset(
     RecordingSampleWindowService samples,
     ReplaySessionManager sessions,
     TriageScanManifestStore triage,
-    ProjectLocationSettings projectLocation)
+    ProjectLocationSettings projectLocation,
+    CsvMappingStore csvMappings)
 {
     internal const string Route = "/api/workspace/reset";
     internal const string Confirmation = "DELETE";
@@ -27,6 +29,7 @@ internal sealed class WorkspaceReset(
         Delete("Saved investigations", investigations.DeleteAll);
         Delete("Imported recordings", recordings.DeleteAll);
         Delete("Saved Triage scans", triage.DeleteAll);
+        Delete("CSV mappings", csvMappings.DeleteAll);
         return failures;
 
         void Delete(string label, Action action)

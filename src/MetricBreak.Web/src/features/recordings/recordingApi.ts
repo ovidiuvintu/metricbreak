@@ -1,4 +1,6 @@
 
+import type { CsvChannelMapping } from "./channelMappings";
+import type { CsvMappingProfile } from "./csvMappingApi";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
 import type { CreateSessionResponse } from "./recordingTypes";
 import type { SessionState } from "./sessionTypes";
@@ -7,16 +9,19 @@ import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeResponse } from "./sampleTypes";
 
 export interface TimestampPreview {
-  columns: { index: number; name: string }[];
+  columns: { index: number; name: string; unit?: string | null }[];
   suggestedColumnIndex: number;
   suggestedColumnName: string;
   suggestedFormat: string;
   ambiguous: boolean;
   appliedColumnIndex: number;
   appliedFormat: string;
-  timestampOrigin: "Unix" | "Elapsed";
+  timestampOrigin: "Unix" | "Elapsed" | null;
   preview: { sampleIndex: number; raw: string; normalized: string }[];
   note: string | null;
+  savedMapping?: CsvMappingProfile | null;
+  savedMappingRejected?: boolean;
+  mappingWarning?: string | null;
 }
 
 export function isCsvFile(file: File): boolean {
@@ -39,6 +44,7 @@ async function postCsv(
   file: File,
   mapping?: { columnIndex: number; format: string },
   calculations?: CalculatedChannel[],
+  channelMappings?: CsvChannelMapping[],
 ): Promise<Response> {
   const formData = new FormData();
   formData.append("file", file);
@@ -48,6 +54,7 @@ async function postCsv(
   }
 
   if (calculations?.length) formData.append("calculatedChannels", JSON.stringify(calculations));
+  if (channelMappings?.length) formData.append("channelMappings", JSON.stringify(channelMappings));
   try {
     return await fetch(path, { method: "POST", body: formData, headers: { "X-MetricBreak-Browser-Session": "1" } });
   } catch {
@@ -85,8 +92,9 @@ export const recordingApi = {
     file: File,
     mapping?: { columnIndex: number; format: string },
     calculations?: CalculatedChannel[],
+    channelMappings?: CsvChannelMapping[],
   ): Promise<CreateSessionResponse> {
-    const response = await postCsv("/api/sessions", file, mapping, calculations);
+    const response = await postCsv("/api/sessions", file, mapping, calculations, channelMappings);
 
     if (!response.ok) {
       throw new ApiError(

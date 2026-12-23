@@ -1,3 +1,5 @@
+using MetricBreak.Api.CsvMappings;
+
 namespace MetricBreak.Api.Sessions;
 
 public sealed record TimestampPreviewResponse(
@@ -8,13 +10,17 @@ public sealed record TimestampPreviewResponse(
     bool Ambiguous,
     int AppliedColumnIndex,
     string AppliedFormat,
-    string TimestampOrigin,
+    string? TimestampOrigin,
     IReadOnlyList<TimestampPreviewRowResponse> Preview,
-    string? Note);
+    string? Note,
+    CsvMappingProfile? SavedMapping = null,
+    bool SavedMappingRejected = false,
+    string? MappingWarning = null);
 
 public sealed record TimestampColumnResponse(
     int Index,
-    string Name);
+    string Name,
+    string? Unit = null);
 
 public sealed record TimestampPreviewRowResponse(
     long SampleIndex,

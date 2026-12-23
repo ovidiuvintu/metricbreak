@@ -58,7 +58,7 @@ public sealed class WorkspaceInvestigationStore
         error = null;
         ArgumentNullException.ThrowIfNull(investigation);
 
-        if (investigation.SchemaVersion != InvestigationSchema.CurrentVersion)
+        if (!InvestigationSchema.IsSupported(investigation))
         {
             error = new ProjectStoreError(
                 "UnsupportedInvestigationSchema",
@@ -168,7 +168,7 @@ public sealed class WorkspaceInvestigationStore
                     return false;
                 }
 
-                if (loaded.SchemaVersion != InvestigationSchema.CurrentVersion)
+                if (!InvestigationSchema.IsSupported(loaded))
                 {
                     error = new ProjectStoreError(
                         "UnsupportedInvestigationSchema",
