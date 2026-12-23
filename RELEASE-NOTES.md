@@ -1,103 +1,98 @@
-# MetricBreak v0.1.0-beta.10
+# MetricBreak v0.1.0-beta.11
 
-**Frac Treatment Investigation Release**
+**Shareable Investigations**
 
 MetricBreak is an offline-first debugger for recorded time-series telemetry.
 
-## What's new in beta.10
+## What's new in beta.11
 
-- **Advanced Frac Treatment:** One 90-minute, 1 Hz synthetic Stage 18
-  treatment with 5,400 samples, 19 recorded channels, four calculated channels,
-  three liquid additives and one dry additive.
-- Optional matched Stage 17 reference CSV for manual import and elapsed-time
-  recording comparison.
-- **Complete operational chronology:** Pre-job preparation, line test, acid,
-  breakdown, pad, proppant ramps, diverter, flush, pumps off, illustrative ISIP,
-  5-/10-/15-minute shut-in readings and handover in both recordings.
-- **Four preconfigured native breakpoints:** Friction reducer underdelivery,
-  pump trip, pressure sensor freeze and potential screenout. The treatment
-  exercise opens at sample zero; a completed example has four evidence bookmarks.
-- **Simpler sample portfolio:** Pump Trip and Stage Forensics are unchanged;
-  the original eight-hour recording and preset remain available for manual
-  import. Existing projects are not replaced.
-- Updated walkthrough, separate answer key, deterministic recording generator,
-  regression tests and browser validation scenarios.
+- **Portable investigations:** Export a saved investigation and its original,
+  unmodified CSV recording together in an ordinary ZIP file.
+- **Offline import:** Import a received ZIP into an open project or without a
+  project. Reopen the imported copy to continue the investigation without
+  needing access to the sender's computer, workspace, or recording path.
+- **Preserved investigation context:** Retain saved breakpoints, bookmarks,
+  notes, calculated channels, timeline events and stages, chart configuration,
+  and replay position.
+- **Independent copies:** Every successful import creates new investigation and
+  recording identities. Existing investigations and original recordings are
+  not overwritten.
+- **Archive validation:** Check the supported investigation schema, archive entry
+  names and sizes, original CSV SHA-256, sample count, and replay restore
+  compatibility before saving.
+- Added import/export controls in the Investigations explorer, automated
+  round-trip and invalid-archive test cases, and updated workflow documentation.
 
-## Reliability improvements retained from earlier betas
+### How to share
 
-- Removed the breakpoint-hit loading bar that caused periodic playback flicker.
-- Improved investigation tree indentation and long source filename wrapping.
-- Saved-investigation charts resolve regenerated channel identifiers by exact
-  name, unit and value type, and remain isolated from other recordings.
-- Project-free investigations request their full recording sample range.
-- Core replay semantics and recording limits are unchanged.
+1. Save the investigation.
+2. Open **Investigations** and choose **Export ZIP** for the active saved
+   investigation or **Export selected ZIP** from a saved preview.
+3. Download and share the ZIP with an authorized recipient.
+4. In the receiving MetricBreak workspace, choose **Import investigation ZIP**,
+   select the destination project or **No project**, and open the imported copy.
+5. Switch to **Recordings** to continue replaying the evidence.
 
-## Included sample projects
+The archive contains exactly `investigation.json` and `recording.csv`.
+Only the last saved revision is included. Unsaved edits, other recordings,
+revision history and unbookmarked anomaly suggestions are not bundled.
+The ZIP contains the full source recording and saved notes; it is neither
+encrypted nor redacted.
 
-- **Pump Trip (beginner):** A three-minute synthetic recording for a quick introduction
-  to replay, conditional breakpoints, and bookmarked evidence.
-- **Stage Forensics (intermediate):** Four deterministic, matched three-hour recordings
-  covering a clean reference treatment, process disturbances, sensor integrity,
-  and recording gaps and duplicate timestamps. Five saved investigations,
-  including a completed Stage 14 example, demonstrate stateful and composite
-  breakpoints, hidden-channel rules, calculated channels, investigation reports,
-  and multi-recording triage. Start from **Dashboard → Explore Stage Forensics**.
-  The scenarios are generated locally without additional downloads.
-- **Advanced Frac Treatment:** A single compact 90-minute treatment with four
-  planted abnormalities, four breakpoints and a completed investigation.
+## Existing capabilities
 
-
-## Core capabilities
-
-- Import CSV recordings with typed channels and replay recorded telemetry
-  forward or backward.
-- Set threshold, composite, hold-duration, rate-of-change, flatline, and
-  missing-data breakpoints, including on channels not currently plotted.
-- Inspect pinned breakpoint hits, step around events, and reveal related channels
-  explicitly without changing breakpoint definitions or automatically changing
-  chart visibility.
-- Discover statistical anomalies, inspect grouped episodes, and promote supported
-  anomaly suggestions to breakpoints.
-- Create calculated engineering channels and load reusable import presets.
+- Replay CSV telemetry forward or backward; define conditional, composite,
+  threshold, hold-duration, rate-of-change, flatline and missing-data breakpoints,
+  including on channels not currently plotted.
+- Inspect current sample values, discover statistical anomalies and promote
+  supported findings into breakpoints.
+- Create calculated engineering channels and reusable import presets.
 - Inspect recording discontinuities without inventing missing observations.
-- Bookmark recorded evidence, save or reopen investigations, and review
+- Save, reopen and annotate investigations, compare recordings, and review
   multiple recordings using deterministic triage rules.
-- Export printable HTML engineering investigation reports, Excel bookmark
-  context, and JSON investigation documents.
-- Explore synthetic hydraulic fracturing and chromatography demonstrations or
-  import your own recorded telemetry.
-- Operate locally without uploading operational data to the cloud; run the
-  self-contained Windows package or use Docker.
+- Export standalone HTML engineering reports, Excel bookmark context and JSON
+  investigation documents. ZIP sharing complements these evidence exports.
+- Explore the three built-in sample projects: **Pump Trip**, **Stage Forensics**
+  and **Advanced Frac Treatment**, a compact 90-minute treatment with four
+  planted abnormalities and a completed example.
+- Run locally using the self-contained Windows package or Docker, without
+  uploading operational data to the cloud.
 
 ## Beta limitations
 
 - Intended for post-event engineering evaluation, not production monitoring
   or automated equipment control.
-- Validation against real-world industrial recordings is ongoing.
+- Normal recording limits remain 32,400 samples and 100 channels, including
+  calculated channels. ZIP uploads and expanded CSV contents are each limited
+  to 512 MiB; the JSON investigation document is limited to 16 MiB.
+- Older chart layouts containing only channel IDs must be reopened and saved
+  in the current app before sharing.
+- An import storage failure after validation may leave an unreferenced local
+  catalog recording; existing investigations are not overwritten.
 - Statistical anomaly suggestions require engineering interpretation and
   do not establish root cause.
-- Synthetic datasets, calculated models and thresholds are illustrative, not
-  validated equipment models or operational limits.
-- Clean-Windows offline first-launch validation remains outstanding.
-- See the README's **Beta limits and release validation** section for known
-  limits and pending verification.
+- Synthetic datasets, formulas and thresholds are illustrative rather than
+  validated equipment models or operating limits.
+- Real-world recording validation and clean-Windows offline first-launch
+  validation remain ongoing.
 - Back up important recordings and investigations before upgrading.
+  See **Beta limits and release validation** in the README.
 
 ## Installation
 
-1. Download `MetricBreak-0.1.0-beta.10-win-x64.zip` from GitHub Releases.
+1. Download `MetricBreak-0.1.0-beta.11-win-x64.zip` from GitHub Releases.
 2. Extract the entire archive into a local directory.
 3. Run `Launch.cmd`.
-4. Choose **Try the sample**, **Explore Stage Forensics**, **Explore Advanced Frac Treatment**, or import your own CSV.
+4. Open an example, import a CSV, or import an investigation ZIP.
 
 No .NET SDK, Node.js, Docker, or cloud account is required at runtime.
-Verify the actual product version and build identifier in **Settings → About**.
+Verify the product version and build identifier in **Settings → About**.
 
 ## Evaluation feedback
 
 We welcome feedback on usability, CSV compatibility, performance, and the
-investigation workflow. Please include the version and build identifier, steps
-to reproduce any issues, and sanitized or synthetic evidence where possible.
+investigation sharing workflow. Please include the version and build identifier,
+steps to reproduce, and sanitized or synthetic evidence where possible.
 Do not share confidential operational data in public reports.
 
 The release packaging command appends the exact build identifier and runtime

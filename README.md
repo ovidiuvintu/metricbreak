@@ -6,9 +6,9 @@
 
 MetricBreak helps engineers investigate multichannel recordings using the same core ideas as a software debugger: move to a sample, inspect related values, define a condition, find its occurrences, step backward or forward, and preserve the evidence. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.10 — Frac Treatment Investigation Release.** Three built-in projects support progressive learning, including a compact 90-minute advanced treatment. MetricBreak remains an offline-first beta for engineering evaluation. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Version: 0.1.0-beta.11 — Shareable Investigations.** Export saved investigations and their original recordings as ordinary ZIP files, then import independent editable copies on another machine. Three built-in projects support progressive learning, including a compact 90-minute advanced treatment. MetricBreak remains an offline-first beta for engineering evaluation. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.10)** — no .NET SDK, Node.js, or Docker installation required.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.11)** — no .NET SDK, Node.js, or Docker installation required.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
@@ -68,7 +68,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.10 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.10) and download `MetricBreak-0.1.0-beta.10-win-x64.zip`.
+1. Open the [beta.11 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.11) and download `MetricBreak-0.1.0-beta.11-win-x64.zip`.
 2. Extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
 4. Choose **Dashboard → Try the sample** (beginner), **Explore Stage Forensics** (intermediate), **Explore Advanced Frac Treatment** (advanced), or open your own CSV.
@@ -299,7 +299,7 @@ A project is optional. An investigation saves the context needed to resume your 
 
 **Share an investigation:** save your work, then open **Investigations** and choose **Export ZIP** for the active saved investigation (or **Export selected ZIP** on a saved preview). The ZIP contains `investigation.json` and the complete, unmodified `recording.csv`. It includes the last saved revision only; it does not include unsaved edits, other project recordings, revision history, or unbookmarked anomaly suggestions.
 
-To receive a ZIP from another engineer, choose **Import investigation ZIP**, select the file and destination (an open project or **No project**), then open the imported copy in the investigation tree. No access to the sender’s project or recording path is required. Each import creates new investigation and recording identities; existing investigations are not overwritten. The importer validates the document schema, bounded archive contents, sample count, original CSV SHA-256 and restore compatibility. Both upload and expanded CSV are limited to 512 MiB and the JSON document to 16 MiB; ordinary recording sample/channel limits still apply. Older saved chart layouts that lack channel names must be reopened and saved in the current app before sharing. ZIP files contain the full recording and saved notes, not encrypted or redacted data. Share only as authorized.
+To receive a ZIP from another engineer, choose **Import investigation ZIP**, select the file and destination (an open project or **No project**), then open the imported copy in the investigation tree. No access to the sender’s project or recording path is required. Each import creates new investigation and recording identities; existing investigations are not overwritten. The importer validates the document schema, bounded archive contents, sample count, original CSV SHA-256 and restore compatibility. Both upload and expanded CSV are limited to 512 MiB and the JSON document to 16 MiB; ordinary recording sample/channel limits still apply. Older saved chart layouts that lack channel names must be reopened and saved in the current app before sharing. ZIP files contain the full recording and saved notes, not encrypted or redacted data. Share only as authorized. If a storage write fails after validation, an unreferenced recording may remain in the local catalog; existing investigations are not overwritten.
 
 JSON, HTML and Excel remain evidence exports that do not bundle the original CSV. Keep workspace backups in addition to any exports.
 
@@ -386,7 +386,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
-- Beta.7 is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
+- This beta is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup
 
@@ -444,14 +444,14 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.10`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.11`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
 - [ ] Verify the .NET, frontend and browser suite is green on the exact release revision; repeat browser regression runs.
 - [ ] Verify anomaly rankings, discontinuity semantics and benchmark results on representative recordings.
 - [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior. During playback of a long recording with enabled breakpoints, verify that the hit-status refresh no longer inserts a progress bar or causes the chart to pulse.
-- [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open all three built-in sample projects in the packaged beta and verify the advanced sample opens at sequence zero, navigates to sample 1,560, and includes the completed investigation with twelve evidence bookmarks.
+- [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open all three built-in sample projects in the packaged beta and verify the advanced sample opens at sequence zero, navigates to sample 1,150, and includes the completed investigation with four evidence bookmarks. Export a saved investigation ZIP, import it into another project, reopen it, and verify that its recording, cursor, chart layout, rules and bookmarks are restored without changing the original.
 - [ ] Build the release ZIP, verify its SHA-256 checksum, and open the extracted package on a clean Windows machine with networking disabled and without SDK/Node dependencies.
 - [ ] Verify Docker build, healthy services, persistent storage after restart, and port-conflict recovery.
 - [ ] Have an external engineer complete the first investigation using the tutorial without developer assistance.
