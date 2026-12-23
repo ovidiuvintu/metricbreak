@@ -6,9 +6,9 @@
 
 MetricBreak brings the power of software debugging to recorded engineering data. Replay time-series telemetry, find abnormal conditions, inspect related signals, compare recordings, and share reproducible investigations — without writing code. It is designed for post-event investigation rather than live monitoring, dashboards, or automated control.
 
-> **Version: 0.1.0-beta.11 — Shareable Investigations.** Export saved investigations and their original recordings as ordinary ZIP files, then import independent editable copies on another machine. Three built-in projects support progressive learning, including a compact 90-minute advanced treatment. MetricBreak remains an offline-first beta for engineering evaluation. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Version: 0.1.0-beta.12 — Reusable CSV Mappings and Header Auto-Mapping.** Save and reuse confirmed timestamp, canonical-channel and unit mappings for recurring CSV layouts. Review deterministic header-alias suggestions from the bundled frac template or your own local JSON template. Share saved investigations with their original recordings and confirmed mappings in ordinary ZIP files. Three built-in projects support progressive learning. MetricBreak remains an offline-first beta for engineering evaluation. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
-**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.11)** — no .NET SDK, Node.js, or Docker installation required.
+**[Download the Windows beta](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.12)** — no .NET SDK, Node.js, or Docker installation required.
 
 MetricBreak is industry-agnostic and offline-first. Hydraulic fracturing and chromatography are demonstration domains; the same debugger concepts apply to industrial equipment, laboratory tests, vehicle telemetry, robotics, and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service, or AI assistant.
 
@@ -68,7 +68,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.11 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.11) and download `MetricBreak-0.1.0-beta.11-win-x64.zip`.
+1. Open the [beta.12 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.12) and download `MetricBreak-0.1.0-beta.12-win-x64.zip`.
 2. Extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
 4. Choose **Dashboard → Try the sample** (beginner), **Explore Stage Forensics** (intermediate), **Explore Advanced Frac Treatment** (advanced), or open your own CSV.
@@ -387,6 +387,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
+- CSV alias templates are suggestions, not certified vendor import formats. Confirm channel meaning and units; mappings do not infer undeclared units. Batch triage does not yet apply saved import mappings. Mapped investigations use schema v4; existing unmapped schema-v3 documents remain supported. Do not downgrade a workspace containing mapped recordings to an older version.
 - This beta is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup
@@ -445,7 +446,7 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.11`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.12`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
@@ -453,6 +454,7 @@ The startup test uses isolated temporary data and loopback ports. It exercises r
 - [ ] Verify anomaly rankings, discontinuity semantics and benchmark results on representative recordings.
 - [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior. During playback of a long recording with enabled breakpoints, verify that the hit-status refresh no longer inserts a progress bar or causes the chart to pulse.
 - [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open all three built-in sample projects in the packaged beta and verify the advanced sample opens at sequence zero, navigates to sample 1,150, and includes the completed investigation with four evidence bookmarks. Export a saved investigation ZIP, import it into another project, reopen it, and verify that its recording, cursor, chart layout, rules and bookmarks are restored without changing the original.
+- [ ] Import a CSV with recognized aliases and declared units; review and apply suggestions, save a mapping, then reopen a second file with the same header signature. Verify converted values, unchanged original CSV bytes, and restoration of the same mapping in an exported and reimported investigation ZIP. Verify an ambiguous header and a missing unit are not silently resolved.
 - [ ] Build the release ZIP, verify its SHA-256 checksum, and open the extracted package on a clean Windows machine with networking disabled and without SDK/Node dependencies.
 - [ ] Verify Docker build, healthy services, persistent storage after restart, and port-conflict recovery.
 - [ ] Have an external engineer complete the first investigation using the tutorial without developer assistance.
