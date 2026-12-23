@@ -20,9 +20,9 @@ const saved = {
 };
 const created = { sessionId: "session", recordingId: "recording", recordingName: "test", sampleCount: 2, status: "Ready" };
 
-function showWizard(confirmTimestamp: boolean) {
+function showWizard(confirmTimestamp: boolean, initialFile = file) {
   const props = {
-    initialFile: file, confirmTimestamp, sessionReady: true, channels: [], selectedChannelIds: [],
+    initialFile, confirmTimestamp, sessionReady: true, channels: [], selectedChannelIds: [],
     onSelectionChange: vi.fn(), breakpoints: [], compositeBreakpoints: [], breakpointBusy: false,
     breakpointError: null, onAddBreakpoint: vi.fn(), onAddComposite: vi.fn(),
     onSetBreakpointEnabled: vi.fn(), onDeleteBreakpoint: vi.fn(), onImported: vi.fn().mockResolvedValue(true),
@@ -104,6 +104,52 @@ describe("Reusable CSV mapping in the import wizard", () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ channelMappings, columns: saved.columns })));
     expect(imported.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
   }, 15_000);
+
+  it("offers built-in alias suggestions without applying or saving them until confirmed", async () => {
+    const aliasFile = new File(["time,TR_PRESS\n,[kPa]\n0,689.4757293168\n1,700\n"], "alias.csv", { type: "text/csv" });
+    const aliasPreview = { ...preview, columns: [
+      preview.columns[0], { index: 1, name: "TR_PRESS", unit: "kPa" },
+    ] };
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(aliasPreview);
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const save = vi.spyOn(csvMappingApi, "save").mockResolvedValue(saved);
+    const user = userEvent.setup();
+    showWizard(true, aliasFile);
+    await user.click(await screen.findByRole("button", { name: /Map channel names and units.*1 suggested/ }));
+    expect(screen.getByText("TR_PRESS [kPa] → Treating_Pressure [psi]")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Canonical name for TR_PRESS" })).not.toBeInTheDocument();
+    expect(imported).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Apply suggested mappings (1)" }));
+    expect(screen.getByRole("textbox", { name: "Canonical name for TR_PRESS" })).toHaveValue("Treating_Pressure");
+    expect(screen.getByRole("textbox", { name: "Target unit for TR_PRESS" })).toHaveValue("psi");
+    await user.click(screen.getByRole("checkbox", { name: "Save CSV mapping for matching files" }));
+    expect(save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    const channelMappings = [{ sourceName: "TR_PRESS", sourceUnit: "kPa", name: "Treating_Pressure", unit: "psi", assumedSourceUnit: null }];
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(aliasFile, { columnIndex: 0, format: "RelativeElapsedSeconds" }, [], channelMappings));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      columns: aliasPreview.columns.map(({ name, unit }) => ({ name, unit })), channelMappings,
+    })));
+    expect(imported.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
+  }, 20_000);
+
+  it("accepts a local custom template without modifying a mapping until applied", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const user = userEvent.setup();
+    showWizard(true);
+    await user.click(await screen.findByRole("button", { name: /Map channel names and units/ }));
+    const json = JSON.stringify({ version: 1, name: "Field logger", rules: [
+      { canonicalName: "Logger pressure", targetUnit: "kPa", aliases: ["Pressure"] },
+    ] });
+    const template = new File([json], "field.json", { type: "application/json" });
+    Object.defineProperty(template, "text", { value: async () => json });
+    await user.upload(screen.getByLabelText("Choose channel alias template"), template);
+    expect(await screen.findByText("Pressure [psi] → Logger pressure [kPa]")).toBeVisible();
+    expect(imported).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(file, { columnIndex: 0, format: "RelativeElapsedSeconds" }, []));
+  }, 20_000);
 
   it("does not save a mapping when import fails", async () => {
     vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);

@@ -40,12 +40,54 @@ Every final channel name must be unique (case-insensitive), and a timestamp colu
 - Original headers and units are retained in immutable mapping metadata alongside recordings. Saved investigations and portable ZIP files include the exact confirmed mapping snapshot, independent of the profile library. The HTML report includes source-to-canonical mapping provenance. Existing schema-v3 unmapped investigations are supported and continue to export as v3; mapped investigations use schema v4 so older applications cannot silently reopen them as v3. Do not downgrade a workspace containing mapped recordings to an older application.
 - A saved profile is a convenience, not proof of a recording's clock, physical units or channel meaning. Always review the settings.
 
+## Suggest mappings using header aliases
+
+In the explicit import wizard, expand **Map channel names and units**. The bundled **Frac — common header aliases** template identifies candidate mappings from the parsed header and declared unit row. Review the proposed source → canonical name and unit changes, then choose **Apply suggested mappings**. You can edit or remove every suggestion before import. Check **Save CSV mapping for matching files** if you want to reuse the confirmed result.
+
+The bundled alias set contains illustrative treatment telemetry names, such as `TR_PRESS` and `P_TREAT` → `Treating_Pressure` (target psi), and `SLRY_RATE` → `Slurry_Rate` (target bbl/min). It is **not certified for any particular service-company export**. Real vendor compatibility requires verified, authorized example files.
+
+- The matcher uses exact whole-header aliases after case folding and normalization of spaces, underscores and hyphens. It does not use fuzzy matching, arbitrary regular expressions, filenames, values, or AI.
+- A template proposes compatible conversions only for declared units. For missing or unrecognized units it can propose a name change while retaining the unit unchanged, and displays a review notice. Incompatible known units are skipped. No assumed source unit is populated by templates, even when a header contains a unit-like suffix. Use unit-neutral canonical names.
+- A timestamp column is never offered as a telemetry mapping. Conflicting target names, competing source aliases and collisions with existing names are reported rather than resolved arbitrarily. Previously entered and saved mappings are not overwritten.
+- Suggestions are not applied until explicitly selected; the backend still validates the complete mapping and numeric conversions before import. Normal quick-open without timestamp review is unchanged; use **Recordings → Import CSV** to configure new templates.
+- Confirmed mappings persist in the API library and recording/investigation snapshots exactly as manual mappings do. The template itself is not evidence and does not need to accompany a shared investigation.
+
+### Load a custom alias template
+
+Choose **Load alias template** in the mapping panel to read a small local JSON file. It replaces the active suggestion template for that wizard, not existing confirmed/draft mappings. Use **Use built-in template** to return to the bundled template. Keep the JSON file for reuse with other header signatures; save the confirmed profile for automatic reuse on identical signatures.
+
+Example:
+
+```json
+{
+  "version": 1,
+  "name": "Example treatment logger",
+  "rules": [
+    {
+      "canonicalName": "Treating_Pressure",
+      "targetUnit": "psi",
+      "aliases": ["TR_PRESS", "P_TREAT", "TREATING_PRESSURE"]
+    },
+    {
+      "canonicalName": "Slurry_Rate",
+      "targetUnit": "bbl/min",
+      "aliases": ["SLRY_RATE", "Q_SLURRY"]
+    },
+    {
+      "canonicalName": "Proppant_Concentration",
+      "targetUnit": null,
+      "aliases": ["PROP_CONC"]
+    }
+  ]
+}
+```
+
+The canonical name is also an implicit alias. Use `targetUnit: null` to preserve the declared unit. The versioned file supports up to 100 rules, 50 literal aliases per rule, and 64 KB total. Duplicate canonical names and aliases shared across different rules are rejected, including after normalization. A failed load leaves the current template in place. It never executes code. The built-in template is maintained at `src/MetricBreak.Web/src/features/recordings/mappingTemplates/frac-common.json` and bundled into the application for offline use.
+
 ## Subsequent deliveries
 
-This is explicit reusable mapping, **not** a completed vendor-header auto-mapper.
-
-1. Add deterministic, editable JSON alias sets, seeded with illustrative frac headers and verified with authorized real vendor exports before describing a template as vendor-compatible. No AI or fuzzy matching.
-2. Add mapping-file import/export and reusable mappings in batch triage; expand delimiter/locale, time-zone and metadata support based on actual files.
+1. Validate additional aliases and separate vendor templates against authorized real exports, rather than asserting support for unverified formats.
+2. Add reusable mappings in batch triage and profile-file import/export; expand delimiter/locale, time-zone and metadata support based on actual files.
 3. Keep investigation profiles separate: calculated channels, breakpoints, presentation settings and analysis rules are not tied to vendor file syntax.
 
 No product version or release notes are changed by this development increment.
