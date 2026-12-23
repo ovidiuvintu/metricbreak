@@ -32,7 +32,9 @@ public sealed class CanonicalChannelMappingTests
         Assert.Equal("Treating pressure", pressure.Name);
         Assert.Equal("kPa", pressure.Unit);
         Assert.Equal(689.4757293168, mapped.Samples[0].Values[pressure.Id]!.Value, 8);
-        Assert.Null(mapped.Samples[1].Values[pressure.Id]);
+        Assert.Null(mapped.Samples[1].GetValue(pressure.Id));
+        Assert.True(mapped.Samples[1].TypedValues.TryGetValue(pressure.Id, out var missingPressure));
+        Assert.Null(missingPressure);
         Assert.Equal(0d, mapped.Samples[0].Values[mapped.Channels[1].Id]!.Value, 8);
         Assert.Equal(100d, mapped.Samples[1].Values[mapped.Channels[1].Id]!.Value, 8);
         Assert.Equal(ChannelValueType.Categorical, mapped.Channels[2].ValueType);
