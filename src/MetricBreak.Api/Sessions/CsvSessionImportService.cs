@@ -35,7 +35,8 @@ public sealed class CsvSessionImportService
         IFormFile file,
         TimestampMapping? mapping,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<CalculatedChannel>? calculatedChannels = null)
+        IReadOnlyList<CalculatedChannel>? calculatedChannels = null,
+        IReadOnlyList<CsvChannelMapping>? channelMappings = null)
     {
         return await UseTemporaryFileAsync(
             file,
@@ -44,7 +45,7 @@ public sealed class CsvSessionImportService
                 var imported = _importer.Import(
                     path,
                     mapping,
-                    cancellationToken: cancellationToken).WithCalculatedChannels(calculatedChannels, cancellationToken);
+                    cancellationToken: cancellationToken, channelMappings: channelMappings).WithCalculatedChannels(calculatedChannels, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 _catalog.RegisterImportedRecording(imported, path);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -133,7 +134,8 @@ public sealed class CsvSessionImportService
         IFormFile file,
         TimestampMapping? mapping,
         CancellationToken cancellationToken = default,
-        Guid? recordingId = null)
+        Guid? recordingId = null,
+        IReadOnlyList<CsvChannelMapping>? channelMappings = null)
     {
         return UseTemporaryFileAsync(
             file,
@@ -141,7 +143,7 @@ public sealed class CsvSessionImportService
                 path,
                 mapping,
                 recordingId: recordingId,
-                cancellationToken: cancellationToken)),
+                cancellationToken: cancellationToken, channelMappings: channelMappings)),
             cancellationToken);
     }
 

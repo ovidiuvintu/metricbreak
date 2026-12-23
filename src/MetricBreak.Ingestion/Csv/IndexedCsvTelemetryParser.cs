@@ -25,7 +25,8 @@ public sealed class IndexedCsvTelemetryParser
     public IndexedCsvTelemetryResult Parse(
         TextReader reader,
         TimestampMapping? mapping,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<CsvChannelMapping>? channelMappings = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
@@ -57,8 +58,12 @@ public sealed class IndexedCsvTelemetryParser
                 "CSV must contain a timestamp column and at least one telemetry channel.");
         }
 
+        CsvChannelMappings.Validate(table.Headers, table.Units, applied.ColumnIndex, channelMappings);
+        var mappingsBySource = (channelMappings ?? []).ToDictionary(item => item.SourceName, StringComparer.Ordinal);
+        var mappings = channelIndexes.Select(index => mappingsBySource.GetValueOrDefault(table.Headers[index])).ToArray();
+        var conversions = mappings.Select(item => item is null ? (Scale: 1d, Offset: 0d) : CsvChannelMappings.ConversionFor(item)).ToArray();
         var names = channelIndexes
-            .Select(index => table.Headers[index])
+            .Select((index, i) => mappings[i]?.Name ?? table.Headers[index])
             .ToArray();
 
         var issues = new List<string>(table.Issues);
@@ -128,6 +133,8 @@ public sealed class IndexedCsvTelemetryParser
                 types[column] = ChannelValueType.Categorical;
 
             var numericChannel = types[column] == ChannelValueType.Numeric;
+            if (!numericChannel && mappings[column] is { } mapped && CsvChannelMappings.ChangesUnit(mapped))
+                throw new ArgumentException($"Unit mapping requires a numeric channel: '{mapped.SourceName}'.");
             var example = stamped
                 .Select(row => row.Values[column])
                 .FirstOrDefault(value => _missing.IsReportedMissing(value, numericChannel));
@@ -144,7 +151,7 @@ public sealed class IndexedCsvTelemetryParser
             new ChannelDefinition(
                 Guid.NewGuid(),
                 name,
-                UnitFor(table, channelIndexes[i]),
+                mappings[i] is { } mapped ? mapped.Unit : UnitFor(table, channelIndexes[i]),
                 types[i])).ToArray();
         var channelIndex = new ChannelIndex(channels.Select(channel => channel.Id));
         var samples = new List<TelemetrySample>(stamped.Count);
@@ -167,7 +174,7 @@ public sealed class IndexedCsvTelemetryParser
                 values[column] = types[column] switch
                 {
                     ChannelValueType.Numeric => new ChannelValue.Numeric(
-                        double.Parse(raw, NumberStyles.Float, CultureInfo.InvariantCulture)),
+                        ConvertNumeric(raw, conversions[column], names[column])),
                     ChannelValueType.Boolean => new ChannelValue.Boolean(
                         bool.Parse(raw)),
                     ChannelValueType.Categorical => new ChannelValue.Categorical(raw),
@@ -193,7 +200,18 @@ public sealed class IndexedCsvTelemetryParser
             applied.Origin,
             timeline,
             applied,
-            issues);
+            issues,
+            channelMappings);
+    }
+
+    private static double ConvertNumeric(string raw, (double Scale, double Offset) conversion, string name)
+    {
+        var value = double.Parse(raw, NumberStyles.Float, CultureInfo.InvariantCulture);
+        if (conversion == (1d, 0d)) return value;
+        var converted = value * conversion.Scale + conversion.Offset;
+        if (!double.IsFinite(converted))
+            throw new FormatException($"Unit conversion produced a non-finite value for '{name}'.");
+        return converted;
     }
 
     private static string? UnitFor(CsvTable table, int headerIndex)

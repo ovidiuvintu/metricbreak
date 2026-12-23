@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using MetricBreak.Api.CsvMappings;
+using MetricBreak.Ingestion.Csv;
+using System.IO.Compression;
 
 namespace MetricBreak.Api.Tests.Sessions;
 
@@ -135,6 +137,76 @@ public sealed class CsvMappingEndpointTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task CanonicalMapping_IsSavedAndRestoredFromZipWithoutProfile()
+    {
+        using var sender = new MetricBreakApiFactory();
+        using var client = sender.CreateClient();
+        CsvChannelMapping[] mappings = [new("TR_PRESS", "psi", "Treating pressure", "kPa")];
+        using var saved = await client.PutAsJsonAsync("/api/csv-mappings", Mapping with { ChannelMappings = mappings });
+        saved.EnsureSuccessStatusCode();
+        var profile = await saved.Content.ReadFromJsonAsync<CsvMappingProfile>();
+        Assert.NotNull(profile);
+        using var preview = await Preview(client, Csv);
+        Assert.Equal("Treating pressure", preview.RootElement.GetProperty("savedMapping").GetProperty("channelMappings")[0].GetProperty("name").GetString());
+
+        using var form = Upload(Csv, "RelativeElapsedSeconds");
+        form.Add(new StringContent(JsonSerializer.Serialize(mappings, new JsonSerializerOptions(JsonSerializerDefaults.Web))), "channelMappings");
+        using var created = await client.PostAsync("/api/sessions", form);
+        created.EnsureSuccessStatusCode();
+        using var session = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var sessionId = session.RootElement.GetProperty("sessionId").GetGuid();
+        using var channels = JsonDocument.Parse(await client.GetStringAsync($"/api/sessions/{sessionId}/channels"));
+        var channel = channels.RootElement.EnumerateArray().Single(c => c.GetProperty("name").GetString() == "Treating pressure");
+        Assert.Equal("kPa", channel.GetProperty("unit").GetString());
+        Assert.Equal("TR_PRESS", channel.GetProperty("sourceMapping").GetProperty("sourceName").GetString());
+        using var breakpoint = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/breakpoints",
+            new { channelId = channel.GetProperty("channelId").GetGuid(), @operator = "GreaterThan", threshold = 693 });
+        breakpoint.EnsureSuccessStatusCode();
+        using var exported = await client.PostAsJsonAsync($"/api/sessions/{sessionId}/export", new { name = "Mapped pressure" });
+        exported.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await exported.Content.ReadAsStringAsync());
+        var id = document.RootElement.GetProperty("investigationId").GetGuid();
+        using var detail = JsonDocument.Parse(await client.GetStringAsync($"/api/investigations/{id}"));
+        Assert.Equal(4, detail.RootElement.GetProperty("schemaVersion").GetInt32());
+        using var removed = await client.DeleteAsync($"/api/csv-mappings/{profile.Id}");
+        removed.EnsureSuccessStatusCode();
+        using var download = await client.GetAsync($"/api/investigations/{id}/investigation.zip");
+        download.EnsureSuccessStatusCode();
+        var archive = await download.Content.ReadAsByteArrayAsync();
+        using (var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read))
+        using (var reader = new StreamReader(zip.GetEntry("recording.csv")!.Open()))
+            Assert.Equal(Csv, await reader.ReadToEndAsync());
+
+        using var recipient = new MetricBreakApiFactory();
+        using var destination = recipient.CreateClient();
+        using var zipForm = new MultipartFormDataContent();
+        var part = new ByteArrayContent(archive);
+        part.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        zipForm.Add(part, "file", "investigation.zip");
+        using var restored = await destination.PostAsync("/api/investigations/import-zip", zipForm);
+        restored.EnsureSuccessStatusCode();
+        using var restoredDoc = JsonDocument.Parse(await restored.Content.ReadAsStringAsync());
+        var restoredId = restoredDoc.RootElement.GetProperty("investigationId").GetGuid();
+        using var opened = await destination.PostAsync($"/api/investigations/{restoredId}/open", null);
+        opened.EnsureSuccessStatusCode();
+        using var openedDoc = JsonDocument.Parse(await opened.Content.ReadAsStringAsync());
+        var openedSession = openedDoc.RootElement.GetProperty("sessionId").GetGuid();
+        using var reopenedChannels = JsonDocument.Parse(await destination.GetStringAsync($"/api/sessions/{openedSession}/channels"));
+        Assert.Contains(reopenedChannels.RootElement.EnumerateArray(), c =>
+            c.GetProperty("name").GetString() == "Treating pressure" && c.GetProperty("unit").GetString() == "kPa");
+        using var continued = await destination.PostAsync($"/api/sessions/{openedSession}/continue", null);
+        continued.EnsureSuccessStatusCode();
+        using var hit = JsonDocument.Parse(await continued.Content.ReadAsStringAsync());
+        Assert.True(hit.RootElement.GetProperty("hitBreakpoint").GetBoolean());
+        var stop = hit.RootElement.GetProperty("stop");
+        Assert.Equal(1, stop.GetProperty("sequence").GetInt64());
+        Assert.Equal(696.370486609968, stop.GetProperty("hits")[0].GetProperty("observedValue").GetDouble(), 8);
+        using var report = await destination.GetAsync($"/api/investigations/{restoredId}/report.html");
+        report.EnsureSuccessStatusCode();
+        Assert.Contains("TR_PRESS", await report.Content.ReadAsStringAsync());
     }
 
     private static async Task<JsonDocument> Preview(HttpClient client, string csv, string? format = null)

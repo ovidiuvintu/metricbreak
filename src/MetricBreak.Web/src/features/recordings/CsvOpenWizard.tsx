@@ -28,6 +28,8 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { CalculatedChannelEditor } from "./CalculatedChannelEditor";
 import { describeCalculation, type CalculatedChannel } from "./calculatedChannels";
+import { ChannelMappingEditor } from "./ChannelMappingEditor";
+import { effectiveChannelMappings, mappedChannelNames, mappingValidationError, type CsvChannelMapping } from "./channelMappings";
 import { csvMappingApi, type SaveCsvMappingRequest } from "./csvMappingApi";
 import { ChannelSelectionPanel } from "./ChannelSelectionPanel";
 import { BreakpointPanel } from "./BreakpointPanel";
@@ -100,6 +102,7 @@ export function CsvOpenWizard({
   const [columnIndex, setColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
   const [saveMapping, setSaveMapping] = useState(false);
+  const [channelMappings, setChannelMappings] = useState<CsvChannelMapping[]>([]);
   const [mappingName, setMappingName] = useState("");
   const [error, setError] = useState("");
   const [calculations, setCalculations] = useState<CalculatedChannel[]>([]);
@@ -135,6 +138,7 @@ export function CsvOpenWizard({
       setColumnIndex("");
       setFormat("");
       setSaveMapping(false);
+      setChannelMappings([]);
       setMappingName("");
       setError("");
       setWarnings([]);
@@ -156,6 +160,7 @@ export function CsvOpenWizard({
     definitions: CalculatedChannel[] = [],
     selectedPreset: ForensicsPreset | null = null,
     mappingToSave?: SaveCsvMappingRequest,
+    mapped: CsvChannelMapping[] = [],
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
     importingRef.current = true;
@@ -163,7 +168,9 @@ export function CsvOpenWizard({
     setError("");
     setWarnings([]);
     try {
-      const session = await recordingApi.importCsv(selected, mapping, definitions);
+      const session = await (mapped.length
+        ? recordingApi.importCsv(selected, mapping, definitions, mapped)
+        : recordingApi.importCsv(selected, mapping, definitions));
       if (!stillCurrent(request)) {
         void releaseReplaySession(session.sessionId);
         return;
@@ -233,6 +240,8 @@ export function CsvOpenWizard({
       setColumnIndex(nextPreview.appliedColumnIndex);
       setFormat(nextPreview.appliedFormat);
       setSaveMapping(false);
+      setChannelMappings(!nextPreview.savedMappingRejected && nextPreview.savedMapping?.timestampColumnIndex === nextPreview.appliedColumnIndex
+        ? nextPreview.savedMapping.channelMappings ?? [] : []);
       setMappingName(nextPreview.savedMapping?.name ?? selected.name.replace(/\.csv$/i, "").slice(0, 100));
 
       const detected = !nextPreview.ambiguous
@@ -286,6 +295,7 @@ export function CsvOpenWizard({
   }, [open, initialFile, launchId, confirmTimestamp]);
 
   const busy = phase === "reading" || phase === "importing" || finishing || presetLoading;
+  const mappingError = mappingValidationError(preview?.columns ?? [], columnIndex, channelMappings);
   const imported = phase === "setup" || created !== null;
   const breakpointCount = breakpoints.length + compositeBreakpoints.length;
 
@@ -322,6 +332,7 @@ export function CsvOpenWizard({
     setError("");
     setPreview(null);
     setSaveMapping(false);
+    setChannelMappings([]);
     setMappingName("");
     setCalculations([]);
     setPreset(null);
@@ -468,6 +479,7 @@ export function CsvOpenWizard({
                 onChange={(event) => {
                   const next = Number(event.target.value);
                   setColumnIndex(next);
+                  setChannelMappings([]);
                   setCalculations([]);
                   setPreset(null);
                   setPresetError("");
@@ -502,6 +514,18 @@ export function CsvOpenWizard({
               </Select>
             </FormControl>
 
+            <ChannelMappingEditor key={`mapping-${file?.name}-${columnIndex}`}
+              columns={preview.columns.filter(column => column.index !== columnIndex)}
+              mappings={channelMappings}
+              error={mappingError} disabled={busy}
+              onChange={next => {
+                setChannelMappings(next);
+                setCalculations([]);
+                setPreset(null);
+                setPresetError("");
+                setError("");
+              }} />
+
             <Stack spacing={0.5}>
               <FormControlLabel
                 control={<Checkbox checked={saveMapping} onChange={event => setSaveMapping(event.target.checked)} />}
@@ -511,7 +535,7 @@ export function CsvOpenWizard({
                 <TextField size="small" label="Mapping name" value={mappingName}
                   onChange={event => setMappingName(event.target.value)}
                   slotProps={{ htmlInput: { maxLength: 100 } }}
-                  helperText="Reuses the timestamp settings when column names, order and units match." />
+                  helperText="Reuses the timestamp and channel mappings when column names, order and units match." />
               )}
             </Stack>
 
@@ -532,7 +556,7 @@ export function CsvOpenWizard({
                       try {
                         if (selected.size > 32768) throw new Error("Preset exceeds the 32 KB limit.");
                         const loaded = parseForensicsPreset(await selected.text(),
-                          preview.columns.filter(column => column.index !== columnIndex).map(column => column.name));
+                          mappedChannelNames(preview.columns, columnIndex, channelMappings));
                         if (!stillCurrent(request)) return;
                         setPreset(loaded);
                         setCalculations(loaded.calculatedChannels);
@@ -577,7 +601,7 @@ export function CsvOpenWizard({
               </Stack>
             ) : <CalculatedChannelEditor
               key={`${file?.name}-${columnIndex}`}
-              columns={preview.columns.filter(column => column.index !== columnIndex).map(column => column.name)}
+              columns={mappedChannelNames(preview.columns, columnIndex, channelMappings)}
               definitions={calculations}
               onChange={(next) => { setCalculations(next); setError(""); }}
             />}
@@ -736,16 +760,18 @@ export function CsvOpenWizard({
         {phase === "timestamp" && (
           <Button
             variant="contained"
-            disabled={busy || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || (saveMapping && !mappingName.trim())}
+            disabled={busy || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
             onClick={() => {
               if (!file || !preview || columnIndex === "" || !format) return;
+              const mapped = effectiveChannelMappings(channelMappings);
               const mappingToSave = saveMapping ? {
                 name: mappingName.trim(),
                 columns: preview.columns.map(column => ({ name: column.name, unit: column.unit ?? null })),
                 timestampColumnIndex: columnIndex,
                 timestampFormat: format,
+                ...(mapped.length ? { channelMappings: mapped } : {}),
               } : undefined;
-              void commitImport(file, { columnIndex, format }, requestRef.current, calculations, preset, mappingToSave);
+              void commitImport(file, { columnIndex, format }, requestRef.current, calculations, preset, mappingToSave, mapped);
             }}
           >
             Continue

@@ -67,7 +67,8 @@ public sealed class InvestigationOpenService
                 mapping,
                 recordingId: importRecordingId != Guid.Empty
                     ? importRecordingId
-                    : null);
+                    : null,
+                channelMappings: investigation.Recording.ChannelMappings);
         }
         catch (Exception exception) when (
             exception is ArgumentException or FormatException or InvalidDataException)

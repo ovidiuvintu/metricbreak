@@ -43,7 +43,7 @@ export function CsvMappingSettings() {
   }
 
   return (
-    <SettingsCard title="CSV mappings" description="Reuse timestamp settings for CSVs with matching headers and units.">
+    <SettingsCard title="CSV mappings" description="Reuse timestamp and channel settings for CSVs with matching headers and units.">
       <Button variant="outlined" onClick={() => void load()}>Manage CSV mappings</Button>
       <Dialog open={open} onClose={() => { if (!busy) { setOpen(false); setPending(null); } }} fullWidth maxWidth="sm">
         <DialogTitle>Saved CSV mappings</DialogTitle>
@@ -57,7 +57,7 @@ export function CsvMappingSettings() {
                 <Stack sx={{ minWidth: 0 }}>
                   <Typography sx={{ overflowWrap: "anywhere" }}>{profile.name}</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                    {profile.columns[profile.timestampColumnIndex]?.name} · {profile.timestampFormat} · {profile.columns.length} columns
+                    {profile.columns[profile.timestampColumnIndex]?.name} · {profile.timestampFormat} · {profile.columns.length} columns · {profile.channelMappings?.length ?? 0} mapped
                   </Typography>
                 </Stack>
                 <Button color="error" variant="outlined" disabled={busy || pending !== null}

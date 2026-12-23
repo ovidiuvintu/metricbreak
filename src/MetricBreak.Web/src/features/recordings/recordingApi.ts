@@ -1,4 +1,5 @@
 
+import type { CsvChannelMapping } from "./channelMappings";
 import type { CsvMappingProfile } from "./csvMappingApi";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
 import type { CreateSessionResponse } from "./recordingTypes";
@@ -43,6 +44,7 @@ async function postCsv(
   file: File,
   mapping?: { columnIndex: number; format: string },
   calculations?: CalculatedChannel[],
+  channelMappings?: CsvChannelMapping[],
 ): Promise<Response> {
   const formData = new FormData();
   formData.append("file", file);
@@ -52,6 +54,7 @@ async function postCsv(
   }
 
   if (calculations?.length) formData.append("calculatedChannels", JSON.stringify(calculations));
+  if (channelMappings?.length) formData.append("channelMappings", JSON.stringify(channelMappings));
   try {
     return await fetch(path, { method: "POST", body: formData, headers: { "X-MetricBreak-Browser-Session": "1" } });
   } catch {
@@ -89,8 +92,9 @@ export const recordingApi = {
     file: File,
     mapping?: { columnIndex: number; format: string },
     calculations?: CalculatedChannel[],
+    channelMappings?: CsvChannelMapping[],
   ): Promise<CreateSessionResponse> {
-    const response = await postCsv("/api/sessions", file, mapping, calculations);
+    const response = await postCsv("/api/sessions", file, mapping, calculations, channelMappings);
 
     if (!response.ok) {
       throw new ApiError(

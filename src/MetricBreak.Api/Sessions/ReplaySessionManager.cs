@@ -244,7 +244,8 @@ public sealed class ReplaySessionManager
                 DateTimeOffset.UtcNow);
 
             investigation = new ExportedInvestigation(
-                SchemaVersion: InvestigationSchema.CurrentVersion,
+                SchemaVersion: entry.Imported.ChannelMappings.Count == 0
+                    ? InvestigationSchema.UnmappedVersion : InvestigationSchema.CurrentVersion,
                 InvestigationId: investigationId,
                 ExportedAtUtc: DateTimeOffset.UtcNow,
                 Recording: new RecordingExportSnapshot(
@@ -257,7 +258,9 @@ public sealed class ReplaySessionManager
                     TimestampMapping: TimestampMappingSnapshots.From(
                         entry.Imported.TimestampMapping),
                     CalculatedChannels: entry.Imported.CalculatedChannels.Count == 0
-                        ? null : entry.Imported.CalculatedChannels),
+                        ? null : entry.Imported.CalculatedChannels,
+                    ChannelMappings: entry.Imported.ChannelMappings.Count == 0
+                        ? null : entry.Imported.ChannelMappings),
                 Session: new SessionExportSnapshot(
                     SequenceNumber: snapshot.Position.SequenceNumber,
                     ExecutionState:
@@ -305,6 +308,12 @@ public sealed class ReplaySessionManager
             investigation.Session.SequenceNumber >= imported.Reader.SampleCount)
         {
             error = "Exported sequence number is outside the uploaded recording.";
+            return false;
+        }
+
+        if (!imported.ChannelMappings.SequenceEqual(investigation.Recording.ChannelMappings ?? []))
+        {
+            error = "The recording channel mappings do not match the saved investigation.";
             return false;
         }
 
@@ -1466,7 +1475,8 @@ public sealed class ReplaySessionManager
                     Unit: channel.Unit)
                 {
                     ValueType = channel.ValueType.ToString(),
-                    Calculation = entry.Imported.CalculatedChannels.FirstOrDefault(c => c.Name == channel.Name)
+                    Calculation = entry.Imported.CalculatedChannels.FirstOrDefault(c => c.Name == channel.Name),
+                    SourceMapping = entry.Imported.ChannelMappings.FirstOrDefault(c => c.Name == channel.Name)
                 })
                 .ToArray();
 

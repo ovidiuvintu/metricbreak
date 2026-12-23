@@ -67,6 +67,44 @@ describe("Reusable CSV mapping in the import wizard", () => {
     expect(imported.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
   }, 15_000);
 
+  it("reuses a confirmed canonical name and unit mapping", async () => {
+    const channelMappings = [{ sourceName: "Pressure", sourceUnit: "psi", name: "Treating pressure", unit: "kPa", assumedSourceUnit: null }];
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...preview, savedMapping: { ...saved, channelMappings } });
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const user = userEvent.setup();
+    showWizard(false);
+    expect(await screen.findByRole("textbox", { name: "Canonical name for Pressure" })).toHaveValue("Treating pressure");
+    expect(screen.getByRole("textbox", { name: "Target unit for Pressure" })).toHaveValue("kPa");
+    expect(imported).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(file, { columnIndex: 0, format: "RelativeElapsedSeconds" }, [], channelMappings));
+  }, 15_000);
+
+  it("edits a canonical mapping and saves it with the source signature only after import", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const save = vi.spyOn(csvMappingApi, "save").mockResolvedValue(saved);
+    const user = userEvent.setup();
+    showWizard(true);
+    await user.click(await screen.findByRole("button", { name: /Map channel names and units/ }));
+    await user.click(screen.getByRole("combobox", { name: "Source channel" }));
+    await user.click(await screen.findByRole("option", { name: "Pressure" }));
+    await user.click(screen.getByRole("button", { name: "Add mapping" }));
+    const name = screen.getByRole("textbox", { name: "Canonical name for Pressure" });
+    await user.clear(name);
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await user.type(name, "Treating pressure");
+    const unit = screen.getByRole("textbox", { name: "Target unit for Pressure" });
+    await user.clear(unit);
+    await user.type(unit, "kPa");
+    await user.click(screen.getByRole("checkbox", { name: "Save CSV mapping for matching files" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    const channelMappings = [{ sourceName: "Pressure", sourceUnit: "psi", name: "Treating pressure", unit: "kPa", assumedSourceUnit: null }];
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(file, { columnIndex: 0, format: "RelativeElapsedSeconds" }, [], channelMappings));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ channelMappings, columns: saved.columns })));
+    expect(imported.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
+  }, 15_000);
+
   it("does not save a mapping when import fails", async () => {
     vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);
     vi.spyOn(recordingApi, "importCsv").mockRejectedValue(new Error("Invalid sample"));

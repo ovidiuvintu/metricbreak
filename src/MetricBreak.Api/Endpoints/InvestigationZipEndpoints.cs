@@ -165,7 +165,8 @@ internal static class InvestigationZipEndpoints
             var mapping = TimestampMappingSnapshots.ToMapping(source.Recording.TimestampMapping);
             if (source.Recording.TimestampMapping is not null && mapping is null)
                 return BadRequest("The saved timestamp mapping is invalid.");
-            var parsed = importer.Import(csvPath, mapping, recordingId, cancellationToken);
+            var parsed = importer.Import(csvPath, mapping, recordingId, cancellationToken,
+                channelMappings: source.Recording.ChannelMappings);
             if (parsed.Reader.SampleCount != source.Recording.SampleCount)
                 return BadRequest("The parsed sample count does not match the saved investigation.");
 
@@ -175,7 +176,7 @@ internal static class InvestigationZipEndpoints
                 new Recording(recordingId, original.RecordingName,
                     new RecordingSource(original.SourceName, parsed.Recording.Source.ContentHash, parsed.Recording.Source.SizeInBytes),
                     DateTimeOffset.UtcNow),
-                parsed.Channels, parsed.Reader, parsed.TimestampOrigin, parsed.Timeline, parsed.TimestampMapping, parsed.ImportIssues);
+                parsed.Channels, parsed.Reader, parsed.TimestampOrigin, parsed.Timeline, parsed.TimestampMapping, parsed.ImportIssues, parsed.ChannelMappings);
             var now = DateTimeOffset.UtcNow;
             var copy = InvestigationDocumentNormalizer.Normalize(source) with
             {
@@ -255,7 +256,7 @@ internal static class InvestigationZipEndpoints
 
     private static void ValidateDocument(ExportedInvestigation document)
     {
-        if (document.SchemaVersion != InvestigationSchema.CurrentVersion)
+        if (!InvestigationSchema.IsSupported(document))
             throw new InvalidDataException("This investigation uses an unsupported schema version.");
         if (document.Recording is not { } recording || document.Session is null ||
             document.Breakpoints is null || document.InvestigationId == Guid.Empty ||
@@ -269,7 +270,8 @@ internal static class InvestigationZipEndpoints
                 rule.Operator is null || rule.ChannelName is null ||
                 (rule.Conditions?.Any(clause => clause is null || clause.Operator is null || clause.ChannelName is null) ?? false)) ||
             document.Breakpoints.Select(rule => rule.BreakpointId).Distinct().Count() != document.Breakpoints.Count ||
-            (recording.CalculatedChannels?.Any(channel => channel is null) ?? false))
+            (recording.CalculatedChannels?.Any(channel => channel is null) ?? false) ||
+            (recording.ChannelMappings?.Any(channel => channel is null) ?? false))
             throw new InvalidDataException("The saved investigation document is incomplete or invalid.");
 
         if (document.Session.BreakpointHit is { } hit &&

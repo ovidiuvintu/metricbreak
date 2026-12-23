@@ -46,20 +46,27 @@ public sealed class InvestigationExportData(
         recordingId = recording.RecordingId;
         sampleCount = recording.SampleCount;
 
+        bool MatchesInterpretation(RecordingCatalogStore.RecordingCatalogEntry entry) =>
+            (entry.ChannelMappings ?? []).SequenceEqual(recording.ChannelMappings ?? []) &&
+            (entry.CalculatedChannels ?? []).SequenceEqual(recording.CalculatedChannels ?? []) &&
+            (recording.TimestampMapping is null ||
+                (entry.TimestampColumnIndex == recording.TimestampMapping.ColumnIndex &&
+                 entry.TimestampFormat == recording.TimestampMapping.Format));
+
         if (recordingId != Guid.Empty &&
             catalog.TryGet(recordingId, out var byId) &&
             byId is not null &&
             string.Equals(byId.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase) &&
             byId.SourceSizeInBytes == recording.SourceSizeInBytes &&
-            (byId.CalculatedChannels ?? []).SequenceEqual(recording.CalculatedChannels ?? []))
+            MatchesInterpretation(byId))
         {
             if (byId.SampleCount > 0)
                 sampleCount = byId.SampleCount;
         }
-        else if (recording.CalculatedChannels is not { Count: > 0 } && catalog.TryFindBySource(
+        else if (catalog.TryFindBySource(
                      recording.SourceContentHash,
                      recording.SourceSizeInBytes,
-                     out var bySource) &&
+                     out var bySource, MatchesInterpretation) &&
                  bySource is not null)
         {
             recordingId = bySource.RecordingId;

@@ -9,15 +9,17 @@ namespace MetricBreak.Api.CsvMappings;
 public sealed record CsvMappingColumn(string Name, string? Unit);
 
 public sealed record SaveCsvMappingRequest(
-    string Name, CsvMappingColumn[] Columns, int TimestampColumnIndex, string TimestampFormat);
+    string Name, CsvMappingColumn[] Columns, int TimestampColumnIndex, string TimestampFormat,
+    IReadOnlyList<CsvChannelMapping>? ChannelMappings = null);
 
 public sealed record CsvMappingProfile(
-    Guid Id, string Name, CsvMappingColumn[] Columns, int TimestampColumnIndex, string TimestampFormat)
+    Guid Id, string Name, CsvMappingColumn[] Columns, int TimestampColumnIndex, string TimestampFormat,
+    IReadOnlyList<CsvChannelMapping>? ChannelMappings = null)
 {
     internal TimestampMapping Mapping => TimestampMappingReader.Read(TimestampColumnIndex, TimestampFormat)!;
 }
 
-/// <summary>Local, recording-independent timestamp mappings. One profile per exact ordered header/unit signature.</summary>
+/// <summary>Local, recording-independent timestamp and channel mappings. One profile per exact ordered header/unit signature.</summary>
 public sealed class CsvMappingStore
 {
     private const int MaxProfiles = 100;
@@ -55,7 +57,8 @@ public sealed class CsvMappingStore
                 throw new ArgumentException($"At most {MaxProfiles} CSV mappings can be saved. Remove an unused mapping first.");
 
             var profile = new CsvMappingProfile(existing?.Id ?? Guid.NewGuid(), request.Name.Trim(),
-                request.Columns.ToArray(), request.TimestampColumnIndex, format);
+                request.Columns.ToArray(), request.TimestampColumnIndex, format,
+                request.ChannelMappings is { Count: > 0 } ? request.ChannelMappings.ToArray() : null);
             if (existing is not null) profiles.Remove(existing);
             profiles.Add(profile);
             Write(profiles);
@@ -91,6 +94,8 @@ public sealed class CsvMappingStore
             throw new ArgumentException("The mapping must contain unique, valid CSV column names and units.");
         if (request.TimestampColumnIndex < 0 || request.TimestampColumnIndex >= request.Columns.Length)
             throw new ArgumentException("The timestamp column is outside the mapping header.");
+        CsvChannelMappings.Validate(request.Columns.Select(c => c.Name).ToArray(),
+            request.Columns.Select(c => c.Unit).ToArray(), request.TimestampColumnIndex, request.ChannelMappings);
         return (TimestampMappingReader.Read(request.TimestampColumnIndex, request.TimestampFormat)
             ?? throw new ArgumentException("A timestamp format is required.")).Format.ToString();
     }
@@ -112,7 +117,7 @@ public sealed class CsvMappingStore
         {
             if (profile is null || profile.Id == Guid.Empty || !ids.Add(profile.Id))
                 throw new InvalidDataException("The CSV mapping library contains an invalid identifier.");
-            Validate(new(profile.Name, profile.Columns, profile.TimestampColumnIndex, profile.TimestampFormat));
+            Validate(new(profile.Name, profile.Columns, profile.TimestampColumnIndex, profile.TimestampFormat, profile.ChannelMappings));
             if (validated.Any(p => p.Columns.SequenceEqual(profile.Columns)))
                 throw new InvalidDataException("The CSV mapping library contains duplicate header signatures.");
             validated.Add(profile);

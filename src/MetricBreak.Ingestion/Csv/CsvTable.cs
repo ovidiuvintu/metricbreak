@@ -255,17 +255,19 @@ internal sealed class CsvTable
         if (fields.Count != units.Length)
             return false;
 
+        var parsed = new string?[fields.Count];
         var found = false;
         for (var index = 0; index < fields.Count; index++)
         {
             if (!TryReadUnit(fields[index], out var unit))
                 return false;
 
-            units[index] = unit;
+            parsed[index] = unit;
             if (unit is not null)
                 found = true;
         }
 
+        if (found) Array.Copy(parsed, units, parsed.Length);
         return found;
     }
 

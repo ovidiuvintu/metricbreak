@@ -1,0 +1,98 @@
+import { useState } from "react";
+import {
+  Accordion, AccordionDetails, AccordionSummary, Alert, Button, FormControl,
+  InputLabel, MenuItem, Select, Stack, TextField, Typography,
+} from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { effectiveChannelMappings, type CsvChannelMapping, type MappingColumn } from "./channelMappings";
+
+interface Props {
+  columns: MappingColumn[];
+  mappings: CsvChannelMapping[];
+  onChange: (mappings: CsvChannelMapping[]) => void;
+  error: string;
+  disabled?: boolean;
+}
+
+export function ChannelMappingEditor({ columns, mappings, onChange, error, disabled = false }: Props) {
+  const [expanded, setExpanded] = useState(mappings.length > 0);
+  const [sourceName, setSourceName] = useState("");
+  const available = columns.filter(column => !mappings.some(mapping => mapping.sourceName === column.name));
+  const selected = available.find(column => column.name === sourceName);
+  const count = effectiveChannelMappings(mappings).length;
+
+  function update(name: string, changes: Partial<CsvChannelMapping>) {
+    onChange(mappings.map(mapping => mapping.sourceName === name ? { ...mapping, ...changes } : mapping));
+  }
+
+  return (
+    <Accordion expanded={expanded} onChange={(_, value) => setExpanded(value)} disableGutters variant="outlined">
+      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+        <Typography>Map channel names and units (optional){count > 0 ? ` · ${count} mapped` : ""}</Typography>
+      </AccordionSummary>
+      <AccordionDetails>
+        <Stack spacing={1.5}>
+          <Typography variant="body2" color="text.secondary">
+            Choose a source column, give it a consistent name, and optionally convert its numeric values to a compatible unit.
+            Original CSV data is unchanged. Changing mappings clears configured calculations and presets.
+          </Typography>
+          {error && <Alert severity="warning">{error}</Alert>}
+          {mappings.map(mapping => (
+            <Stack key={mapping.sourceName} spacing={1} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                  {mapping.sourceName} {mapping.sourceUnit ? `[${mapping.sourceUnit}]` : "(no declared unit)"}
+                </Typography>
+                <Button size="small" disabled={disabled} aria-label={`Remove mapping for ${mapping.sourceName}`}
+                  onClick={() => onChange(mappings.filter(item => item.sourceName !== mapping.sourceName))}>Remove</Button>
+              </Stack>
+              <TextField size="small" fullWidth disabled={disabled} label={`Canonical name for ${mapping.sourceName}`}
+                value={mapping.name} slotProps={{ htmlInput: { maxLength: 256 } }}
+                onChange={event => update(mapping.sourceName, { name: event.target.value })} />
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                {!mapping.sourceUnit && (
+                  <TextField size="small" fullWidth disabled={disabled} label={`Actual source unit for ${mapping.sourceName}`}
+                    value={mapping.assumedSourceUnit ?? ""} slotProps={{ htmlInput: { maxLength: 128 } }}
+                    helperText="Only enter a unit if you know what the recorded values represent."
+                    onChange={event => {
+                      const unit = event.target.value || null;
+                      update(mapping.sourceName, {
+                        assumedSourceUnit: unit,
+                        unit: mapping.unit === (mapping.assumedSourceUnit ?? null) ? unit : mapping.unit,
+                      });
+                    }} />
+                )}
+                <TextField size="small" fullWidth disabled={disabled} label={`Target unit for ${mapping.sourceName}`}
+                  value={mapping.unit ?? ""} slotProps={{ htmlInput: { maxLength: 128 } }}
+                  onChange={event => update(mapping.sourceName, { unit: event.target.value || null })} />
+              </Stack>
+            </Stack>
+          ))}
+          <Stack direction="row" spacing={1}>
+            <FormControl size="small" fullWidth disabled={disabled || available.length === 0}>
+              <InputLabel id="csv-mapping-column-label">Source channel</InputLabel>
+              <Select labelId="csv-mapping-column-label" label="Source channel" value={selected?.name ?? ""}
+                onChange={event => setSourceName(event.target.value)}>
+                {available.map(column => <MenuItem key={column.index} value={column.name}>{column.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <Button variant="outlined" disabled={disabled || !selected} sx={{ flexShrink: 0 }}
+              onClick={() => {
+                if (!selected) return;
+                onChange([...mappings, {
+                  sourceName: selected.name, sourceUnit: selected.unit ?? null,
+                  name: selected.name, unit: selected.unit ?? null,
+                }]);
+                setSourceName("");
+              }}>Add mapping</Button>
+          </Stack>
+          <Typography variant="caption" color="text.secondary">
+            Supported conversions: Pa, kPa, MPa, bar, psi; bbl/min, L/min, m³/min;
+            bbl, L, m³; °C and °F. Unit symbols are case-sensitive. Unknown or ambiguous units
+            can be kept unchanged; MetricBreak will not guess their meaning.
+          </Typography>
+        </Stack>
+      </AccordionDetails>
+    </Accordion>
+  );
+}

@@ -23,7 +23,9 @@ public sealed record RecordingExportSnapshot(
     [property: JsonRequired] Guid RecordingId,
     TimestampMappingSnapshot? TimestampMapping = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<MetricBreak.Domain.Calculations.CalculatedChannel>? CalculatedChannels = null);
+    IReadOnlyList<MetricBreak.Domain.Calculations.CalculatedChannel>? CalculatedChannels = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<MetricBreak.Ingestion.Csv.CsvChannelMapping>? ChannelMappings = null);
 
 /// <summary>
 /// The timestamp column and format used when this recording was imported.

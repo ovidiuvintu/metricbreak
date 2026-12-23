@@ -283,6 +283,12 @@ export function ChannelSelectionPanel({
                   {channel.name}
                 </Typography>
 
+                {channel.sourceMapping && (
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}
+                    title={`CSV: ${channel.sourceMapping.sourceName} [${channel.sourceMapping.sourceUnit ?? channel.sourceMapping.assumedSourceUnit ?? "no unit"}]`}>
+                    CSV: {channel.sourceMapping.sourceName}
+                  </Typography>
+                )}
                 {channel.calculation && (
                   <Typography variant="caption" color="info.main" sx={{ display: "block" }} title={describeCalculation(channel.calculation)}>
                     Calculated

@@ -55,7 +55,8 @@ public sealed class RecordingCatalogStore
     public bool TryFindBySource(
         string contentHash,
         long sizeInBytes,
-        out RecordingCatalogEntry? entry)
+        out RecordingCatalogEntry? entry,
+        Func<RecordingCatalogEntry, bool>? predicate = null)
     {
         entry = null;
 
@@ -68,7 +69,7 @@ public sealed class RecordingCatalogStore
                 item.SourceContentHash,
                 contentHash,
                 StringComparison.OrdinalIgnoreCase) &&
-            item.SourceSizeInBytes == sizeInBytes);
+            item.SourceSizeInBytes == sizeInBytes && (predicate is null || predicate(item)));
 
         return entry is not null;
     }
@@ -108,7 +109,8 @@ public sealed class RecordingCatalogStore
             DateTimeOffset.UtcNow,
             timestampMapping?.ColumnIndex,
             timestampMapping?.Format.ToString(),
-            imported.CalculatedChannels.Count == 0 ? null : imported.CalculatedChannels));
+            imported.CalculatedChannels.Count == 0 ? null : imported.CalculatedChannels,
+            imported.ChannelMappings.Count == 0 ? null : imported.ChannelMappings));
 
         SaveCatalog(new RecordingCatalogDocument(_catalogSchemaVersion, entries));
     }
@@ -184,7 +186,8 @@ public sealed class RecordingCatalogStore
         DateTimeOffset ImportedAtUtc,
         int? TimestampColumnIndex = null,
         string? TimestampFormat = null,
-        IReadOnlyList<CalculatedChannel>? CalculatedChannels = null)
+        IReadOnlyList<CalculatedChannel>? CalculatedChannels = null,
+        IReadOnlyList<CsvChannelMapping>? ChannelMappings = null)
     {
         public TimestampMapping? ReadTimestampMapping()
         {

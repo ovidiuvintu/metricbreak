@@ -1,3 +1,4 @@
+import type { CsvChannelMapping } from "./channelMappings";
 import { apiRequest } from "../../shared/api/httpClient";
 
 export interface CsvMappingColumn {
@@ -10,6 +11,7 @@ export interface SaveCsvMappingRequest {
   columns: CsvMappingColumn[];
   timestampColumnIndex: number;
   timestampFormat: string;
+  channelMappings?: CsvChannelMapping[] | null;
 }
 
 export interface CsvMappingProfile extends SaveCsvMappingRequest {
