@@ -26,4 +26,6 @@ public sealed record InvestigationUiStateSnapshot(
     IReadOnlyList<string> RightAxisChannelIds,
     InvestigationChartViewportSnapshot? ChartViewport,
     IReadOnlyList<string>? SelectedChannelNames = null,
-    IReadOnlyList<string>? RightAxisChannelNames = null);
+    IReadOnlyList<string>? RightAxisChannelNames = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Presentation = null);

@@ -1,3 +1,5 @@
+import { readEngineeringDomain } from "../../presentation/domainPresentation";
+import type { EngineeringDomain } from "../../presentation/domainPresentation";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
 import type {
     CreateBookmarkRequest,
@@ -56,7 +58,7 @@ export const investigationApi = {
             `/api/sessions/${encodeURIComponent(sessionId)}/export${query}`,
             {
                 method: "POST",
-                body: JSON.stringify(request ?? {}),
+                body: JSON.stringify(request?.uiState ? { ...request, uiState: { ...request.uiState, presentation: request.uiState.presentation ?? readEngineeringDomain() } } : request ?? {}),
             },
         );
     },
@@ -100,6 +102,7 @@ export const investigationApi = {
             sampleCount: number;
         };
         uiState?: {
+            presentation?: EngineeringDomain | null;
             selectedChannelIds: string[];
             rightAxisChannelIds: string[];
             axisPins?: Partial<Record<string, "left" | "right">>;

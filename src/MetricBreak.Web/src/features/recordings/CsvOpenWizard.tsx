@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { releaseReplaySession } from "./sessionLifecycle";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -95,6 +96,7 @@ export function CsvOpenWizard({
   onClose,
   onFinish,
 }: CsvOpenWizardProps) {
+  const domainText = useDomainText();
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("pick");
   const [step, setStep] = useState(0);
@@ -203,7 +205,7 @@ export function CsvOpenWizard({
       const loaded = await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
       if (!loaded) {
-        setError("The file was imported, but the recording could not be opened.");
+        setError(domainText("The file was imported, but the recording could not be opened."));
         setPhase("failed");
         return;
       }
@@ -212,7 +214,7 @@ export function CsvOpenWizard({
         try {
           await csvMappingApi.save(mappingToSave);
         } catch (failure) {
-          importWarnings.push(`Recording opened, but the CSV mapping could not be saved: ${failure instanceof Error ? failure.message : "Unknown error"}`);
+          importWarnings.push(`${domainText("Recording opened, but the CSV mapping could not be saved: ")}${failure instanceof Error ? failure.message : "Unknown error"}`);
         }
       }
       if (!stillCurrent(request)) return;
@@ -222,7 +224,7 @@ export function CsvOpenWizard({
       setStep(0);
     } catch (err) {
       if (!stillCurrent(request)) return;
-      setError(err instanceof Error ? err.message : "Unable to import recording.");
+      setError(err instanceof Error ? err.message : domainText("Unable to import recording."));
       setPhase("timestamp");
     } finally {
       importingRef.current = false;
@@ -415,7 +417,7 @@ export function CsvOpenWizard({
           <Stack spacing={1.5} sx={{ alignItems: "center", justifyContent: "center", flex: 1 }}>
             <CircularProgress size={32} />
             <Typography variant="body2" color="text.secondary">
-              {phase === "importing" ? "Importing the recording…" : "Reading the CSV…"}
+              {phase === "importing" ? domainText("Importing the recording…") : "Reading the CSV…"}
             </Typography>
           </Stack>
         )}
@@ -716,9 +718,7 @@ export function CsvOpenWizard({
                       Debug
                     </Typography>
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">
-                    Open the recording paused. Step through samples and stop on breakpoints yourself.
-                  </Typography>
+                  <Typography variant="body2" color="text.secondary">{domainText("Open the recording paused. Step through samples and stop on breakpoints yourself.")}</Typography>
                 </Stack>
               </Button>
               <Button

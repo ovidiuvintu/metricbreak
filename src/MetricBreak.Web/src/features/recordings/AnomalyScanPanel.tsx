@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -155,6 +156,7 @@ function SuggestionCard({
   onBookmark?: (suggestion: AnomalySuggestion) => void;
   onCreateBreakpoint?: (draft: BreakpointDialogDraft) => void;
 }) {
+  const domainText = useDomainText();
   const navigate = () => onJumpToSample(
     suggestion.triggerSequence,
     suggestion.scope === "Channel" ? suggestion.channelId ?? undefined : undefined,
@@ -168,7 +170,7 @@ function SuggestionCard({
           <Stack spacing={0.75}>
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
               <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>
-                {suggestion.channelName ?? "Recording"} · {anomalyTypeLabel(suggestion.type)}
+                {suggestion.channelName ?? domainText("Recording")} · {anomalyTypeLabel(suggestion.type)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
                 Signal strength {(suggestion.severityScore * 100).toFixed(0)}%
@@ -228,6 +230,7 @@ function EpisodeCard({ episode, timestampOrigin, onJumpToSample, renderFinding }
   onJumpToSample: AnomalyScanPanelProps["onJumpToSample"];
   renderFinding: (finding: AnomalySuggestion) => React.ReactNode;
 }) {
+  const domainText = useDomainText();
   const [expanded, setExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(50);
   const range = { startSequence: episode.startSequence, endSequence: episode.endSequence };
@@ -249,7 +252,7 @@ function EpisodeCard({ episode, timestampOrigin, onJumpToSample, renderFinding }
               </Typography>
               <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>
                 Affected channels: {episode.channels.map(channel => channel.channelName).join(", ") || "None specified"}
-                {episode.containsRecordingLevelFinding && " · Recording-wide finding"}
+                {episode.containsRecordingLevelFinding && domainText(" · Recording-wide finding")}
               </Typography>
               <Typography variant="caption" color="primary">{expanded ? "Hide findings" : "Show findings"}</Typography>
             </Stack>
@@ -276,6 +279,7 @@ function ScanSummary({ result, grouped, filtered, onViewType, onClear }: {
   onViewType: (type: AnomalyType) => void;
   onClear: () => void;
 }) {
+  const domainText = useDomainText();
   const grouping = grouped ? result.episodeGrouping : undefined;
   const displayedSuggestions = grouping ? grouping.episodes.flatMap(episode => episode.findings) : result.suggestions;
   return (
@@ -290,7 +294,7 @@ function ScanSummary({ result, grouped, filtered, onViewType, onClear }: {
       )}
       {result.eligibleSuggestionCount === 0 && (
         <Alert severity="info" sx={{ py: 0 }}>
-          {filtered ? <>No findings match these filters. <Button size="small" onClick={onClear}>Clear filters</Button></> : "No unusual patterns found. This does not establish that the recording is healthy."}
+          {filtered ? <>No findings match these filters. <Button size="small" onClick={onClear}>Clear filters</Button></> : domainText("No unusual patterns found. This does not establish that the recording is healthy.")}
         </Alert>
       )}
       {grouping ? (
@@ -327,8 +331,7 @@ function ScanSummary({ result, grouped, filtered, onViewType, onClear }: {
         </Stack>
       )}
       {result.recordingLevelSuggestionCount > 0 && (
-        <Typography variant="caption" color="text.secondary">
-          Recording-wide findings: {displayedSuggestions.filter(finding => finding.scope === "Recording").length.toLocaleString()} shown of {result.recordingLevelSuggestionCount.toLocaleString()} found.
+        <Typography variant="caption" color="text.secondary">{domainText("Recording-wide findings: ")}{displayedSuggestions.filter(finding => finding.scope === "Recording").length.toLocaleString()} shown of {result.recordingLevelSuggestionCount.toLocaleString()} found.
         </Typography>
       )}
     </Stack>
@@ -340,6 +343,7 @@ export function AnomalyScanPanel(props: AnomalyScanPanelProps) {
 }
 
 function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onInitialScan, onJumpToSample, onBookmark, onCreateBreakpoint }: AnomalyScanPanelProps) {
+  const domainText = useDomainText();
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
   const [channelId, setChannelId] = useState("");
@@ -388,7 +392,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
       if (scan && !controller.signal.aborted && requestController.current === controller) setResult(scan);
     } catch (reason) {
       if (!controller.signal.aborted && requestController.current === controller) {
-        setError(reason instanceof Error ? reason.message : "Unable to scan this recording.");
+        setError(reason instanceof Error ? reason.message : domainText("Unable to scan this recording."));
       }
     } finally {
       if (requestController.current === controller) {
@@ -476,8 +480,8 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
         onChange={(_, selected) => changeFilters(anomalyType, selected?.channelId ?? "")}
         renderInput={(params) => <TextField {...params} label="Channel" placeholder="All channels" />}
       />
-      {channelId && <Typography variant="caption" color="text.secondary">Recording-wide findings are excluded when a channel is selected.</Typography>}
-      {loading && <Typography role="status" variant="caption">{anomalyType || channelId ? "Retrieving filtered findings…" : "Scanning recording…"}</Typography>}
+      {channelId && <Typography variant="caption" color="text.secondary">{domainText("Recording-wide findings are excluded when a channel is selected.")}</Typography>}
+      {loading && <Typography role="status" variant="caption">{anomalyType || channelId ? "Retrieving filtered findings…" : domainText("Scanning recording…")}</Typography>}
       {cancelled && <Alert severity="info">Scan cancelled.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       {result && (

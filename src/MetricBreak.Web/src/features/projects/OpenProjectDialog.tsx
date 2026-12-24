@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Stack, TextField, Typography } from "@mui/material";
 import { projectApi } from "./projectApi";
@@ -6,10 +7,12 @@ import type { ProjectSummary } from "./projectTypes";
 interface Props {
   open: boolean;
   onClose: () => void;
+  beforeChange?: () => Promise<boolean>;
   onOpened: (project: ProjectSummary) => void | Promise<void>;
 }
 
-export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
+export function OpenProjectDialog({ open, onClose, onOpened, beforeChange }: Props) {
+  const domainText = useDomainText();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [listError, setListError] = useState("");
   const [openError, setOpenError] = useState("");
@@ -31,7 +34,7 @@ export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
     }).catch((failure: unknown) => {
       if (active) {
         setProjects([]);
-        setListError(failure instanceof Error ? failure.message : "Unable to list projects.");
+        setListError(failure instanceof Error ? failure.message : domainText("Unable to list projects."));
       }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -41,11 +44,12 @@ export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
     setOpening(true);
     setOpenError("");
     try {
+      if (beforeChange && !await beforeChange()) return;
       const opened = await projectApi.openProject({ rootPath });
       await onOpened(opened);
       onClose();
     } catch (failure) {
-      setOpenError(failure instanceof Error ? failure.message : "Unable to open project.");
+      setOpenError(failure instanceof Error ? failure.message : domainText("Unable to open project."));
     } finally {
       setOpening(false);
     }
@@ -53,14 +57,14 @@ export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
 
   return (
     <Dialog open={open} onClose={() => !opening && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>Open Existing Project</DialogTitle>
+      <DialogTitle>{domainText("Open Existing Project")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {listError && <Alert severity="error">{listError}</Alert>}
           {openError && <Alert severity="error">{openError}</Alert>}
-          {loading && <Typography role="status">Loading projects…</Typography>}
+          {loading && <Typography role="status">{domainText("Loading projects…")}</Typography>}
           {!loading && !listError && projects.length === 0 && (
-            <Typography>No projects found in the default projects folder.</Typography>
+            <Typography>{domainText("No projects found in the default projects folder.")}</Typography>
           )}
           {!loading && projects.length > 0 && (
             <List>{projects.map((project) => <ListItemButton key={project.rootPath} disabled={opening} onClick={() => void openProject(project.rootPath)}>
@@ -76,8 +80,8 @@ export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
                 <TextField
                   autoFocus
                   fullWidth
-                  label="Project folder path"
-                  helperText="Enter the full path to the existing project folder on the machine running MetricBreak."
+                  label={domainText("Project folder path")}
+                  helperText={domainText("Enter the full path to the existing project folder on the machine running MetricBreak.")}
                   value={folder}
                   disabled={opening}
                   onChange={(event) => {
@@ -85,9 +89,7 @@ export function OpenProjectDialog({ open, onClose, onOpened }: Props) {
                     setOpenError("");
                   }}
                 />
-                <Button type="submit" variant="contained" disabled={opening || !folder.trim()}>
-                  Open project
-                </Button>
+                <Button type="submit" variant="contained" disabled={opening || !folder.trim()}>{domainText("Open project")}</Button>
               </Stack>
             </Box>
           ) : (

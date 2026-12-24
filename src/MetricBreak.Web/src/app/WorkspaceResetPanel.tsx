@@ -1,3 +1,4 @@
+import { useDomainText } from "../presentation/DomainPresentationProvider";
 import { useState } from "react";
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent,
@@ -10,6 +11,7 @@ import { SettingsCard } from "./SettingsCard";
 const confirmationWord = "DELETE";
 
 export function WorkspaceResetPanel() {
+  const domainText = useDomainText();
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +39,7 @@ export function WorkspaceResetPanel() {
       <SettingsCard
         danger
         title="Workspace data"
-        description="Permanently delete all known project folders and their files, imported recording copies, saved Triage scans, saved CSV mappings, and MetricBreak browser data."
+        description={domainText("Permanently delete all known project folders and their files, imported recording copies, saved Triage scans, saved CSV mappings, and MetricBreak browser data.")}
       >
         <Box>
           <Button
@@ -56,11 +58,7 @@ export function WorkspaceResetPanel() {
       <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Delete all workspace data?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            This permanently deletes every known project folder, including original CSVs and other files inside those folders,
-            along with MetricBreak’s imported recording copies, saved Triage scans, saved CSV mappings, and browser data. It closes active recordings
-            and discards their unsaved changes. This cannot be undone.
-          </DialogContentText>
+          <DialogContentText>{domainText("This permanently deletes every known project folder, including original CSVs and other files inside those folders, along with MetricBreak’s imported recording copies, saved Triage scans, saved CSV mappings, and browser data. It closes active recordings and discards their unsaved changes. This cannot be undone.")}</DialogContentText>
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
           <TextField
             autoFocus

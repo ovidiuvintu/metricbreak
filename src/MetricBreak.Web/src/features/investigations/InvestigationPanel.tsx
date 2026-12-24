@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Alert,
@@ -133,6 +134,7 @@ export function InvestigationPanel({
     onDiscardUnsaved,
     linkedProjectId = null,
 }: InvestigationPanelProps) {
+  const domainText = useDomainText();
     const { context, setActiveInvestigation } = useWorkspace();
     const appliedContextInvestigation = useRef<string | null>(null);
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -245,7 +247,7 @@ export function InvestigationPanel({
                 setInvestigationId("");
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to load projects.");
+            setError(err instanceof Error ? err.message : domainText("Unable to load projects."));
         }
     }, [projectId]);
 
@@ -317,13 +319,16 @@ export function InvestigationPanel({
     }, [recordingName, context.investigationId, investigationId]);
 
     useEffect(() => {
-        if (!context.investigationId) return;
+        if (!context.investigationId) {
+            if (linkedProjectId && isolateDraft) setProjectId(linkedProjectId);
+            return;
+        }
         if (appliedContextInvestigation.current === context.investigationId) return;
         appliedContextInvestigation.current = context.investigationId;
         setInvestigationId(context.investigationId);
         if (context.investigationName) setInvestigationName(context.investigationName);
         setProjectId(linkedProjectId ?? "");
-    }, [context.investigationId, context.investigationName, linkedProjectId]);
+    }, [context.investigationId, context.investigationName, linkedProjectId, isolateDraft]);
 
     useEffect(() => {
         if (view !== "all" || !recordingName || isolateDraft) return;
@@ -437,7 +442,7 @@ export function InvestigationPanel({
     const handleQuickBookmarkHere = () => {
         if (currentSequence == null || currentTimestampNanoseconds == null) return;
         if (!onCaptureBookmark) {
-            setError("Bookmarking is unavailable until a recording is open.");
+            setError(domainText("Bookmarking is unavailable until a recording is open."));
             return;
         }
         setError(null);
@@ -614,11 +619,7 @@ export function InvestigationPanel({
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
             {view === "bookmarks" && <Typography variant="subtitle2">Bookmarks</Typography>}
 
-            <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>
-                Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark.
-                HTML report downloads printable engineering evidence, charts, and notes (open it in your browser to print or save as PDF); JSON downloads the saved investigation document.
-                Save without a project, or choose a project when this investigation should live with that project's recordings.
-            </Alert>
+            <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>{domainText("Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark. HTML report downloads printable engineering evidence, charts, and notes (open it in your browser to print or save as PDF); JSON downloads the saved investigation document. Save without a project, or choose a project when this investigation should live with that project's recordings.")}</Alert>
 
             {setupHint && (
                 <Alert severity="warning" sx={{ py: 0.25 }}>
@@ -630,10 +631,10 @@ export function InvestigationPanel({
 
             {view === "all" && <>
             <FormControl size="small" fullWidth>
-                <InputLabel id="investigation-project-label" shrink>Project</InputLabel>
+                <InputLabel id="investigation-project-label" shrink>{domainText("Project")}</InputLabel>
                 <Select
                     labelId="investigation-project-label"
-                    label="Project"
+                    label={domainText("Project")}
                     displayEmpty
                     value={projects.some((project) => project.projectId === projectId) ? projectId : ""}
                     onChange={(event) => {
@@ -641,7 +642,7 @@ export function InvestigationPanel({
                         setInvestigationId("");
                     }}
                 >
-                    <MenuItem value="">No project</MenuItem>
+                    <MenuItem value="">{domainText("No project")}</MenuItem>
                     {projects.map((project) => (
                         <MenuItem key={project.projectId} value={project.projectId}>
                             {project.projectName}
@@ -651,9 +652,7 @@ export function InvestigationPanel({
             </FormControl>
 
             {projects.length === 0 && (
-                <Typography variant="caption" color="text.secondary">
-                    No project keeps this investigation in the workspace. Create a project from the toolbar when you want to organize it there.
-                </Typography>
+                <Typography variant="caption" color="text.secondary">{domainText("No project keeps this investigation in the workspace. Create a project from the toolbar when you want to organize it there.")}</Typography>
             )}
 
             </>}
@@ -741,7 +740,7 @@ export function InvestigationPanel({
                     {investigations.map((item) => (
                         <MenuItem key={item.investigationId} value={item.investigationId}>
                             {item.investigationName ?? item.recordingName}
-                            {!projectId ? " (no project)" : ""}
+                            {!projectId ? domainText(" (no project)") : ""}
                         </MenuItem>
                     ))}
                 </Select>
@@ -749,7 +748,7 @@ export function InvestigationPanel({
             {recordingName && investigations.length === 0 && !loading && (
                 <Typography variant="caption" color="text.secondary">
                     No saved investigation for{" "}
-                    <strong>{recordingName}</strong>. Load the recording on Recordings and click{" "}
+                    <strong>{recordingName}</strong>{domainText(". Load the recording on Recordings and click")}{" "}
                     <strong>Save as investigation</strong>.
                 </Typography>
             )}

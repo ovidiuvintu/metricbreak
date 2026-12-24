@@ -1,6 +1,11 @@
+import { useDomainPresentation } from "../presentation/DomainPresentationProvider";
 import {
   Box,
   FormControlLabel,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
   Stack,
   Switch,
   Typography,
@@ -30,13 +35,12 @@ export function AppSettingsPanel({
   slidingWindow,
   onSlidingWindowChange,
 }: AppSettingsPanelProps) {
+  const { domain, setDomain, text: domainText } = useDomainPresentation();
   return (
     <Box sx={{ flex: 1, minHeight: 0, maxWidth: 1000, overflowY: "auto" }}>
       <Box sx={{ px: { xs: 1, md: 2 }, pt: { xs: 1, md: 2 }, pb: 1 }}>
         <Typography variant="h6">Settings</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Application preferences and the project storage location.
-        </Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("Application preferences and the project storage location.")}</Typography>
       </Box>
       <Box sx={{ px: { xs: 1, md: 2 }, pb: { xs: 1, md: 2 } }}>
         <Stack spacing={2}>
@@ -48,6 +52,17 @@ export function AppSettingsPanel({
           gap: 2,
         }}
       >
+        <SettingsCard title="Engineering domain" description="Choose terminology for the workspace. This does not change imported data or analysis rules.">
+          <FormControl fullWidth size="small">
+            <InputLabel id="engineering-domain-label">Engineering domain</InputLabel>
+            <Select labelId="engineering-domain-label" label="Engineering domain" value={domain}
+              onChange={(event) => setDomain(event.target.value === "frac" ? "frac" : "general")}>
+              <MenuItem value="frac">Hydraulic fracturing</MenuItem>
+              <MenuItem value="general">General telemetry</MenuItem>
+            </Select>
+          </FormControl>
+        </SettingsCard>
+
         <SettingsCard title="Appearance" description="Choose the colour theme.">
           <FormControlLabel
             control={<Switch checked={themeMode === "dark"} onChange={onToggleTheme} />}

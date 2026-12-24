@@ -1,4 +1,7 @@
 using MetricBreak.Api.Recordings;
+using MetricBreak.Api.Workspaces;
+using MetricBreak.Api.Investigations;
+using MetricBreak.Domain.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Ingestion.Csv;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +22,74 @@ internal static class RecordingEndpoints
             .WithName("ListRecordings")
             .WithTags(_recordingTag)
             .Produces<RecordingListResponse>(StatusCodes.Status200OK);
+
+        app.MapGet("/api/projects/{projectId:guid}/recordings",
+            (Guid projectId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog) =>
+            {
+                if (!projects.TryListRecordings(projectId, out var items, out var error))
+                    return Results.NotFound(new { Error = error?.Message });
+                var recordings = items.Select(item =>
+                {
+                    var snapshot = ResolveProjectSnapshot(projectId, item, projects, catalog);
+                    return new RecordingCatalogItemResponse(item.RecordingId,
+                        snapshot?.RecordingName ?? Path.GetFileNameWithoutExtension(item.SourceName),
+                        item.SourceName, item.SourceContentHash, item.SourceSizeInBytes,
+                        snapshot?.SampleCount ?? 0, item.ArchivedAtUtc);
+                }).ToArray();
+                return Results.Ok(new RecordingListResponse(recordings));
+            }).WithName("ListProjectRecordings").WithTags(_recordingTag);
+
+        // Register a successfully imported recording independently of any investigation.
+        app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}",
+            (Guid projectId, Guid recordingId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog) =>
+            {
+                if (projects.TryResolveRecording(projectId, recordingId, out _, out _, out _))
+                    return Results.NoContent();
+                if (!catalog.TryGet(recordingId, out var entry) || entry is null)
+                    return Results.NotFound(new { Error = "Recording is not in the local catalog." });
+                return projects.TryEnsureRecordingArchive(projectId, recordingId, entry.SourceContentHash,
+                    entry.SourceSizeInBytes, entry.SourceName, catalog.GetArchiveFilePath(entry),
+                    out var error, Snapshot(entry))
+                    ? Results.NoContent() : Results.BadRequest(new { Error = error?.Message });
+            }).WithName("RegisterProjectRecording").WithTags(_recordingTag);
+
+        app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/open",
+            (Guid projectId, Guid recordingId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
+                ReplaySessionManager manager, CsvRecordingImporter importer) =>
+            {
+                if (!projects.TryResolveRecording(projectId, recordingId, out var item, out var path, out var error)
+                    || item is null || path is null)
+                    return Results.NotFound(new { Error = error?.Message });
+                var snapshot = ResolveProjectSnapshot(projectId, item, projects, catalog);
+                if (snapshot is null)
+                    return Results.Conflict(new { Error = "Recording mapping metadata is unavailable. Reimport the original CSV." });
+                try
+                {
+                    TimestampMapping? mapping = null;
+                    if (snapshot.TimestampMapping is { } saved)
+                    {
+                        if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format) || !Enum.IsDefined(format))
+                            return Results.BadRequest(new { Error = "Invalid archived timestamp mapping." });
+                        mapping = new TimestampMapping(saved.ColumnIndex, format);
+                    }
+                    var raw = importer.Import(path, mapping, recordingId: recordingId, channelMappings: snapshot.ChannelMappings);
+                    if (!string.Equals(raw.Recording.Source.ContentHash, item.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+                        || raw.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
+                        return Results.Conflict(new { Error = "Archived recording content does not match project metadata." });
+                    var recording = new Recording(recordingId, snapshot.RecordingName,
+                        new RecordingSource(item.SourceName, item.SourceContentHash, item.SourceSizeInBytes), item.ArchivedAtUtc);
+                    var imported = new ImportedCsvRecording(recording, raw.Channels, raw.Reader, raw.TimestampOrigin,
+                        raw.Timeline, raw.TimestampMapping, raw.ImportIssues, raw.ChannelMappings)
+                        .WithCalculatedChannels(snapshot.CalculatedChannels);
+                    var sessionId = manager.Create(imported);
+                    return Results.Created($"/api/sessions/{sessionId}", new CreateSessionResponse(sessionId,
+                        recordingId, recording.Name, imported.Reader.SampleCount, "Ready", CsvImportWarnings.ForResponse(imported.ImportIssues)));
+                }
+                catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidDataException)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+            }).TrackBrowserSessionCreation().WithName("OpenProjectRecording").WithTags(_recordingTag);
 
         app.MapPost(
             "/api/recordings/{recordingId:guid}/open",
@@ -122,6 +193,31 @@ internal static class RecordingEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         return app;
+    }
+
+    private static RecordingExportSnapshot Snapshot(RecordingCatalogStore.RecordingCatalogEntry entry) =>
+        new(entry.SourceName, entry.SourceContentHash, entry.SourceSizeInBytes, entry.Name,
+            entry.SampleCount, entry.RecordingId,
+            entry.ReadTimestampMapping() is { } mapping ? new TimestampMappingSnapshot(mapping.ColumnIndex, mapping.Format.ToString()) : null,
+            entry.CalculatedChannels, entry.ChannelMappings);
+
+    private static RecordingExportSnapshot? ResolveProjectSnapshot(Guid projectId, ProjectRecordingIndexItem item,
+        ProjectWorkspaceStore projects, RecordingCatalogStore catalog)
+    {
+        if (item.Recording is { } snapshot) return snapshot;
+        if (catalog.TryGet(item.RecordingId, out var entry) && entry is not null
+            && entry.SourceContentHash == item.SourceContentHash && entry.SourceSizeInBytes == item.SourceSizeInBytes)
+            return Snapshot(entry);
+
+        // Older manifests did not embed the mapping. Recover it from an exact saved recording identity,
+        // never from a filename or an unrelated treatment with the same number.
+        if (projects.TryListInvestigations(projectId, out var investigations, out _) && investigations is not null)
+            foreach (var investigation in investigations.Where(inv =>
+                inv.RecordingId == item.RecordingId || (inv.RecordingId is null && inv.SourceContentHash == item.SourceContentHash)))
+                if (projects.TryLoadInvestigation(projectId, investigation.InvestigationId, out var document, out _)
+                    && document?.Recording.RecordingId == item.RecordingId)
+                    return document.Recording;
+        return null;
     }
 }
 

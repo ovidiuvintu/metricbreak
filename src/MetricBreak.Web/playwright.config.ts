@@ -41,7 +41,7 @@ export default defineConfig({
     {
       command: `npm run dev -- --port ${webPort} --strictPort`,
       url: `http://localhost:${webPort}`,
-      env: { METRICBREAK_API_URL: `http://localhost:${apiPort}` },
+      env: { VITE_METRICBREAK_PRESENTATION_DEFAULT: "general", METRICBREAK_API_URL: `http://localhost:${apiPort}` },
       reuseExistingServer: false,
       timeout: 120_000,
     },

@@ -4,6 +4,7 @@ export interface ProjectSummary {
     projectName: string;
     rootPath: string;
     investigationCount: number;
+    recordingCount?: number;
 }
 
 export interface CreateProjectRequest {

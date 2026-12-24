@@ -1,3 +1,4 @@
+import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -44,7 +45,8 @@ export function ProjectDashboard({
   onOpenInvestigation,
   openInvestigationBusy = false,
 }: ProjectDashboardProps) {
-  const { activeProject, setActiveProject, notifyProjectsChanged } = useWorkspace();
+  const { domain, text: domainText } = useDomainPresentation();
+  const { activeProject, setActiveProject, activateProject, confirmProjectChange, notifyProjectsChanged, projectListRevision } = useWorkspace();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -62,39 +64,52 @@ export function ProjectDashboard({
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const result = await projectApi.getOpenProjects();
-      setProjects(result);
+      const opened = await projectApi.getOpenProjects();
+      const available = domain === "frac" ? await projectApi.getAvailableProjects() : [];
+      setProjects([...new Map([...available, ...opened].map(project => [project.projectId, project])).values()]);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to load projects.",
+        err instanceof Error ? err.message : domainText("Unable to load projects."),
       );
       throw err;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [domain, domainText]);
 
   useEffect(() => {
     // Initial loading errors are shown in the dashboard.
     void refresh().catch(() => {});
-  }, [refresh]);
+  }, [refresh, projectListRevision]);
 
   async function closeProject(projectId: string) {
     setClosingId(projectId);
     setError("");
 
     try {
+      if (activeProject?.projectId === projectId && !await confirmProjectChange()) return;
       await projectApi.closeProject(projectId);
       if (activeProject?.projectId === projectId) setActiveProject(null);
       else notifyProjectsChanged();
       await refresh();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to close project.",
+        err instanceof Error ? err.message : domainText("Unable to close project."),
       );
     } finally {
       setClosingId(null);
     }
+  }
+
+  async function openSavedProject(project: ProjectSummary) {
+    setClosingId(project.projectId);
+    setError("");
+    try {
+      if (!await confirmProjectChange()) return;
+      await activateProject(await projectApi.openProject({ rootPath: project.rootPath }));
+      await refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : domainText("Unable to open project.")); }
+    finally { setClosingId(null); }
   }
 
   async function deleteProject() {
@@ -115,12 +130,12 @@ export function ProjectDashboard({
       setNotice({
         warning: Boolean(result.cleanupWarning),
         message: result.cleanupWarning ?? (result.projectFolderRetained
-          ? "Project deleted. Files outside its .metricbreak folder were preserved."
-          : "Project deleted."),
+          ? domainText("Project deleted. Files outside its .metricbreak folder were preserved.")
+          : domainText("Project deleted.")),
       });
       await refresh().catch(() => {});
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Unable to delete project.");
+      setDeleteError(err instanceof Error ? err.message : domainText("Unable to delete project."));
     } finally {
       setDeleteBusy(false);
     }
@@ -137,9 +152,9 @@ export function ProjectDashboard({
     setProjectMenu(null);
     try {
       await navigator.clipboard.writeText(project.rootPath);
-      setNotice({ warning: false, message: "Project folder path copied." });
+      setNotice({ warning: false, message: domainText("Project folder path copied.") });
     } catch {
-      setNotice({ warning: true, message: "Unable to copy automatically. Select and copy the folder path shown on the project card." });
+      setNotice({ warning: true, message: domainText("Unable to copy automatically. Select and copy the folder path shown on the project card.") });
     }
   }
 
@@ -155,7 +170,7 @@ export function ProjectDashboard({
         }}
       >
         <Box>
-          <Typography variant="h6">Project Workspace</Typography>
+          <Typography variant="h6">{domainText("Project Workspace")}</Typography>
           <Typography variant="body2" color="text.secondary">
             Manage recorded time-series investigations.
           </Typography>
@@ -179,9 +194,7 @@ export function ProjectDashboard({
             variant="contained"
             startIcon={<AddIcon />}
             onClick={() => setCreateOpen(true)}
-          >
-            New Project
-          </Button>
+          >{domainText("New Project")}</Button>
         </Stack>
       </Box>
 
@@ -193,10 +206,8 @@ export function ProjectDashboard({
       ) : projects.length === 0 ? (
         <Card variant="outlined">
           <CardContent sx={{ py: 5, textAlign: "center" }}>
-            <Typography variant="h6">No open projects</Typography>
-            <Typography color="text.secondary">
-              Create a new project or open an existing one.
-            </Typography>
+            <Typography variant="h6">{domainText("No open projects")}</Typography>
+            <Typography color="text.secondary">{domainText("Create a new project or open an existing one.")}</Typography>
           </CardContent>
         </Card>
       ) : (
@@ -224,9 +235,9 @@ export function ProjectDashboard({
                   {project.rootPath}
                 </Typography>
                 <Typography sx={{ mt: 2 }}>
-                  Investigations: {project.investigationCount}
+                  {domain === "frac" && `Treatments: ${project.recordingCount ?? 0} · `}Investigations: {project.investigationCount}{domain === "frac" && project.projectId === activeProject?.projectId ? " · Active well" : ""}
                 </Typography>
-                {onOpenInvestigation && project.investigationCount > 0 && (
+                {onOpenInvestigation && project.investigationCount > 0 && (domain !== "frac" || activeProject?.projectId === project.projectId) && (
                   <Box sx={{ mt: 2 }}>
                     <InvestigationsHomePanel
                       title={`Investigations in ${project.projectName}`}
@@ -240,21 +251,21 @@ export function ProjectDashboard({
                 )}
               </CardContent>
               <CardActions>
-                <Button
+                {domain === "frac" && activeProject?.projectId !== project.projectId ? <Button variant="outlined" disabled={actionsBusy} onClick={() => void openSavedProject(project)}>Open well</Button> : <Button
                   color="error"
                   disabled={actionsBusy}
                   onClick={() => void closeProject(project.projectId)}
                 >
                   {closingId === project.projectId
                     ? "Closing..."
-                    : "Close Project"}
-                </Button>
+                    : domainText("Close Project")}
+                </Button>}
                 <Box sx={{ flex: 1 }} />
-                <Tooltip title="Project actions">
+                <Tooltip title={domainText("Project actions")}>
                   <span>
                     <IconButton
-                      aria-label={`Project actions for ${project.projectName}`}
-                      disabled={actionsBusy}
+                      aria-label={`${domainText("Project actions for ")}${project.projectName}`}
+                      disabled={actionsBusy || (domain === "frac" && activeProject?.projectId !== project.projectId)}
                       onClick={(event) => setProjectMenu({ anchor: event.currentTarget, project })}
                     >
                       <MoreVertIcon />
@@ -272,34 +283,30 @@ export function ProjectDashboard({
         open={projectMenu !== null}
         onClose={() => setProjectMenu(null)}
       >
-        <MenuItem onClick={() => { if (projectMenu) void copyPath(projectMenu.project); }}>
-          Copy project folder path
-        </MenuItem>
+        <MenuItem onClick={() => { if (projectMenu) void copyPath(projectMenu.project); }}>{domainText("Copy project folder path")}</MenuItem>
         <MenuItem onClick={() => {
           if (!projectMenu) return;
           const projectId = projectMenu.project.projectId;
           setProjectMenu(null);
           void closeProject(projectId);
-        }}>Close project</MenuItem>
+        }}>{domainText("Close project")}</MenuItem>
         <MenuItem sx={{ color: "error.main" }} onClick={() => {
           if (!projectMenu) return;
           setDeleteTarget(projectMenu.project);
           setConfirmation("");
           setDeleteError("");
           setProjectMenu(null);
-        }}>Delete project…</MenuItem>
+        }}>{domainText("Delete project…")}</MenuItem>
       </Menu>
 
       <Dialog open={deleteTarget !== null} onClose={cancelDeletion} fullWidth maxWidth="sm">
-        <DialogTitle>Delete project?</DialogTitle>
+        <DialogTitle>{domainText("Delete project?")}</DialogTitle>
         <DialogContent>
           {deleteTarget && <>
             <DialogContentText sx={{ overflowWrap: "anywhere" }}>
               Permanently delete "{deleteTarget.projectName}" at {deleteTarget.rootPath}?
             </DialogContentText>
-            <DialogContentText sx={{ mt: 2 }}>
-              Saved investigations, bookmarks, revisions and archived recording copies in the project's .metricbreak folder will be deleted. Other files, including original CSVs outside that folder, will be preserved. An empty project folder will be removed.
-            </DialogContentText>
+            <DialogContentText sx={{ mt: 2 }}>{domainText("Saved investigations, bookmarks, revisions and archived recording copies in the project's .metricbreak folder will be deleted. Other files, including original CSVs outside that folder, will be preserved. An empty project folder will be removed.")}</DialogContentText>
             {activeProject?.projectId === deleteTarget.projectId &&
               <Alert severity="warning" sx={{ mt: 2 }}>The current investigation will close and unsaved changes will be lost. Cancel to save or export your work first.</Alert>}
             {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
@@ -317,7 +324,7 @@ export function ProjectDashboard({
         <DialogActions>
           <Button onClick={cancelDeletion} disabled={deleteBusy}>Cancel</Button>
           <Button color="error" variant="contained" disabled={deleteBusy || confirmation !== "DELETE"} onClick={() => void deleteProject()}>
-            {deleteBusy ? "Deleting…" : "Delete project"}
+            {deleteBusy ? "Deleting…" : domainText("Delete project")}
           </Button>
         </DialogActions>
       </Dialog>
@@ -325,8 +332,9 @@ export function ProjectDashboard({
       <CreateProjectDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
+        beforeChange={confirmProjectChange}
         onCreated={async (project) => {
-          setActiveProject(project);
+          await activateProject(project);
           await refresh();
         }}
       />
@@ -334,8 +342,9 @@ export function ProjectDashboard({
       <OpenProjectDialog
         open={openOpen}
         onClose={() => setOpenOpen(false)}
+        beforeChange={confirmProjectChange}
         onOpened={async (project) => {
-          setActiveProject(project);
+          await activateProject(project);
           await refresh();
         }}
       />

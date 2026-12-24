@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useState } from "react";
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { calculationTemplates, describeCalculation, type CalculatedChannel, type CalculationOperation } from "./calculatedChannels";
@@ -13,6 +14,7 @@ const empty = (): CalculatedChannel => ({
 });
 
 export function CalculatedChannelEditor({ columns, definitions, onChange }: Props) {
+  const domainText = useDomainText();
   const [expanded, setExpanded] = useState(false);
   const [template, setTemplate] = useState("");
   const [draft, setDraft] = useState<CalculatedChannel>(empty);
@@ -88,8 +90,8 @@ export function CalculatedChannelEditor({ columns, definitions, onChange }: Prop
           {timeBased && <>
             <TextField size="small" type="number" label="Maximum interval (seconds)" value={draft.maximumIntervalSeconds ?? ""}
               onChange={e => setDraft({ ...draft, maximumIntervalSeconds: Number(e.target.value) })} />
-            {integral && !selected && <FormControlLabel label="Reset at explicit stage markers" control={<Checkbox checked={!!draft.resetAtStage} onChange={(_, checked) => setDraft({ ...draft, resetAtStage: checked })} />} />}
-            <Typography variant="caption">{integral ? "Integral uses actual timestamp intervals. Missing or backward data, or an interval beyond the limit, makes the total unknown until its next reset." : "Rate of change uses adjacent recorded samples and actual seconds. The first sample, missing inputs, duplicate or backward timestamps, and recording gaps give no derivative."}</Typography>
+            {integral && !selected && <FormControlLabel label={domainText("Reset at explicit stage markers")} control={<Checkbox checked={!!draft.resetAtStage} onChange={(_, checked) => setDraft({ ...draft, resetAtStage: checked })} />} />}
+            <Typography variant="caption">{integral ? "Integral uses actual timestamp intervals. Missing or backward data, or an interval beyond the limit, makes the total unknown until its next reset." : domainText("Rate of change uses adjacent recorded samples and actual seconds. The first sample, missing inputs, duplicate or backward timestamps, and recording gaps give no derivative.")}</Typography>
           </>}
           {selected && <FormControlLabel label="I confirmed the mapped channels and input units" control={<Checkbox checked={confirmed} onChange={(_, checked) => setConfirmed(checked)} />} />}
           <Button variant="contained" disabled={!valid} onClick={add} sx={{ alignSelf: "flex-start" }}>Add calculation</Button>

@@ -9,4 +9,5 @@ public sealed record ProjectInvestigationItemResponse(
     string RelativePath,
     DateTimeOffset ExportedAtUtc,
     string SourceContentHash,
-    long SourceSizeInBytes);
+    long SourceSizeInBytes,
+    Guid? RecordingId = null);

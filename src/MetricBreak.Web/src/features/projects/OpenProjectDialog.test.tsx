@@ -40,3 +40,17 @@ it("opens an existing project by path even when the default folder cannot be lis
   expect(onOpened).toHaveBeenCalledWith(project);
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it("does not open a different well when the workspace change guard declines", async () => {
+  vi.mocked(projectApi.openProject).mockClear();
+  vi.mocked(projectApi.getAvailableProjects).mockResolvedValue([{
+    projectId: "other", projectName: "Other well", rootPath: "/other", investigationCount: 0,
+  }]);
+  const beforeChange = vi.fn().mockResolvedValue(false);
+  const onOpened = vi.fn();
+  render(<OpenProjectDialog open onClose={vi.fn()} beforeChange={beforeChange} onOpened={onOpened} />);
+  await userEvent.click(await screen.findByText("Other well", { exact: true }));
+  expect(beforeChange).toHaveBeenCalledOnce();
+  expect(projectApi.openProject).not.toHaveBeenCalled();
+  expect(onOpened).not.toHaveBeenCalled();
+});

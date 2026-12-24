@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Box, Tooltip, Typography } from "@mui/material";
@@ -137,6 +138,7 @@ export function BreakpointHitTimeline({
   const [hits, setHits] = useState<BreakpointHitOccurrence[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
+  const domainText = useDomainText();
   const [error, setError] = useState<string | null>(null);
   const [selectedHitKey, setSelectedHitKey] = useState<string | null>(null);
 
@@ -157,7 +159,7 @@ export function BreakpointHitTimeline({
     const map = new Map<string, string>();
     for (const bp of breakpoints) {
       if (bp.operator === "TimelineEvent" || bp.operator === "TimelineStage") {
-        const kind = bp.operator === "TimelineStage" ? "Stage" : "Event";
+        const kind = bp.operator === "TimelineStage" ? domainText("Stage") : domainText("Event");
         map.set(bp.breakpointId, `${kind} · ${bp.value?.trim() || "Any"}`);
         continue;
       }
@@ -167,7 +169,7 @@ export function BreakpointHitTimeline({
       }
       if (bp.operator === "MissingLongerThan") {
         const scope = isRecordingGap(bp.channelId)
-          ? "Recording"
+          ? domainText("Recording")
           : (channelNames.get(bp.channelId) ?? bp.channelId);
         map.set(bp.breakpointId, `${scope} missing > ${bp.threshold}s`);
         continue;
@@ -182,7 +184,7 @@ export function BreakpointHitTimeline({
       );
     }
     return map;
-  }, [breakpoints, compositeBreakpoints, channelNames]);
+  }, [breakpoints, compositeBreakpoints, channelNames, domainText]);
 
   const colorIndexById = useMemo(() => {
     const map = new Map<string, number>();

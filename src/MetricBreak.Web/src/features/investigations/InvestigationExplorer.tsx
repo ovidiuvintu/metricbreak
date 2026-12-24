@@ -1,3 +1,4 @@
+import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Alert, Box, Button, CircularProgress, Collapse, Dialog, DialogActions,
@@ -25,10 +26,11 @@ import type { ProjectSummary } from "../projects/projectTypes";
 import { CreateProjectDialog } from "../projects/CreateProjectDialog";
 import { OpenProjectDialog } from "../projects/OpenProjectDialog";
 import { investigationApi, type SavedInvestigationBreakpoint } from "./investigationApi";
+import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
 import type { InvestigationBookmark, InvestigationSummary } from "./investigationTypes";
 
 type Selection = { projectId: string; projectName: string; item: InvestigationSummary };
-type Group = { projectId: string; name: string; items: InvestigationSummary[]; error: string | null; warning: string | null };
+type Group = { projectId: string; name: string; items: InvestigationSummary[]; recordings?: RecordingCatalogItem[]; error: string | null; warning: string | null };
 type Detail = { description: string; sequence: number; bookmarks: InvestigationBookmark[]; breakpoints: SavedInvestigationBreakpoint[] };
 
 interface InvestigationExplorerProps {
@@ -43,7 +45,9 @@ interface InvestigationExplorerProps {
   busy: boolean;
   revision: number;
   projectListRevision: number;
-  onProjectOpened: (project: ProjectSummary) => void;
+  onProjectOpened: (project: ProjectSummary) => void | Promise<void>;
+  beforeProjectChange?: () => Promise<boolean>;
+  onOpenTreatment?: (recordingId: string, view?: "channels" | "events" | "stages") => Promise<void>;
   sessionId?: string | null;
   selectedChannelIds?: string[];
   breakpointPanel: ReactNode;
@@ -78,11 +82,13 @@ function InvestigationFolder({ name, icon, children, onSelect, selected = false 
 export function InvestigationExplorer({
   children, activeInvestigationName = "Current investigation / draft", unsavedChanges = false,
   hasSession, activeInvestigationId, activeProjectId, busy, revision, projectListRevision,
-  sessionId, selectedChannelIds, breakpointPanel, onProjectOpened,
+  sessionId, selectedChannelIds, breakpointPanel, onProjectOpened, beforeProjectChange, onOpenTreatment,
   onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged,
 }: InvestigationExplorerProps) {
+  const { domain, text: domainText } = useDomainPresentation();
   const [groups, setGroups] = useState<Group[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ "": true });
+  const [expandedTreatments, setExpandedTreatments] = useState<Record<string, boolean>>({});
   const [expandedInvestigations, setExpandedInvestigations] = useState<Record<string, boolean>>({});
   const [draftExpanded, setDraftExpanded] = useState(true);
   const [offlineExpanded, setOfflineExpanded] = useState(true);
@@ -117,12 +123,13 @@ export function InvestigationExplorer({
       let projects: ProjectSummary[] = [];
       try {
         projects = await projectApi.getOpenProjects();
+        if (domain === "frac") projects = projects.filter(project => project.projectId === activeProjectId);
       } catch (err) {
-        if (current) setError(messageFor(err, "Unable to load open projects."));
+        if (current) setError(messageFor(err, domainText("Unable to load open projects.")));
       }
       let workspaceGroup: Group | null = null;
       try {
-        const workspace = await investigationApi.listWorkspaceInvestigations();
+        const workspace = domain === "frac" && activeProjectId ? { investigations: [] } : await investigationApi.listWorkspaceInvestigations();
         let missingNames = 0;
         const items = await Promise.all(workspace.investigations.map(async (item) => {
           if (item.investigationName?.trim()) return item;
@@ -139,7 +146,7 @@ export function InvestigationExplorer({
         if (items.length > 0) {
           workspaceGroup = {
             projectId: "",
-            name: "No project",
+            name: domainText("No project"),
             items,
             error: null,
             warning: missingNames > 0
@@ -150,7 +157,7 @@ export function InvestigationExplorer({
       } catch (err) {
         workspaceGroup = {
           projectId: "",
-          name: "No project",
+          name: domainText("No project"),
           items: [],
           error: messageFor(err, "Unable to load investigations."),
           warning: null,
@@ -162,10 +169,10 @@ export function InvestigationExplorer({
           const response = await investigationApi.listProjectInvestigations(source.projectId);
           let missingNames = 0;
           const items = await Promise.all(response.investigations.map(async (item) => {
-            if (item.investigationName?.trim()) return item;
+            if (item.investigationName?.trim() && (domain !== "frac" || item.recordingId)) return item;
             try {
               const document = await investigationApi.getInvestigation(item.investigationId, source.projectId);
-              return { ...item, investigationName: document.metadata?.name?.trim() || item.recordingName };
+              return { ...item, recordingId: document.recording?.recordingId ?? item.recordingId, investigationName: document.metadata?.name?.trim() || item.recordingName };
             } catch {
               missingNames += 1;
               return item;
@@ -173,7 +180,8 @@ export function InvestigationExplorer({
           }));
           items.sort((a, b) =>
             (b.lastOpenedAtUtc ?? b.exportedAtUtc).localeCompare(a.lastOpenedAtUtc ?? a.exportedAtUtc));
-          return { ...source, items, error: null, warning: missingNames > 0
+          const recordings = domain === "frac" ? (await recordingCatalogApi.list(source.projectId)).recordings : undefined;
+          return { ...source, items, recordings, error: null, warning: missingNames > 0
             ? `Could not load names for ${missingNames} investigation${missingNames === 1 ? "" : "s"}; recording names are shown instead.`
             : null };
         } catch (err) {
@@ -187,7 +195,7 @@ export function InvestigationExplorer({
     }
     void load();
     return () => { current = false; };
-  }, [revision, refresh, projectListRevision]);
+  }, [revision, refresh, projectListRevision, domainText, domain, activeProjectId]);
 
   useEffect(() => {
     if (!loading && !error && selection && !groups.some((group) => group.projectId === selection.projectId)) {
@@ -444,7 +452,7 @@ export function InvestigationExplorer({
           {importNotice && <Alert severity="success" onClose={() => setImportNotice(null)}>{importNotice}</Alert>}
           <TextField
             size="small"
-            label="Search Projects"
+            label={domainText("Search Projects")}
             value={projectQuery}
             onChange={(event) => setProjectQuery(event.target.value)}
             fullWidth
@@ -465,10 +473,10 @@ export function InvestigationExplorer({
           {loading && <CircularProgress size={24} aria-label="Loading investigations" />}
           {!loading && !error && groups.length === 0 && <Stack spacing={1} sx={{ p: 1 }}>
             <Typography>No saved investigations yet.</Typography>
-            <Typography variant="body2" color="text.secondary">Import a CSV to investigate it without a project, or create or open a project to organize work.</Typography>
+            <Typography variant="body2" color="text.secondary">{domainText("Import a CSV to investigate it without a project, or create or open a project to organize work.")}</Typography>
             <Stack direction="row" spacing={1}>
-              <Button variant="contained" onClick={() => setCreateProjectOpen(true)}>New project</Button>
-              <Button variant="outlined" onClick={() => setOpenProjectOpen(true)}>Open project</Button>
+              <Button variant="contained" onClick={() => setCreateProjectOpen(true)}>{domainText("New project")}</Button>
+              <Button variant="outlined" onClick={() => setOpenProjectOpen(true)}>{domainText("Open project")}</Button>
             </Stack>
           </Stack>}
           {groups
@@ -500,22 +508,51 @@ export function InvestigationExplorer({
                     "&:hover": { bgcolor: isSelectedProject ? "action.selected" : "action.hover" },
                   }}>
                   <AccountTreeOutlinedIcon color="primary" fontSize="small" sx={{ mr: 1 }} />
-                  {group.name}{group.error ? " (unavailable)" : ` (${group.items.length})`}
+                  {group.name}{group.error ? " (unavailable)" : ` (${group.recordings?.length ?? group.items.length})`}
                 </Button>
               </Box>
               {group.error && <Alert severity="error">{group.error}</Alert>}
               {group.warning && <Alert severity="warning">{group.warning}</Alert>}
               <Collapse in={open}>
-                {!group.error && (groupEntries.length > 0 ? entries(groupEntries, true) :
+                {!group.error && (domain === "frac" && group.recordings ? <>
+                  {group.recordings.length === 0 && <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>No treatments yet.</Typography>}
+                  {group.recordings.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(recording => {
+                    const treatmentEntries = groupEntries.filter(entry => entry.item.recordingId === recording.recordingId);
+                    const key = `${group.projectId}:${recording.recordingId}`;
+                    const treatmentOpen = expandedTreatments[key] ?? treatmentEntries.some(entry => entry.item.investigationId === activeInvestigationId);
+                    return <Box key={key} sx={{ pl: 2 }}>
+                      <Box sx={{ display: "flex", alignItems: "center" }}>
+                        <IconButton size="small" aria-label={`${treatmentOpen ? "Collapse" : "Expand"} treatment ${recording.name}`}
+                          aria-expanded={treatmentOpen} onClick={() => setExpandedTreatments(value => ({ ...value, [key]: !treatmentOpen }))}>
+                          {treatmentOpen ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+                        </IconButton>
+                        <Button size="small" disabled={busy} onClick={() => void onOpenTreatment?.(recording.recordingId)}
+                          sx={{ minWidth: 0, textTransform: "none", justifyContent: "flex-start" }}>{recording.name}</Button>
+                      </Box>
+                      <Collapse in={treatmentOpen} unmountOnExit>
+                        <Stack sx={{ pl: 3, alignItems: "flex-start" }}>
+                          {(["channels", "events", "stages"] as const).map(view => <Button key={view} size="small" disabled={busy}
+                            sx={{ textTransform: "none" }} onClick={() => void onOpenTreatment?.(recording.recordingId, view)}>
+                            {view === "channels" ? "Channels" : view === "events" ? "Events" : "Treatment stages"}
+                          </Button>)}
+                        </Stack>
+                        <Typography variant="caption" sx={{ pl: 4 }}>Investigations ({treatmentEntries.length})</Typography>
+                        <Box sx={{ pl: 2 }}>{entries(treatmentEntries, true)}</Box>
+                      </Collapse>
+                    </Box>;
+                  })}
+                  {groupEntries.some(entry => !group.recordings!.some(recording => recording.recordingId === entry.item.recordingId)) && <>
+                    <Typography variant="caption" sx={{ pl: 2 }}>Unlinked investigations</Typography>
+                    {entries(groupEntries.filter(entry => !group.recordings!.some(recording => recording.recordingId === entry.item.recordingId)), true)}
+                  </>}
+                </> : groupEntries.length > 0 ? entries(groupEntries, true) :
                   <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>No saved investigations.</Typography>)}
               </Collapse>
             </Box>;
           })}
           {!loading && !error && groups.length > 0 && projectQuery.trim() && groups.every((group) =>
             !group.name.toLowerCase().includes(projectQuery.trim().toLowerCase())) && (
-              <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>
-                No matching projects.
-              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>{domainText("No matching projects.")}</Typography>
             )}
           </Collapse>
         </Stack>
@@ -538,7 +575,7 @@ export function InvestigationExplorer({
         <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
         <Box sx={{ display: !chartSelection && (!selection || ((selectionView === "bookmarks" || selectionView === "details") && isActive)) ? "block" : "none" }}>
           {hasSession ? typeof children === "function" ? children(selectionView === "bookmarks" && isActive ? "bookmarks" : "analysis") : children
-            : <Typography color="text.secondary" sx={{ p: 2 }}>Select an investigation to preview it, or open a recording to start a draft.</Typography>}
+            : <Typography color="text.secondary" sx={{ p: 2 }}>{domainText("Select an investigation to preview it, or open a recording to start a draft.")}</Typography>}
         </Box>
         {chartSelection && <InvestigationChartView selection={chartSelection} />}
         {selection && !chartSelection && selectionView === "bookmarks" && !isActive && <Stack spacing={1} sx={{ p: 1 }}>
@@ -570,7 +607,7 @@ export function InvestigationExplorer({
         {selection && !chartSelection && selectionView === "details" && !isActive && <Stack spacing={1.5} sx={{ p: 1 }}>
           <Typography variant="h6">{displayName(selection.item)}</Typography>
           <Typography variant="body2" color="text.secondary">{selection.projectName} · {selection.item.recordingName}</Typography>
-          <Alert severity="info">Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.</Alert>
+          <Alert severity="info">{domainText("Preview of the saved investigation. Open it to edit or navigate its bookmarks; unsaved changes in the current recording are not included here.")}</Alert>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
             <Button variant="contained" disabled={busy || actionBusy} onClick={() => void onOpen(selection.item.investigationId, selection.projectId)}>Open investigation</Button>
             <Button variant="outlined" disabled={busy || actionBusy}
@@ -596,15 +633,13 @@ export function InvestigationExplorer({
               </Stack>}
         </Box>
       </Box>
-            <CreateProjectDialog open={createProjectOpen} onClose={() => setCreateProjectOpen(false)} onCreated={onProjectOpened} />
-            <OpenProjectDialog open={openProjectOpen} onClose={() => setOpenProjectOpen(false)} onOpened={onProjectOpened} />
+            <CreateProjectDialog open={createProjectOpen} onClose={() => setCreateProjectOpen(false)} beforeChange={beforeProjectChange} onCreated={onProjectOpened} />
+            <OpenProjectDialog open={openProjectOpen} onClose={() => setOpenProjectOpen(false)} beforeChange={beforeProjectChange} onOpened={onProjectOpened} />
             <Dialog open={shareTarget !== null} onClose={() => !actionBusy && setShareTarget(null)}>
               <DialogTitle>Export investigation ZIP</DialogTitle>
               <DialogContent>
                 <DialogContentText>
-                  Export the last saved revision of "{shareTarget?.name}" and its entire original CSV recording.
-                  Unsaved changes are not included. The ZIP contains operational data and notes; share it only with authorized recipients.
-                </DialogContentText>
+                  Export the last saved revision of "{shareTarget?.name}{domainText("\" and its entire original CSV recording. Unsaved changes are not included. The ZIP contains operational data and notes; share it only with authorized recipients.")}</DialogContentText>
                 {zipError && <Alert severity="error" sx={{ mt: 2 }}>{zipError}</Alert>}
               </DialogContent>
               <DialogActions>
@@ -618,12 +653,10 @@ export function InvestigationExplorer({
               <DialogTitle>Import investigation ZIP</DialogTitle>
               <DialogContent>
                 <Stack spacing={2} sx={{ pt: 1 }}>
-                  <DialogContentText>
-                    Choose a ZIP exported by MetricBreak. A new independent investigation and recording will be saved in the destination.
-                  </DialogContentText>
-                  <TextField select fullWidth size="small" label="Destination project" value={importProjectId}
+                  <DialogContentText>{domainText("Choose a ZIP exported by MetricBreak. A new independent investigation and recording will be saved in the destination.")}</DialogContentText>
+                  <TextField select fullWidth size="small" label={domainText("Destination project")} value={importProjectId}
                     disabled={actionBusy} onChange={event => setImportProjectId(event.target.value)}>
-                    <MenuItem value="">No project</MenuItem>
+                    {(domain !== "frac" || !activeProjectId) && <MenuItem value="">{domainText("No project")}</MenuItem>}
                     {groups.filter(group => group.projectId && !group.error).map(group =>
                       <MenuItem key={group.projectId} value={group.projectId}>{group.name}</MenuItem>)}
                   </TextField>

@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useSessionHandoff } from "./useSessionHandoff";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -21,14 +22,16 @@ interface RecordingsCatalogPanelProps {
   onTrySample?: () => void;
   onOpened: (response: CreateSessionResponse) => void;
   busy?: boolean;
+  projectId?: string | null;
 }
 
 export function RecordingsCatalogPanel({
   onImport,
   onTrySample,
   onOpened,
-  busy = false,
+  busy = false, projectId,
 }: RecordingsCatalogPanelProps) {
+  const domainText = useDomainText();
   const beginHandoff = useSessionHandoff();
   const [items, setItems] = useState<RecordingCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,14 +42,14 @@ export function RecordingsCatalogPanel({
     setLoading(true);
     setError(null);
     try {
-      const response = await recordingCatalogApi.list();
+      const response = await (projectId ? recordingCatalogApi.list(projectId) : recordingCatalogApi.list());
       setItems(response.recordings);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load recordings.");
+      setError(err instanceof Error ? err.message : domainText("Unable to load recordings."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [projectId, domainText]);
 
   useEffect(() => {
     void load();
@@ -57,10 +60,10 @@ export function RecordingsCatalogPanel({
     setOpeningId(recordingId);
     setError(null);
     try {
-      const response = await recordingCatalogApi.open(recordingId);
+      const response = await (projectId ? recordingCatalogApi.open(recordingId, projectId) : recordingCatalogApi.open(recordingId));
       handoff(response, onOpened);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to open recording.");
+      setError(err instanceof Error ? err.message : domainText("Unable to open recording."));
     } finally {
       setOpeningId(null);
     }
@@ -68,10 +71,8 @@ export function RecordingsCatalogPanel({
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 640, p: 2 }}>
-      <Typography variant="h6">Recordings</Typography>
-      <Typography variant="body2" color="text.secondary">
-        Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.
-      </Typography>
+      <Typography variant="h6">{domainText("Recordings")}</Typography>
+      <Typography variant="body2" color="text.secondary">{domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
         {onTrySample && (
@@ -84,9 +85,7 @@ export function RecordingsCatalogPanel({
           startIcon={<UploadFileIcon />}
           onClick={onImport}
           disabled={busy}
-        >
-          Import recording
-        </Button>
+        >{domainText("Import recording")}</Button>
       </Stack>
 
       {error && <Alert severity="error">{error}</Alert>}
@@ -96,9 +95,7 @@ export function RecordingsCatalogPanel({
           <CircularProgress size={28} />
         </Box>
       ) : items.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No recordings in the catalog yet. Import a CSV to get started.
-        </Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
       ) : (
         <List disablePadding>
           {items.map((item) => (
@@ -109,7 +106,7 @@ export function RecordingsCatalogPanel({
             >
               <ListItemText
                 primary={item.name}
-                secondary={`${item.sampleCount.toLocaleString()} samples · ${item.sourceName}`}
+                secondary={`${item.sampleCount > 0 ? item.sampleCount.toLocaleString() + " samples · " : ""}${item.sourceName}`}
               />
               {openingId === item.recordingId && (
                 <CircularProgress size={20} sx={{ ml: 1 }} />

@@ -15,6 +15,65 @@ public sealed class ProjectWorkspaceEndpointTests
         "2026-11-08T10:00:02Z,9500,45\n";
 
     [Fact]
+    public async Task ActivateProject_ClosesOtherProjectsAndKeepsIndependentRecordingArchives()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var root = Path.Combine(Path.GetTempPath(), "metricbreak-single-project-tests", Guid.NewGuid().ToString("N"));
+        var firstRoot = Path.Combine(root, "Well A");
+        var secondRoot = Path.Combine(root, "Well B");
+        try
+        {
+            async Task<Guid> Create(string name, string path)
+            {
+                using var response = await client.PostAsJsonAsync("/api/projects", new { projectName = name, rootPath = path });
+                Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+                using var json = await ReadJsonAsync(response);
+                return json.RootElement.GetProperty("projectId").GetGuid();
+            }
+
+            var first = await Create("Well A", firstRoot);
+            using var import = await client.PostAsync("/api/sessions", CreateCsvUploadContent(_csvContent, "treatment-01.csv"));
+            Assert.Equal(HttpStatusCode.Created, import.StatusCode);
+            using var imported = await ReadJsonAsync(import);
+            var recordingId = imported.RootElement.GetProperty("recordingId").GetGuid();
+            var attach = $"/api/projects/{first}/recordings/{recordingId}";
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
+            using var empty = await client.GetAsync($"/api/projects/{first}/investigations");
+            using var emptyJson = await ReadJsonAsync(empty);
+            Assert.Empty(emptyJson.RootElement.GetProperty("investigations").EnumerateArray());
+
+            var second = await Create("Well B", secondRoot);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/projects/{second}/activate", null)).StatusCode);
+            using var open = await client.GetAsync("/api/projects/open");
+            using var openJson = await ReadJsonAsync(open);
+            Assert.Equal(second, Assert.Single(openJson.RootElement.EnumerateArray()).GetProperty("projectId").GetGuid());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{first}/recordings")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/projects/{second}/recordings/{recordingId}/open", null)).StatusCode);
+            Assert.True(Directory.Exists(firstRoot));
+
+            // The project archive, including import metadata, must be enough to reopen.
+            factory.ClearRecordingCatalog();
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/projects/open", new { rootPath = firstRoot })).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/projects/{first}/activate", null)).StatusCode);
+            using var list = await client.GetAsync($"/api/projects/{first}/recordings");
+            using var listJson = await ReadJsonAsync(list);
+            Assert.Equal(recordingId, Assert.Single(listJson.RootElement.GetProperty("recordings").EnumerateArray()).GetProperty("recordingId").GetGuid());
+            using var replay = await client.PostAsync($"/api/projects/{first}/recordings/{recordingId}/open", null);
+            Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+            using var replayJson = await ReadJsonAsync(replay);
+            Assert.Equal(recordingId, replayJson.RootElement.GetProperty("recordingId").GetGuid());
+            Assert.Equal(3, replayJson.RootElement.GetProperty("sampleCount").GetInt64());
+            Assert.Equal("treatment-01", replayJson.RootElement.GetProperty("recordingName").GetString());
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CreateOpenExportAndImport_ThroughProjectWorkspace_Works()
     {
         using var factory = new MetricBreakApiFactory();

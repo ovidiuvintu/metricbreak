@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { Box, Button, MenuItem, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import type { SessionState } from "../recordings/sessionTypes";
 import type { SamplingGap, SamplingHealth } from "./analysisTypes";
@@ -18,15 +19,13 @@ export function SamplingSection({
   onClearCadence: () => void;
   onInspectSample: (sequence: number) => void;
 }) {
+  const domainText = useDomainText();
   const completeChannels = sampling.channelCount - sampling.missingChannels.length;
   return (
     <Stack spacing={1.5}>
       <Box>
         <Typography variant="h6">Data health</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Recording span, observed spacing, duplicate timestamps, missing values, and gaps.
-          Duplicate samples stay in the recording.
-        </Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("Recording span, observed spacing, duplicate timestamps, missing values, and gaps. Duplicate samples stay in the recording.")}</Typography>
       </Box>
       <Typography variant="body2">
         {formatTimestamp(sampling.startTimestampNanoseconds, origin)}
@@ -99,9 +98,7 @@ export function SamplingSection({
         ) : (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-              {completeChannels.toLocaleString()} of {sampling.channelCount.toLocaleString()} channels
-              are complete. The first missing sample opens on the recording.
-            </Typography>
+              {completeChannels.toLocaleString()} of {sampling.channelCount.toLocaleString()}{domainText(" channels are complete. The first missing sample opens on the recording.")}</Typography>
             <TableContainer sx={{ maxHeight: 240 }}>
               <Table size="small" stickyHeader>
                 <TableHead><TableRow><TableCell>Channel</TableCell><TableCell align="right">Missing</TableCell><TableCell>First missing</TableCell></TableRow></TableHead>

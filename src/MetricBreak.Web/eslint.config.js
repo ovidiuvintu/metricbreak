@@ -32,7 +32,7 @@ export default defineConfig([
         {
           allowConstantExport: true,
           allowCompoundComponents: true,
-          allowExportNames: ['useWorkspace'],
+          allowExportNames: ['useWorkspace', 'useOptionalWorkspace', 'useDomainPresentation', 'useDomainText'],
         },
       ],
     },

@@ -1,3 +1,4 @@
+import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 import { createFracTreatmentProject, FRAC_TREATMENT_PROJECT } from "./fracTreatmentForensics";
 import { createStageForensicsProject, type SampleKind } from "./stageForensics";
 import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
@@ -63,6 +64,7 @@ import {
   type PendingBookmarkChanges,
 } from "../investigations/investigationDraft";
 import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashboard";
+import { recordingCatalogApi } from "./recordingCatalogApi";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
@@ -177,6 +179,7 @@ export function RecordingDashboard({
   tooltipsEnabled = true,
   onToggleTooltips,
 }: RecordingDashboardProps) {
+  const { domain, text: domainText } = useDomainPresentation();
   const [slidingWindow, setSlidingWindow] = useState(readSlidingWindowEnabled);
   const updateSlidingWindow = (enabled: boolean) => {
     setSlidingWindow(enabled);
@@ -193,7 +196,10 @@ export function RecordingDashboard({
     investigationRequest,
     setRecordingSession,
     setActiveInvestigation,
-    setActiveProject,
+    activateProject: setActiveProject,
+    confirmProjectChange,
+    registerProjectChangeGuard,
+    notifyProjectsChanged,
     clearInvestigation,
     refreshProjectInvestigations,
     registerSaveRecordingAsProject,
@@ -358,7 +364,14 @@ export function RecordingDashboard({
   const loadVersionRef = useRef(0);
   const mountedRef = useRef(true);
   const pendingSessionNavRef = useRef<SessionNavigationAction | null>(null);
+  const pendingProjectChangeRef = useRef<((allowed: boolean) => void) | null>(null);
+  const finishProjectChange = (allowed: boolean) => {
+    const finish = pendingProjectChangeRef.current;
+    pendingProjectChangeRef.current = null;
+    finish?.(allowed);
+  };
   const abandonPendingNavigation = () => {
+    finishProjectChange(false);
     const pending = pendingSessionNavRef.current;
     pendingSessionNavRef.current = null;
     if (pending?.kind === "import")
@@ -391,6 +404,8 @@ export function RecordingDashboard({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      pendingProjectChangeRef.current?.(false);
+      pendingProjectChangeRef.current = null;
       const pending = pendingSessionNavRef.current;
       pendingSessionNavRef.current = null;
       if (pending?.kind === "import")
@@ -416,6 +431,16 @@ export function RecordingDashboard({
       setSessionDropTick((tick) => tick + 1);
       setPlaybackState("stopped");
       setSession(null);
+      setDraftMode(false);
+      setDraftBookmarks([]);
+      setBookmarkEdits({});
+      setDeletedBookmarkIds([]);
+      setInvestigationNotes("");
+      setInvestigationNameDraft(null);
+      setSavedProjectId(null);
+      breakpointBaselineRef.current = null;
+      savedNotesRef.current = "";
+      persistedInvestigationIdRef.current = null;
       setBreakpointHit(null);
       setBreakpointHitDismissed(false);
       setChannels([]);
@@ -615,7 +640,7 @@ export function RecordingDashboard({
           (options?.resumeCursor !== false ? getResumeSequence(loadedSession.recordingId) : null);
         if (options?.initialSequence != null && (!Number.isSafeInteger(options.initialSequence)
             || options.initialSequence < 0 || options.initialSequence >= loadedSession.sampleCount))
-          throw new Error("Initial sequence is outside the recording.");
+          throw new Error(domainText("Initial sequence is outside the recording."));
         if (resumeSequence !== null && resumeSequence >= 0
           && resumeSequence < loadedSession.sampleCount
           && resumeSequence !== loadedSession.currentSample.sequence) {
@@ -700,7 +725,7 @@ export function RecordingDashboard({
     } catch (error) {
       if (isCurrent()) {
         setLoadError(
-          errorMessage(error, "Unable to load recording."),
+          errorMessage(error, domainText("Unable to load recording.")),
         );
       }
 
@@ -715,6 +740,9 @@ export function RecordingDashboard({
 
   const [sessionNavDiscardOpen, setSessionNavDiscardOpen] = useState(false);
   const [returnToTriage, setReturnToTriage] = useState(false);
+  const [showWellCatalog, setShowWellCatalog] = useState(false);
+  const [timelineTab, setTimelineTab] = useState<"events" | "stages">("events");
+  useEffect(() => { setShowWellCatalog(false); setReturnToTriage(false); }, [activeProjectId]);
 
   const executeImportSuccess = async (
     result: CreateSessionResponse,
@@ -734,7 +762,8 @@ export function RecordingDashboard({
       // the existing convenience for project-based imports, but do not turn
       // an ad hoc import into an implicit project save.
       if (currentProjectIdRef.current) setAutoSaveProjectImport(result.sessionId);
-      setImportSuccess("Recording imported successfully.");
+      setImportSuccess(domainText("Recording imported successfully."));
+      setShowWellCatalog(false);
       onSelectSection(destination);
     }
   };
@@ -771,7 +800,7 @@ export function RecordingDashboard({
   };
 
   const handleImportSuccess = (result: CreateSessionResponse) => {
-    requestSessionNavigation({ kind: "import", result });
+    requestSessionNavigation({ kind: "import", result, destination: domain === "frac" ? "recordings" : "dashboard" });
   };
 
   const handleTriageOpen = (
@@ -1245,7 +1274,7 @@ export function RecordingDashboard({
       return true;
     } catch (error) {
       if (activeSessionIdRef.current === scrub.sessionId) {
-        setLoadError(errorMessage(error, "Unable to scrub recording."));
+        setLoadError(errorMessage(error, domainText("Unable to scrub recording.")));
         playbackStateRef.current = "paused";
         setPlaybackState("paused");
       }
@@ -1278,7 +1307,7 @@ export function RecordingDashboard({
     mutation: (sessionId: string) => Promise<void>,
   ) => {
     if (breakpointDraft?.sourceSessionId && (!session || breakpointDraft.sourceSessionId !== session.sessionId)) {
-      setBreakpointError("This proposal belongs to a previous session. Cancel and select a finding in the current recording.");
+      setBreakpointError(domainText("This proposal belongs to a previous session. Cancel and select a finding in the current recording."));
       return false;
     }
     if (
@@ -1544,7 +1573,7 @@ export function RecordingDashboard({
     evidenceChannelIds?: string[];
   }) => {
     if (!session?.currentSample) {
-      setLoadError("No recording is loaded.");
+      setLoadError(domainText("No recording is loaded."));
       return;
     }
 
@@ -1749,6 +1778,7 @@ export function RecordingDashboard({
       return channel ? [channel.name] : [];
     });
     return {
+      presentation: uiState.presentation,
       selectedChannelIds: nextSelected,
       rightAxisChannelIds: right,
       selectedChannelNames: namesFor(nextSelected),
@@ -1759,13 +1789,14 @@ export function RecordingDashboard({
   }, [channels]);
 
   const resolveExportUiState = useCallback((): InvestigationUiState => ({
+    presentation: domain,
     selectedChannelIds,
     rightAxisChannelIds: effectiveRightAxisIds,
     selectedChannelNames: channelNamesFor(selectedChannelIds),
     rightAxisChannelNames: channelNamesFor(effectiveRightAxisIds),
     axisPins,
     chartViewport: readViewport(),
-  }), [selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
+  }), [domain, selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
 
   const persistInvestigation = async (input: {
     name: string;
@@ -1773,7 +1804,7 @@ export function RecordingDashboard({
     projectId: string | null;
     investigationId: string | null;
   }) => {
-    if (!session) throw new Error("No recording is loaded.");
+    if (!session) throw new Error(domainText("No recording is loaded."));
     const name = input.name.trim();
     if (!name) throw new Error("Enter an investigation name.");
 
@@ -1823,17 +1854,17 @@ export function RecordingDashboard({
   };
 
   const saveRecordingAsProject = async (projectName: string) => {
-    if (!session) throw new Error("No recording is loaded.");
+    if (!session) throw new Error(domainText("No recording is loaded."));
 
     const project = await projectApi.createProject({ projectName });
-    setActiveProject(project, { keepSession: true });
+    await setActiveProject(project, { keepSession: true });
     await persistInvestigation({
       name: projectName,
       description: investigationNotes.trim() || null,
       projectId: project.projectId,
       investigationId: null,
     });
-    setImportSuccess(`Saved as project ${project.projectName}.`);
+    setImportSuccess(`${domainText("Saved as project ")}${project.projectName}.`);
   };
 
   useEffect(() => {
@@ -1861,24 +1892,40 @@ export function RecordingDashboard({
       || isInvestigationUiDirty();
   }, [draftMode, pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
 
+  useEffect(() => {
+    registerProjectChangeGuard(async () => {
+      if (pendingProjectChangeRef.current || loading || wizardOpen || saveInvestigationBusy || sampleRecordingBusy || breakpointBusy || seeking || playbackBusy) {
+        setLoadError("Finish the current operation before switching wells.");
+        return false;
+      }
+      if (!session || !hasUnsavedInvestigationWork()) return true;
+      if (playbackRunningRef.current) await handlePause();
+      return new Promise<boolean>((resolve) => {
+        pendingProjectChangeRef.current = resolve;
+        setSessionNavDiscardOpen(true);
+      });
+    });
+    return () => registerProjectChangeGuard(null);
+  });
+
   const openSaveInvestigationDialog = useCallback(async () => {
     if (!session) return;
     const updating = Boolean(persistedInvestigationIdRef.current || context.investigationId);
     setSaveInvestigationError(null);
     setSaveInvestigationDescription(investigationNotes);
     setSaveNewProjectName("");
-    setSaveInvestigationProjectId(updating ? (savedProjectId ?? "") : (activeProject?.projectId ?? ""));
+    setSaveInvestigationProjectId(domain === "frac" && activeProject ? activeProject.projectId : updating ? (savedProjectId ?? "") : (activeProject?.projectId ?? ""));
     setSaveInvestigationName(investigationName);
 
     try {
       const projects = await projectApi.getOpenProjects();
-      setSaveInvestigationProjects(projects);
+      setSaveInvestigationProjects(domain === "frac" && activeProject ? projects.filter(project => project.projectId === activeProject.projectId) : projects);
     } catch {
       setSaveInvestigationProjects([]);
     }
 
     setSaveInvestigationOpen(true);
-  }, [activeProject, context.investigationId, investigationName, investigationNotes, savedProjectId, session]);
+  }, [activeProject, context.investigationId, investigationName, investigationNotes, savedProjectId, session, domain]);
 
   const handleSaveInvestigation = async () => {
     if (!session) return;
@@ -1897,15 +1944,15 @@ export function RecordingDashboard({
       if (saveInvestigationProjectId === NEW_PROJECT_DESTINATION) {
         const projectName = saveNewProjectName.trim();
         if (!projectName) {
-          setSaveInvestigationError("Enter a project name.");
+          setSaveInvestigationError(domainText("Enter a project name."));
           return;
         }
         const project = await projectApi.createProject({ projectName });
-        setActiveProject(project, { keepSession: true });
+        await setActiveProject(project, { keepSession: true });
         projectId = project.projectId;
       } else if (projectId) {
         const selected = saveInvestigationProjects.find((project) => project.projectId === projectId);
-        if (selected) setActiveProject(selected, { keepSession: true });
+        if (selected) await setActiveProject(selected, { keepSession: true });
       }
 
       await persistInvestigation({
@@ -1919,6 +1966,7 @@ export function RecordingDashboard({
 
       if (continueAfterSaveRef.current) {
         continueAfterSaveRef.current = false;
+        finishProjectChange(true);
         const pending = pendingSessionNavRef.current;
         const pendingWizard = pendingWizardRef.current;
         pendingSessionNavRef.current = null;
@@ -1958,7 +2006,7 @@ export function RecordingDashboard({
 
   const requestCsvWizard = useCallback((file: File | null, confirmTimestamp: boolean) => {
     if (file && !isCsvFile(file)) {
-      setLoadError("Drop a .csv file to open a recording.");
+      setLoadError(domainText("Drop a .csv file to open a recording."));
       return;
     }
     if (wizardOpen || loading) return;
@@ -2029,12 +2077,12 @@ export function RecordingDashboard({
           projectName = `Sample project ${suffix}`;
         }
         const project = await projectApi.createProject({ projectName });
-        setActiveProject(project, { keepSession: true });
+        await setActiveProject(project, { keepSession: true });
         sampleProjectId = project.projectId;
       }
       const response = await fetch(FIRST_INVESTIGATION_URL);
       if (!response.ok) {
-        throw new Error("The sample recording could not be loaded.");
+        throw new Error(domainText("The sample recording could not be loaded."));
       }
       const blob = await response.blob();
       const file = new File([blob], FIRST_INVESTIGATION_FILE, { type: "text/csv" });
@@ -2042,7 +2090,7 @@ export function RecordingDashboard({
       const loaded = await loadRecording(created.sessionId, { selectChannels: "default", version, destinationProjectId: sampleProjectId });
       if (version !== loadVersionRef.current) return;
       if (!loaded) {
-        throw new Error("The sample recording could not be opened.");
+        throw new Error(domainText("The sample recording could not be opened."));
       }
       try {
         await installSampleBreakpoint(created.sessionId, loaded);
@@ -2054,7 +2102,7 @@ export function RecordingDashboard({
       setFirstInvestigationGuide(true);
       onSelectSection("recordings");
     } catch (error) {
-      setLoadError(errorMessage(error, "The sample recording could not be loaded."));
+      setLoadError(errorMessage(error, domainText("The sample recording could not be loaded.")));
     } finally {
       setSampleRecordingBusy(false);
     }
@@ -2105,6 +2153,13 @@ export function RecordingDashboard({
 
   const registerSessionInActiveProject = async () => {
     if (!activeProject || !session) return;
+    if (domain === "frac") {
+      await recordingCatalogApi.attach(activeProject.projectId, session.recordingId);
+      if (activeProject.projectId !== currentProjectIdRef.current || session.sessionId !== activeSessionIdRef.current) return;
+      if (breakpoints.length || compositeBreakpoints.length) setDraftMode(true);
+      notifyProjectsChanged();
+      return;
+    }
     await persistInvestigation({
       name: context.investigationName?.trim() || session.recordingName,
       description: investigationNotes.trim() || null,
@@ -2119,7 +2174,7 @@ export function RecordingDashboard({
     if (!autoSaveProjectImport || !activeProject || !session || session.sessionId !== autoSaveProjectImport) return;
     setAutoSaveProjectImport(null);
     void registerSessionRef.current().catch((error: unknown) => {
-      setLoadError(errorMessage(error, "Unable to save this recording in the active project."));
+      setLoadError(errorMessage(error, domainText("Unable to save this recording in the active project.")));
     });
   }, [activeProject, session, autoSaveProjectImport]);
 
@@ -2133,7 +2188,7 @@ export function RecordingDashboard({
       if (session && !firstInvestigationGuide) setImportGuideSessionId(session.sessionId);
       if (activeProject) {
         void registerSessionInActiveProject().catch((error) => {
-          setLoadError(error instanceof Error ? error.message : "Unable to save this recording in the active project.");
+          setLoadError(error instanceof Error ? error.message : domainText("Unable to save this recording in the active project."));
         });
       } else {
         setDraftMode(true);
@@ -2143,7 +2198,7 @@ export function RecordingDashboard({
   };
 
   const completeCsvWizard = async (mode: CsvWizardFinish) => {
-    if (!session) throw new Error("A recording is required.");
+    if (!session) throw new Error(domainText("A recording is required."));
     if (activeProject) {
       await registerSessionInActiveProject();
     } else {
@@ -2274,14 +2329,9 @@ export function RecordingDashboard({
             }}
           />
 
-          <Typography variant="h6" sx={{ fontWeight: 600 }}>
-            No recording loaded
-          </Typography>
+          <Typography variant="h6" sx={{ fontWeight: 600 }}>{domainText("No recording loaded")}</Typography>
 
-          <Typography variant="body2" color="text.secondary">
-            Import a CSV recording to begin exploring
-            and debugging time-series data.
-          </Typography>
+          <Typography variant="body2" color="text.secondary">{domainText("Import a CSV recording to begin exploring and debugging time-series data.")}</Typography>
 
           <Button
             variant="outlined"
@@ -2374,6 +2424,8 @@ export function RecordingDashboard({
       )}
       timeline={
         <RecordingTimelinePanel
+          preferredTab={timelineTab}
+          onTabChange={setTimelineTab}
           timeline={recordingTimeline}
           loading={timelineLoading}
           currentSequence={session?.currentSample?.sequence ?? null}
@@ -2463,7 +2515,7 @@ export function RecordingDashboard({
         ? (await projectApi.getOpenProjects()).find((item) => item.projectId === projectId)
         : undefined;
       if (!isCurrentRequest()) return;
-      if (projectId && !project) throw new Error("Open the investigation's project before opening the investigation.");
+      if (projectId && !project) throw new Error(domainText("Open the investigation's project before opening the investigation."));
       const opened = await investigationApi.openInvestigation(investigationId, {
         projectId: projectId || null,
       });
@@ -2497,6 +2549,7 @@ export function RecordingDashboard({
 
       if (document.uiState) {
         const uiState: InvestigationUiState = {
+          presentation: domain,
           selectedChannelIds: document.uiState.selectedChannelIds ?? [],
           rightAxisChannelIds: document.uiState.rightAxisChannelIds ?? [],
           selectedChannelNames: document.uiState.selectedChannelNames ?? [],
@@ -2519,7 +2572,7 @@ export function RecordingDashboard({
       setSavedProjectId(projectId || null);
       persistedInvestigationIdRef.current = investigationId;
       setDraftMode(false);
-      if (project) setActiveProject(project, { keepSession: true });
+      if (project) await setActiveProject(project, { keepSession: true });
 
       setActiveInvestigation({
         investigationId,
@@ -2538,6 +2591,7 @@ export function RecordingDashboard({
       setBookmarkRevision((value) => value + 1);
       deepLinkStartedRef.current = `${investigationId}:${projectId}`;
       onInvestigationOpened?.(investigationId, projectId);
+      setShowWellCatalog(false);
       onSelectSection(destination);
     } catch (error) {
       if (!isCurrentRequest()) return;
@@ -2576,6 +2630,25 @@ export function RecordingDashboard({
       investigationRequest.projectId,
     );
   }, [investigationRequest]);
+
+  const openTreatment = async (recordingId: string, view: "channels" | "events" | "stages" = "channels") => {
+    if (!activeProjectId || navigationBusy) return;
+    if (session?.recordingId !== recordingId) {
+      if (!await confirmProjectChange()) return;
+      const sourceProject = activeProjectId;
+      if (sourceProject !== currentProjectIdRef.current) return;
+      try {
+        const candidate = await recordingCatalogApi.open(recordingId, sourceProject);
+        if (sourceProject !== currentProjectIdRef.current) { void releaseUnadoptedSession(candidate.sessionId, activeSessionIdRef.current); return; }
+        const loaded = await loadRecording(candidate.sessionId, { sourceProjectId: sourceProject });
+        if (!loaded) return;
+      } catch (error) { setLoadError(errorMessage(error, domainText("Unable to open recording."))); return; }
+    }
+    setInspectorTab(view === "channels" ? 0 : 3);
+    if (view !== "channels") setTimelineTab(view);
+    setShowWellCatalog(false);
+    onSelectSection("recordings");
+  };
 
   const handleOpenInvestigation = async (
     investigationId: string,
@@ -2644,7 +2717,10 @@ export function RecordingDashboard({
       busy={navigationBusy}
       revision={bookmarkRevision}
       projectListRevision={projectListRevision}
-      onProjectOpened={(project) => setActiveProject(project, { keepSession: true })}
+      key={domain === "frac" ? activeProjectId ?? "no-well" : "general"}
+      onProjectOpened={(project) => setActiveProject(project, domain === "general" ? { keepSession: true } : undefined)}
+      beforeProjectChange={confirmProjectChange}
+      onOpenTreatment={openTreatment}
       activeInvestigationName={investigationName || DRAFT_INVESTIGATION_LABEL}
       unsavedChanges={hasUnsavedInvestigationWork()}
       saveBusy={saveInvestigationBusy}
@@ -2687,8 +2763,8 @@ export function RecordingDashboard({
         onOpenInvestigation={handleOpenInvestigation}
         breakpointHit={breakpointHitPayload()}
         pendingBookmarks={pendingBookmarks}
-        isolateDraft={draftMode && !context.investigationId}
-        linkedProjectId={savedProjectId}
+        isolateDraft={(draftMode || (domain === "frac" && Boolean(activeProjectId))) && !context.investigationId}
+        linkedProjectId={domain === "frac" ? activeProjectId : savedProjectId}
         name={investigationName}
         onNameChange={setInvestigationNameDraft}
         notes={investigationNotes}
@@ -2714,6 +2790,7 @@ export function RecordingDashboard({
         onPersistInvestigation={async (input) => {
           const exported = await persistInvestigation({
             ...input,
+            projectId: domain === "frac" && activeProjectId ? activeProjectId : input.projectId,
             investigationId: input.investigationId
               || persistedInvestigationIdRef.current
               || context.investigationId
@@ -2738,6 +2815,7 @@ export function RecordingDashboard({
       onTrySample={() => void openSampleRecording()}
       onExploreStageForensics={() => void openSampleRecording("stage-forensics")}
       onExploreFracTreatment={() => void openSampleRecording("frac-treatment")}
+      projectId={domain === "frac" ? activeProjectId : null}
       onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {
@@ -2770,9 +2848,7 @@ export function RecordingDashboard({
         px: 2,
       }}
     >
-      <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center" }}>
-        This section is not available yet. Open the Dashboard or Recordings view.
-      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center" }}>{domainText("This section is not available yet. Open the Dashboard or Recordings view.")}</Typography>
     </Box>
   );
 
@@ -2904,8 +2980,9 @@ export function RecordingDashboard({
           </Box>
         )}
 
+        {domain === "frac" && activeProjectId && session && section === "recordings" && <Box sx={{ pb: 0.5 }}><Button size="small" variant="outlined" onClick={() => setShowWellCatalog(value => !value)}>{showWellCatalog ? "Return to replay" : "Treatment list"}</Button></Box>}
         {session && (section === "recordings" || retainedWorkspaceSessionId === session.sessionId) && (
-          <Box hidden={section !== "recordings"} sx={{ display: section === "recordings" ? "flex" : "none", flex: 1, minHeight: 0 }}>
+          <Box hidden={section !== "recordings" || showWellCatalog} sx={{ display: section === "recordings" && !showWellCatalog ? "flex" : "none", flex: 1, minHeight: 0 }}>
             <RecordingWorkspace
               toolbar={toolbar}
               chart={chart}
@@ -2921,11 +2998,11 @@ export function RecordingDashboard({
           : section === "investigations" ? investigationsView
           : section === "triage" ? (
             <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              <TriageCatalogPanel onOpened={handleTriageOpen} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
+              <TriageCatalogPanel key={domain === "frac" ? activeProjectId ?? "no-well" : "general"} projectId={domain === "frac" ? activeProjectId : null} onOpened={handleTriageOpen} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
             </Box>
           )
           : section === "recordings" ? (
-            session ? null : (
+            session && !showWellCatalog ? null : (
               <Box
                 sx={{
                   flex: 1,
@@ -2938,6 +3015,8 @@ export function RecordingDashboard({
                 }}
               >
                 <RecordingsCatalogPanel
+                  key={activeProjectId ?? "catalog"}
+                  projectId={domain === "frac" ? activeProjectId : null}
                   busy={loading || sampleRecordingBusy}
                   onImport={() => requestCsvWizardRef.current(null, true)}
                   onTrySample={() => void openSampleRecording()}
@@ -2955,7 +3034,7 @@ export function RecordingDashboard({
       </Box>
 
       <Dialog open={sampleProjectProgress !== null} aria-labelledby="sample-project-title">
-        <DialogTitle id="sample-project-title">Creating sample project</DialogTitle>
+        <DialogTitle id="sample-project-title">{domainText("Creating sample project")}</DialogTitle>
         <DialogContent>
           <Stack direction="row" spacing={2} sx={{ alignItems: "center" }} role="status">
             <CircularProgress size={24} />
@@ -3047,6 +3126,7 @@ export function RecordingDashboard({
         open={saveInvestigationOpen}
         updating={Boolean(context.investigationId)}
         busy={saveInvestigationBusy}
+        restrictToActiveProject={domain === "frac" && Boolean(activeProjectId)}
         projects={saveInvestigationProjects}
         projectId={saveInvestigationProjectId}
         newProjectDestination={NEW_PROJECT_DESTINATION}
@@ -3080,12 +3160,9 @@ export function RecordingDashboard({
           pendingSampleRef.current = null;
         }}
       >
-        <DialogTitle>Save investigation before leaving this recording?</DialogTitle>
+        <DialogTitle>{pendingProjectChangeRef.current ? "Save investigation before leaving the current treatment?" : domainText("Save investigation before leaving this recording?")}</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            The investigation name, bookmarks, notes, breakpoints, or chart layout have unsaved changes.
-            Save, discard, or stay on this recording.
-          </DialogContentText>
+          <DialogContentText>{domainText("The investigation name, bookmarks, notes, breakpoints, or chart layout have unsaved changes. Save, discard, or stay on this recording.")}</DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button
@@ -3113,6 +3190,7 @@ export function RecordingDashboard({
               const pending = pendingSessionNavRef.current;
               const pendingWizard = pendingWizardRef.current;
               setSessionNavDiscardOpen(false);
+              finishProjectChange(true);
               pendingSessionNavRef.current = null;
               pendingWizardRef.current = null;
               // A failed replacement should leave the old draft usable.

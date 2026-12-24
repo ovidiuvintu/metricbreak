@@ -36,6 +36,9 @@ export const projectApi = {
             { method: "POST", body: JSON.stringify({ confirmation, rootPath: project.rootPath }) },
         );
     },
+    activateProject(projectId: string): Promise<void> {
+        return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/activate`, { method: "POST" });
+    },
     closeProject(projectId: string): Promise<void> {
         return apiRequest<void>(
             `/api/projects/${encodeURIComponent(projectId)}/close`,

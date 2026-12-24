@@ -8,6 +8,7 @@ import {
 } from "@mui/material";
 
 import { createMetricBreakTheme } from "./theme/theme";
+import { DomainPresentationProvider } from "./presentation/DomainPresentationProvider";
 import { TooltipPreferenceProvider } from "./theme/TooltipPreference";
 import { AppShell } from "./app/AppShell";
 import type { AppSection } from "./app/AppSidebar";
@@ -126,6 +127,7 @@ export default function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <DomainPresentationProvider>
       <TooltipPreferenceProvider enabled={tooltipsEnabled}>
 
       <Box
@@ -159,6 +161,7 @@ export default function App() {
         </WorkspaceProvider>
       </Box>
       </TooltipPreferenceProvider>
+      </DomainPresentationProvider>
     </ThemeProvider>
   );
 }

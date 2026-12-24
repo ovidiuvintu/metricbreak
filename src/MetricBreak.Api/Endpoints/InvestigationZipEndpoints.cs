@@ -230,7 +230,7 @@ internal static class InvestigationZipEndpoints
             catalog.RegisterImportedRecording(catalogRecording, csvPath);
             if (projectId is Guid destination && !projects.TryEnsureRecordingArchive(destination, recordingId,
                     copy.Recording.SourceContentHash, copy.Recording.SourceSizeInBytes,
-                    copy.Recording.SourceName, csvPath, out var archiveError))
+                    copy.Recording.SourceName, csvPath, out var archiveError, copy.Recording))
                 return BadRequest(archiveError?.Message ?? "Unable to archive the recording.");
             if (!InvestigationPersistence.TrySave(copy, projectId, projects, workspace, out var saveError))
                 return BadRequest(saveError?.Message ?? "Unable to save the imported investigation.");

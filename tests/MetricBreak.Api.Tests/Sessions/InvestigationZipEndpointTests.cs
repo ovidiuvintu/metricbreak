@@ -67,6 +67,7 @@ public sealed class InvestigationZipEndpointTests
             Assert.Equal(JsonValueKind.Null, root.GetProperty("metadata").GetProperty("projectId").ValueKind);
         Assert.Equal("Peak", Assert.Single(root.GetProperty("bookmarks").EnumerateArray()).GetProperty("title").GetString());
         Assert.Equal("Rate", root.GetProperty("uiState").GetProperty("rightAxisChannelNames")[0].GetString());
+        Assert.Equal("frac", root.GetProperty("uiState").GetProperty("presentation").GetString());
         Assert.Single(root.GetProperty("breakpoints").EnumerateArray());
         Assert.Single(root.GetProperty("timeline").GetProperty("events").EnumerateArray());
         Assert.Single(root.GetProperty("recording").GetProperty("calculatedChannels").EnumerateArray());
@@ -81,6 +82,7 @@ public sealed class InvestigationZipEndpointTests
         Assert.Contains(channelJson.RootElement.EnumerateArray(), channel => channel.GetProperty("name").GetString() == "Power");
         using var report = await client.GetAsync($"/api/investigations/{id}/report.html{query}");
         Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+        Assert.Contains("Frac treatment investigation report", await report.Content.ReadAsStringAsync());
 
         using var repeated = await Upload(client, archive, project?.Id);
         repeated.EnsureSuccessStatusCode();
@@ -157,6 +159,7 @@ public sealed class InvestigationZipEndpointTests
             {
                 selectedChannelIds = new[] { Id("Pressure"), Id("Rate") }, selectedChannelNames = new[] { "Pressure", "Rate" },
                 rightAxisChannelIds = new[] { Id("Rate") }, rightAxisChannelNames = new[] { "Rate" },
+                presentation = "frac",
             },
             bookmarks = new[] { new { bookmarkId = Guid.NewGuid(), sampleSequence = 2, timestampNanoseconds = 0L, title = "Peak", annotation = "9500 psi" } },
         });

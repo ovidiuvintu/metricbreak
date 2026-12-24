@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DomainPresentationProvider } from "../../presentation/DomainPresentationProvider";
+import { DOMAIN_STORAGE_KEY } from "../../presentation/domainPresentation";
 import { InvestigationExplorer } from "./InvestigationExplorer";
 import { investigationApi } from "./investigationApi";
 import { projectApi } from "../projects/projectApi";
@@ -23,6 +25,7 @@ const workspaceItem = { investigationId: "w1", investigationName: "Pressure revi
 const projectItem = { ...workspaceItem, investigationId: "p1", investigationName: "Flow review", recordingName: "flow.csv", exportedAtUtc: "2026-02-01" };
 
 beforeEach(() => {
+  localStorage.removeItem(DOMAIN_STORAGE_KEY);
   vi.resetAllMocks();
   vi.mocked(apiRequest).mockResolvedValue({ totalSamples: 1, channels: [], samples: [] });
   vi.mocked(projectApi.getOpenProjects).mockResolvedValue([{ projectId: "p", projectName: "Pump tests", rootPath: "C:\\Pump", investigationCount: 1 }]);
@@ -43,11 +46,38 @@ function renderExplorer(overrides: Partial<Parameters<typeof InvestigationExplor
     breakpointPanel={<div>Breakpoint editor</div>} onOpenBreakpoints={onOpenBreakpoints} onOpenBookmarks={onOpenBookmarks}
     onOpen={onOpen} onListChanged={onListChanged} {...overrides}>
     {overrides.children ?? <div>Active editor draft</div>}
-  </InvestigationExplorer>);
+  </InvestigationExplorer>, { wrapper: DomainPresentationProvider });
   return { ...result, onOpen, onOpenBreakpoints, onOpenBookmarks, onListChanged, onProjectOpened };
 }
 
 describe("investigation explorer", () => {
+  it("groups investigations under exact treatment IDs and shows only the active well, including treatments without investigations", async () => {
+    localStorage.setItem(DOMAIN_STORAGE_KEY, "frac");
+    vi.mocked(projectApi.getOpenProjects).mockResolvedValue([
+      { projectId: "p", projectName: "Pump tests", rootPath: "/A", investigationCount: 1 },
+      { projectId: "other", projectName: "Other well", rootPath: "/B", investigationCount: 0 },
+    ]);
+    vi.mocked(investigationApi.listProjectInvestigations).mockResolvedValue({
+      investigations: [{ ...projectItem, recordingId: "r1" }],
+    });
+    vi.mocked(apiRequest).mockResolvedValue({ recordings: [
+      { recordingId: "r1", name: "Treatment 01", sourceName: "same.csv", sampleCount: 20 },
+      { recordingId: "r2", name: "Treatment 02", sourceName: "same.csv", sampleCount: 20 },
+    ] });
+    const onOpenTreatment = vi.fn().mockResolvedValue(undefined);
+    renderExplorer({ activeProjectId: "p", hasSession: false, onOpenTreatment });
+    const well = await screen.findByRole("region", { name: /^Pump tests$/ });
+    expect(screen.queryByRole("region", { name: "Other well" })).not.toBeInTheDocument();
+    await userEvent.click(within(well).getByRole("button", { name: "Expand treatment Treatment 01" }));
+    expect(within(well).getByRole("button", { name: "Flow review" })).toBeVisible();
+    await userEvent.click(within(well).getByRole("button", { name: "Expand treatment Treatment 02" }));
+    expect(within(well).getByText("Investigations (0)")).toBeVisible();
+    await userEvent.click(within(well).getByRole("button", { name: /^Treatment 02$/ }));
+    expect(onOpenTreatment).toHaveBeenCalledWith("r2");
+    expect(investigationApi.listProjectInvestigations).not.toHaveBeenCalledWith("other");
+    localStorage.removeItem(DOMAIN_STORAGE_KEY);
+  }, 15_000);
+
   it("keeps the header outside the scrollable tree items", async () => {
     renderExplorer();
     const project = await screen.findByRole("region", { name: "Pump tests" });

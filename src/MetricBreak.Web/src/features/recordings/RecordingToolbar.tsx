@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -25,6 +26,7 @@ export function RecordingToolbar({
   busy, saveBusy, hasChannels, onOpenInvestigation, onReturnToTriage,
   onSaveInvestigation, onRefresh, onAddBreakpoint, onImport,
 }: RecordingToolbarProps) {
+  const domainText = useDomainText();
   return (
     <Box sx={{
       display: "flex",
@@ -36,7 +38,7 @@ export function RecordingToolbar({
     }}>
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-          {recordingName ?? "Recording Workspace"}
+          {recordingName ?? domainText("Recording Workspace")}
         </Typography>
         {sampleCount !== null && (
           <Typography variant="caption" color="text.secondary" component="div" noWrap>
@@ -51,9 +53,7 @@ export function RecordingToolbar({
 
       <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
         {returnToTriage && (
-          <Button size="small" variant="outlined" onClick={onReturnToTriage}>
-            Back to triage
-          </Button>
+          <Button size="small" variant="outlined" onClick={onReturnToTriage}>{domainText("Back to triage")}</Button>
         )}
         {sampleCount !== null && (
           <>

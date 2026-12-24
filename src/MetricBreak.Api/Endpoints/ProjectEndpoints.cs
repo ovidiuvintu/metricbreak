@@ -124,6 +124,13 @@ internal static class ProjectEndpoints
             .Produces<IReadOnlyList<ProjectSummaryResponse>>(
                 StatusCodes.Status200OK);
 
+        app.MapPost("/api/projects/{projectId:guid}/activate",
+            (Guid projectId, ProjectWorkspaceStore store) => WithProjectStorageErrors(() =>
+                store.TryActivateProject(projectId, out var error)
+                    ? Results.NoContent() : Results.NotFound(ToErrorBody(error!)),
+                app.Logger, "Unable to activate project."))
+            .WithName("ActivateProject").WithTags(_projectTag);
+
         app.MapPost(
             "/api/projects/{projectId:guid}/close",
             (

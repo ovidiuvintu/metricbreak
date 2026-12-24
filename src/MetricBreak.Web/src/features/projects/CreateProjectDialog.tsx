@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 
 import { useState } from "react";
 import {
@@ -16,6 +17,7 @@ import type { ProjectSummary } from "./projectTypes";
 interface Props {
     open: boolean;
     onClose: () => void;
+    beforeChange?: () => Promise<boolean>;
     onCreated: (project: ProjectSummary) => void | Promise<void>;
 }
 
@@ -23,7 +25,9 @@ export function CreateProjectDialog({
     open,
     onClose,
     onCreated,
+    beforeChange,
 }: Props) {
+  const domainText = useDomainText();
     const [name, setName] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -36,7 +40,7 @@ export function CreateProjectDialog({
 
     async function submit() {
         if (!name.trim()) {
-            setError("Project name is required.");
+            setError(domainText("Project name is required."));
             return;
         }
 
@@ -44,7 +48,8 @@ export function CreateProjectDialog({
         setError("");
 
         try {
-            const project = await projectApi.createProject({
+            if (beforeChange && !await beforeChange()) return;
+      const project = await projectApi.createProject({
                 projectName: name.trim(),
             });
 
@@ -53,7 +58,7 @@ export function CreateProjectDialog({
             onClose();
         } catch (err) {
             setError(
-                err instanceof Error ? err.message : "Unable to create project.",
+                err instanceof Error ? err.message : domainText("Unable to create project."),
             );
         } finally {
             setBusy(false);
@@ -62,13 +67,13 @@ export function CreateProjectDialog({
 
     return (
         <Dialog open= { open } onClose = { close } fullWidth maxWidth = "sm" >
-            <DialogTitle>Create Project </DialogTitle>
+            <DialogTitle>{domainText("Create Project ")}</DialogTitle>
                 < DialogContent >
                 <Stack spacing={ 2 } sx = {{ pt: 1 }
 }>
 { error && <Alert severity="error" > { error } </Alert>}
 <TextField
-            label="Project Name"
+            label={domainText("Project Name")}
 value = { name }
 onChange = {(e) => setName(e.target.value)}
 disabled = { busy }
@@ -84,7 +89,7 @@ variant = "contained"
 onClick = { submit }
 disabled = { busy }
     >
-{ busy? "Creating...": "Create Project" }
+{ busy? "Creating...": domainText("Create Project") }
     </Button>
     </DialogActions>
     </Dialog>

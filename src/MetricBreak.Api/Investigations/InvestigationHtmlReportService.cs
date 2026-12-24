@@ -79,10 +79,14 @@ public sealed class InvestigationHtmlReportService(
             @media(max-width:640px){main{margin:0;padding:1rem}.metrics{grid-template-columns:1fr}
             dl{grid-template-columns:1fr}.brand{gap:.5rem}}
             </style></head><body><main><header>
-            <div class="brand"><strong>Metric<span>Break</span></strong><span class="meta">Engineering investigation report</span></div>
+            <div class="brand"><strong>Metric<span>Break</span></strong><span class="meta">
+            """);
+        html.Append(InvestigationPresentation.Text(investigation, "Engineering investigation report", "Frac treatment investigation report"));
+        html.Append("""
+            </span></div>
             """);
         Element(html, "h1", title);
-        Element(html, "p", $"Recording: {investigation.Recording.RecordingName} · {sampleCount.ToString("N0", CultureInfo.InvariantCulture)} samples");
+        Element(html, "p", $"{InvestigationPresentation.Text(investigation, "Recording", "Treatment")}: {investigation.Recording.RecordingName} · {sampleCount.ToString("N0", CultureInfo.InvariantCulture)} samples");
         html.Append("</header>");
 
         var bookmarks = InvestigationBookmarkMutations.Sort(investigation.Bookmarks!);
@@ -104,7 +108,7 @@ public sealed class InvestigationHtmlReportService(
                 Element(html, "p", hit.Label);
 
             html.Append("<div class=\"rule\">");
-            WriteBreakpointDefinition(html, rule);
+            WriteBreakpointDefinition(html, rule, investigation);
             html.Append("</div>");
         }
 
@@ -145,7 +149,7 @@ public sealed class InvestigationHtmlReportService(
         return true;
     }
 
-    private static void WriteBreakpointDefinition(StringBuilder html, BreakpointExportSnapshot? rule)
+    private static void WriteBreakpointDefinition(StringBuilder html, BreakpointExportSnapshot? rule, ExportedInvestigation investigation)
     {
         if (rule is null)
         {
@@ -161,32 +165,32 @@ public sealed class InvestigationHtmlReportService(
             Element(html, "p", $"Composite {logic}");
             html.Append("<ol>");
             foreach (var clause in clauses)
-                Element(html, "li", DescribeCondition(clause.ChannelName, clause.Operator, clause.Threshold, clause.Value, clause.Stateful));
+                Element(html, "li", DescribeCondition(clause.ChannelName, clause.Operator, clause.Threshold, clause.Value, clause.Stateful, investigation));
             html.Append("</ol>");
             return;
         }
 
-        Element(html, "p", DescribeCondition(rule.ChannelName, rule.Operator, rule.Threshold, rule.Value, rule.Stateful));
+        Element(html, "p", DescribeCondition(rule.ChannelName, rule.Operator, rule.Threshold, rule.Value, rule.Stateful, investigation));
     }
 
     private static string DescribeCondition(
-        string channel, string op, double threshold, string? value, StatefulBreakpointOptions? stateful)
+        string channel, string op, double threshold, string? value, StatefulBreakpointOptions? stateful, ExportedInvestigation investigation)
     {
         static string Exact(double number) => number.ToString("R", CultureInfo.InvariantCulture);
 
-        var scope = TextOr(channel, "Recording");
+        var scope = TextOr(channel, InvestigationPresentation.Text(investigation, "Recording", "Treatment"));
         switch (op)
         {
             case FrozenRowBreakpoint.OperatorName:
                 return $"Frozen Row: all channels unchanged for more than {Exact(threshold)} seconds";
             case MissingDataBreakpoint.OperatorName:
                 return string.IsNullOrWhiteSpace(channel)
-                    ? $"Recording timestamp gap longer than {Exact(threshold)} seconds"
+                    ? $"{InvestigationPresentation.Text(investigation, "Recording", "Treatment")} timestamp gap longer than {Exact(threshold)} seconds"
                     : $"{scope} missing for more than {Exact(threshold)} seconds";
             case TimelineBreakpoint.EventOperatorName:
                 return $"Event: {TextOr(value, "Any")}";
             case TimelineBreakpoint.StageOperatorName:
-                return $"Stage: {TextOr(value, "Any")}";
+                return $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment phase")}: {TextOr(value, "Any")}";
         }
 
         var mode = stateful?.Kind ?? StatefulConditionKind.None;
@@ -520,12 +524,12 @@ public sealed class InvestigationHtmlReportService(
             foreach (var entry in timeline.Events.OrderBy(entry => entry.SampleSequence))
                 Add(entry.SampleSequence, $"Event: {entry.Name}{TimelineTime(entry)}" + (string.IsNullOrWhiteSpace(entry.Description) ? "" : $" — {entry.Description}"));
             foreach (var entry in timeline.Stages.OrderBy(entry => entry.SampleSequence))
-                Add(entry.SampleSequence, $"Stage: {entry.Name}{TimelineTime(entry)}");
+                Add(entry.SampleSequence, $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment phase")}: {entry.Name}{TimelineTime(entry)}");
         }
         foreach (var bookmark in InvestigationBookmarkMutations.Sort(investigation.Bookmarks!))
             Add(bookmark.SampleSequence, $"Bookmark: {TextOr(bookmark.Title, $"Sample {bookmark.SampleSequence}")}");
         foreach (var boundary in window.Discontinuities)
-            Add(boundary.NextSequence, $"Recording discontinuity: {boundary.Classification}");
+            Add(boundary.NextSequence, $"{InvestigationPresentation.Text(investigation, "Recording discontinuity", "Treatment data discontinuity")}: {boundary.Classification}");
         Add(rows[0].Sequence, "Evidence window start");
         Add(rows[^1].Sequence, "Evidence window end");
 
@@ -561,7 +565,9 @@ public sealed class InvestigationHtmlReportService(
             Element(html, "p", "Evidence table limited to 60 key samples and 8 observations per sample; additional entries were omitted.");
         if (columns.Count(column => column.ChannelId.HasValue) > maxColumns)
             Element(html, "p", "Evidence table limited to six channels; additional selected numeric channels remain available in the charts.");
-        Element(html, "p", "Source event and stage names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included.");
+        Element(html, "p", InvestigationPresentation.Text(investigation,
+            "Source event and stage names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included.",
+            "Source event and treatment phase names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included."));
     }
 
     private static void WriteSource(StringBuilder html, ExportedInvestigation investigation, long sampleCount)
@@ -570,7 +576,7 @@ public sealed class InvestigationHtmlReportService(
         html.Append("<section><h2>Source and traceability</h2><dl>");
         void Row(string label, string value) { Element(html, "dt", label); Element(html, "dd", value); }
         Row("Source file", recording.SourceName);
-        Row("Recording", recording.RecordingName);
+        Row(InvestigationPresentation.Text(investigation, "Recording", "Treatment"), recording.RecordingName);
         Row("Samples", sampleCount.ToString("N0", CultureInfo.InvariantCulture));
         Row("Source bytes", recording.SourceSizeInBytes.ToString("N0", CultureInfo.InvariantCulture));
         Row("Source content hash", recording.SourceContentHash);

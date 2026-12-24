@@ -1,3 +1,4 @@
+import type { EngineeringDomain } from "../../presentation/domainPresentation.js";
 export interface InvestigationSummary {
     investigationId: string;
     investigationName?: string;
@@ -13,6 +14,7 @@ export interface InvestigationSummary {
 export type AxisPin = "left" | "right";
 
 export interface InvestigationUiState {
+    presentation?: EngineeringDomain | null;
     selectedChannelIds: string[];
     rightAxisChannelIds: string[];
     selectedChannelNames?: string[];

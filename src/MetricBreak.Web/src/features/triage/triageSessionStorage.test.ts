@@ -52,6 +52,15 @@ describe("triageSessionStorage", () => {
     expect(loaded).toEqual(sessionState);
   });
 
+  it("isolates saved scan references by well", () => {
+    saveTriageSessionState(sessionState, "well-a");
+    expect(loadTriageSessionState("well-a")).toEqual(sessionState);
+    expect(loadTriageSessionState("well-b")).toBeNull();
+    expect(loadTriageSessionState()).toBeNull();
+    saveTriageSessionState({ ...sessionState, folderPath: "Well B" }, "well-b");
+    expect(loadTriageSessionState("well-a")?.folderPath).toBe(sessionState.folderPath);
+  });
+
   it("returns null for missing or incompatible state", () => {
     expect(loadTriageSessionState()).toBeNull();
 

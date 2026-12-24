@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { formatSampleValue, formatTimestamp } from "./recordingChartFormatting";
 import { RecordingChartToolbar } from "./RecordingChartToolbar";
 import { useTooltipsEnabled } from "../../theme/tooltipPreferenceContext";
@@ -262,6 +263,7 @@ export function RecordingChart({
   playbackState = "stopped",
   slidingWindow = true,
 }: RecordingChartProps) {
+  const domainText = useDomainText();
   const theme = useTheme();
 
   const chartTheme = useMemo(
@@ -1760,7 +1762,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
       />
       {stageView && (
         <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, flexShrink: 0 }}>
-          {stageRange ? `Current stage: ${stageRange.stage.name}` : "No stage at the replay cursor; showing the full treatment."}
+          {stageRange ? `${domainText("Current stage: ")}${stageRange.stage.name}` : domainText("No stage at the replay cursor; showing the full treatment.")}
         </Typography>
       )}
       {stackedByUnit && (
@@ -1770,13 +1772,13 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
       )}
       {samplingGaps.length > 0 && (
         <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, flexShrink: 0 }}>
-          {samplingGaps.length} recording {samplingGaps.length === 1 ? "discontinuity" : "discontinuities"} on this page · markers are not to time scale
+          {samplingGaps.length}{domainText(" recording ")}{samplingGaps.length === 1 ? "discontinuity" : "discontinuities"} on this page · markers are not to time scale
           <Button size="small" onClick={() => setGapInspection({ sessionId, sequence: samplingGaps[0].afterSequence })}>Inspect discontinuities</Button>
         </Typography>
       )}
       {inspectedGap && (
         <Alert severity="info" icon={false} onClose={() => setGapInspection(null)} sx={{ flexShrink: 0, maxHeight: 200, overflow: "auto" }}>
-          <select aria-label="Recording discontinuity" value={inspectedGap.afterSequence}
+          <select aria-label={domainText("Recording discontinuity")} value={inspectedGap.afterSequence}
             onChange={event => setGapInspection({ sessionId, sequence: Number(event.target.value) })}>
             {samplingGaps.map(gap => <option key={gap.afterSequence} value={gap.afterSequence}>
               {gap.beforeSequence} → {gap.afterSequence}: {gap.classification === "RecordingGap" ? `${formatGapDuration(gap.observedIntervalNanoseconds)} elapsed` : "Backward timestamp"}
@@ -2119,8 +2121,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
                       variant="caption"
                       color="text.secondary"
                       sx={{ display: "block", mb: 0.5, fontWeight: 600 }}
-                    >
-                      Stage: {displayedSample.activeStage.name}
+                    >{domainText("Stage: ")}{displayedSample.activeStage.name}
                       {displayedSample.activeStage.description?.trim()
                         ? ` — ${displayedSample.activeStage.description.trim()}`
                         : ""}

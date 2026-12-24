@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Box, Button, Checkbox, ListItemText, Menu, MenuItem, Typography } from "@mui/material";
 import ZoomInOutlinedIcon from "@mui/icons-material/ZoomInOutlined";
@@ -41,6 +42,7 @@ export function RecordingChartToolbar({
   handleZoomIn, handleZoomToReplay, handleResetZoom,
   stageView, onStageViewChange, stackedByUnit, onStackedByUnitChange,
 }: RecordingChartToolbarProps) {
+  const domainText = useDomainText();
   const [axisMenuAnchor, setAxisMenuAnchor] = useState<HTMLElement | null>(null);
 
   return (
@@ -99,7 +101,7 @@ export function RecordingChartToolbar({
         onClick={() => onStageViewChange(!stageView)}
         sx={{ bgcolor: "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
       >
-        View: {stageView ? "Current stage" : "Full treatment"}
+        View: {stageView ? domainText("Current stage") : "Full treatment"}
       </Button>
       <Button
         size="small"

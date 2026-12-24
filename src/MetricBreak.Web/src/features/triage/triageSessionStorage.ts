@@ -25,9 +25,9 @@ interface StoredTriageSessionState extends TriageSessionState {
   schemaVersion: number;
 }
 
-export function loadTriageSessionState(): TriageSessionState | null {
+export function loadTriageSessionState(projectId?: string | null): TriageSessionState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(projectId ? `${STORAGE_KEY}:${projectId}` : STORAGE_KEY);
     if (!raw) return null;
 
     const parsed = JSON.parse(raw) as StoredTriageSessionState;
@@ -50,10 +50,10 @@ export function loadTriageSessionState(): TriageSessionState | null {
   }
 }
 
-export function saveTriageSessionState(state: TriageSessionState): void {
+export function saveTriageSessionState(state: TriageSessionState, projectId?: string | null): void {
   try {
     localStorage.setItem(
-      STORAGE_KEY,
+      projectId ? `${STORAGE_KEY}:${projectId}` : STORAGE_KEY,
       JSON.stringify({
         schemaVersion: SCHEMA_VERSION,
         ...state,

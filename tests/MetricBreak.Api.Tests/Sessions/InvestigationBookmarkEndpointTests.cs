@@ -700,8 +700,11 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
-    [Fact]
-    public async Task ExportHtml_ReportsObservedThresholdDurationTimelineAndTraceability()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("general")]
+    [InlineData("frac")]
+    public async Task ExportHtml_ReportsObservedThresholdDurationTimelineAndTraceability(string? presentation)
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
@@ -725,13 +728,14 @@ public sealed class InvestigationBookmarkEndpointTests
             {
                 Breakpoints = [rule],
                 Session = investigation.Session with { BreakpointHit = new(92, rule.BreakpointId, null) },
-                UiState = new InvestigationUiStateSnapshot([], [], null, ["Pressure", "Slurry rate", "Active pumps"]),
+                UiState = new InvestigationUiStateSnapshot([], [], null, ["Pressure", "Slurry rate", "Active pumps"], Presentation: presentation),
             }, out _, out var error), error?.Message);
 
             using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html?projectId={projectId}");
             response.EnsureSuccessStatusCode();
             var html = await response.Content.ReadAsStringAsync();
-            Assert.Contains("Engineering investigation report", html);
+            Assert.Contains(presentation == "frac" ? "Frac treatment investigation report" : "Engineering investigation report", html);
+            Assert.Contains(presentation == "frac" ? "Treatment: " : "Recording: ", html);
             Assert.Contains("<strong>42 s</strong>", html);
             Assert.Contains("Observed matching samples 92 through 133", html);
             Assert.Contains("First observed non-matching sample: 134", html);

@@ -1,3 +1,4 @@
+import { useDomainText } from "../presentation/DomainPresentationProvider";
 
 import { useState } from "react";
 import {
@@ -67,15 +68,16 @@ export function AppSidebar({
   mobileOpen,
   onMobileClose,
 }: AppSidebarProps) {
+  const domainText = useDomainText();
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down("md"));
   const [collapsed, setCollapsed] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
-  const { activeProject, setActiveProject } = useWorkspace();
+  const { activeProject, activateProject, confirmProjectChange } = useWorkspace();
   const showLabels = !collapsed || mobile;
-  const workspaceLabel = activeProject?.projectName ?? "No project";
+  const workspaceLabel = activeProject?.projectName ?? domainText("No project");
 
   const width = collapsed ? 72 : 240;
 
@@ -108,9 +110,10 @@ export function AppSidebar({
 
       <List sx={{ px: 1, py: 1 }}>
         {generalNavigation.map(({ id, label, icon: Icon }) => (
-          <Tooltip key={id} title={showLabels ? "" : label} placement="right">
+          <Tooltip key={id} title={showLabels ? "" : domainText(label)} placement="right">
             <ListItemButton
               selected={selected === id}
+              aria-label={domainText(label)}
               onClick={() => {
                 onSelect(id);
                 if (mobile) onMobileClose();
@@ -134,7 +137,7 @@ export function AppSidebar({
               </ListItemIcon>
               {showLabels && (
                 <ListItemText
-                  primary={label}
+                  primary={domainText(label)}
                   slotProps={{ primary: { sx: { fontSize: 14, fontWeight: selected === id ? 600 : 400 } } }}
                 />
               )}
@@ -157,7 +160,7 @@ export function AppSidebar({
         ) : undefined}
       >
         {!activeProject && (
-          <Tooltip title={showLabels ? "" : "Create or open a project"} placement="right">
+          <Tooltip title={showLabels ? "" : domainText("Create or open a project")} placement="right">
             <ListItemButton
               onClick={() => setPromptOpen(true)}
               sx={{ minHeight: 44, borderRadius: 1, justifyContent: showLabels ? "flex-start" : "center", px: 1.5, mb: 0.5 }}
@@ -167,8 +170,8 @@ export function AppSidebar({
               </ListItemIcon>
               {showLabels && (
                 <ListItemText
-                  primary="Select a project"
-                  secondary="Create or open a project"
+                  primary={domainText("Select a project")}
+                  secondary={domainText("Create or open a project")}
                   slotProps={{ primary: { sx: { fontSize: 14 } }, secondary: { sx: { fontSize: 12 } } }}
                 />
               )}
@@ -178,11 +181,12 @@ export function AppSidebar({
         {projectNavigation.map(({ id, label, icon: Icon }) => (
           <Tooltip
             key={id}
-            title={showLabels ? "" : label}
+            title={showLabels ? "" : domainText(label)}
             placement="right"
           >
             <ListItemButton
               selected={selected === id}
+              aria-label={domainText(label)}
               onClick={() => {
                 onSelect(id);
                 if (mobile) onMobileClose();
@@ -206,7 +210,7 @@ export function AppSidebar({
               </ListItemIcon>
               {showLabels && (
                 <ListItemText
-                  primary={label}
+                  primary={domainText(label)}
                   slotProps={{ primary: { sx: { fontSize: 14, fontWeight: selected === id ? 600 : 400 } } }}
                 />
               )}
@@ -216,29 +220,27 @@ export function AppSidebar({
       </List>
 
       <Dialog open={promptOpen} onClose={() => setPromptOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Select a project</DialogTitle>
+        <DialogTitle>{domainText("Select a project")}</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
-            Create or open a project to organize recordings and investigations.
-          </Typography>
+          <Typography variant="body2" color="text.secondary">{domainText("Create or open a project to organize recordings and investigations.")}</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPromptOpen(false)}>Cancel</Button>
           <Button onClick={() => { setPromptOpen(false); setOpenOpen(true); }}>Open</Button>
-          <Button variant="contained" onClick={() => { setPromptOpen(false); setCreateOpen(true); }}>
-            New project
-          </Button>
+          <Button variant="contained" onClick={() => { setPromptOpen(false); setCreateOpen(true); }}>{domainText("New project")}</Button>
         </DialogActions>
       </Dialog>
       <OpenProjectDialog
         open={openOpen}
         onClose={() => setOpenOpen(false)}
-        onOpened={(project) => setActiveProject(project)}
+        beforeChange={confirmProjectChange}
+        onOpened={activateProject}
       />
       <CreateProjectDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(project) => setActiveProject(project)}
+        beforeChange={confirmProjectChange}
+        onCreated={activateProject}
       />
     </Box>
   );
