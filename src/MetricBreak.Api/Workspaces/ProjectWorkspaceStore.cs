@@ -84,7 +84,7 @@ public sealed class ProjectWorkspaceStore
             if (!File.Exists(GetManifestPath(root))) continue;
             if (!TryLoadManifest(root, out var manifest, out var error) || manifest is null)
                 throw new InvalidDataException($"Unable to read project at {root}: {error?.Message}");
-            projects.Add(new ProjectSummaryResponse(manifest.ProjectId, manifest.ProjectName, root, manifest.Investigations.Count));
+            projects.Add(new ProjectSummaryResponse(manifest.ProjectId, manifest.ProjectName, root, manifest.Investigations.Count, manifest.Recordings.Count));
         }
         return projects.OrderBy(project => project.ProjectName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
@@ -108,7 +108,7 @@ public sealed class ProjectWorkspaceStore
                 manifest.ProjectId,
                 manifest.ProjectName,
                 pair.Value,
-                manifest.Investigations.Count));
+                manifest.Investigations.Count, manifest.Recordings.Count));
         }
 
         return projects;
@@ -407,6 +407,57 @@ public sealed class ProjectWorkspaceStore
         }
     }
 
+    // Explicit activation is opt-in; the generic project API still supports multiple open projects.
+    public bool TryActivateProject(Guid projectId, out ProjectStoreError? error)
+    {
+        lock (_projectCreationGate)
+        {
+            error = null;
+            if (!_projectRoots.TryGetValue(projectId, out var root) ||
+                !TryLoadManifest(root, out _, out error))
+            {
+                error ??= new ProjectStoreError("ProjectNotOpen", "Project is not open.");
+                return false;
+            }
+
+            // Persist the new selection before closing other manifests. Never delete data.
+            PersistLastOpenedProject(root);
+            foreach (var id in _projectRoots.Keys)
+                if (id != projectId) _projectRoots.TryRemove(id, out _);
+            return true;
+        }
+    }
+
+    public bool TryListRecordings(Guid projectId, out IReadOnlyList<ProjectRecordingIndexItem> recordings, out ProjectStoreError? error)
+    {
+        recordings = [];
+        error = null;
+        if (!_projectRoots.TryGetValue(projectId, out var root) ||
+            !TryLoadManifest(root, out var manifest, out error) || manifest is null)
+        {
+            error ??= new ProjectStoreError("ProjectNotOpen", "Project is not open.");
+            return false;
+        }
+        recordings = manifest.Recordings;
+        return true;
+    }
+
+    public bool TryResolveRecording(Guid projectId, Guid recordingId, out ProjectRecordingIndexItem? item, out string? path, out ProjectStoreError? error)
+    {
+        item = null;
+        path = null;
+        if (!TryListRecordings(projectId, out var items, out error) ||
+            !_projectRoots.TryGetValue(projectId, out var root)) return false;
+        item = items.FirstOrDefault(recording => recording.RecordingId == recordingId);
+        if (item is null || !TryResolveProjectStoragePath(root, item.RelativePath, "recordings", out var file) || !File.Exists(file))
+        {
+            error = new ProjectStoreError("ProjectRecordingNotFound", "Recording is not available in this project.");
+            return false;
+        }
+        path = file;
+        return true;
+    }
+
     public bool TryCloseProject(
         Guid projectId,
         out ProjectStoreError? error)
@@ -520,7 +571,7 @@ public sealed class ProjectWorkspaceStore
             manifest.ProjectId,
             manifest.ProjectName,
             fullRootPath,
-            manifest.Investigations.Count);
+            manifest.Investigations.Count, manifest.Recordings.Count);
 
         return true;
     }
@@ -564,7 +615,7 @@ public sealed class ProjectWorkspaceStore
             manifest.ProjectId,
             manifest.ProjectName,
             fullRootPath,
-            manifest.Investigations.Count);
+            manifest.Investigations.Count, manifest.Recordings.Count);
 
         return true;
     }
@@ -656,7 +707,8 @@ public sealed class ProjectWorkspaceStore
             RecordingName: investigation.Recording.RecordingName,
             SourceContentHash: investigation.Recording.SourceContentHash,
             SourceSizeInBytes: investigation.Recording.SourceSizeInBytes,
-            ExportedAtUtc: investigation.ExportedAtUtc));
+            ExportedAtUtc: investigation.ExportedAtUtc,
+            RecordingId: investigation.Recording.RecordingId));
 
         var updatedManifest = manifest with
         {
@@ -796,7 +848,8 @@ public sealed class ProjectWorkspaceStore
         long sourceSizeInBytes,
         string sourceName,
         string workspaceArchivePath,
-        out ProjectStoreError? error)
+        out ProjectStoreError? error,
+        RecordingExportSnapshot? recording = null)
     {
         error = null;
 
@@ -854,6 +907,11 @@ public sealed class ProjectWorkspaceStore
                 StringComparison.OrdinalIgnoreCase)
             && existing.SourceSizeInBytes == sourceSizeInBytes)
         {
+            if (existing.Recording is null && recording is not null)
+            {
+                SaveManifest(rootPath, manifest with { Recordings = manifest.Recordings
+                    .Select(item => item.RecordingId == recordingId ? item with { Recording = recording } : item).ToArray() });
+            }
             return true;
         }
 
@@ -890,7 +948,8 @@ public sealed class ProjectWorkspaceStore
                 : sourceName,
             SourceContentHash: sourceContentHash,
             SourceSizeInBytes: sourceSizeInBytes,
-            ArchivedAtUtc: DateTimeOffset.UtcNow));
+            ArchivedAtUtc: DateTimeOffset.UtcNow,
+            Recording: recording));
 
         var updatedManifest = manifest with
         {
@@ -1025,7 +1084,8 @@ public sealed class ProjectWorkspaceStore
                 item.RelativePath,
                 item.ExportedAtUtc,
                 item.SourceContentHash,
-                item.SourceSizeInBytes))
+                item.SourceSizeInBytes,
+                item.RecordingId))
             .ToArray();
 
         return true;

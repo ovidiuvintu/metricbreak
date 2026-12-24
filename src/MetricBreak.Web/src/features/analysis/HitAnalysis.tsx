@@ -1,3 +1,4 @@
+import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -14,6 +15,7 @@ import {
   Typography,
 } from "@mui/material";
 
+import { useOptionalWorkspace } from "../../workspace/WorkspaceProvider";
 import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
 import { recordingTimelineApi } from "../recordings/recordingTimelineApi";
 import type { RecordingTimeline, TimelineEntry } from "../recordings/recordingTimelineTypes";
@@ -298,6 +300,9 @@ export function RecordingComparisonSection({
   session,
   onInspectSample,
 }: RecordingComparisonSectionProps) {
+  const { domain, text: domainText } = useDomainPresentation();
+  const workspace = useOptionalWorkspace();
+  const projectId = domain === "frac" ? workspace?.activeProject?.projectId : null;
   const [recordings, setRecordings] = useState<RecordingCatalogItem[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [referenceId, setReferenceId] = useState("");
@@ -314,13 +319,13 @@ export function RecordingComparisonSection({
   useEffect(() => {
     let cancelled = false;
     setCatalogLoaded(false);
-    void recordingCatalogApi.list()
+    void (projectId ? recordingCatalogApi.list(projectId) : recordingCatalogApi.list())
       .then((response) => {
         if (!cancelled) setRecordings(response.recordings);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Unable to list recordings.");
+          setError(err instanceof Error ? err.message : domainText("Unable to list recordings."));
         }
       })
       .finally(() => {
@@ -329,7 +334,7 @@ export function RecordingComparisonSection({
     return () => {
       cancelled = true;
     };
-  }, [session.recordingId]);
+  }, [session.recordingId, projectId, domainText]);
 
   useEffect(() => {
     setComparison(null);
@@ -345,7 +350,7 @@ export function RecordingComparisonSection({
     void recordingTimelineApi.getForSession(session.sessionId)
       .then((timeline) => { if (!cancelled) setSubjectTimeline(timeline); })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Unable to load recording events.");
+        if (!cancelled) setError(err instanceof Error ? err.message : domainText("Unable to load recording events."));
       });
     return () => { cancelled = true; };
   }, [session.sessionId]);
@@ -374,7 +379,7 @@ export function RecordingComparisonSection({
     const subjectEvent = subjectEvents.find((event) => String(event.sampleSequence) === subjectAnchor);
     const referenceEvent = referenceEvents.find((event) => String(event.sampleSequence) === referenceAnchor);
     if (alignment === "event" && (!subjectEvent || !referenceEvent)) {
-      setError("Choose one event from each recording to align.");
+      setError(domainText("Choose one event from each recording to align."));
       return;
     }
     let toleranceNanoseconds: string | undefined;
@@ -399,7 +404,7 @@ export function RecordingComparisonSection({
       .then((result) => setComparison(result))
       .catch((err: unknown) => {
         setComparison(null);
-        setError(err instanceof Error ? err.message : "Unable to compare recordings.");
+        setError(err instanceof Error ? err.message : domainText("Unable to compare recordings."));
       })
       .finally(() => setLoading(false));
   };
@@ -409,22 +414,17 @@ export function RecordingComparisonSection({
 
   return (
     <Box>
-      <Typography variant="h6">Compare with a known-good recording</Typography>
-      <Typography variant="body2" color="text.secondary">
-        Shared channel names are compared by sample number, elapsed timestamp (nearest sample), or event-relative sample position.
-        Differences open the matching sample on this recording.
-      </Typography>
+      <Typography variant="h6">{domainText("Compare with a known-good recording")}</Typography>
+      <Typography variant="body2" color="text.secondary">{domainText("Shared channel names are compared by sample number, elapsed timestamp (nearest sample), or event-relative sample position. Differences open the matching sample on this recording.")}</Typography>
       {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
       {!catalogLoaded ? null : choices.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Import another recording to use it as the known-good reference.
-        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{domainText("Import another recording to use it as the known-good reference.")}</Typography>
       ) : (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", mt: 1 }}>
           <TextField
             select
             size="small"
-            label="Known-good recording"
+            label={domainText("Known-good recording")}
             value={referenceId}
             onChange={(event) => setReferenceId(event.target.value)}
             sx={{ minWidth: 260 }}
@@ -445,7 +445,7 @@ export function RecordingComparisonSection({
           >
             <MenuItem value="sequence">Sample number</MenuItem>
             <MenuItem value="time">Timestamp</MenuItem>
-            <MenuItem value="event">Event</MenuItem>
+            <MenuItem value="event">{domainText("Event")}</MenuItem>
           </TextField>
           {alignment === "time" && (
             <TextField
@@ -460,7 +460,7 @@ export function RecordingComparisonSection({
           )}
           {alignment === "event" && (
             <>
-              <TimelineEventSelect label="This recording event" events={subjectEvents} value={subjectAnchor} onChange={setSubjectAnchor} />
+              <TimelineEventSelect label={domainText("This recording event")} events={subjectEvents} value={subjectAnchor} onChange={setSubjectAnchor} />
               <TimelineEventSelect label="Reference event" events={referenceEvents} value={referenceAnchor} onChange={setReferenceAnchor} />
             </>
           )}
@@ -474,9 +474,8 @@ export function RecordingComparisonSection({
         <Box sx={{ mt: 1.5 }}>
           <Typography variant="body2">
             Compared {comparison.comparedSampleCount.toLocaleString()} sample pairs using {comparison.alignment} alignment
-            {comparison.alignment === "event" ? ` (this recording #${comparison.subjectAnchorSequence}, reference #${comparison.referenceAnchorSequence})` : ""}.
-            {" "}This recording has {comparison.subjectSampleCount.toLocaleString()} samples.
-            The known-good recording has {comparison.referenceSampleCount.toLocaleString()}.
+            {comparison.alignment === "event" ? `${domainText(" (this recording #")}${comparison.subjectAnchorSequence}, reference #${comparison.referenceAnchorSequence})` : ""}.
+            {" "}{domainText("This recording has ")}{comparison.subjectSampleCount.toLocaleString()}{domainText(" samples. The known-good recording has ")}{comparison.referenceSampleCount.toLocaleString()}.
             {" "}
             {comparison.channels.length === 0
               ? comparison.incompatibleChannels.length > 0
@@ -489,9 +488,7 @@ export function RecordingComparisonSection({
                   : `${matches.toLocaleString()} compatible shared ${matches === 1 ? "channel matches" : "channels match"}.`}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Unmatched samples: {comparison.unmatchedSubjectSampleCount.toLocaleString()} in this recording,
-            {" "}{comparison.unmatchedReferenceSampleCount.toLocaleString()} in the known-good recording.
-            {comparison.alignment === "time" && " A reference sample can match more than one sample in this recording."}
+            Unmatched samples: {comparison.unmatchedSubjectSampleCount.toLocaleString()}{domainText(" in this recording,")}{" "}{comparison.unmatchedReferenceSampleCount.toLocaleString()}{domainText(" in the known-good recording.")}{comparison.alignment === "time" && domainText(" A reference sample can match more than one sample in this recording.")}
           </Typography>
           {comparison.alignment === "time" && (
             <Typography variant="body2" color="text.secondary">
@@ -508,19 +505,16 @@ export function RecordingComparisonSection({
                   {channel.name}: {channel.valueTypeMismatch && `type ${channel.subjectValueType} vs ${channel.referenceValueType}`}
                   {channel.valueTypeMismatch && channel.unitMismatch && "; "}
                   {channel.unitMismatch && `unit ${channel.subjectUnit?.trim() || "not specified"} vs ${channel.referenceUnit?.trim() || "not specified"}`}
-                  {" "}(this recording vs reference)
-                </Typography>
+                  {" "}{domainText("(this recording vs reference)")}</Typography>
               ))}
             </Alert>
           )}
           {comparison.onlyInSubject.length > 0 && (
-            <Typography variant="body2" color="text.secondary">
-              Only in this recording: {comparison.onlyInSubject.join(", ")}
+            <Typography variant="body2" color="text.secondary">{domainText("Only in this recording: ")}{comparison.onlyInSubject.join(", ")}
             </Typography>
           )}
           {comparison.onlyInReference.length > 0 && (
-            <Typography variant="body2" color="text.secondary">
-              Only in the known-good recording: {comparison.onlyInReference.join(", ")}
+            <Typography variant="body2" color="text.secondary">{domainText("Only in the known-good recording: ")}{comparison.onlyInReference.join(", ")}
             </Typography>
           )}
           {mismatches.length > 0 && (

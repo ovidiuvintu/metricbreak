@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { useDomainPresentation } from "../presentation/DomainPresentationProvider";
+import { clearTriageSessionUploads } from "../features/triage/triageSessionUploads";
 import { readAppUrlState } from "../app/appNavigationUrl";
 import { investigationApi } from "../features/investigations/investigationApi";
 import type { InvestigationSummary } from "../features/investigations/investigationTypes";
@@ -21,12 +23,13 @@ import {
   type WorkspaceContextState,
   type WorkspaceMode,
 } from "./workspaceTypes";
-import { loadLastInvestigation, saveLastInvestigation } from "../features/investigations/investigationResumeStorage";
+import { clearLastInvestigation, loadLastInvestigation, saveLastInvestigation } from "../features/investigations/investigationResumeStorage";
 import { loadWorkspaceContext, saveWorkspaceContext } from "./workspaceStorage";
 
 interface SetActiveProjectOptions {
   /** Keep the current session when the open recording is being saved into this project. */
   keepSession?: boolean;
+  restoreInvestigation?: boolean;
 }
 
 type SaveRecordingAsProject = (projectName: string) => Promise<void>;
@@ -54,6 +57,9 @@ interface WorkspaceContextValue {
     project: ProjectSummary | null,
     options?: SetActiveProjectOptions,
   ) => void;
+  activateProject: (project: ProjectSummary, options?: SetActiveProjectOptions) => Promise<void>;
+  confirmProjectChange: () => Promise<boolean>;
+  registerProjectChangeGuard: (guard: (() => Promise<boolean>) | null) => void;
   refreshProjectInvestigations: () => Promise<void>;
   requestOpenInvestigation: (investigationId: string) => void;
   setMode: (mode: WorkspaceMode) => void;
@@ -76,6 +82,11 @@ function withProject(
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { domain } = useDomainPresentation();
+  const guardRef = useRef<(() => Promise<boolean>) | null>(null);
+  const registerProjectChangeGuard = useCallback((guard: (() => Promise<boolean>) | null) => { guardRef.current = guard; }, []);
+  const confirmProjectChange = useCallback(() => domain === "frac" && guardRef.current
+    ? guardRef.current() : Promise.resolve(true), [domain]);
   const [context, setContext] = useState<WorkspaceContextState>(
     () => loadWorkspaceContext() ?? emptyWorkspaceContext(),
   );
@@ -169,6 +180,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const setActiveProject = useCallback(
     (project: ProjectSummary | null, options?: SetActiveProjectOptions) => {
+      if (domain === "frac" && activeProjectRef.current?.projectId !== project?.projectId) {
+        clearTriageSessionUploads(project?.projectId ?? null);
+        if (!project) clearLastInvestigation();
+      }
       activeProjectRef.current = project;
       setActiveProjectState(project);
       setProjectInvestigations([]);
@@ -184,8 +199,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return withProject(emptyWorkspaceContext(), project);
       });
     },
-    [commit, notifyProjectsChanged],
+    [commit, notifyProjectsChanged, domain],
   );
+
+  const activateProject = useCallback(async (project: ProjectSummary, options?: SetActiveProjectOptions) => {
+    const changing = activeProjectRef.current?.projectId !== project.projectId;
+    if (domain === "frac") await projectApi.activateProject(project.projectId);
+    setActiveProject(project, options);
+    if (domain === "frac" && changing && !options?.keepSession && options?.restoreInvestigation !== false) {
+      const last = loadLastInvestigation(project.projectId);
+      if (last?.projectId === project.projectId) {
+        requestNonce.current += 1;
+        setInvestigationRequest({ investigationId: last.investigationId, projectId: project.projectId, nonce: requestNonce.current });
+      }
+    }
+  }, [domain, setActiveProject]);
+
+  const priorDomain = useRef(domain);
+  useEffect(() => {
+    const changed = priorDomain.current !== domain;
+    priorDomain.current = domain;
+    if (changed) clearTriageSessionUploads(domain === "frac" ? activeProjectRef.current?.projectId ?? null : null);
+    if (changed && domain === "frac" && activeProjectRef.current) {
+      void activateProject(activeProjectRef.current, { keepSession: true }).catch(() => {
+        console.warn("Unable to activate a single well. Reopen the well to retry.");
+      });
+    }
+  }, [domain, activateProject]);
 
   const refreshProjectInvestigations = useCallback(async () => {
     const projectId = activeProjectRef.current?.projectId;
@@ -265,7 +305,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [activeProject?.projectId]);
 
   useEffect(() => {
-    if (activeProjectRef.current || !context.projectId) return;
+    if (domain === "frac" || activeProjectRef.current || !context.projectId) return;
 
     let cancelled = false;
     void projectApi.getOpenProjects()
@@ -279,7 +319,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [context.projectId, setActiveProject]);
+  }, [context.projectId, setActiveProject, domain]);
 
   useEffect(() => {
     let cancelled = false;
@@ -294,6 +334,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         || "";
       const urlInvestigationId = url.investigationId?.trim() || "";
 
+      if (!targetId && domain === "frac") {
+        try {
+          const projects = await projectApi.getOpenProjects();
+          if (!cancelled && projects.length === 1) await activateProject(projects[0], { restoreInvestigation: false });
+        } catch { /* keep the well picker available */ }
+      }
       if (targetId) {
         let projects: ProjectSummary[];
         try {
@@ -323,7 +369,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           || (Boolean(urlProjectId)
             && urlProjectId === stored?.projectId
             && stored?.projectId === project.projectId);
-        setActiveProject(project, { keepSession });
+        try { await activateProject(project, { keepSession, restoreInvestigation: false }); } catch { return; }
+        if (cancelled) return;
 
         if (urlInvestigationId && (!urlProjectId || urlProjectId === project.projectId)) {
           setActiveInvestigation({
@@ -338,6 +385,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
 
       if (cancelled || urlInvestigationId || !last?.investigationId) return;
+      if (domain === "frac" && (last.projectId || null) !== (activeProjectRef.current?.projectId ?? null)) return;
       requestOpenInvestigation(last.investigationId, last.projectId || "");
     };
 
@@ -345,7 +393,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [setActiveProject, setActiveInvestigation, requestOpenInvestigation]);
+  // Restore only once; changing presentation must not reopen a stale investigation.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -360,6 +410,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveInvestigation,
       clearInvestigation,
       setActiveProject,
+      activateProject,
+      confirmProjectChange,
+      registerProjectChangeGuard,
       refreshProjectInvestigations,
       requestOpenInvestigation,
       setMode,
@@ -378,6 +431,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveInvestigation,
       clearInvestigation,
       setActiveProject,
+      activateProject,
+      confirmProjectChange,
+      registerProjectChangeGuard,
       refreshProjectInvestigations,
       requestOpenInvestigation,
       setMode,
@@ -399,4 +455,8 @@ export function useWorkspace(): WorkspaceContextValue {
     throw new Error("useWorkspace must be used inside WorkspaceProvider.");
   }
   return value;
+}
+
+export function useOptionalWorkspace(): WorkspaceContextValue | null {
+  return useContext(WorkspaceContext);
 }

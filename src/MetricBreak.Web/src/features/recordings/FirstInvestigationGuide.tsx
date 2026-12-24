@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { Alert, Button, Typography } from "@mui/material";
 
 import {
@@ -37,6 +38,7 @@ export function FirstInvestigationGuide({
   onDismiss: () => void;
   onSave?: () => void;
 }) {
+  const domainText = useDomainText();
   const progress = firstInvestigationProgress(step);
   const text = copy[step];
   return (
@@ -59,7 +61,7 @@ export function FirstInvestigationGuide({
       <Typography variant="body2" sx={{ fontWeight: 700 }}>
         {progress ? `${progress}. ${text.title}` : text.title}
       </Typography>
-      <Typography variant="body2">{text.detail}</Typography>
+      <Typography variant="body2">{step === "save" ? domainText("Save your changes to the investigation in its project.") : text.detail}</Typography>
     </Alert>
   );
 }

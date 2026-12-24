@@ -31,13 +31,17 @@ export interface RecordingCatalogItem {
 }
 
 export const recordingCatalogApi = {
-  list(): Promise<{ recordings: RecordingCatalogItem[] }> {
-    return apiRequest<{ recordings: RecordingCatalogItem[] }>("/api/recordings");
+  list(projectId?: string | null): Promise<{ recordings: RecordingCatalogItem[] }> {
+    return apiRequest<{ recordings: RecordingCatalogItem[] }>(projectId ? `/api/projects/${encodeURIComponent(projectId)}/recordings` : "/api/recordings");
   },
 
-  open(recordingId: string): Promise<CreateSessionResponse> {
+  attach(projectId: string, recordingId: string): Promise<void> {
+    return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}`, { method: "POST" });
+  },
+
+  open(recordingId: string, projectId?: string | null): Promise<CreateSessionResponse> {
     return apiRequest<CreateSessionResponse>(
-      `/api/recordings/${encodeURIComponent(recordingId)}/open`,
+      projectId ? `/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/open` : `/api/recordings/${encodeURIComponent(recordingId)}/open`,
       { method: "POST" },
     );
   },

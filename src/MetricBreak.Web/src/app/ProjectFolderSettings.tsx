@@ -1,9 +1,11 @@
+import { useDomainText } from "../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
 import { Alert, Button, Stack, TextField } from "@mui/material";
 import { SettingsCard } from "./SettingsCard";
 import { projectLocationApi } from "../features/projects/projectLocationApi";
 
 export function ProjectFolderSettings() {
+  const domainText = useDomainText();
   const [folder, setFolder] = useState("");
   const [saved, setSaved] = useState("");
   const [defaultFolder, setDefaultFolder] = useState("");
@@ -19,7 +21,7 @@ export function ProjectFolderSettings() {
       setSaved(location.folder);
       setDefaultFolder(location.defaultFolder);
     }).catch((failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : "Unable to load project location.");
+      if (active) setError(failure instanceof Error ? failure.message : domainText("Unable to load project location."));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
@@ -33,19 +35,19 @@ export function ProjectFolderSettings() {
       setFolder(location.folder);
       setSaved(location.folder);
       setDefaultFolder(location.defaultFolder);
-      setMessage("Project location saved. Existing projects are not moved.");
+      setMessage(domainText("Project location saved. Existing projects are not moved."));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to save project location.");
+      setError(failure instanceof Error ? failure.message : domainText("Unable to save project location."));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <SettingsCard title="Projects">
-      <TextField size="small" label="Projects folder" value={folder} disabled={loading}
+    <SettingsCard title={domainText("Projects")}>
+      <TextField size="small" label={domainText("Projects folder")} value={folder} disabled={loading}
         onChange={(event) => { setFolder(event.target.value); setMessage(null); setError(null); }}
-        helperText="Absolute path on the machine running the API. New projects are created here; existing projects are not moved. Open lists projects in this folder."
+        helperText={domainText("Absolute path on the machine running the API. New projects are created here; existing projects are not moved. Open lists projects in this folder.")}
         error={Boolean(error)} />
       {error && <Alert severity="error">{error}</Alert>}
       {message && <Alert severity="success">{message}</Alert>}

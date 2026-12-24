@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { loadStageForensicsFiles } from "../recordings/stageForensics";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -53,12 +54,14 @@ const MAX_TRIAGE_CHARTS = 8;
 
 interface TriageCatalogPanelProps {
   showStageForensics?: boolean;
+  projectId?: string | null;
   onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
 }
 
-export function TriageCatalogPanel({ onOpened, showStageForensics = false }: TriageCatalogPanelProps) {
+export function TriageCatalogPanel({ onOpened, showStageForensics = false, projectId }: TriageCatalogPanelProps) {
+  const domainText = useDomainText();
   const beginHandoff = useSessionHandoff();
-  const restoredSession = loadTriageSessionState();
+  const restoredSession = loadTriageSessionState(projectId);
   const [folderPath] = useState(restoredSession?.folderPath ?? "");
   const [scan, setScan] = useState<TriageScan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,13 +90,13 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
   const [sort] = useState<TriageSort>(restoredSession?.sort ?? "priority");
   const [lastScan, setLastScan] = useState<TriageScanReference | null>(restoredSession?.lastScan ?? null);
-  const [uploadedFiles, setUploadedFilesState] = useState<Record<string, File>>(uploadsFromSession);
+  const [uploadedFiles, setUploadedFilesState] = useState<Record<string, File>>(() => uploadsFromSession(projectId ?? null));
   const setUploadedFiles = (
     next: Record<string, File> | ((current: Record<string, File>) => Record<string, File>),
   ) => {
     setUploadedFilesState((current) => {
       const resolved = typeof next === "function" ? next(current) : next;
-      storeSessionUploads(resolved);
+      storeSessionUploads(resolved, projectId ?? null);
       return resolved;
     });
   };
@@ -142,8 +145,8 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       sort,
       lastScan,
       removedFilePaths,
-    });
-  }, [folderPath, rules, filters, sort, lastScan, removedFilePaths]);
+    }, projectId);
+  }, [folderPath, rules, filters, sort, lastScan, removedFilePaths, projectId]);
 
   async function scanSampleRecordings() {
     setBusy(true);
@@ -153,12 +156,12 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       const existing = new Set((scan?.files ?? []).map(file => file.filePath));
       const newFiles = files.filter(file => !existing.has(file.name));
       if (!newFiles.length) {
-        setNotice("The Stage Forensics file names are already in this triage batch.");
+        setNotice(domainText("The Stage Forensics file names are already in this triage batch."));
         return;
       }
       await addChosenFiles(newFiles, 0);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to load the Stage Forensics recordings.");
+      setError(error instanceof Error ? error.message : domainText("Unable to load the Stage Forensics recordings."));
     } finally {
       setBusy(false);
     }
@@ -195,8 +198,8 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       const room = MAX_TRIAGE_CHARTS - existingFiles.length;
       setWarning(null);
       setError(room <= 0
-        ? `Triage already has ${MAX_TRIAGE_CHARTS} CSV files.`
-        : `Triage holds ${MAX_TRIAGE_CHARTS} CSV files. ${room} more can be added.`);
+        ? `${domainText("Triage already has ")}${MAX_TRIAGE_CHARTS} CSV files.`
+        : `${domainText("Triage holds ")}${MAX_TRIAGE_CHARTS} CSV files. ${room} more can be added.`);
       return;
     }
 
@@ -365,7 +368,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.code === "UploadNotFound") return false;
-      setError(err instanceof Error ? err.message : "Unable to open recording.");
+      setError(err instanceof Error ? err.message : domainText("Unable to open recording."));
       return true;
     } finally {
       setOpeningKey(null);
@@ -401,7 +404,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
         onOpened(result, pending.firstRuleSampleSequence ?? 0);
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to open recording.");
+      setError(err instanceof Error ? err.message : domainText("Unable to open recording."));
     } finally {
       setOpeningKey(null);
     }
@@ -422,7 +425,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       const opened = await recordingApi.importCsv(uploaded);
       handoff(opened, result => onOpened(result, file.firstRuleSampleSequence ?? 0));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to open recording.");
+      setError(err instanceof Error ? err.message : domainText("Unable to open recording."));
     } finally {
       setOpeningKey(null);
     }
@@ -480,7 +483,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
 
   const rulesPanelContent = (
     <>
-      <ToolWindowHeader title="Triage rules">
+      <ToolWindowHeader title={domainText("Triage rules")}>
         <Tooltip title="Collapse rules">
           <IconButton size="small" aria-label="Collapse rules" onClick={() => setRulesOpen(false)}>
             <ChevronRightIcon fontSize="small" />
@@ -515,7 +518,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
           bgcolor: "action.hover",
         }}
       >
-        <Typography variant="h6" sx={{ mr: 1 }}>Triage</Typography>
+        <Typography variant="h6" sx={{ mr: 1 }}>{domainText("Triage")}</Typography>
         <Button
           size="small"
           startIcon={<UploadFileIcon />}
@@ -525,9 +528,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
           Choose CSV files
         </Button>
         {showStageForensics && (
-          <Button size="small" disabled={busy} onClick={() => void scanSampleRecordings()}>
-            Add Stage Forensics recordings
-          </Button>
+          <Button size="small" disabled={busy} onClick={() => void scanSampleRecordings()}>{domainText("Add Stage Forensics recordings")}</Button>
         )}
         <Tooltip title={rulesOpen ? "Collapse the rules drawer" : "Expand the rules drawer"}>
           <Button
@@ -564,7 +565,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
             <CountPill label="Not evaluated" color="text.disabled" count={counts["not-evaluated"]} />
           </>
         )}
-        <IconButton size="small" aria-label="Triage help" onClick={(event) => setHelpAnchor(event.currentTarget)}>
+        <IconButton size="small" aria-label={domainText("Triage help")} onClick={(event) => setHelpAnchor(event.currentTarget)}>
           <HelpOutlineIcon fontSize="small" />
         </IconButton>
         {busy && <CircularProgress size={18} />}
@@ -639,7 +640,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
           minHeight: 0,
         }}
       >
-      <ToolWindow title="Triage results" grow>
+      <ToolWindow title={domainText("Triage results")} grow>
       {scan ? (
         <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", p: 1.5 }}>
           {scan.truncated && (
@@ -688,7 +689,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       </ToolWindow>
       {rulesOpen ? (
         <ToolWindow
-          title="Triage rules"
+          title={domainText("Triage rules")}
           ariaLabel="Triage rules"
           role="complementary"
           width={{ xs: "100%", md: 420 }}
@@ -698,7 +699,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false }: Tri
       ) : (
         <Stack
           role="complementary"
-          aria-label="Triage rules (collapsed)"
+          aria-label={domainText("Triage rules (collapsed)")}
           sx={{
             alignItems: "center",
             flex: "0 0 auto",

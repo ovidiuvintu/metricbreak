@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
 import { Alert, Box, CircularProgress, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -12,6 +13,7 @@ export function InvestigationChartView({ selection }: { selection: ChartSelectio
 }
 
 function ChartForRecording({ selection }: { selection: ChartSelection }) {
+  const domainText = useDomainText();
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const theme = useTheme();
@@ -57,7 +59,7 @@ function ChartForRecording({ selection }: { selection: ChartSelection }) {
     : { type: "value" as const, scale: true, axisLabel: { color: theme.palette.text.primary } };
   return <Box sx={{ p: 2, minWidth: 0 }}>
     <Typography variant="h6">{title}</Typography>
-    <Typography variant="body2" color="text.secondary">Full recording · {data.totalSamples.toLocaleString()} samples</Typography>
+    <Typography variant="body2" color="text.secondary">{domainText("Full recording · ")}{data.totalSamples.toLocaleString()} samples</Typography>
     {selected.some((channel) => channel.valueType !== "Numeric") && <Alert severity="info">Non-numeric channels cannot be plotted on this chart.</Alert>}
     {numeric.length > 0 ? <ReactECharts notMerge style={{ height: 420, width: "100%" }} option={{
       animation: false,

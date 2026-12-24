@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useCallback, useEffect, useState } from "react";
 import {
     Alert,
@@ -52,6 +53,7 @@ export function InvestigationsHomePanel({
     projectId = "",
     onListChanged,
 }: InvestigationsHomePanelProps) {
+  const domainText = useDomainText();
     const [items, setItems] = useState<InvestigationSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -178,7 +180,7 @@ export function InvestigationsHomePanel({
                 <DialogContent>
                     <DialogContentText>
                         {deleteTarget
-                            ? `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from ${projectId ? "this project" : "No project"}. This cannot be undone.`
+                            ? `Remove "${deleteTarget.investigationName ?? deleteTarget.recordingName}" from ${projectId ? "this project" : domainText("No project")}. This cannot be undone.`
                             : ""}
                     </DialogContentText>
                 </DialogContent>

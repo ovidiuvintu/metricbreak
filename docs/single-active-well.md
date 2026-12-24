@@ -1,0 +1,11 @@
+# Single-active-well workspace
+
+In Fracturing presentation, the Wells page lists saved wells in the configured project folder and any currently open wells elsewhere. Open a well to make it the only active project. Wells remain independent saved projects; closing a well is not deletion. Use **Open** to browse to a well outside the default folder.
+
+The Investigations explorer shows the active well and its treatment catalog. Expand a treatment to navigate to Channels, Events, or Treatment stages in the existing replay inspector, or to browse its saved investigations. Expanding does not load the CSV. A treatment can be imported without creating an investigation. The Treatment list button in replay allows changing the active treatment without deleting investigations. One-click comparison remains a separate, explicit operation.
+
+When switching or closing a well, a dirty investigation uses the existing Save and continue / Discard and continue / Cancel flow. A confirmed change closes other open project manifests and the replaced browser-owned replay session. Returning to a saved well restores its most recently saved investigation if one has been recorded by this version. Saved revisions and archived CSVs remain on disk. Use one browser workspace at a time; this is not multi-user session isolation.
+
+The well catalog is backed by the existing project recording archive. New entries retain original names, timestamp mapping, calculated channels and canonical channel mappings. Legacy entries resolve metadata by exact recording identity, using the local catalog or saved investigation document. Existing project/recording/analysis models and general presentation remain generic. Project-scoped catalog endpoints use the project archive, not the global recording list.
+
+Well Triage remembers scan references and rules separately per active well; in-memory uploads are released when switching. The existing eight-file Triage UI and manual file selection are unchanged. Full 40-treatment batch ingestion, automatic well-wide scanning and the Well Stage Matrix are later work. Comparison still uses the existing analysis engine and global catalog storage internally; the reference selector is restricted to the active well.

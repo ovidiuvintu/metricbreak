@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { Box, Tab, Tabs } from "@mui/material";
 import { useId, type ReactNode } from "react";
 
@@ -18,13 +19,14 @@ const tabLabels = ["Channels", "Breakpoints", "Values", "Timeline", "Anomalies"]
 export function RecordingInspector({
   activeTab, onTabChange, channels, breakpoints, values, timeline, anomalies,
 }: RecordingInspectorProps) {
+  const domainText = useDomainText();
   const panels = [channels, breakpoints, values, timeline, anomalies];
   const id = useId();
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <Tabs
-        aria-label="Recording inspector"
+        aria-label={domainText("Recording inspector")}
         value={activeTab}
         onChange={(_, value: InspectorTab) => onTabChange(value)}
         variant="fullWidth"

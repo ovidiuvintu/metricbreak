@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
 import {
   Alert, Box, Button, CircularProgress, Stack, Table, TableBody, TableCell,
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function InvestigationSourceView({ investigationId, projectId, recordingName }: Props) {
+  const domainText = useDomainText();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(100);
   const [data, setData] = useState<RecordingSampleWindow | null>(null);
@@ -29,19 +31,19 @@ export function InvestigationSourceView({ investigationId, projectId, recordingN
     if (projectId) query.set("projectId", projectId);
     void apiRequest<RecordingSampleWindow>(`/api/investigations/${encodeURIComponent(investigationId)}/samples?${query}`, { signal: controller.signal })
       .then(result => { if (current) setData(result); })
-      .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : "Unable to load source recording."); });
+      .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : domainText("Unable to load source recording.")); });
     return () => { current = false; controller.abort(); };
   }, [investigationId, projectId, page, rowsPerPage, retry]);
 
   return <Stack spacing={1} sx={{ height: "100%", minHeight: 0, p: 1, boxSizing: "border-box" }}>
     <Box sx={{ flexShrink: 0 }}>
-      <Typography variant="h6">Source recording</Typography>
+      <Typography variant="h6">{domainText("Source recording")}</Typography>
       <Typography variant="body2">{recordingName} · Read only</Typography>
     </Box>
     {error ? <Alert severity="error" action={<Button color="inherit" onClick={() => setRetry(value => value + 1)}>Retry</Button>}>{error}</Alert>
-      : !data ? <CircularProgress aria-label="Loading source recording" /> : <>
-        <TableContainer tabIndex={0} aria-label="Source recording spreadsheet" sx={{ flex: 1, minHeight: 0, border: 1, borderColor: "divider" }}>
-          <Table stickyHeader size="small" aria-label="Source recording data" sx={{ "& th, & td": { borderRight: 1, borderColor: "divider", whiteSpace: "nowrap", userSelect: "text" } }}>
+      : !data ? <CircularProgress aria-label={domainText("Loading source recording")} /> : <>
+        <TableContainer tabIndex={0} aria-label={domainText("Source recording spreadsheet")} sx={{ flex: 1, minHeight: 0, border: 1, borderColor: "divider" }}>
+          <Table stickyHeader size="small" aria-label={domainText("Source recording data")} sx={{ "& th, & td": { borderRight: 1, borderColor: "divider", whiteSpace: "nowrap", userSelect: "text" } }}>
             <TableHead><TableRow>
               <TableCell>Sample</TableCell><TableCell>Timestamp</TableCell>
               {data.channels.map(channel => <TableCell key={channel.channelId} title={channel.calculation ? describeCalculation(channel.calculation) : undefined}>{channel.name}{channel.calculation ? " [Calculated]" : ""}{channel.unit ? ` (${channel.unit})` : ""}</TableCell>)}
@@ -56,7 +58,7 @@ export function InvestigationSourceView({ investigationId, projectId, recordingN
               })}
             </TableRow>)}</TableBody>
           </Table>
-          {data.totalSamples === 0 && <Typography sx={{ p: 2 }}>No samples in this recording.</Typography>}
+          {data.totalSamples === 0 && <Typography sx={{ p: 2 }}>{domainText("No samples in this recording.")}</Typography>}
         </TableContainer>
         <TablePagination component="div" count={data.totalSamples} page={page} rowsPerPage={rowsPerPage}
           rowsPerPageOptions={[50, 100, 250]} sx={{ flexShrink: 0 }}

@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -116,6 +117,7 @@ export function BreakpointDialog({
   onCreateMissingData,
   onCreateTimeline,
 }: BreakpointDialogProps) {
+  const domainText = useDomainText();
   const theme = useTheme();
   const [kind, setKind] = useState<BreakpointKind>("comparison");
   const [channelId, setChannelId] = useState("");
@@ -209,7 +211,7 @@ export function BreakpointDialog({
     ? [markerName, ...markerNames]
     : markerNames;
   const validTimeline = markerEntries.length > 0;
-  const markerNoun = markerKind === "Stage" ? "stage" : "event";
+  const markerNoun = markerKind === "Stage" ? domainText("stage") : domainText("event");
 
   const handleCreate = async () => {
     if (busy) return;
@@ -282,7 +284,7 @@ export function BreakpointDialog({
               <MenuItem value="comparison">Value comparison</MenuItem>
               <MenuItem value="missing">Missing data</MenuItem>
               <MenuItem value="frozen-row">Frozen Row</MenuItem>
-              <MenuItem value="timeline">Event or stage</MenuItem>
+              <MenuItem value="timeline">{domainText("Event or stage")}</MenuItem>
             </Select>
           </FormControl>}
           {(kind === "comparison" || kind === "missing") && (
@@ -302,8 +304,8 @@ export function BreakpointDialog({
                     setMarkerName("");
                   }}
                 >
-                  <MenuItem value="Event">Event</MenuItem>
-                  <MenuItem value="Stage">Stage</MenuItem>
+                  <MenuItem value="Event">{domainText("Event")}</MenuItem>
+                  <MenuItem value="Stage">{domainText("Stage")}</MenuItem>
                 </Select>
               </FormControl>
               <FormControl fullWidth size="small" disabled={!validTimeline}>
@@ -322,10 +324,10 @@ export function BreakpointDialog({
               </FormControl>
               <Typography variant="caption" color="text.secondary">
                 {timeline == null
-                  ? "Events and stages load with the recording."
+                  ? domainText("Events and stages load with the recording.")
                   : validTimeline
-                    ? `Stops on the sample where this ${markerNoun} is recorded. Any stops on every ${markerNoun}. A stage stops at its start, not on the samples that follow.`
-                    : `This recording has no ${markerNoun}s.`}
+                    ? `Stops on the sample where this ${markerNoun} is recorded. Any stops on every ${markerNoun}${domainText(". A stage stops at its start, not on the samples that follow.")}`
+                    : `${domainText("This recording has no ")}${markerNoun}s.`}
               </Typography>
             </>
           ) : kind === "frozen-row" ? (
@@ -347,7 +349,7 @@ export function BreakpointDialog({
                   value={missingChannelId}
                   onChange={(event) => setMissingChannelId(event.target.value)}
                 >
-                  <MenuItem value="recording">Recording time gap</MenuItem>
+                  <MenuItem value="recording">{domainText("Recording time gap")}</MenuItem>
                   {channels.map((channel) => (
                     <MenuItem key={channel.channelId} value={channel.channelId}>
                       <BreakpointChannelOptionLabel
@@ -366,7 +368,7 @@ export function BreakpointDialog({
                 size="small"
                 value={missingSeconds}
                 onChange={(event) => setMissingSeconds(event.target.value)}
-                helperText="Stops when the gap is longer than this. A recording time gap is the clock jump between samples. A channel stops once that channel has stayed empty for longer than this."
+                helperText={domainText("Stops when the gap is longer than this. A recording time gap is the clock jump between samples. A channel stops once that channel has stayed empty for longer than this.")}
                 fullWidth
               />
             </>

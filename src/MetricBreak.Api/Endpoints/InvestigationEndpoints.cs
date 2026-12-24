@@ -316,7 +316,7 @@ internal static class InvestigationEndpoints
                                 investigation.Recording.SourceSizeInBytes,
                                 investigation.Recording.SourceName,
                                 workspaceArchivePath,
-                                out var archiveError))
+                                out var archiveError, investigation.Recording))
                         {
                             return Results.BadRequest(ToErrorBody(
                                 archiveError ?? new ProjectStoreError(

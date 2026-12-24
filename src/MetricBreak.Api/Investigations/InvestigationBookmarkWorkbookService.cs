@@ -65,10 +65,17 @@ public sealed class InvestigationBookmarkWorkbookService
             var sheetName = UniqueSheetName(bookmark.Title, bookmark.SampleSequence, usedNames);
             var sheet = workbook.Worksheets.Add(sheetName);
             WriteIdentity(sheet, bookmark);
+            if (InvestigationPresentation.IsFrac(investigation))
+            {
+                sheet.Cell(5, 1).Value = "Treatment";
+                sheet.Cell(5, 1).Style.Font.Bold = true;
+                sheet.Cell(5, 2).Value = investigation.Recording.RecordingName;
+            }
 
             if (!TryResolveWindow(bookmark.SampleSequence, bookmark.Chart, sampleCount, out var start, out var count))
             {
-                sheet.Cell(_headerRow, 1).Value = "This bookmark has no samples in the recording.";
+                sheet.Cell(_headerRow, 1).Value = InvestigationPresentation.Text(investigation,
+                    "This bookmark has no samples in the recording.", "This bookmark has no samples in the treatment.");
                 continue;
             }
 

@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
 import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
+  const domainText = useDomainText();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selected, setSelected] = useState<ProjectSummary | null>(null);
   const [name, setName] = useState("");
@@ -35,7 +37,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
       .catch((failure: unknown) => {
         if (!active) return;
         setProjects([]);
-        setListError(failure instanceof Error ? failure.message : "Unable to load projects.");
+        setListError(failure instanceof Error ? failure.message : domainText("Unable to load projects."));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -54,7 +56,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
   async function submit(kind: "open" | "create") {
     if (kind === "open" && !selected) return;
     if (kind === "create" && !name.trim()) {
-      setError("Enter a project name.");
+      setError(domainText("Enter a project name."));
       return;
     }
     setBusy(true);
@@ -70,7 +72,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
       setListError("");
       onClose();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to select a project.");
+      setError(failure instanceof Error ? failure.message : domainText("Unable to select a project."));
     } finally {
       setBusy(false);
     }
@@ -78,11 +80,11 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
 
   return (
     <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>Choose a project</DialogTitle>
+      <DialogTitle>{domainText("Choose a project")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <Typography color="text.secondary">Choose where to save this investigation, or create a new project.</Typography>
-          <Tooltip describeChild disableInteractive title="Search projects in the configured projects folder and currently open projects. Change the projects folder in Settings to find projects elsewhere.">
+          <Typography color="text.secondary">{domainText("Choose where to save this investigation, or create a new project.")}</Typography>
+          <Tooltip describeChild disableInteractive title={domainText("Search projects in the configured projects folder and currently open projects. Change the projects folder in Settings to find projects elsewhere.")}>
             <Autocomplete
               options={projects}
               value={selected}
@@ -101,28 +103,28 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
                   </Box>
                 </Box>;
               }}
-              renderInput={(params) => <TextField {...params} label="Existing project" placeholder="Search projects" helperText="Projects in your configured folder and currently open projects" slotProps={{ ...params.slotProps, input: { ...params.slotProps.input, endAdornment: <>{loading && <CircularProgress size={18} />}{params.slotProps.input.endAdornment}</> } }} />}
+              renderInput={(params) => <TextField {...params} label={domainText("Existing project")} placeholder={domainText("Search projects")} helperText={domainText("Projects in your configured folder and currently open projects")} slotProps={{ ...params.slotProps, input: { ...params.slotProps.input, endAdornment: <>{loading && <CircularProgress size={18} />}{params.slotProps.input.endAdornment}</> } }} />}
             />
           </Tooltip>
-          {listError && <Alert severity="error" action={<Tooltip describeChild title="Try loading the project list again."><Button color="inherit" size="small" onClick={() => setRetry((value) => value + 1)}>Retry</Button></Tooltip>}>{listError}</Alert>}
-          <Tooltip describeChild title={busy ? "A project operation is in progress." : selected ? "Open the selected project for this investigation." : "Select an existing project first."}>
-            <span tabIndex={!busy && !selected ? 0 : undefined} role={!busy && !selected ? "group" : undefined} aria-label={!busy && !selected ? "Open selected project unavailable. Select an existing project first." : undefined}>
-              <Button fullWidth variant="outlined" startIcon={<FolderOpenIcon />} disabled={busy || !selected} onClick={() => void submit("open")}>Open selected project</Button>
+          {listError && <Alert severity="error" action={<Tooltip describeChild title={domainText("Try loading the project list again.")}><Button color="inherit" size="small" onClick={() => setRetry((value) => value + 1)}>Retry</Button></Tooltip>}>{listError}</Alert>}
+          <Tooltip describeChild title={busy ? domainText("A project operation is in progress.") : selected ? domainText("Open the selected project for this investigation.") : domainText("Select an existing project first.")}>
+            <span tabIndex={!busy && !selected ? 0 : undefined} role={!busy && !selected ? "group" : undefined} aria-label={!busy && !selected ? domainText("Open selected project unavailable. Select an existing project first.") : undefined}>
+              <Button fullWidth variant="outlined" startIcon={<FolderOpenIcon />} disabled={busy || !selected} onClick={() => void submit("open")}>{domainText("Open selected project")}</Button>
             </span>
           </Tooltip>
           <Divider>or</Divider>
-          <Tooltip describeChild disableInteractive title="Enter a name for a new project in the configured projects folder.">
-            <TextField label="New project name" value={name} disabled={busy} onChange={(event) => { setName(event.target.value); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && !busy) { event.preventDefault(); void submit("create"); } }} fullWidth />
+          <Tooltip describeChild disableInteractive title={domainText("Enter a name for a new project in the configured projects folder.")}>
+            <TextField label={domainText("New project name")} value={name} disabled={busy} onChange={(event) => { setName(event.target.value); setError(""); }} onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && !busy) { event.preventDefault(); void submit("create"); } }} fullWidth />
           </Tooltip>
-          <Tooltip describeChild title={busy ? "A project operation is in progress." : name.trim() ? "Create the project and use it for this investigation." : "Enter a project name first."}>
-            <span tabIndex={!busy && !name.trim() ? 0 : undefined} role={!busy && !name.trim() ? "group" : undefined} aria-label={!busy && !name.trim() ? "Create project unavailable. Enter a project name first." : undefined}>
-              <Button fullWidth variant="contained" startIcon={<AddIcon />} disabled={busy || !name.trim()} onClick={() => void submit("create")}>Create project</Button>
+          <Tooltip describeChild title={busy ? domainText("A project operation is in progress.") : name.trim() ? domainText("Create the project and use it for this investigation.") : domainText("Enter a project name first.")}>
+            <span tabIndex={!busy && !name.trim() ? 0 : undefined} role={!busy && !name.trim() ? "group" : undefined} aria-label={!busy && !name.trim() ? domainText("Create project unavailable. Enter a project name first.") : undefined}>
+              <Button fullWidth variant="contained" startIcon={<AddIcon />} disabled={busy || !name.trim()} onClick={() => void submit("create")}>{domainText("Create project")}</Button>
             </span>
           </Tooltip>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
-      <DialogActions><Tooltip describeChild title="Close without choosing a project."><span><Button onClick={close} disabled={busy}>Cancel</Button></span></Tooltip></DialogActions>
+      <DialogActions><Tooltip describeChild title={domainText("Close without choosing a project.")}><span><Button onClick={close} disabled={busy}>Cancel</Button></span></Tooltip></DialogActions>
     </Dialog>
   );
 }

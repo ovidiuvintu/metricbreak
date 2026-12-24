@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormHelperText, InputLabel, MenuItem, Select, Stack, TextField } from "@mui/material";
 import type { ProjectSummary } from "../projects/projectTypes";
 
@@ -6,6 +7,7 @@ interface SaveInvestigationDialogProps {
   updating: boolean;
   busy: boolean;
   projects: ProjectSummary[];
+  restrictToActiveProject?: boolean;
   projectId: string;
   newProjectDestination: string;
   newProjectName: string;
@@ -22,11 +24,12 @@ interface SaveInvestigationDialogProps {
 }
 
 export function SaveInvestigationDialog({
-  open, updating, busy, projects, projectId, newProjectDestination,
+  open, updating, busy, projects, projectId, newProjectDestination, restrictToActiveProject = false,
   newProjectName, name, description, recordingName, error,
   onProjectIdChange, onNewProjectNameChange,
   onNameChange, onDescriptionChange, onClose, onSave,
 }: SaveInvestigationDialogProps) {
+  const domainText = useDomainText();
   const title = updating ? "Save investigation" : "Save as investigation";
   return (
     <Dialog open={open} onClose={onClose}>
@@ -34,25 +37,25 @@ export function SaveInvestigationDialog({
       <DialogContent sx={{ pt: 1.5, minWidth: 360 }}>
         <Stack spacing={1.5} sx={{ mt: 0.5 }}>
           <FormControl size="small" fullWidth>
-            <InputLabel id="save-investigation-project-label" shrink>Project</InputLabel>
+            <InputLabel id="save-investigation-project-label" shrink>{domainText("Project")}</InputLabel>
             <Select
               labelId="save-investigation-project-label"
-              label="Project"
+              label={domainText("Project")}
               displayEmpty
               value={projectId}
               onChange={(event) => onProjectIdChange(event.target.value)}
             >
-              <MenuItem value="">No project</MenuItem>
+              {!restrictToActiveProject && <MenuItem value="">{domainText("No project")}</MenuItem>}
               {projects.map((project) => (
                 <MenuItem key={project.projectId} value={project.projectId}>{project.projectName}</MenuItem>
               ))}
-              <MenuItem value={newProjectDestination}>New project…</MenuItem>
+              {!restrictToActiveProject && <MenuItem value={newProjectDestination}>{domainText("New project…")}</MenuItem>}
             </Select>
-            <FormHelperText>No project saves this investigation on its own. Choose a project to keep it with that project.</FormHelperText>
+            <FormHelperText>{restrictToActiveProject ? "Saved in the active well." : domainText("No project saves this investigation on its own. Choose a project to keep it with that project.")}</FormHelperText>
           </FormControl>
           {projectId === newProjectDestination && (
             <>
-              <TextField size="small" label="Project name" value={newProjectName}
+              <TextField size="small" label={domainText("Project name")} value={newProjectName}
                 onChange={(event) => onNewProjectNameChange(event.target.value)} disabled={busy} fullWidth />
             </>
           )}

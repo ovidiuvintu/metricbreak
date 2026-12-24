@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 
 import {
   Box,
@@ -18,6 +19,7 @@ interface RecordingOverviewProps {
 export function RecordingOverview({
   session,
 }: RecordingOverviewProps) {
+  const domainText = useDomainText();
   const channelCount = Object.keys(
     session.currentSample.channels,
   ).length;
@@ -39,9 +41,7 @@ export function RecordingOverview({
 
       <Card variant="outlined">
         <CardContent>
-          <Typography variant="h6" gutterBottom>
-            Recording Overview
-          </Typography>
+          <Typography variant="h6" gutterBottom>{domainText("Recording Overview")}</Typography>
 
           <Divider sx={{ mb: 2 }} />
 

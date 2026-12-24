@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
@@ -33,6 +34,7 @@ import { InvestigationsResumeList } from "../investigations/InvestigationsResume
 
 interface RecordingDebuggerDashboardProps {
     session: SessionState | null;
+    projectId?: string | null;
     channelCount: number;
     breakpoints: Breakpoint[];
     compositeBreakpoints: CompositeBreakpoint[];
@@ -71,7 +73,7 @@ function executionLabel(state: string): string {
 }
 
 export function RecordingDebuggerDashboard({
-    session,
+    session, projectId,
     channelCount,
     breakpoints,
     compositeBreakpoints,
@@ -94,6 +96,7 @@ export function RecordingDebuggerDashboard({
     investigationLabel = null,
     bookmarksAreDraft = false,
 }: RecordingDebuggerDashboardProps) {
+  const domainText = useDomainText();
     const [durationLabel, setDurationLabel] = useState<string | null>(null);
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
     const [activeInvestigationName, setActiveInvestigationName] = useState<string | null>(null);
@@ -150,18 +153,18 @@ export function RecordingDebuggerDashboard({
         }
 
         const selection = loadInvestigationSelection(session.recordingName);
-        if (!selection?.projectId) {
+        if (!selection?.projectId || (projectId && selection.projectId !== projectId)) {
             setBookmarks([]);
             setActiveInvestigationName(null);
             return;
         }
 
         let cancelled = false;
-        const projectId = selection.projectId;
+        const selectedProjectId = selection.projectId;
 
         void (async () => {
             try {
-                const investigationsPromise = investigationApi.listProjectInvestigations(projectId);
+                const investigationsPromise = investigationApi.listProjectInvestigations(selectedProjectId);
 
                 const [investigations, bookmarkResponse] = await Promise.all([
                     investigationsPromise,
@@ -228,21 +231,13 @@ export function RecordingDebuggerDashboard({
                     overflow: "auto",
                 }}
             >
-                <Typography variant="h6">
-                    Recording Dashboard
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                    Learn the debugger with Pump Trip (beginner), or drop a CSV here to investigate it without a project.
-                </Typography>
+                <Typography variant="h6">{domainText("Recording Dashboard")}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Learn the debugger with Pump Trip (beginner), or drop a CSV here to investigate it without a project.")}</Typography>
                 {onExploreStageForensics && (
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                        Stage Forensics (intermediate) explores four synthetic three-hour recordings.
-                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Stage Forensics (intermediate) explores four synthetic three-hour recordings.")}</Typography>
                 )}
                 {onExploreFracTreatment && (
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
-                        Advanced Frac Treatment: a 90-minute treatment with operational stages and four planted faults.
-                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Advanced Frac Treatment: a 90-minute treatment with operational stages and four planted faults.")}</Typography>
                 )}
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
                     {onTrySample && (
@@ -301,9 +296,7 @@ export function RecordingDebuggerDashboard({
                         size="small"
                         onClick={onOpenTriage}
                         disabled={quickOpenBusy}
-                    >
-                        Triage files
-                    </Button>
+                    >{domainText("Triage files")}</Button>
                 </Stack>
                 {onOpenInvestigation && (
                     <Box sx={{ mt: 2, width: "100%", maxWidth: 420, textAlign: "left" }}>
@@ -356,9 +349,7 @@ export function RecordingDebuggerDashboard({
                     variant="caption"
                     color="text.secondary"
                     sx={{ letterSpacing: 1, textTransform: "uppercase" }}
-                >
-                    Recording Dashboard
-                </Typography>
+                >{domainText("Recording Dashboard")}</Typography>
                 <Box
                     sx={{
                         display: "flex",
@@ -525,6 +516,7 @@ export function RecordingDebuggerDashboard({
             </Box>
             <StartAnotherRecording
                 currentRecordingId={session.recordingId}
+                projectId={projectId}
                 busy={quickOpenBusy}
                 onTrySample={onTrySample}
                 onExploreStageForensics={onExploreStageForensics}
@@ -625,7 +617,7 @@ function QuickOpenSurface({
 }
 
 function StartAnotherRecording({
-    currentRecordingId,
+    currentRecordingId, projectId,
     busy,
     onTrySample,
     onExploreStageForensics,
@@ -635,6 +627,7 @@ function StartAnotherRecording({
     onOpenRecording,
 }: {
     currentRecordingId: string;
+    projectId?: string | null;
     busy: boolean;
     onTrySample?: () => void;
     onExploreStageForensics?: () => void;
@@ -643,6 +636,7 @@ function StartAnotherRecording({
     onQuickOpenFile: (file: File) => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
 }) {
+  const domainText = useDomainText();
     const beginHandoff = useSessionHandoff();
     const [items, setItems] = useState<RecordingCatalogItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -653,13 +647,13 @@ function StartAnotherRecording({
         let cancelled = false;
         setLoading(true);
         setError(null);
-        void recordingCatalogApi.list()
+        void (projectId ? recordingCatalogApi.list(projectId) : recordingCatalogApi.list())
             .then((response) => {
                 if (!cancelled) setItems(response.recordings);
             })
             .catch((err: unknown) => {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : "Unable to load recordings.");
+                    setError(err instanceof Error ? err.message : domainText("Unable to load recordings."));
                 }
             })
             .finally(() => {
@@ -668,7 +662,7 @@ function StartAnotherRecording({
         return () => {
             cancelled = true;
         };
-    }, [currentRecordingId]);
+    }, [currentRecordingId, projectId, domainText]);
 
     const openItem = async (item: RecordingCatalogItem) => {
         if (!onOpenRecording || item.recordingId === currentRecordingId || openingId) return;
@@ -676,16 +670,16 @@ function StartAnotherRecording({
         setOpeningId(item.recordingId);
         setError(null);
         try {
-            handoff(await recordingCatalogApi.open(item.recordingId), onOpenRecording);
+            handoff(await (projectId ? recordingCatalogApi.open(item.recordingId, projectId) : recordingCatalogApi.open(item.recordingId)), onOpenRecording);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to open recording.");
+            setError(err instanceof Error ? err.message : domainText("Unable to open recording."));
         } finally {
             setOpeningId(null);
         }
     };
 
     return (
-        <SectionCard title="Start another recording" sx={{ height: "100%" }}>
+        <SectionCard title={domainText("Start another recording")} sx={{ height: "100%" }}>
             <Stack spacing={1} sx={{ minHeight: 0, flex: 1 }}>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
                     {onTrySample && (
@@ -746,9 +740,7 @@ function StartAnotherRecording({
                         <CircularProgress size={22} />
                     </Box>
                 ) : items.length === 0 ? (
-                    <Typography variant="caption" color="text.secondary">
-                        No recordings imported yet.
-                    </Typography>
+                    <Typography variant="caption" color="text.secondary">{domainText("No recordings imported yet.")}</Typography>
                 ) : (
                     <List
                         disablePadding

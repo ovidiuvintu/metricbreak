@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -50,6 +51,7 @@ export function AnalysisPanel({
   onInspectSample,
   onBookmarkChange,
 }: AnalysisPanelProps) {
+  const domainText = useDomainText();
   const [startInput, setStartInput] = useState("0");
   const [endInput, setEndInput] = useState("0");
   const [chartChannelsOnly, setChartChannelsOnly] = useState(false);
@@ -98,7 +100,7 @@ export function AnalysisPanel({
       setAnalysis(result);
     } catch (err) {
       setAnalysis(null);
-      setError(err instanceof Error ? err.message : "Unable to analyze this recording.");
+      setError(err instanceof Error ? err.message : domainText("Unable to analyze this recording."));
     } finally {
       setLoading(false);
     }
@@ -122,9 +124,7 @@ export function AnalysisPanel({
     return (
       <Box sx={{ p: 2 }}>
         <Typography variant="h6">Analysis</Typography>
-        <Typography color="text.secondary" sx={{ mt: 1 }}>
-          Import a recording to check its timeline and summarize channels.
-        </Typography>
+        <Typography color="text.secondary" sx={{ mt: 1 }}>{domainText("Import a recording to check its timeline and summarize channels.")}</Typography>
       </Box>
     );
   }
@@ -184,9 +184,7 @@ export function AnalysisPanel({
     >
       <Box sx={{ flexShrink: 0, px: { xs: 1, md: 2 }, pt: { xs: 1, md: 2 }, pb: 1 }}>
         <Typography variant="h6">Analysis</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Inspect the replay cursor, compare another recording, then summarize a sample window.
-        </Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("Inspect the replay cursor, compare another recording, then summarize a sample window.")}</Typography>
         {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
         {loading && <CircularProgress size={24} sx={{ mt: 1 }} />}
       </Box>
@@ -252,10 +250,7 @@ export function AnalysisPanel({
 
       <Box>
         <Typography variant="h6">Descriptive statistics</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Numeric channels in the selected window. Standard deviation uses the sample formula.
-          Min and max open that sample on the recording.
-        </Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("Numeric channels in the selected window. Standard deviation uses the sample formula. Min and max open that sample on the recording.")}</Typography>
       </Box>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
@@ -276,9 +271,7 @@ export function AnalysisPanel({
         <Button size="small" variant="contained" onClick={updateFromInputs} disabled={loading}>
           Update
         </Button>
-        <Button size="small" onClick={() => applyWindow(0, lastSequence)} disabled={loading}>
-          Entire recording
-        </Button>
+        <Button size="small" onClick={() => applyWindow(0, lastSequence)} disabled={loading}>{domainText("Entire recording")}</Button>
         <Button size="small" onClick={() => applyWindow(cursor, endNumber(endInput, lastSequence))} disabled={loading}>
           Start at cursor
         </Button>
@@ -322,9 +315,7 @@ export function AnalysisPanel({
       </Stack>
 
       {analysis && statsHidden && (
-        <Typography variant="body2" color="text.secondary">
-          Select one or more channels on the Recordings chart.
-        </Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("Select one or more channels on the Recordings chart.")}</Typography>
       )}
 
       {analysis && !statsHidden && (

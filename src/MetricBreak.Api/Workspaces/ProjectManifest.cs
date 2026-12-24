@@ -15,7 +15,8 @@ public sealed record ProjectRecordingIndexItem(
     string SourceName,
     string SourceContentHash,
     long SourceSizeInBytes,
-    DateTimeOffset ArchivedAtUtc);
+    DateTimeOffset ArchivedAtUtc,
+    MetricBreak.Api.Investigations.RecordingExportSnapshot? Recording = null);
 
 public sealed record ProjectInvestigationIndexItem(
     Guid InvestigationId,
@@ -23,4 +24,5 @@ public sealed record ProjectInvestigationIndexItem(
     string RecordingName,
     string SourceContentHash,
     long SourceSizeInBytes,
-    DateTimeOffset ExportedAtUtc);
+    DateTimeOffset ExportedAtUtc,
+    Guid? RecordingId = null);

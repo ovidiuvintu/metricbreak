@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import {
   Alert, Box, Button, CircularProgress, Divider, IconButton,
   Stack, Switch, Tooltip, Typography,
@@ -109,9 +110,9 @@ const symbols: Record<BreakpointOperator, string> = {
   TimelineStage: "stage",
 };
 
-function timelineLabel(operator: BreakpointOperator, value?: string): string | null {
+function timelineLabel(operator: BreakpointOperator, value?: string, text: (label: string) => string = (label) => label): string | null {
   if (operator !== "TimelineEvent" && operator !== "TimelineStage") return null;
-  const kind = operator === "TimelineStage" ? "Stage" : "Event";
+  const kind = operator === "TimelineStage" ? text("Stage") : text("Event");
   return `${kind} · ${value?.trim() || "Any"}`;
 }
 
@@ -136,11 +137,12 @@ export function BreakpointPanel({
   coverage = [],
   emptyMessage = "No breakpoints configured. Use Add breakpoint in the toolbar, or Add here.",
 }: BreakpointPanelProps) {
+  const domainText = useDomainText();
   const names = new Map(channels.map(c => [c.channelId, c.name]));
   const scopeName = (channelId: string) =>
-    isRecordingGap(channelId) ? "Recording" : (names.get(channelId) ?? channelId);
+    isRecordingGap(channelId) ? domainText("Recording") : (names.get(channelId) ?? channelId);
   const format = (c: { channelId: string; operator: BreakpointOperator; threshold: number; value?: string; stateful?: StatefulBreakpointOptions | null }) =>
-    timelineLabel(c.operator, c.value) ??
+    timelineLabel(c.operator, c.value, domainText) ??
     (c.operator === "FrozenRow" ? `Row unchanged > ${c.threshold}s`
       : c.operator === "MissingLongerThan"
       ? `${scopeName(c.channelId)} missing > ${c.threshold}s`
@@ -242,12 +244,12 @@ export function BreakpointPanel({
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Tooltip title={format(b)}>
                   <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                    {timelineLabel(b.operator, b.value) ??
+                    {timelineLabel(b.operator, b.value, domainText) ??
                       (b.operator === "FrozenRow" ? "Frozen Row" : b.operator === "MissingLongerThan" ? scopeName(b.channelId) : (names.get(b.channelId) ?? b.channelId))}
                   </Typography>
                 </Tooltip>
                 <Typography variant="caption" color="text.secondary">
-                  {timelineLabel(b.operator, b.value)
+                  {timelineLabel(b.operator, b.value, domainText)
                     ? "Stops on this marker"
                     : b.operator === "FrozenRow"
                     ? `All channels unchanged > ${b.threshold}s`
@@ -263,7 +265,7 @@ export function BreakpointPanel({
                 </Typography>
                 <CoverageCaption coverage={coverageById.get(b.breakpointId)} />
               </Box>
-              {onEdit && b.operator !== "FrozenRow" && b.operator !== "MissingLongerThan" && !timelineLabel(b.operator, b.value) && (
+              {onEdit && b.operator !== "FrozenRow" && b.operator !== "MissingLongerThan" && !timelineLabel(b.operator, b.value, domainText) && (
                 <IconButton size="small" disabled={busy} aria-label={`Edit ${format(b)}`} onClick={() => onEdit(b)}>
                   <EditOutlinedIcon fontSize="small" />
                 </IconButton>

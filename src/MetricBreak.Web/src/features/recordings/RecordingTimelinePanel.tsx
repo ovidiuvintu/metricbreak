@@ -1,3 +1,4 @@
+import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -25,6 +26,8 @@ import {
 interface RecordingTimelinePanelProps {
   timeline: RecordingTimeline | null;
   loading?: boolean;
+  preferredTab?: "events" | "stages";
+  onTabChange?: (tab: "events" | "stages") => void;
   currentSequence?: number | null;
   onSeek: (sampleSequence: number) => void;
 }
@@ -42,11 +45,14 @@ function scrollRowToCenter(container: HTMLElement, row: HTMLElement) {
 
 export function RecordingTimelinePanel({
   timeline,
-  loading = false,
+  loading = false, preferredTab = "events", onTabChange,
   currentSequence = null,
   onSeek,
 }: RecordingTimelinePanelProps) {
-  const [tab, setTab] = useState<"events" | "stages">("events");
+  const domainText = useDomainText();
+  const [localTab, setLocalTab] = useState<"events" | "stages">(preferredTab);
+  const tab = onTabChange ? preferredTab : localTab;
+  const setTab = onTabChange ?? setLocalTab;
   const [stageFilterKey, setStageFilterKey] = useState<string | null>(null);
   const [stageFocus, setStageFocus] = useState<{ sequence: number | null; key: string } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -86,9 +92,7 @@ export function RecordingTimelinePanel({
 
   if (timelineIsEmpty(timeline)) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        No events or stages were imported with this recording.
-      </Typography>
+      <Typography variant="body2" color="text.secondary">{domainText("No events or stages were imported with this recording.")}</Typography>
     );
   }
 
@@ -114,11 +118,11 @@ export function RecordingTimelinePanel({
       >
         <Tab
           value="events"
-          label={`Events (${events.length})`}
+          label={`${domainText("Events (")}${events.length})`}
         />
         <Tab
           value="stages"
-          label={`Stages (${stages.length})`}
+          label={`${domainText("Stages (")}${stages.length})`}
         />
       </Tabs>
 

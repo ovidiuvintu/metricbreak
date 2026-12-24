@@ -1,3 +1,4 @@
+import { useDomainText } from "../presentation/DomainPresentationProvider";
 import { useState } from "react";
 import { Alert, Box, Button, FormControlLabel, Switch, Typography } from "@mui/material";
 import {
@@ -8,13 +9,14 @@ import {
 import { SettingsCard } from "./SettingsCard";
 
 export function TriageSettings() {
+  const domainText = useDomainText();
   const [pinned, setPinned] = useState(loadRulesPinned);
   const [cleared, setCleared] = useState(false);
 
   return (
     <SettingsCard
-      title="Triage"
-      description="Applies the next time the Triage page is opened."
+      title={domainText("Triage")}
+      description={domainText("Applies the next time the Triage page is opened.")}
     >
       <FormControlLabel
         control={
@@ -35,11 +37,9 @@ export function TriageSettings() {
             clearSavedTriageRules();
             setCleared(true);
           }}
-        >
-          Reset saved triage rules
-        </Button>
+        >{domainText("Reset saved triage rules")}</Button>
       </Box>
-      {cleared && <Alert severity="success">Saved triage rules cleared.</Alert>}
+      {cleared && <Alert severity="success">{domainText("Saved triage rules cleared.")}</Alert>}
       <Typography variant="caption" color="text.secondary">
         Clearing rules does not delete scans or your CSV files.
       </Typography>

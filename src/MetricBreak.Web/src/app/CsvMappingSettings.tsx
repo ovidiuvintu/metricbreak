@@ -1,3 +1,4 @@
+import { useDomainText } from "../presentation/DomainPresentationProvider";
 import { useState } from "react";
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -7,6 +8,7 @@ import { csvMappingApi, type CsvMappingProfile } from "../features/recordings/cs
 import { SettingsCard } from "./SettingsCard";
 
 export function CsvMappingSettings() {
+  const domainText = useDomainText();
   const [open, setOpen] = useState(false);
   const [profiles, setProfiles] = useState<CsvMappingProfile[]>([]);
   const [busy, setBusy] = useState(false);
@@ -65,8 +67,7 @@ export function CsvMappingSettings() {
               </Stack>
             ))}
             {pending && <Alert severity="warning">
-              Remove the saved mapping "{pending.name}"? Existing recordings and investigations will not change.
-              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+              Remove the saved mapping "{pending.name}{domainText("\"? Existing recordings and investigations will not change.")}<Stack direction="row" spacing={1} sx={{ mt: 1 }}>
                 <Button disabled={busy} onClick={() => setPending(null)}>Cancel</Button>
                 <Button disabled={busy} color="error" variant="outlined" onClick={() => void remove()}>Remove mapping</Button>
               </Stack>
