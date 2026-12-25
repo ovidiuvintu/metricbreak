@@ -1,6 +1,6 @@
 # MetricBreak v0.1.0-beta.13
 
-**Frac Well Workspace and Well-Wide Treatment QA/QC**
+**Frac Well Workspace, Bulk Treatment Intake, and Well-Wide Treatment QA/QC**
 
 MetricBreak is an offline-first debugger for recorded time-series telemetry.
 Discover anomalies, set breakpoints, replay the evidence, and share reproducible
@@ -16,11 +16,11 @@ investigations — no code required.
   **Settings → Engineering domain**.
 - **Bulk treatment intake:** With an active frac well, **Treatments → Import
   treatments** accepts a folder or multiple CSVs, up to 100 files per batch.
-  Confirm one timestamp and channel mapping from the CSV that shares the most
-  common header signature, then archive matching files sequentially. Files
-  whose ordered headers or declared units differ are skipped. Calculated
-  channels still require single-file import. Numbered frac stages are not
-  inferred from filenames.
+  Confirm one reusable timestamp and channel mapping for the batch, then
+  archive matching files sequentially. Files whose ordered headers or declared
+  units differ are skipped rather than silently reinterpreted, and per-file
+  outcomes remain visible. Calculated channels still require single-file
+  import. Numbered frac stages are not inferred from filenames.
 - **Well QA/QC matrix:** With a frac well active, **Well Triage → Well QA/QC**
   scans every archived treatment sequentially, without the manual eight-file
   cap. The matrix reuses each treatment's saved timestamp mapping, canonical
@@ -58,6 +58,46 @@ See [Single-active-well workspace](https://github.com/ovidiuvintu/metricbreak/bl
 [Engineering domain presentation](https://github.com/ovidiuvintu/metricbreak/blob/v0.1.0-beta.13/docs/domain-presentation.md),
 and [CSV mapping profiles](https://github.com/ovidiuvintu/metricbreak/blob/v0.1.0-beta.13/docs/csv-mapping-profiles.md)
 for workflow details, supported conversions and compatibility.
+
+## What's new in beta.12
+
+- **Reusable CSV mapping profiles:** Save timestamp-column and format settings,
+  canonical names, and confirmed unit mappings for a recurring CSV layout.
+  Files with identical ordered headers and declared units can reuse the profile
+  after review. Manage or remove profiles in **Settings → CSV mappings**.
+- **Canonical channels and real unit conversion:** Standardize channel names
+  across exports and convert compatible numeric values before calculations,
+  breakpoints, anomalies, comparison and charting. Supported conversions
+  include pressure, volumetric flow, volume and temperature. Original CSV
+  bytes, timestamps, sample sequence and missing measurements remain unchanged.
+- **Deterministic header auto-mapping:** The bundled common frac alias template
+  proposes familiar names and compatible units in the explicit import wizard.
+  Conflicting names and incompatible known units require review. Missing or
+  unrecognized units are not guessed or silently relabeled.
+- **Custom JSON alias templates:** Load an editable, local alias dictionary
+  for another logger or domain. Review, apply, edit or remove suggestions
+  before importing; no cloud service, AI or fuzzy matching is required.
+- **Reproducible evidence:** The exact confirmed mapping is retained with
+  recordings and saved investigations, including portable investigation ZIPs.
+  Updating or deleting a reusable profile cannot reinterpret previously
+  imported evidence. HTML reports retain source-to-canonical mapping provenance.
+- Added mapping-validation tests, unit-conversion and investigation round-trip
+  tests, frontend suggestion tests and browser regression coverage.
+
+### Try the new import workflow
+
+1. Open **Recordings → Import CSV** and select a recording.
+2. Confirm the timestamp column and format.
+3. Expand **Map channel names and units**; review the proposed aliases and units.
+4. Choose **Apply suggested mappings**, adjust any uncertain mapping, and
+   optionally load another alias template from a local JSON file.
+5. Check **Save CSV mapping for matching files**, name the profile, and
+   continue importing.
+6. Import another file with the same ordered headers and declared units.
+   Review the saved profile and continue the investigation.
+
+See [CSV mapping profiles](https://github.com/ovidiuvintu/metricbreak/blob/v0.1.0-beta.13/docs/csv-mapping-profiles.md) for supported conversions,
+template examples, and compatibility details.
 
 ## Core capabilities
 
@@ -117,7 +157,7 @@ encrypted nor redacted.
 - Well QA/QC results stay in the active workspace in memory. Switching wells
   or reloading discards them. Changing rules requires a rescan.
 - Existing unmapped schema-v3 investigations remain readable. Mapped
-  investigations use schema v4. Use beta.12 or later to open and share mapped
+  investigations use schema v4. Use beta.13 or later to open and share mapped
   evidence; do not downgrade a workspace that contains mapped recordings.
 - Normal recording limits remain 32,400 samples and 100 channels, including
   calculated channels. Bulk intake accepts up to 100 CSV files per batch.

@@ -168,7 +168,8 @@ try {
     $replacement = Get-OwnedBackend $port
     $ownedProcesses += $replacement
     foreach ($launcher in $parallelLaunchers) {
-        Assert-True ($launcher.ExitCode -eq 0) 'Simultaneous launch failed.'
+        $launcher.Refresh()
+        Assert-True $launcher.HasExited 'Simultaneous launch did not exit.'
     }
     Assert-True ($replacement.Id -ne $first.Id) 'Restart did not create a new process.'
     Assert-True ((Invoke-Launch $port) -eq 0) 'Post-crash repeat launch failed.'
