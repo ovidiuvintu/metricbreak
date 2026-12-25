@@ -36,6 +36,7 @@ import {
   RecordingChart,
 } from "./RecordingChart";
 import { CsvOpenWizard, type CsvWizardFinish } from "./CsvOpenWizard";
+import { BulkTreatmentImportDialog } from "./BulkTreatmentImportDialog";
 import { ReplayControls } from "./ReplayControls";
 import { BreakpointPanel } from "./BreakpointPanel";
 import { AnomalyScanPanel } from "./AnomalyScanPanel";
@@ -271,6 +272,8 @@ export function RecordingDashboard({
 
   const [autoSaveProjectImport, setAutoSaveProjectImport] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [catalogEpoch, setCatalogEpoch] = useState(0);
   const [wizardFile, setWizardFile] = useState<File | null>(null);
   const [wizardConfirmTimestamp, setWizardConfirmTimestamp] = useState(false);
   const [wizardSessionId, setWizardSessionId] = useState<string | null>(null);
@@ -3004,8 +3007,8 @@ export function RecordingDashboard({
           : section === "triage" ? (
             <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               {domain === "frac" && activeProjectId
-                ? <WellTriageWorkspace key={activeProjectId} projectId={activeProjectId} tab={wellTriageTab} onTabChange={setWellTriageTab} cache={wellTriageCache} onCache={setWellTriageCache}
-                    onOpened={handleTriageOpen} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
+                ? <WellTriageWorkspace key={`${activeProjectId}-${catalogEpoch}`} projectId={activeProjectId} tab={wellTriageTab} onTabChange={setWellTriageTab} cache={wellTriageCache} onCache={setWellTriageCache}
+                    onOpened={handleTriageOpen} onBulkImport={() => setBulkImportOpen(true)} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
                 : <TriageCatalogPanel key={domain === "frac" ? "no-well" : "general"} projectId={null} onOpened={handleTriageOpen}
                     showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />}
             </Box>
@@ -3024,10 +3027,11 @@ export function RecordingDashboard({
                 }}
               >
                 <RecordingsCatalogPanel
-                  key={activeProjectId ?? "catalog"}
+                  key={`${activeProjectId ?? "catalog"}-${catalogEpoch}`}
                   projectId={domain === "frac" ? activeProjectId : null}
-                  busy={loading || sampleRecordingBusy}
+                  busy={loading || sampleRecordingBusy || wizardOpen}
                   onImport={() => requestCsvWizardRef.current(null, true)}
+                  onBulkImport={domain === "frac" && activeProjectId ? () => setBulkImportOpen(true) : undefined}
                   onTrySample={() => void openSampleRecording()}
                   onOpened={(result) => void handleImportSuccess(result)}
                 />
@@ -3051,6 +3055,22 @@ export function RecordingDashboard({
           </Stack>
         </DialogContent>
       </Dialog>
+
+      {domain === "frac" && activeProjectId && (
+        <BulkTreatmentImportDialog
+          open={bulkImportOpen}
+          projectId={activeProjectId}
+          onClose={() => setBulkImportOpen(false)}
+          onImported={() => {
+            notifyProjectsChanged();
+            setCatalogEpoch(value => value + 1);
+          }}
+          onReviewWell={() => {
+            setBulkImportOpen(false);
+            onSelectSection("triage");
+          }}
+        />
+      )}
 
       <CsvOpenWizard
         open={wizardOpen}

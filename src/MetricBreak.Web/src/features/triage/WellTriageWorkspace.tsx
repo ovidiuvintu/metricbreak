@@ -11,6 +11,7 @@ interface Props {
   onCache: (value: WellTriageCache | null) => void;
   showStageForensics?: boolean;
   onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
+  onBulkImport?: () => void;
 }
 
 export function WellTriageWorkspace(props: Props) {
@@ -20,7 +21,7 @@ export function WellTriageWorkspace(props: Props) {
       <Tab label="Well QA/QC" />
       <Tab label="Manual file triage" />
     </Tabs>
-    {tab === 0 ? <WellTriagePanel projectId={props.projectId} cache={props.cache} onCache={props.onCache} onOpened={props.onOpened} />
+    {tab === 0 ? <WellTriagePanel projectId={props.projectId} cache={props.cache} onCache={props.onCache} onOpened={props.onOpened} onBulkImport={props.onBulkImport} />
       : <TriageCatalogPanel projectId={props.projectId} onOpened={props.onOpened} showStageForensics={props.showStageForensics} />}
   </Box>;
 }

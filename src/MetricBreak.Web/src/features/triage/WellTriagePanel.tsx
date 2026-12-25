@@ -58,9 +58,10 @@ interface Props {
   cache: WellTriageCache | null;
   onCache: (value: WellTriageCache | null) => void;
   onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
+  onBulkImport?: () => void;
 }
 
-export function WellTriagePanel({ projectId, cache, onCache, onOpened }: Props) {
+export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImport }: Props) {
   const retained = cache?.projectId === projectId ? cache : null;
   const [recordings, setRecordings] = useState<RecordingCatalogItem[]>([]);
   const [rules, setRules] = useState<TriageRuleDraft[]>(retained?.rules ?? createDefaultTriageRules());
@@ -177,6 +178,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened }: Props) 
           <Typography color="text.secondary" variant="body2">Scan archived treatments using their saved channel mappings and calculated channels.</Typography>
         </Box>
         <Button variant="outlined" onClick={() => setRulesOpen(value => !value)} aria-expanded={rulesOpen}>QA/QC rules ({rules.length})</Button>
+        {onBulkImport && <Button variant="outlined" disabled={busy} onClick={onBulkImport}>Import treatments</Button>}
         <Button variant="contained" disabled={busy || loading || recordings.length === 0 || !!rulesError} onClick={() => void scan()}>Scan well</Button>
         {running && <Button variant="outlined" onClick={() => scanRef.current?.abort()}>Cancel scan</Button>}
       </Stack>
@@ -200,7 +202,9 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened }: Props) 
       {!running && scannedAt && <Typography variant="caption" color="text.secondary">
         {rows.length < recordings.length ? "Partial scan" : "Last scan"} · {new Date(scannedAt).toLocaleString()}. Results apply only to the configured rules.
       </Typography>}
-      {!loading && recordings.length === 0 && <Alert severity="info">Import treatments into this well first using the Treatments page.</Alert>}
+      {!loading && recordings.length === 0 && <Alert severity="info" action={onBulkImport ? <Button color="inherit" size="small" onClick={onBulkImport}>Import treatments</Button> : undefined}>
+        {onBulkImport ? "Import a folder of treatment CSVs, confirm the mapping once, then scan this well." : "Import treatments into this well first using the Treatments page."}
+      </Alert>}
       {recordings.length > 0 && <TableContainer sx={{ overflow: "auto", border: 1, borderColor: "divider", borderRadius: 1 }}>
         <Table size="small" aria-label="Well treatment QA/QC results">
           <TableHead><TableRow>

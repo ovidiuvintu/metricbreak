@@ -80,4 +80,14 @@ describe("WellTriagePanel", () => {
     expect(screen.getByText("0 no findings")).toBeInTheDocument();
     expect(scan).toHaveBeenCalledTimes(1);
   }, 20_000);
+
+  it("offers bulk treatment import when the well catalog is empty", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: [] });
+    const onBulkImport = vi.fn();
+    render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} onBulkImport={onBulkImport} />);
+    await screen.findByText(/Import a folder of treatment CSVs/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Import treatments" })[0]);
+    expect(onBulkImport).toHaveBeenCalledOnce();
+  });
 });
+
