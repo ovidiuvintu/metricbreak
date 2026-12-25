@@ -180,6 +180,16 @@ public sealed class CsvCatalogScanner
         }
     }
 
+    /// <summary>Apply the same triage evaluator to an already imported archive.
+    /// Well-wide scans omit previews to keep the result small.</summary>
+    public static CsvCatalogFile DescribeArchived(
+        string sourceName,
+        ImportedCsvRecording imported,
+        IReadOnlyList<CsvTriageRule> rules,
+        CancellationToken cancellationToken = default) =>
+        Describe(sourceName, sourceName, imported.Recording.Source.SizeInBytes,
+            null, imported, rules, cancellationToken, includePreview: false);
+
     private static CsvCatalogFile Describe(
         string fileName,
         string displayPath,
@@ -187,8 +197,10 @@ public sealed class CsvCatalogScanner
         DateTimeOffset? lastWrite,
         ImportedCsvRecording imported,
         IReadOnlyList<CsvTriageRule>? rules,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includePreview = true)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         SamplingHealth? health = null;
         if (imported.Reader.SampleCount > 0 && imported.Channels.Count > 0)
         {
@@ -301,7 +313,7 @@ public sealed class CsvCatalogScanner
             matchedRuleCount,
             firstRuleSample,
             firstRuleTimestamp,
-            BuildPreview(imported));
+            includePreview ? BuildPreview(imported) : null);
     }
 
     private static IReadOnlyList<CsvCatalogPreviewSeries> BuildPreview(ImportedCsvRecording imported)

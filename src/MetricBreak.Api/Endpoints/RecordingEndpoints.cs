@@ -1,5 +1,6 @@
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Workspaces;
+using MetricBreak.Api.Triage;
 using MetricBreak.Api.Investigations;
 using MetricBreak.Domain.Recordings;
 using MetricBreak.Api.Sessions;
@@ -52,6 +53,52 @@ internal static class RecordingEndpoints
                     out var error, Snapshot(entry))
                     ? Results.NoContent() : Results.BadRequest(new { Error = error?.Message });
             }).WithName("RegisterProjectRecording").WithTags(_recordingTag);
+
+        // Scan an archived recording using exactly its saved import configuration,
+        // without creating a replay session or accepting a filesystem path from the browser.
+        app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/triage",
+            (Guid projectId, Guid recordingId, ScanProjectRecordingRequest request,
+                ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
+                CsvRecordingImporter importer, CancellationToken cancellationToken) =>
+            {
+                if (!projects.TryResolveRecording(projectId, recordingId, out var item, out var path, out var error)
+                    || item is null || path is null)
+                    return Results.NotFound(new { Error = error?.Message });
+                var snapshot = ResolveProjectSnapshot(projectId, item, projects, catalog);
+                if (snapshot is null)
+                    return Results.Conflict(new { Error = "Recording mapping metadata is unavailable. Reimport the original CSV." });
+                try
+                {
+                    var rules = CsvTriageRuleReader.Read(request.Rules);
+                    TimestampMapping? mapping = null;
+                    if (snapshot.TimestampMapping is { } saved)
+                    {
+                        if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format) || !Enum.IsDefined(format))
+                            return Results.BadRequest(new { Error = "Invalid archived timestamp mapping." });
+                        mapping = new TimestampMapping(saved.ColumnIndex, format);
+                    }
+                    var imported = importer.Import(path, mapping, recordingId: recordingId,
+                        cancellationToken: cancellationToken, channelMappings: snapshot.ChannelMappings);
+                    if (!string.Equals(imported.Recording.Source.ContentHash, item.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+                        || imported.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
+                        return Results.Conflict(new { Error = "Archived recording content does not match project metadata." });
+                    imported = imported.WithCalculatedChannels(snapshot.CalculatedChannels, cancellationToken);
+                    var result = CsvCatalogScanner.DescribeArchived(item.SourceName, imported, rules, cancellationToken);
+                    // Do not return a completed scan for a well that was closed while scanning.
+                    if (!projects.TryResolveRecording(projectId, recordingId, out _, out _, out _))
+                        return Results.NotFound(new { Error = "Recording project is no longer open." });
+                    return Results.Ok(result);
+                }
+                catch (TriageRuleException exception)
+                {
+                    return Results.BadRequest(new { Code = "InvalidRules", Error = exception.Message });
+                }
+                catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+            }).WithName("ScanProjectRecording").WithTags("Triage")
+            .Produces<CsvCatalogFile>(StatusCodes.Status200OK);
 
         app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/open",
             (Guid projectId, Guid recordingId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
@@ -223,3 +270,5 @@ internal static class RecordingEndpoints
 
 public sealed record RecordingListResponse(
     IReadOnlyList<RecordingCatalogItemResponse> Recordings);
+
+public sealed record ScanProjectRecordingRequest(IReadOnlyList<CsvTriageRuleRequest>? Rules = null);
