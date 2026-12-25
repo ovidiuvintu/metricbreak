@@ -189,7 +189,16 @@ try {
             $archiveName = "MetricBreak-$version-$rid.zip"
             $archivePath = Join-Path $releaseDir $archiveName
             Compress-Archive -Path (Join-Path $publishDir "*") -DestinationPath $archivePath -Force
-            $hash = (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sha256 = [Security.Cryptography.SHA256]::Create()
+            try {
+                $stream = [IO.File]::OpenRead($archivePath)
+                try {
+                    $hashBytes = $sha256.ComputeHash($stream)
+                }
+                finally { $stream.Dispose() }
+                $hash = [BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant()
+            }
+            finally { $sha256.Dispose() }
             Set-Content -Path (Join-Path $releaseDir "SHA256SUMS.txt") -Value "$hash  $archiveName" -Encoding ASCII
             Write-Host "Release ready: $archivePath"
             return

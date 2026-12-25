@@ -1,10 +1,24 @@
-# MetricBreak v0.1.0-beta.12
+# MetricBreak v0.1.0-beta.13
 
-**Reusable CSV Mappings and Header Auto-Mapping**
+**Bulk Treatment Intake and Well QA/QC**
 
 MetricBreak is an offline-first debugger for recorded time-series telemetry.
 Discover anomalies, set breakpoints, replay the evidence, and share reproducible
 investigations — no code required.
+
+## What's new in beta.13
+
+- **Bulk treatment intake:** In a Fracturing presentation, open a well and import
+  a folder or several treatment CSVs together. MetricBreak confirms one reusable
+  mapping for the batch, applies it to matching files, archives compatible treatments,
+  and reports mismatched or failed files without blocking the rest of the import.
+- **Well-wide QA/QC scanning:** Review every registered treatment in the active
+  well from the Well Treatment Matrix. The existing sequential scanner applies
+  saved timestamp mappings, canonical channels and calculated definitions from
+  each archived treatment, preserves per-treatment results, and supports cancel.
+- **Bulk import validation:** Mismatched headers or units are skipped rather than
+  silently reinterpreted. Import progress and per-file outcomes remain visible,
+  and successful treatments become available to replay and archive-based triage.
 
 ## What's new in beta.12
 
@@ -43,7 +57,7 @@ investigations — no code required.
 6. Import another file with the same ordered headers and declared units.
    Review the saved profile and continue the investigation.
 
-See [CSV mapping profiles](https://github.com/ovidiuvintu/metricbreak/blob/v0.1.0-beta.12/docs/csv-mapping-profiles.md) for supported conversions,
+See [CSV mapping profiles](https://github.com/ovidiuvintu/metricbreak/blob/v0.1.0-beta.13/docs/csv-mapping-profiles.md) for supported conversions,
 template examples, and compatibility details.
 
 ## Core capabilities
@@ -93,7 +107,7 @@ encrypted nor redacted.
   Maintained custom alias templates are local JSON files; confirmed profiles
   are stored locally and matched by exact ordered headers and declared units.
 - Existing unmapped schema-v3 investigations remain readable. Mapped
-  investigations use schema v4. Use beta.12 or later to open and share mapped
+  investigations use schema v4. Use beta.13 or later to open and share mapped
   evidence; do not downgrade a workspace that contains mapped recordings.
 - Normal recording limits remain 32,400 samples and 100 channels, including
   calculated channels. ZIP uploads and expanded CSV contents are each limited
@@ -112,7 +126,7 @@ encrypted nor redacted.
 
 ## Installation
 
-1. Download `MetricBreak-0.1.0-beta.12-win-x64.zip` from GitHub Releases.
+1. Download `MetricBreak-0.1.0-beta.13-win-x64.zip` from GitHub Releases.
 2. Extract the entire archive into a local directory.
 3. Run `Launch.cmd`.
 4. Open an example, import a CSV, or import an investigation ZIP.
