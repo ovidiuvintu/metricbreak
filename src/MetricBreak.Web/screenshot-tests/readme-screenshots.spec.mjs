@@ -12,10 +12,12 @@ const startMarker = "<!-- metricbreak-screenshots:start -->";
 const endMarker = "<!-- metricbreak-screenshots:end -->";
 
 const captures = [
+  ["well-treatment-matrix.png", "Well Treatment Matrix", "Scan a well’s archived treatments, review matching QA/QC rules and open the recorded evidence.", "MetricBreak Well Treatment Matrix showing QA/QC results for the four synthetic Stage Forensics treatments"],
   ["replay-debugger.png", "Replay debugger", "Stop at the first matching sample and inspect synchronized channels.", "MetricBreak replay debugger paused at a low slurry-rate breakpoint in the synthetic pump-trip recording"],
   ["anomaly-detection.png", "Anomaly discovery", "Scan a recording, inspect grouped findings and navigate to recorded evidence.", "MetricBreak anomaly inspector showing detected episodes in synthetic fracturing telemetry"],
   ["breakpoint-editor.png", "Stateful breakpoints", "Configure numeric conditions, rate of change, hold durations and frozen signals.", "MetricBreak breakpoint editor showing a rate-of-change condition"],
-  ["triage.png", "Multi-recording triage", "Compare synthetic CSV recordings and identify which files match data-quality rules.", "MetricBreak triage cards showing recordings with and without matching data-quality rules"],
+  ["triage.png", "Manual file triage", "Screen a small selection of CSV treatments against data-quality rules.", "MetricBreak manual triage cards showing treatments with and without matching data-quality rules"],
+  ["well-investigation-tree.png", "Well and treatment hierarchy", "Browse treatments, channels, events, treatment stages and saved investigations within the active well.", "MetricBreak Stage Forensics well tree with a completed treatment investigation and its bookmark evidence"],
   ["investigation-workspace.png", "Investigation workspace", "Save the replay position and bookmark context for later review.", "MetricBreak saved investigation and bookmark evidence"],
   ["investigation-report.png", "Engineering investigation report", "Share the saved evidence, chart context, notes and source identity as offline HTML or a printed PDF.", "MetricBreak generated investigation report using the synthetic pump-trip recording"],
 ];
@@ -61,18 +63,21 @@ async function ensurePlot(page) {
   await expect(plot.locator("canvas, svg").first()).toBeVisible();
 }
 
-async function setIsolatedProjectFolder(request, testInfo) {
+async function setIsolatedProjectFolder(request, testInfo, folder = "workspace") {
   const opened = await request.get("/api/projects/open");
   expect(opened.ok()).toBe(true);
   for (const project of await opened.json()) {
     expect((await request.post(`/api/projects/${project.projectId}/close`)).ok()).toBe(true);
   }
   expect((await request.put("/api/projects/location", {
-    data: { folder: testInfo.outputPath("workspace") },
+    data: { folder: testInfo.outputPath(folder) },
   })).ok()).toBe(true);
 }
 
 async function createSampleProject(page) {
+  // The regular E2E configuration defaults to the neutral terminology.
+  // The public gallery must show the shipping hydraulic-fracturing UI.
+  await page.addInitScript(() => localStorage.setItem("metricbreak-engineering-domain", "frac"));
   await page.goto("/");
   const saved = page.waitForResponse(response =>
     response.request().method() === "POST" &&
@@ -88,8 +93,69 @@ function variant(name, rows, header) {
   return { name, mimeType: "text/csv", buffer: Buffer.from([header, ...rows].join("\n") + "\n") };
 }
 
-test("capture the documentation gallery from the real application", async ({ page, request, context }, testInfo) => {
-  test.setTimeout(300_000);
+async function expandIfCollapsed(control) {
+  await expect(control).toBeVisible();
+  if (await control.getAttribute("aria-expanded") === "false") await control.click();
+  await expect(control).toHaveAttribute("aria-expanded", "true");
+}
+
+async function captureWellViews(browser, baseURL, request, testInfo, file) {
+  // The pump-trip screenshots have already been staged. Use a fresh browser
+  // context and project folder so no active investigation or saved UI state
+  // can interfere with creation of the multi-treatment sample well.
+  await setIsolatedProjectFolder(request, testInfo, "well-workspace");
+  const wellContext = await browser.newContext({
+    baseURL,
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: 1,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+    locale: "en-US",
+    timezoneId: "UTC",
+  });
+  try {
+    const wellPage = await wellContext.newPage();
+    await wellPage.addInitScript(() => localStorage.setItem("metricbreak-engineering-domain", "frac"));
+    await wellPage.goto("/");
+    await wellPage.getByRole("button", { name: "Explore Stage Forensics", exact: true }).click();
+    await expect(wellPage.getByText("Current sample: 0")).toBeVisible({ timeout: 120_000 });
+    await expect(wellPage.getByRole("button", { name: /^Well - Stage Forensics/ })).toBeVisible();
+
+    await wellPage.getByRole("button", { name: "Stage investigations", exact: true }).click();
+    const tree = wellPage.getByRole("region", { name: "Stage Forensics", exact: true });
+    await expandIfCollapsed(tree.getByRole("button", { name: /^(Expand|Collapse) treatment stage-14-process(?:\.csv)?$/ }));
+    await expect(tree.getByRole("button", { name: "Channels", exact: true }).first()).toBeVisible();
+    await expect(tree.getByRole("button", { name: "Events", exact: true }).first()).toBeVisible();
+    await expect(tree.getByRole("button", { name: "Treatment stages", exact: true }).first()).toBeVisible();
+    const completed = tree.getByRole("button", { name: "Stage 14 — Completed example", exact: true }).locator("xpath=ancestor::li[1]");
+    await expandIfCollapsed(completed.getByRole("button", { name: /^(Expand|Collapse) investigation$/ }));
+    await completed.getByRole("button", { name: "Bookmarks", exact: true }).click();
+    const bookmarks = wellPage.getByRole("heading", { name: "Bookmarks · Stage 14 — Completed example", exact: true });
+    await expect(bookmarks).toBeVisible();
+    await expect(bookmarks.locator("..").getByRole("listitem")).toHaveCount(5);
+    await capture(wellPage, file("well-investigation-tree.png"));
+
+    await wellPage.getByRole("button", { name: "Well Triage", exact: true }).click();
+    await wellPage.getByRole("tab", { name: "Well QA/QC", exact: true }).click();
+    await expect(wellPage.getByRole("heading", { name: "Well Treatment Matrix" })).toBeVisible();
+    await expect(wellPage.getByText("4 treatments", { exact: true })).toBeVisible();
+    await wellPage.getByRole("button", { name: "Scan well", exact: true }).click();
+    await expect(wellPage.getByText("4/4 processed", { exact: true })).toBeVisible({ timeout: 90_000 });
+    await expect(wellPage.getByRole("button", { name: "Scan well", exact: true })).toBeEnabled();
+    const matrix = wellPage.getByRole("table", { name: "Well treatment QA/QC results" });
+    await expect(matrix.getByRole("row")).toHaveCount(5);
+    const flagged = matrix.getByRole("row").filter({ has: wellPage.getByRole("button", { name: /^stage-16-gaps(?:\.csv)?$/ }) });
+    const reference = matrix.getByRole("row").filter({ has: wellPage.getByRole("button", { name: /^stage-13-reference(?:\.csv)?$/ }) });
+    await expect(flagged.getByText("Review", { exact: true })).toBeVisible();
+    await expect(reference.getByText("No findings", { exact: true })).toBeVisible();
+    await capture(wellPage, file("well-treatment-matrix.png"));
+  } finally {
+    await wellContext.close();
+  }
+}
+
+test("capture the documentation gallery from the real application", async ({ page, request, context, browser, baseURL }, testInfo) => {
+  test.setTimeout(480_000);
 
   // Capture in a temporary results folder first. A failed workflow must not
   // insert broken images into the public README or overwrite a good gallery.
@@ -168,21 +234,21 @@ test("capture the documentation gallery from the real application", async ({ pag
     await reportPage.close();
   }
 
-  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  await page.getByRole("button", { name: "Stage investigations", exact: true }).click();
   const sampleProject = page.getByRole("region", { name: "Sample project", exact: true });
+  await expandIfCollapsed(sampleProject.getByRole("button", { name: /^(Expand|Collapse) treatment / }).first());
   const row = sampleProject.getByRole("button", { name: /^Pump trip investigation/ }).locator("xpath=ancestor::li[1]");
   await expect(row).toBeVisible();
-  const expand = row.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
-  if (await expand.getAttribute("aria-expanded") === "false") await expand.click();
+  await expandIfCollapsed(row.getByRole("button", { name: /^(Expand|Collapse) investigation$/ }));
   await row.getByRole("button", { name: "Bookmarks", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Bookmarks/ }).first()).toBeVisible();
   await capture(page, file("investigation-workspace.png"));
 
   // Import the anomaly example after preserving the prior
   // investigation. The API is still the isolated test backend.
-  await page.getByRole("button", { name: "Recordings", exact: true }).click();
+  await page.getByRole("button", { name: "Treatments", exact: true }).click();
   await page.getByRole("button", { name: "Import CSV", exact: true }).click();
-  const discard = page.getByRole("dialog", { name: "Save investigation before leaving this recording?" });
+  const discard = page.getByRole("dialog", { name: "Save investigation before leaving this treatment?" });
   if (await discard.isVisible()) await discard.getByRole("button", { name: "Discard and continue", exact: true }).click();
   await page.locator('input[type="file"]').first().setInputFiles(anomalyCsv);
   const wizard = page.getByRole("dialog", { name: /anomaly-regression\.csv/ });
@@ -218,13 +284,18 @@ test("capture the documentation gallery from the real application", async ({ pag
     variant("stage-03-duplicate.csv", [...rows.slice(0, 75), rows[74], ...rows.slice(75)], header),
     variant("stage-04-complete.csv", rows.slice(0, 121), header),
   ];
-  await page.getByRole("button", { name: "Triage", exact: true }).click();
+  await page.getByRole("button", { name: "Well Triage", exact: true }).click();
+  await page.getByRole("tab", { name: "Manual file triage", exact: true }).click();
   await page.locator('input[type="file"][multiple]').setInputFiles(files);
   await expect(page.getByRole("button", { name: "stage-02-gap.csv, matched", exact: true })).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("button", { name: "stage-03-duplicate.csv, matched", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "stage-01-complete.csv, no match", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "stage-04-complete.csv, no match", exact: true })).toBeVisible();
   await capture(page, file("triage.png"));
+
+  // Refresh the well-focused views in the same staged gallery transaction.
+  await page.close();
+  await captureWellViews(browser, baseURL, request, testInfo, file);
 
   // Only replace the marked README block after all captures exist.
   const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
