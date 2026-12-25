@@ -12,6 +12,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { recordingCatalogApi, type RecordingCatalogItem } from "./recordingCatalogApi";
@@ -19,6 +20,7 @@ import type { CreateSessionResponse } from "./recordingTypes";
 
 interface RecordingsCatalogPanelProps {
   onImport: () => void;
+  onBulkImport?: () => void;
   onTrySample?: () => void;
   onOpened: (response: CreateSessionResponse) => void;
   busy?: boolean;
@@ -27,6 +29,7 @@ interface RecordingsCatalogPanelProps {
 
 export function RecordingsCatalogPanel({
   onImport,
+  onBulkImport,
   onTrySample,
   onOpened,
   busy = false, projectId,
@@ -72,7 +75,9 @@ export function RecordingsCatalogPanel({
   return (
     <Stack spacing={2} sx={{ maxWidth: 640, p: 2 }}>
       <Typography variant="h6">{domainText("Recordings")}</Typography>
-      <Typography variant="body2" color="text.secondary">{domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
+      <Typography variant="body2" color="text.secondary">{onBulkImport
+        ? domainText("Imported recordings are stored locally. Try the sample, import one CSV, or import a folder after confirming the mapping once.")
+        : domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
         {onTrySample && (
@@ -86,6 +91,14 @@ export function RecordingsCatalogPanel({
           onClick={onImport}
           disabled={busy}
         >{domainText("Import recording")}</Button>
+        {onBulkImport && (
+          <Button
+            variant="outlined"
+            startIcon={<FolderOpenIcon />}
+            onClick={onBulkImport}
+            disabled={busy}
+          >{domainText("Import recordings")}</Button>
+        )}
       </Stack>
 
       {error && <Alert severity="error">{error}</Alert>}
@@ -95,7 +108,9 @@ export function RecordingsCatalogPanel({
           <CircularProgress size={28} />
         </Box>
       ) : items.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">{domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
+        <Typography variant="body2" color="text.secondary">{onBulkImport
+          ? domainText("No recordings in the catalog yet. Import a CSV, or import a folder of matching CSVs.")
+          : domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
       ) : (
         <List disablePadding>
           {items.map((item) => (

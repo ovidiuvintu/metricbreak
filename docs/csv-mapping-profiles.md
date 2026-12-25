@@ -4,11 +4,11 @@ MetricBreak remembers timestamp settings, canonical channel names, and confirmed
 
 ## Save a mapping
 
-1. Open **Recordings → Import CSV** and select a file.
+1. Open **Recordings → Import CSV** and select a file, or with an active frac well use **Import treatments** and confirm the mapping from the first CSV.
 2. Confirm the timestamp column and format and inspect the normalized timestamp preview.
 3. Optionally expand **Map channel names and units**. Choose a source column and add a mapping. Enter a consistent name, and optionally a target unit. If the CSV does not declare a unit, enter the actual source unit only when you know it.
 4. Check **Save CSV mapping for matching files** and name the profile, such as "Treatment logger — elapsed seconds".
-5. Choose **Continue**. The profile is saved only after successful import. Select the channels to display and continue the investigation.
+5. Choose **Continue** for a single file, or **Import N files** for a bulk batch. The profile is saved only after a successful import. Single-file import then lets you select the channels to display and continue the investigation. Bulk import archives matching files into the active well so they can be reviewed in Well QA/QC.
 
 For example, two independently configured logger profiles can map `TR_PRESS` and `P_TREAT` to the same canonical channel name, `Treating_Pressure_psi`, and target unit `psi`. A recording expressed in kPa can be converted into psi rather than merely relabeled. Presets and calculated-channel definitions in the import wizard use the resulting canonical names. Use consistent units and physical meaning before comparing recordings or reusing a breakpoint.
 
