@@ -115,9 +115,8 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened }: Props) 
     setScanRulesKey(JSON.stringify(rules));
     onCache(null);
     const results: WellRow[] = [];
-    let list: RecordingCatalogItem[] = [];
     try {
-      list = ordered((await recordingCatalogApi.list(projectId)).recordings);
+      const list = ordered((await recordingCatalogApi.list(projectId)).recordings);
       if (controller.signal.aborted || !mounted.current) return;
       setRecordings(list);
       for (const recording of list) {
