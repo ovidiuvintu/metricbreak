@@ -6,7 +6,7 @@
 
 MetricBreak is an offline-first debugger for recorded engineering data, with a dedicated hydraulic-fracturing workflow for **post-job QA/QC and treatment forensics**. Organize treatment CSVs by well, scan archived treatments for configured conditions, replay suspicious events, inspect related signals, compare treatments, and share reproducible investigations — without writing code. It is designed for post-event investigation, not live monitoring, automated control or fracture simulation.
 
-> **Source version: 0.1.0-beta.13 — active beta development.** The included release notes cover bulk treatment intake, well-wide QA/QC scanning, reusable CSV mappings, and treatment-forensics workflows. Real-world industrial data validation and clean-Windows offline first-launch validation remain outstanding. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Source version: 0.1.0-beta.13 — Frac Well Workspace and Well-Wide Treatment QA/QC.** Organize treatments in a single-active-well workspace that defaults to Hydraulic fracturing. Import a folder of CSVs with one confirmed mapping, scan every archived treatment in the Well Treatment Matrix, and optionally filter anomaly noise without changing default scans. CSV mapping profiles, investigation ZIP sharing and the three built-in samples remain available. MetricBreak remains an offline-first beta for engineering evaluation. Validation against real-world industrial recordings and clean-Windows offline first launch remains ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
 **[Download the Windows beta (v0.1.0-beta.13)](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.13)** — no .NET SDK, Node.js or Docker installation required at runtime. Check **Settings → About** for product version and build identifier, or build from source to evaluate the latest code.
 
@@ -573,7 +573,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test
 ```
 
 To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.13`. Keep the committed product version and release-notes heading consistent with the release tag.
-
 
 Before release, also exercise the single-active-well and well-wide triage browser tests from the web directory: `npx playwright test e2e/single-active-well.spec.ts e2e/well-triage.spec.ts`. These tests require a built API and the usual Playwright setup. The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
