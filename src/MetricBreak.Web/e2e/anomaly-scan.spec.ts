@@ -38,6 +38,12 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await expect(page.getByRole("tab", { name: "Anomalies" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Find anomalies" })).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByRole("list", { name: "Anomaly episodes" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText(/Single channel|Multiple channels/).first()).toBeVisible();
+  await page.getByText("Noise filters", { exact: true }).click();
+  await expect(page.getByLabel("Minimum spike change")).toBeVisible();
+  await page.getByText("Noise filters", { exact: true }).click();
+  const showAdditionalEpisodes = page.getByRole("button", { name: /Show \d+ additional episodes?/ });
+  if (await showAdditionalEpisodes.isVisible()) await showAdditionalEpisodes.click();
   const firstEpisode = page.getByRole("list", { name: "Anomaly episodes" }).locator(":scope > li").first();
   await firstEpisode.getByRole("button", { name: /Expand episode at sample/ }).click();
   await expect(firstEpisode.getByRole("list", { name: "Episode findings" })).toBeVisible();
@@ -45,10 +51,12 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await expect(firstEpisode.getByRole("list", { name: "Episode findings" })).toHaveCount(0);
   await page.getByRole("button", { name: "Individual findings" }).click();
   await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
+  const showAdditionalFindings = page.getByRole("button", { name: /Show \d+ additional findings?/ });
+  if (await showAdditionalFindings.isVisible()) await showAdditionalFindings.click();
   await page.getByRole("combobox", { name: "Finding type" }).click();
   await page.getByRole("option", { name: "Sudden change" }).click();
   await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
-  await page.getByRole("combobox", { name: "Channel" }).fill("Scale_Inhibitor_Concentration_gpt");
+  await page.getByRole("combobox", { name: "Channel", exact: true }).fill("Scale_Inhibitor_Concentration_gpt");
   await page.getByRole("option", { name: "Scale_Inhibitor_Concentration_gpt" }).click();
   await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
 
@@ -143,6 +151,20 @@ test("preserves discovery context, promotes a finding, and reopens executable ev
   await expect(sampleLabel).toBeVisible();
   expect(scanRequests).toBe(scansBeforeNavigation);
   await expect(page.getByText(/1 bookmark/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Finding type" }).click();
+  await page.getByRole("option", { name: "All findings" }).click();
+  await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("combobox", { name: "Channel", exact: true }).hover();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
+  await page.getByText("Noise filters", { exact: true }).click();
+  await page.getByLabel("Minimum frozen-signal duration (seconds)").fill("10000");
+  await page.getByRole("button", { name: "Find anomalies" }).click();
+  await expect(page.getByText(/hidden by noise filters/)).toBeVisible({ timeout: 90_000 });
+  await page.getByText(/hidden by noise filters/).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/opt/cursor/artifacts/anomaly-noise-filters.png" });
+  await page.getByRole("button", { name: "Show hidden findings" }).click();
+  await expect(page.getByRole("list", { name: "Findings" })).toBeVisible({ timeout: 90_000 });
   await page.getByRole("button", { name: "Save investigation", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save investigation", exact: true });
   await save.getByRole("button", { name: "Save investigation", exact: true }).click();

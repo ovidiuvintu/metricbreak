@@ -7,6 +7,7 @@ using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Domain.Analysis;
 using MetricBreak.Domain.Anomalies;
+using MetricBreak.Domain.Breakpoints;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Endpoints;
@@ -14,7 +15,11 @@ namespace MetricBreak.Api.Endpoints;
 internal static class SessionEndpoints
 {
     private sealed record ChangeNavigationRequest(Guid ChannelId);
-    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions, string? AnomalyType, Guid? ChannelId, bool IncludeEpisodes = false);
+    private sealed record AnomalyGateClauseRequest(Guid ChannelId, string? Operator, double? Threshold);
+    private sealed record AnomalyActiveStateGateRequest(AnomalyGateClauseRequest[]? Clauses, long? TransitionGraceNanoseconds = null);
+    private sealed record AnomalyScanRequest(string? Sensitivity, int? MaximumSuggestions, string? AnomalyType, Guid? ChannelId, bool IncludeEpisodes = false,
+        double? MinimumSpikeDelta = null, double? MinimumStepDelta = null, long? MinimumFlatlineDurationNanoseconds = null,
+        bool SuppressIdleFlatlines = false, double? IdleFlatlineMagnitude = null, AnomalyActiveStateGateRequest? ActiveStateGate = null);
 
     private static IResult NavigateChange(
         Guid sessionId, ChangeNavigationRequest request, ReplaySessionManager manager, bool forward)
@@ -65,11 +70,52 @@ internal static class SessionEndpoints
                 anomalyType = Enum.Parse<AnomalyType>(name);
             }
 
+            AnomalyActiveStateGate? activeStateGate = null;
+            if (request.ActiveStateGate is AnomalyActiveStateGateRequest gateRequest)
+            {
+                if (gateRequest.Clauses is null || gateRequest.Clauses.Length == 0)
+                    return Results.BadRequest(new { Error = "An active-state gate requires at least one numeric clause." });
+                var clauses = new AnomalyGateClause[gateRequest.Clauses.Length];
+                for (var index = 0; index < gateRequest.Clauses.Length; index++)
+                {
+                    var clause = gateRequest.Clauses[index];
+                    var name = Enum.GetNames<ComparisonOperator>().FirstOrDefault(candidate =>
+                        string.Equals(candidate, clause.Operator, StringComparison.OrdinalIgnoreCase));
+                    if (name is null || clause.Threshold is not double threshold)
+                        return Results.BadRequest(new { Error = "Each gate clause needs a numeric comparison operator and a finite threshold." });
+                    try
+                    {
+                        clauses[index] = new AnomalyGateClause(clause.ChannelId, Enum.Parse<ComparisonOperator>(name), threshold);
+                    }
+                    catch (ArgumentOutOfRangeException exception)
+                    {
+                        return Results.BadRequest(new { Error = exception.Message });
+                    }
+                }
+                try
+                {
+                    activeStateGate = new AnomalyActiveStateGate(clauses, gateRequest.TransitionGraceNanoseconds ?? 0);
+                }
+                catch (ArgumentOutOfRangeException exception)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+                catch (ArgumentException exception)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+            }
+
             AnomalyScanOptions options;
             try
             {
                 options = new AnomalyScanOptions(sensitivity, maximumSuggestions: request.MaximumSuggestions ?? 1000,
-                    anomalyType: anomalyType, channelId: request.ChannelId, includeEpisodes: request.IncludeEpisodes);
+                    anomalyType: anomalyType, channelId: request.ChannelId, includeEpisodes: request.IncludeEpisodes,
+                    minimumSpikeDelta: request.MinimumSpikeDelta, minimumStepDelta: request.MinimumStepDelta,
+                    minimumFlatlineDurationNanoseconds: request.MinimumFlatlineDurationNanoseconds,
+                    suppressIdleFlatlines: request.SuppressIdleFlatlines,
+                    idleFlatlineMagnitude: request.IdleFlatlineMagnitude ?? 0,
+                    activeStateGate: activeStateGate);
             }
             catch (ArgumentOutOfRangeException exception)
             {
@@ -82,6 +128,10 @@ internal static class SessionEndpoints
             if (request.ChannelId is Guid channelId && !channels.Any(channel =>
                 channel.Id == channelId && channel.ValueType == MetricBreak.Domain.Recordings.ChannelValueType.Numeric))
                 return Results.BadRequest(new { Error = "Channel ID must identify a numeric channel in the recording." });
+            if (activeStateGate is not null && activeStateGate.Clauses.Any(clause =>
+                    !channels.Any(channel => channel.Id == clause.ChannelId &&
+                        channel.ValueType == MetricBreak.Domain.Recordings.ChannelValueType.Numeric)))
+                return Results.BadRequest(new { Error = "Each gate clause must identify a numeric channel in the recording." });
 
             using var scanLease = scanGate.TryEnter();
             if (scanLease is null)

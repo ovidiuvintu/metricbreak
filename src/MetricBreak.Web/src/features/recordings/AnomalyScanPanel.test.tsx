@@ -87,7 +87,7 @@ describe("AnomalyScanPanel", () => {
       onJumpToSample={onJumpToSample} onCreateBreakpoint={onCreateBreakpoint} onBookmark={onBookmark} />);
     await user.click(screen.getByRole("button", { name: "Find anomalies" }));
     expect(await screen.findByRole("list", { name: "Anomaly episodes" })).toBeInTheDocument();
-    expect(screen.getByText("2 findings · 2 channels · Max severity 90%")).toBeInTheDocument();
+    expect(screen.getByText("2 findings · 2 channels · Multiple channels · Max severity 90%")).toBeInTheDocument();
     expect(screen.getByText("Affected channels: Pressure, Rate")).toBeInTheDocument();
     expect(screen.getByText(/Temporal correlation does not establish a root cause/)).toBeInTheDocument();
     expect(screen.queryByText("Pressure · Spike")).not.toBeInTheDocument();
@@ -407,5 +407,53 @@ describe("AnomalyScanPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Find anomalies" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Replay session not found.");
+  });
+
+  it("shows the first five episodes and can reveal the rest", async () => {
+    const user = userEvent.setup();
+    const episodes = Array.from({ length: 6 }, (_, index) => ({
+      id: `episode-${index}`,
+      startSequence: index * 10,
+      endSequence: index * 10 + 2,
+      startTimestampNanoseconds: 1_000_000_000,
+      endTimestampNanoseconds: 3_000_000_000,
+      maximumSeverity: 0.9,
+      channels: [{ channelId: "channel-1", channelName: "Pressure" }],
+      containsRecordingLevelFinding: false,
+      findingCount: 1,
+      findings: [{ ...result.suggestions[0], id: `finding-${index}`, startSequence: index * 10, triggerSequence: index * 10 + 1 }],
+    }));
+    scanAnomalies.mockResolvedValue({ ...result, episodeGrouping: {
+      policyVersion: "1", processingLimit: 10_000, eligibleFindingCount: 6, processedFindingCount: 6,
+      processingOmittedFindingCount: 0, totalEpisodeCount: 6, returnedEpisodeCount: 6,
+      displayOmittedEpisodeCount: 0, returnedFindingCount: 6, displayOmittedFindingCount: 0, episodes } });
+    render(<AnomalyScanPanel sessionId="top-n" onJumpToSample={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+    expect(await screen.findByRole("list", { name: "Anomaly episodes" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Expand episode at sample/ })).toHaveLength(5);
+    expect(screen.getAllByText("1 finding · 1 channel · Single channel · Max severity 90%")).toHaveLength(5);
+    await user.click(screen.getByRole("button", { name: "Show 1 additional episode" }));
+    expect(screen.getAllByRole("button", { name: /Expand episode at sample/ })).toHaveLength(6);
+  });
+
+  it("sends optional noise filters and can rescan hidden findings", async () => {
+    const user = userEvent.setup();
+    scanAnomalies.mockResolvedValue({ ...result, suppressedSuggestionCount: 2, eligibleSuggestionCount: 0,
+      totalSuggestionCount: 0, suggestions: [], truncated: false, omittedSuggestionCount: 0, maximumSeverity: null });
+    render(<AnomalyScanPanel sessionId="noise" channels={[
+      { channelId: "channel-1", name: "Pressure", unit: "psi" },
+      { channelId: "channel-2", name: "Rate", unit: "bpm" },
+    ]} onJumpToSample={vi.fn()} />);
+    await user.click(screen.getByText("Noise filters"));
+    await user.type(screen.getByLabelText("Minimum spike change"), "5");
+    expect(screen.getByText(/mixes units/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Find anomalies" }));
+    expect(await screen.findByText("2 findings were hidden by noise filters.")).toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenCalledWith("noise", "Balanced", 100, expect.any(AbortSignal), undefined, undefined,
+      { minimumSpikeDelta: 5 });
+    scanAnomalies.mockResolvedValue(result);
+    await user.click(screen.getByRole("button", { name: "Show hidden findings" }));
+    expect(await screen.findByText("Pressure · Spike")).toBeInTheDocument();
+    expect(scanAnomalies).toHaveBeenLastCalledWith("noise", "Balanced", 100, expect.any(AbortSignal), undefined, undefined);
   });
 });
