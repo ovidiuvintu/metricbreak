@@ -4,9 +4,9 @@ MetricBreak remembers timestamp settings, canonical channel names, and confirmed
 
 ## Save a mapping
 
-1. Open **Recordings → Import CSV** and select a file, or with an active frac well use **Import treatments** and confirm the mapping from the first CSV.
+1. Open **Recordings → Import recording** (**Treatments → Import treatment** in Hydraulic fracturing) and select a file. The replay toolbar and empty replay view use **Import CSV** for the same wizard. With an active frac well, **Import treatments** can take a folder or several CSVs; confirm the mapping from the CSV that shares the most common header signature in the batch. Files whose ordered headers or declared units differ are skipped.
 2. Confirm the timestamp column and format and inspect the normalized timestamp preview.
-3. Optionally expand **Map channel names and units**. Choose a source column and add a mapping. Enter a consistent name, and optionally a target unit. If the CSV does not declare a unit, enter the actual source unit only when you know it.
+3. Expand **Map channel names and units (optional)**. Choose a source column and add a mapping. Enter a consistent name, and optionally a target unit. If the CSV does not declare a unit, enter the actual source unit only when you know it.
 4. Check **Save CSV mapping for matching files** and name the profile, such as "Treatment logger — elapsed seconds".
 5. Choose **Continue** for a single file, or **Import N files** for a bulk batch. The profile is saved only after a successful import. Single-file import then lets you select the channels to display and continue the investigation. Bulk import archives matching files into the active well so they can be reviewed in Well QA/QC.
 
@@ -42,14 +42,14 @@ Every final channel name must be unique (case-insensitive), and a timestamp colu
 
 ## Suggest mappings using header aliases
 
-In the explicit import wizard, expand **Map channel names and units**. The bundled **Frac — common header aliases** template identifies candidate mappings from the parsed header and declared unit row. Review the proposed source → canonical name and unit changes, then choose **Apply suggested mappings**. You can edit or remove every suggestion before import. Check **Save CSV mapping for matching files** if you want to reuse the confirmed result.
+In the explicit import wizard, expand **Map channel names and units (optional)**. The bundled **Frac — common header aliases** template identifies candidate mappings from the parsed header and declared unit row. Review the proposed source → canonical name and unit changes, then choose **Apply suggested mappings**. You can edit or remove every suggestion before import. Check **Save CSV mapping for matching files** if you want to reuse the confirmed result.
 
 The bundled alias set contains illustrative treatment telemetry names, such as `TR_PRESS` and `P_TREAT` → `Treating_Pressure` (target psi), and `SLRY_RATE` → `Slurry_Rate` (target bbl/min). It is **not certified for any particular service-company export**. Real vendor compatibility requires verified, authorized example files.
 
 - The matcher uses exact whole-header aliases after case folding and normalization of spaces, underscores and hyphens. It does not use fuzzy matching, arbitrary regular expressions, filenames, values, or AI.
 - A template proposes compatible conversions only for declared units. For missing or unrecognized units it can propose a name change while retaining the unit unchanged, and displays a review notice. Incompatible known units are skipped. No assumed source unit is populated by templates, even when a header contains a unit-like suffix. Use unit-neutral canonical names.
 - A timestamp column is never offered as a telemetry mapping. Conflicting target names, competing source aliases and collisions with existing names are reported rather than resolved arbitrarily. Previously entered and saved mappings are not overwritten.
-- Suggestions are not applied until explicitly selected; the backend still validates the complete mapping and numeric conversions before import. Normal quick-open without timestamp review is unchanged; use **Recordings → Import CSV** to configure new templates.
+- Suggestions are not applied until explicitly selected; the backend still validates the complete mapping and numeric conversions before import. Normal quick-open without timestamp review is unchanged; use **Recordings → Import recording** or **Treatments → Import treatment** to configure new templates. The replay **Import CSV** control opens the same wizard.
 - Confirmed mappings persist in the API library and recording/investigation snapshots exactly as manual mappings do. The template itself is not evidence and does not need to accompany a shared investigation.
 
 ### Load a custom alias template
