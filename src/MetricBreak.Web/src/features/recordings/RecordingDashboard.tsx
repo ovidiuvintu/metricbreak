@@ -67,6 +67,8 @@ import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashbo
 import { recordingCatalogApi } from "./recordingCatalogApi";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
+import { WellTriageWorkspace } from "../triage/WellTriageWorkspace";
+import type { WellTriageCache } from "../triage/WellTriagePanel";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
 import { projectApi } from "../projects/projectApi";
@@ -740,6 +742,9 @@ export function RecordingDashboard({
 
   const [sessionNavDiscardOpen, setSessionNavDiscardOpen] = useState(false);
   const [returnToTriage, setReturnToTriage] = useState(false);
+  const [wellTriageCache, setWellTriageCache] = useState<WellTriageCache | null>(null);
+  const [wellTriageTab, setWellTriageTab] = useState(0);
+  useEffect(() => { setWellTriageCache(null); setWellTriageTab(0); }, [activeProjectId]);
   const [showWellCatalog, setShowWellCatalog] = useState(false);
   const [timelineTab, setTimelineTab] = useState<"events" | "stages">("events");
   useEffect(() => { setShowWellCatalog(false); setReturnToTriage(false); }, [activeProjectId]);
@@ -2998,7 +3003,11 @@ export function RecordingDashboard({
           : section === "investigations" ? investigationsView
           : section === "triage" ? (
             <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              <TriageCatalogPanel key={domain === "frac" ? activeProjectId ?? "no-well" : "general"} projectId={domain === "frac" ? activeProjectId : null} onOpened={handleTriageOpen} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
+              {domain === "frac" && activeProjectId
+                ? <WellTriageWorkspace key={activeProjectId} projectId={activeProjectId} tab={wellTriageTab} onTabChange={setWellTriageTab} cache={wellTriageCache} onCache={setWellTriageCache}
+                    onOpened={handleTriageOpen} showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />
+                : <TriageCatalogPanel key={domain === "frac" ? "no-well" : "general"} projectId={null} onOpened={handleTriageOpen}
+                    showStageForensics={/^Stage Forensics(?: \d+)?$/.test(activeProject?.projectName ?? "")} />}
             </Box>
           )
           : section === "recordings" ? (

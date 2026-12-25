@@ -116,6 +116,14 @@ export interface TriageStaleReport {
 }
 
 export const triageApi = {
+  scanProjectRecording(projectId: string, recordingId: string, rules: TriageRuleRequest[], signal?: AbortSignal): Promise<TriageFile> {
+    return apiRequest<TriageFile>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/triage`, {
+      method: "POST",
+      body: JSON.stringify({ rules }),
+      signal,
+    });
+  },
+
   scanFolder(folderPath: string, rules: TriageRuleRequest[]): Promise<TriageScan> {
     return apiRequest<TriageScan>("/api/triage/scans", {
       method: "POST",
