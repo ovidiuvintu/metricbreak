@@ -17,10 +17,10 @@ import DriveFolderUploadIcon from "@mui/icons-material/DriveFolderUpload";
 
 import { recordingCatalogApi, type RecordingCatalogItem } from "./recordingCatalogApi";
 import type { CreateSessionResponse } from "./recordingTypes";
-import { BulkCsvImportDialog } from "./BulkCsvImportDialog";
 
 interface RecordingsCatalogPanelProps {
   onImport: () => void;
+  onBulkImport?: () => void;
   onTrySample?: () => void;
   onOpened: (response: CreateSessionResponse) => void;
   busy?: boolean;
@@ -29,6 +29,7 @@ interface RecordingsCatalogPanelProps {
 
 export function RecordingsCatalogPanel({
   onImport,
+  onBulkImport,
   onTrySample,
   onOpened,
   busy = false, projectId,
@@ -39,7 +40,6 @@ export function RecordingsCatalogPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [bulkOpen, setBulkOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,11 +89,11 @@ export function RecordingsCatalogPanel({
           onClick={onImport}
           disabled={busy}
         >{domainText("Import recording")}</Button>
-        {projectId && (
+        {onBulkImport && (
           <Button
             variant="outlined"
             startIcon={<DriveFolderUploadIcon />}
-            onClick={() => setBulkOpen(true)}
+            onClick={onBulkImport}
             disabled={busy}
           >Bulk import treatments</Button>
         )}
@@ -125,15 +125,6 @@ export function RecordingsCatalogPanel({
             </ListItemButton>
           ))}
         </List>
-      )}
-
-      {projectId && (
-        <BulkCsvImportDialog
-          open={bulkOpen}
-          projectId={projectId}
-          onClose={() => setBulkOpen(false)}
-          onImported={load}
-        />
       )}
     </Stack>
   );
