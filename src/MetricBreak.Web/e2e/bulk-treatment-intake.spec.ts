@@ -28,7 +28,7 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Well - Bulk intake well/ })).toBeVisible();
   await page.getByRole("button", { name: "Treatments", exact: true }).click();
-  await page.getByRole("button", { name: "Import treatments", exact: true }).click();
+  await page.getByRole("button", { name: "Bulk import treatments", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import treatments" });
   await dialog.getByLabel("Select folder").setInputFiles(folder);
   await expect(dialog.getByText(/Confirm the mapping from Treatment01.csv/)).toBeVisible();
