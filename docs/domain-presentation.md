@@ -5,9 +5,10 @@ MetricBreak defaults to **Hydraulic fracturing** presentation. Under **Settings 
 | General telemetry | Hydraulic fracturing |
 | --- | --- |
 | Dashboard | Overview |
-| Project | Well |
-| Recording | Treatment |
-| Stage (an interval marker inside a recording) | Treatment phase |
+| Projects / Project | Wells / Well |
+| Recordings / Recording | Treatments / Treatment |
+| Investigations (navigation) | Stage investigations |
+| Stage (an interval marker inside a recording) | Treatment stage (some chart and report labels still use “phase”) |
 | Event | Treatment event |
 | Triage | Well Triage |
 | Triage rules | QA/QC rules |
@@ -19,7 +20,9 @@ In frac operations a numbered stage often corresponds to an entire treatment; do
 
 The setting is a browser-local presentation preference. Saved investigations carry an optional `uiState.presentation` value for report labels; reopening a saved investigation does not override your workspace preference. Old investigations and unknown presentation values produce general-telemetry reports. Save an investigation in the selected mode to generate reports with its terminology. The UI preference itself does not make an investigation dirty.
 
-API routes, domain models, breakpoint operators, CSV timeline syntax (`Event`, `Stage`), project storage paths, replay, anomaly scanning and numerical calculations remain unchanged. Technical identifiers and backend error messages may still use neutral terminology. The existing triage engine remains the same; a stage matrix and a well-level audit report are separate future features.
+API routes and domain models retain neutral project/recording identifiers; CSV timeline syntax (`Event`, `Stage`), breakpoints, replay, anomaly scanning and numerical calculations remain industry-agnostic. Technical identifiers and backend error messages may still use neutral terminology. The frac presentation also provides a single-active-well workflow, treatment-grouped investigation navigation and a Well Treatment Matrix that scans the active well's archives using the existing triage evaluator. Switching to General telemetry restores the original general multi-project workflow. The consolidated well-level audit report and bulk well import remain future features.
+
+See [Single-active-well workspace](single-active-well.md) and [Well-wide treatment QA/QC](well-treatment-triage.md).
 
 ## Regression checks
 
