@@ -12,8 +12,8 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
+import DriveFolderUploadIcon from "@mui/icons-material/DriveFolderUpload";
 
 import { recordingCatalogApi, type RecordingCatalogItem } from "./recordingCatalogApi";
 import type { CreateSessionResponse } from "./recordingTypes";
@@ -75,9 +75,7 @@ export function RecordingsCatalogPanel({
   return (
     <Stack spacing={2} sx={{ maxWidth: 640, p: 2 }}>
       <Typography variant="h6">{domainText("Recordings")}</Typography>
-      <Typography variant="body2" color="text.secondary">{onBulkImport
-        ? domainText("Imported recordings are stored locally. Try the sample, import one CSV, or import a folder after confirming the mapping once.")
-        : domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
+      <Typography variant="body2" color="text.secondary">{domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
         {onTrySample && (
@@ -94,10 +92,10 @@ export function RecordingsCatalogPanel({
         {onBulkImport && (
           <Button
             variant="outlined"
-            startIcon={<FolderOpenIcon />}
+            startIcon={<DriveFolderUploadIcon />}
             onClick={onBulkImport}
             disabled={busy}
-          >{domainText("Import recordings")}</Button>
+          >Bulk import treatments</Button>
         )}
       </Stack>
 
@@ -108,9 +106,7 @@ export function RecordingsCatalogPanel({
           <CircularProgress size={28} />
         </Box>
       ) : items.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">{onBulkImport
-          ? domainText("No recordings in the catalog yet. Import a CSV, or import a folder of matching CSVs.")
-          : domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
+        <Typography variant="body2" color="text.secondary">{domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
       ) : (
         <List disablePadding>
           {items.map((item) => (
