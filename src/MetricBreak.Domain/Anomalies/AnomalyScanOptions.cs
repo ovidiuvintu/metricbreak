@@ -13,7 +13,10 @@ public sealed class AnomalyScanOptions
     public AnomalyScanOptions(AnomalySensitivity sensitivity = AnomalySensitivity.Balanced,
         int spikeBaselineWindowSize = 16, int spikeMinimumBaselineSamplesPerSide = 6,
         int stepChangeWindowSize = 12, int stepChangePersistenceSamples = 8,
-        int maximumSuggestions = 1000, AnomalyType? anomalyType = null, Guid? channelId = null, bool includeEpisodes = false)
+        int maximumSuggestions = 1000, AnomalyType? anomalyType = null, Guid? channelId = null, bool includeEpisodes = false,
+        double? minimumSpikeDelta = null, double? minimumStepDelta = null, long? minimumFlatlineDurationNanoseconds = null,
+        bool suppressIdleFlatlines = false, double idleFlatlineMagnitude = 0,
+        AnomalyActiveStateGate? activeStateGate = null)
     {
         if (anomalyType is AnomalyType type && !Enum.IsDefined(type))
             throw new ArgumentOutOfRangeException(nameof(anomalyType));
@@ -29,10 +32,24 @@ public sealed class AnomalyScanOptions
             throw new ArgumentOutOfRangeException(nameof(stepChangePersistenceSamples));
         if (maximumSuggestions is < 1 or > 10_000)
             throw new ArgumentOutOfRangeException(nameof(maximumSuggestions));
+        if (minimumSpikeDelta is double spikeDelta && (!double.IsFinite(spikeDelta) || spikeDelta < 0))
+            throw new ArgumentOutOfRangeException(nameof(minimumSpikeDelta));
+        if (minimumStepDelta is double stepDelta && (!double.IsFinite(stepDelta) || stepDelta < 0))
+            throw new ArgumentOutOfRangeException(nameof(minimumStepDelta));
+        if (minimumFlatlineDurationNanoseconds is long duration && duration < 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumFlatlineDurationNanoseconds));
+        if (!double.IsFinite(idleFlatlineMagnitude) || idleFlatlineMagnitude < 0)
+            throw new ArgumentOutOfRangeException(nameof(idleFlatlineMagnitude));
         MaximumSuggestions = maximumSuggestions;
         IncludeEpisodes = includeEpisodes;
         AnomalyType = anomalyType;
         ChannelId = channelId;
+        MinimumSpikeDelta = minimumSpikeDelta;
+        MinimumStepDelta = minimumStepDelta;
+        MinimumFlatlineDurationNanoseconds = minimumFlatlineDurationNanoseconds;
+        SuppressIdleFlatlines = suppressIdleFlatlines;
+        IdleFlatlineMagnitude = idleFlatlineMagnitude;
+        ActiveStateGate = activeStateGate;
         StepChangeWindowSize = stepChangeWindowSize;
         StepChangePersistenceSamples = stepChangePersistenceSamples;
         SpikeBaselineWindowSize = spikeBaselineWindowSize;
@@ -64,4 +81,14 @@ public sealed class AnomalyScanOptions
     public bool IncludeEpisodes { get; }
     public AnomalyType? AnomalyType { get; }
     public Guid? ChannelId { get; }
+    /// <summary>When set, spikes whose absolute deviation is below this channel-unit floor are omitted.</summary>
+    public double? MinimumSpikeDelta { get; }
+    /// <summary>When set, step changes whose absolute baseline difference is below this channel-unit floor are omitted.</summary>
+    public double? MinimumStepDelta { get; }
+    /// <summary>When set, flatlines shorter than this elapsed duration are omitted.</summary>
+    public long? MinimumFlatlineDurationNanoseconds { get; }
+    /// <summary>When true, flatlines whose representative value is within <see cref="IdleFlatlineMagnitude"/> of zero are omitted.</summary>
+    public bool SuppressIdleFlatlines { get; }
+    public double IdleFlatlineMagnitude { get; }
+    public AnomalyActiveStateGate? ActiveStateGate { get; }
 }

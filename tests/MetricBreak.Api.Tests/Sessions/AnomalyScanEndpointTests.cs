@@ -198,6 +198,42 @@ public sealed class AnomalyScanEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, invalidType.StatusCode);
     }
 
+    [Fact]
+    public async Task Scan_OptionalNoiseFiltersSuppressFindingsAndRejectInvalidGates()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var root = FindRepositoryRoot();
+        var imported = new CsvRecordingImporter().Import(Path.Combine(root, "tests", "fixtures", "recordings", "anomaly-regression.csv"), null, Guid.NewGuid());
+        var sessionId = factory.SessionManager.Create(imported);
+        var url = $"/api/sessions/{sessionId}/anomaly-scan";
+
+        using var baselineResponse = await client.PostAsJsonAsync(url, new { maximumSuggestions = 1000 });
+        Assert.Equal(HttpStatusCode.OK, baselineResponse.StatusCode);
+        using var baselineJson = await JsonDocument.ParseAsync(await baselineResponse.Content.ReadAsStreamAsync());
+        Assert.Equal(0, baselineJson.RootElement.GetProperty("suppressedSuggestionCount").GetInt64());
+        var baselineTotal = baselineJson.RootElement.GetProperty("totalSuggestionCount").GetInt64();
+
+        using var idleResponse = await client.PostAsJsonAsync(url, new { maximumSuggestions = 1000, suppressIdleFlatlines = true });
+        Assert.Equal(HttpStatusCode.OK, idleResponse.StatusCode);
+        using var idleJson = await JsonDocument.ParseAsync(await idleResponse.Content.ReadAsStreamAsync());
+        Assert.True(idleJson.RootElement.GetProperty("totalSuggestionCount").GetInt64() <= baselineTotal);
+        Assert.True(idleJson.RootElement.GetProperty("suppressedSuggestionCount").GetInt64() >= 0);
+
+        using var invalidDelta = await client.PostAsJsonAsync(url, new { minimumSpikeDelta = -1 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDelta.StatusCode);
+        using var invalidGate = await client.PostAsJsonAsync(url, new
+        {
+            activeStateGate = new { clauses = new[] { new { channelId = Guid.NewGuid(), @operator = "GreaterThan", threshold = 1 } } },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidGate.StatusCode);
+        using var edgeGate = await client.PostAsJsonAsync(url, new
+        {
+            activeStateGate = new { clauses = new[] { new { channelId = imported.Channels[0].Id, @operator = "RisingEdge", threshold = 1 } } },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, edgeGate.StatusCode);
+    }
+
     private static string FindRepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

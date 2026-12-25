@@ -1,5 +1,24 @@
 export type AnomalySensitivity = "Conservative" | "Balanced" | "Sensitive";
 export type AnomalyType = "Spike" | "Flatline" | "StepChange" | "Dropout";
+export type AnomalyGateOperator = "GreaterThan" | "GreaterThanOrEqual" | "LessThan" | "LessThanOrEqual" | "Equal" | "NotEqual";
+
+export interface AnomalyGateClause {
+  channelId: string;
+  operator: AnomalyGateOperator;
+  threshold: number;
+}
+
+export interface AnomalyScanNoiseFilters {
+  minimumSpikeDelta?: number;
+  minimumStepDelta?: number;
+  minimumFlatlineDurationNanoseconds?: number;
+  suppressIdleFlatlines?: boolean;
+  idleFlatlineMagnitude?: number;
+  activeStateGate?: {
+    clauses: AnomalyGateClause[];
+    transitionGraceNanoseconds?: number;
+  };
+}
 
 export interface AnomalySuggestion {
   id: string;
@@ -39,6 +58,7 @@ export interface AnomalyScanResult {
   returnedRecordingLevelSuggestionCount: number;
   detectedSuggestionCount: number;
   channelCountsByType: { type: AnomalyType; count: number }[];
+  suppressedSuggestionCount?: number;
   episodeGrouping?: AnomalyEpisodeGrouping;
 }
 

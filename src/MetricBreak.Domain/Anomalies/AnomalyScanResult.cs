@@ -12,7 +12,8 @@ public sealed class AnomalyScanResult
         long recordingLevelSuggestionCount = 0,
         long? detectedSuggestionCount = null,
         IReadOnlyDictionary<AnomalyType, long>? channelCountsByType = null,
-        AnomalyEpisodeGroupingResult? episodeGrouping = null)
+        AnomalyEpisodeGroupingResult? episodeGrouping = null,
+        long suppressedSuggestionCount = 0)
     {
         if (recordingId == Guid.Empty)
             throw new ArgumentException("Recording ID cannot be empty.", nameof(recordingId));
@@ -68,6 +69,8 @@ public sealed class AnomalyScanResult
         var detectedCount = detectedSuggestionCount ?? totalSuggestionCount;
         if (detectedCount < totalSuggestionCount)
             throw new ArgumentOutOfRangeException(nameof(detectedSuggestionCount));
+        if (suppressedSuggestionCount < 0 || suppressedSuggestionCount > detectedCount - totalSuggestionCount)
+            throw new ArgumentOutOfRangeException(nameof(suppressedSuggestionCount));
         var channelCounts = Enum.GetValues<AnomalyType>().ToDictionary(
             static type => type, type => channelCountsByType is null ? eligibleCounts[type] : channelCountsByType.GetValueOrDefault(type));
         if (channelCounts.Values.Any(count => count < 0) || channelCounts.Values.Sum() > detectedCount ||
@@ -92,6 +95,7 @@ public sealed class AnomalyScanResult
         ChannelCountsByType = new ReadOnlyDictionary<AnomalyType, long>(channelCounts);
         RecordingLevelSuggestionCount = recordingLevelSuggestionCount;
         ReturnedRecordingLevelSuggestionCount = snapshot.LongCount(static suggestion => suggestion.Scope == AnomalyScope.Recording);
+        SuppressedSuggestionCount = suppressedSuggestionCount;
     }
 
     public AnomalyEpisodeGroupingResult? EpisodeGrouping { get; }
@@ -118,4 +122,6 @@ public sealed class AnomalyScanResult
     public IReadOnlyDictionary<AnomalyType, long> ChannelCountsByType { get; }
     public long RecordingLevelSuggestionCount { get; }
     public long ReturnedRecordingLevelSuggestionCount { get; }
+    /// <summary>Findings matching type and channel filters that were omitted by optional noise filters.</summary>
+    public long SuppressedSuggestionCount { get; }
 }

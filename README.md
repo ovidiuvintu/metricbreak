@@ -6,7 +6,7 @@
 
 MetricBreak is an offline-first debugger for recorded engineering data, with a dedicated hydraulic-fracturing workflow for **post-job QA/QC and treatment forensics**. Organize treatment CSVs by well, scan archived treatments for configured conditions, replay suspicious events, inspect related signals, compare treatments, and share reproducible investigations — without writing code. It is designed for post-event investigation, not live monitoring, automated control or fracture simulation.
 
-> **Source version: 0.1.0-beta.12 — active beta development.** The included release notes are titled *Reusable CSV Mappings and Header Auto-Mapping*. This source tree additionally implements a single-active-well workspace and the Well Treatment Matrix with archive-based QA/QC scanning. Real-world industrial data validation and clean-Windows offline first-launch validation remain outstanding. See [Beta limits and release validation](#beta-limits-and-release-validation).
+> **Source version: 0.1.0-beta.12 — active beta development.** The included release notes are titled *Reusable CSV Mappings and Header Auto-Mapping*. This source tree additionally implements a single-active-well workspace, bulk treatment intake, and the Well Treatment Matrix with archive-based QA/QC scanning. Real-world industrial data validation and clean-Windows offline first-launch validation remain outstanding. See [Beta limits and release validation](#beta-limits-and-release-validation).
 
 **[Download the Windows beta (v0.1.0-beta.12)](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.12)** — no .NET SDK, Node.js or Docker installation required at runtime. This README documents the current source tree; a previously published beta.12 binary may predate the well workflow changes. Check **Settings → About** for product version and build identifier, or build from source to evaluate the latest code.
 
@@ -26,7 +26,7 @@ For completions engineers, pressure-pumping service companies and consultants, M
 | How does this treatment compare with a reference? | Compare shared compatible channels by sample sequence, elapsed timestamp or event-relative sample position. In the frac well workspace, reference selection is well-scoped. |
 | How can findings be shared? | Save notes and bookmarks; export HTML/Excel evidence or an editable investigation ZIP with the original CSV. |
 
-**Current scope:** the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans recordings already archived in one well without the manual eight-file chart limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. Bulk well import, packaged frac-specific QA/QC rule packs, persisted well scan reports, automatic batch anomaly ranking and consolidated well-level exports are not yet implemented. The goal is to reduce manual Excel review time; no measured speedup against Excel or Python is claimed.
+**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual eight-file chart limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. Packaged frac-specific QA/QC rule packs, persisted well scan reports, automatic batch anomaly ranking and consolidated well-level exports are not yet implemented. The goal is to reduce manual Excel review time; no measured speedup against Excel or Python is claimed.
 
 ### Oilfield terminology
 
@@ -156,7 +156,7 @@ See [development and deployment](docs/development.md) for more details, includin
 
 ### Investigate your first recording
 
-1. Choose **Dashboard / Overview → Try the sample** to open the bundled three-minute synthetic frac stage. The sample creates a project if necessary, using the configured projects folder. Alternatively, use **Open CSV** to investigate your own recording without creating a project.
+1. Choose **Dashboard / Overview → Try the sample** to open the bundled three-minute synthetic frac stage. If no project or well is active, the sample creates **Sample project** in the configured projects folder (a numbered name if that name is already used) and, in Hydraulic fracturing presentation, makes that well active. If a project or well is already active, the sample is added there. Alternatively, use **Open CSV** to investigate your own recording. With no well active, that import stays project-free. With an active frac well, the imported CSV is archived into that well.
 2. Select **Find next hit** to jump to the sample where the included slurry-rate condition matches. Use **Step backward** to inspect the preceding pump-count and pressure values.
 3. Open the Inspector's **Anomalies** tab and select **Find anomalies** to discover statistical candidates. Or choose **Add breakpoint** if you already know the condition to look for.
 4. Select a finding to reveal its channel, jump to the trigger sample, and zoom to its context. For a supported finding, choose **Create breakpoint**, review the proposal, and confirm.
@@ -246,7 +246,7 @@ Wells
 └── Eagle Ford B (saved, closed)
 ```
 
-- **Treatments:** import a CSV into the active well using **Import CSV**. The recording is archived independently of any investigation; creating an investigation is not required. Within replay, **Treatment list** returns to the catalog.
+- **Treatments:** import one CSV with **Import treatment** on the Treatments catalog (the replay toolbar and empty replay view still use **Import CSV**), or choose **Import treatments** to select a folder or several CSVs. Bulk intake is available only with an active frac well. Confirm the timestamp and channel mapping once from the CSV that shares the most common header signature in the batch, then archive matching files into that well. Files whose ordered headers or declared units differ are skipped. Hidden files and non-CSV entries are omitted. At most 100 CSV files per batch. After a successful import, **Review in Well QA/QC** opens the well matrix. Calculated channels still use single-file import. The recording is archived independently of any investigation; creating an investigation is not required. Within replay, **Treatment list** returns to the catalog.
 - **Stage investigations:** browse the active well's treatments, including those without saved investigations. Expanding a treatment exposes Channels, Events, Treatment stages, and its saved investigations; expansion alone does not load replay.
 - **Well switching:** save, discard or cancel if a draft has unsaved changes. Opening another well closes the previous well and releases the replaced replay session. Returning to a well can restore the last remembered saved investigation. Closing a well does not delete its recordings or saved revisions.
 - **Scope:** the treatment catalog and comparison reference selector are restricted to the active well. Use one browser workspace at a time; this is local workspace organization, not per-user or per-tab isolation. General telemetry retains the original multi-project and ad hoc workflow.
@@ -272,7 +272,7 @@ CSV is the primary supported input format. For historical frac data, import the 
 
 - Typed CSV ingestion for numeric, Boolean, categorical and missing values. Timestamp-column and format selection are available when needed.
 - Sample sequence is authoritative, including duplicate and backward timestamps. The source CSV is not reordered or rewritten; missing readings are not filled with zero or interpolated values.
-- Select **Import CSV** in Recordings / Treatments for the explicit import wizard, including optional calculated channels and breakpoint configuration. Dashboard / Overview **Open CSV** and drag-and-drop provide quick entry when no extra configuration is needed.
+- On the Recordings / Treatments catalog, choose **Import recording** (**Import treatment** in Hydraulic fracturing) for the explicit import wizard, including optional calculated channels and breakpoint configuration. The replay toolbar and empty replay view use **Import CSV** for the same wizard. Dashboard / Overview **Open CSV**, **Import options**, and drag-and-drop provide quick entry. Quick open skips the timestamp confirmation only when detection is unambiguous and no saved mapping review is needed; otherwise the wizard still asks you to confirm the timestamp settings.
 - **Reusable CSV mappings:** save timestamp settings, canonical channel names and confirmed unit conversions once, then review the suggested mapping when another file has the same ordered headers and declared units. Source CSV files are unchanged. Review deterministic header-alias suggestions using the bundled frac template or a local JSON template, and manage confirmed mappings in Settings. See [CSV mapping profiles](docs/csv-mapping-profiles.md).
 - Imported events and stages (Treatment stages in the frac explorer) appear in the Timeline, alongside the recording's existing channels and values. The repository includes the built-in pump-trip demo, the Stage 14 forensics example, health-style telemetry and a deterministic generator for longer fracturing and chromatography recordings.
 - Local workspace catalog, independent recording archives within the active well, optional project-free investigations, and session management through the ASP.NET Core API.
@@ -305,7 +305,7 @@ Chart selection controls visibility only. All imported channels (including calcu
 
 ### Calculated channels
 
-Create optional derived numeric channels within **Import CSV → Add calculated channels (optional)**. Custom calculations use recorded numeric inputs, a scale and an output unit. Supported operations include Add, Subtract, Multiply, Divide and Integrate. The Stage 14 preset also demonstrates a pressure-rate derivative. Calculated channels work with charts, replay, breakpoints, anomaly detection and bookmarks.
+Create optional derived numeric channels in the explicit CSV import wizard under **Add calculated channels (optional)**. Bulk **Import treatments** does not configure calculated channels. Custom calculations use recorded numeric inputs, a scale and an output unit. Supported operations include Add, Subtract, Multiply, Divide and Integrate. The Stage 14 preset also demonstrates a pressure-rate derivative. Calculated channels work with charts, replay, breakpoints, anomaly detection and bookmarks.
 
 Optional hydraulic-fracturing templates include:
 
@@ -334,15 +334,15 @@ The [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) includes an example p
 
 **Find anomalies** is an optional, on-demand statistical scan of numeric channels for spikes/outliers, flatlines, step changes, channel dropouts and recording timestamp gaps. Sensitivity presets are Conservative, Balanced (default) and Sensitive.
 
-- Filter by type and channel before retention. Statistical normalization uses supported robust baseline scales and explicitly reports unavailable scales instead of treating floating-point epsilon as physical noise.
+- Filter by type and channel before retention. Optional **Noise filters** stay off until you enter them and apply on the next scan. They can set a **Minimum spike change** and **Minimum sudden-change size** in each channel’s own units, a **Minimum frozen-signal duration (seconds)**, **Hide frozen signals near zero** with an **Idle magnitude around zero**, and an active-state gate of one or two numeric channel comparisons (AND) with an optional **Transition grace (seconds)**. Spike and step floors are not comparable across mixed units; the inspector warns when that happens. Dropouts and recording gaps stay visible as data-quality findings. Default scans without these filters keep algorithm **2.3.2** results. When filters hide findings, **Show hidden findings** rescans without the noise filters. Statistical normalization uses supported robust baseline scales and explicitly reports unavailable scales instead of treating floating-point epsilon as physical noise.
 - Detectors form findings from their own episode windows. Temporal grouping retains individual finding identities and evidence; statistical evidence, IDs and scoring remain deterministic for a given recording and algorithm version.
-- **Episodes** is the default view. Temporal grouping collects overlapping or nearby findings across channels and types, with anchored time/sample limits to prevent transitive grouping over long periods. Cards summarize the range, affected channels, finding count and highest severity. Expand to inspect, bookmark or promote the original findings, or go to the episode start/end.
+- **Episodes** is the default view. Temporal grouping collects overlapping or nearby findings across channels and types, with anchored time/sample limits to prevent transitive grouping over long periods. Cards summarize the range, affected channels, finding count and highest severity, and label **Single channel** or **Multiple channels**. Expand to inspect, bookmark or promote the original findings, or go to the episode start/end. The inspector shows five episodes or findings until the matching **Show … additional episodes** or **Show … additional findings** control is chosen.
 - **Individual findings** provides the representative ranked list without rescanning. Grouping is performed after filtering and before display retention. The grouping pool processes at most 10,000 eligible findings; up to 100 complete ranked episodes or 100 individual findings are displayed by default. Expanded episodes reveal children in batches of 50. Processing and display truncation are reported separately.
 - **Create breakpoint** opens an editable proposal for supported findings (directional spike threshold, flatline, sustained step threshold, or suitable missing-data rule). Confirming creates a normal breakpoint; it does not start playback or rescan. Unsupported findings remain inspectable.
 - Clicking a finding reveals its channel and moves to its exact trigger sample, including duplicate timestamps. The chart zooms to a surrounding window. **Bookmark anomaly** preserves the sample and context.
 - Anomaly scans do not alter telemetry or persist their result lists. Save a bookmark or promoted breakpoint to retain evidence. Proposed conditions approximate detector behavior and may find different occurrences; severity and confidence are bounded statistical heuristics, not failure probabilities. Episode grouping is temporal, not a root-cause inference. No findings does not prove good equipment health.
 
-Existing clients can use `POST /api/sessions/{sessionId}/anomaly-scan`; optional `includeEpisodes: true` requests additive episode metadata. See [Anomaly detection reference](docs/anomaly-profiling.md), [ranking validation](docs/phase-2.9-anomaly-ranking-validation.md) and [statistical normalization](docs/phase-2.9.2-statistical-normalization.md) for details and measured historical results.
+Existing clients can use `POST /api/sessions/{sessionId}/anomaly-scan`; optional `includeEpisodes: true` requests additive episode metadata. Optional noise-filter fields include `minimumSpikeDelta`, `minimumStepDelta`, `minimumFlatlineDurationNanoseconds`, `suppressIdleFlatlines` with `idleFlatlineMagnitude`, and `activeStateGate`. See [Anomaly detection reference](docs/anomaly-profiling.md), [ranking validation](docs/phase-2.9-anomaly-ranking-validation.md) and [statistical normalization](docs/phase-2.9.2-statistical-normalization.md) for details and measured historical results.
 
 ### Charts and debugger inspection
 
@@ -366,7 +366,7 @@ An investigation saves the context needed to resume your analysis; a bookmark po
 - Start an ad hoc investigation when no well is active, or investigate an archived treatment within a well. Use **Save as investigation**; in the frac workspace with an active well the destination is restricted to that well. Otherwise choose **No project / No well**, an existing project or a new project. Later use **Save investigation**. Save failures do not silently replace the active investigation.
 - Project manifests and archives are stored locally under `.metricbreak`. A project investigation reopens from its project archive; a project-free investigation reopens from the workspace recording catalog. Do not remove or move the matching source/archive without a backup.
 - Saved investigations store recording identity/checksum, channel configuration, calculated definitions, breakpoints, bookmarks, notes, replay position and chart settings. Saved revisions are independent of unsaved draft edits.
-- **Quick bookmark**, **Add with note…** and **Bookmark anomaly** capture exact sample sequence and timestamp, selected channels, axis pins and the visible evidence window. Edit title and notes, then navigate using **Previous bookmark** or **Next bookmark**.
+- **Quick bookmark**, **Add with note** and **Bookmark anomaly** capture exact sample sequence and timestamp, selected channels, axis pins and the visible evidence window. Edit title and notes, then navigate using **Previous bookmark** or **Next bookmark**.
 - The Stage investigations / Investigations explorer exposes **Analysis**, **Bookmarks**, **Breakpoints**, **Charts** and **Source**. Selecting a saved inactive investigation provides a read-only preview, not a new active replay session. **Source** is a paginated, read-only view of the original sample values. Open an investigation explicitly to edit it.
 - When switching recordings or opening investigations, unsaved-change prompts allow save, discard or cancel. Closing the active project ends its session and warns of discarded work.
 
@@ -391,7 +391,7 @@ See [Bookmark evidence workflow](docs/bookmark-evidence-workflow.md) and [exampl
 
 With a well active in Hydraulic fracturing presentation, choose **Well Triage → Well QA/QC**. The **Well Treatment Matrix** lists all treatment recordings already registered in the well.
 
-1. Import treatments individually through **Treatments → Import CSV**, confirming their timestamp, channel and unit mappings and any calculated channels.
+1. Import treatments through **Treatments → Import treatments** (folder or multi-file, one confirmed mapping from the majority header signature) or single-file **Import treatment** / **Import CSV** when a file needs calculated channels. Files with a different header signature are skipped rather than remapped automatically. After bulk import, **Review in Well QA/QC** returns to this matrix.
 2. Open the matrix. Expand **QA/QC rules** to review or edit the rules. The initial rules detect missing rows and duplicate timestamps; configure channel-specific conditions as needed for the treatment design.
 3. Select **Scan well** to process the catalog, one treatment at a time. Progress counts processed recordings (including failed scans). Use **Cancel scan** to stop scheduling more work.
 4. Review each treatment's recorded sample count, recorded span, matched rule count, individual matches and first evidence sample when available. Recorded span is not pumping time.
@@ -407,13 +407,13 @@ With a well active in Hydraulic fracturing presentation, choose **Well Triage �
 
 **Archive fidelity:** the scan uses each treatment's saved timestamp mapping, canonical channel names, unit conversion and calculated channel configuration, validates the archived CSV's size and SHA-256, and rejects missing metadata or unreadable archives rather than silently reporting success. The same deterministic rule evaluator is reused without creating a replay session for every treatment. A match count uses that rule's existing semantics (for example, samples or duplicate groups), not a verified number of equipment failures.
 
-**Capacity and persistence:** there is no eight-file UI restriction on the archived well catalog scan. Each recording remains subject to the normal import/replay limits. The UI scans sequentially to bound concurrent recording memory. Results are retained in the active workspace in memory, including on returning from replay if the catalog identity/hash data still match; switching wells or reloading discards the matrix results. Changing the rules requires a rescan. Persistent well scan manifests, bulk CSV import, engineering scorecards and consolidated well QA/QC exports are planned. No field-data throughput or 40-treatment timing guarantee is claimed.
+**Capacity and persistence:** there is no eight-file UI restriction on the archived well catalog scan. Bulk intake accepts up to 100 CSV files per batch and reuses the normal per-file import/replay limits. The UI imports and scans sequentially to bound concurrent recording memory. Results are retained in the active workspace in memory, including on returning from replay if the catalog identity/hash data still match; switching wells or reloading discards the matrix results. Changing the rules requires a rescan. Persistent well scan manifests, engineering scorecards and consolidated well QA/QC exports are planned. No field-data throughput or 40-treatment timing guarantee is claimed.
 
 See [Well-wide treatment QA/QC](docs/well-treatment-triage.md).
 
 ### Multi-file triage (manual file triage)
 
-The original card-based workflow is available in **Well Triage → Manual file triage** when a frac well is active, or **Triage** in General telemetry. It previews and evaluates deterministic rules across up to **eight** manually selected CSV recordings, then opens a selected recording for detailed investigation.
+The original card-based workflow is available in **Well Triage → Manual file triage** when a frac well is active, on **Well Triage** when Hydraulic fracturing is selected but no well is active, or on **Triage** in General telemetry. It previews and evaluates deterministic rules across up to **eight** manually selected CSV recordings, then opens a selected recording for detailed investigation.
 
 1. Choose CSV files; charts are created or updated for each selection. The upload budget is 512 MiB of files per selection and the eight-file limit applies.
 2. Configure rules in the collapsible **Rules** drawer. Completed rules apply automatically; an incomplete rule prevents applying the updated set.
@@ -434,11 +434,11 @@ Manual triage snapshots, rule results and imported copies persist locally across
 
 ## Planned development
 
-The single-active-well workspace and Well Treatment Matrix establish the foundation for full-well post-job QA/QC. The next step is bulk treatment intake and reusable engineering rule profiles so that an engineer can select a folder of 40 treatment CSVs, confirm a compatible mapping once, and review flagged treatments without importing each file manually.
+The single-active-well workspace, bulk treatment intake, and Well Treatment Matrix establish the foundation for full-well post-job QA/QC. Folder import with one reviewed mapping is implemented; numbered-stage metadata and packaged engineering rule profiles remain planned.
 
 | Priority area | Planned work (not implemented in this snapshot) |
 | --- | --- |
-| Bulk well intake | Multi-file and folder import with reusable reviewed vendor mappings; optional numbered-stage and treatment-attempt metadata. |
+| Bulk well intake | Optional numbered-stage and treatment-attempt metadata; calculated-channel configuration during folder import. |
 | Frac-specific QA/QC | First-class editable rule and calculated-channel packs, including combined process conditions where supported; validate thresholds on field data. |
 | Persistent well results and exports | Save complete/partial well scans, design-vs-actual treatment scorecards, and consolidated HTML/Excel well reports. |
 | Large recordings | Increase validated recording capacity while preserving full-fidelity replay and bounded memory. |
@@ -500,6 +500,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 | Standalone anomaly engine | Up to 100,000 samples × 100 channels; the normal CSV import/replay limit is still 32,400 samples |
 | Concurrent full anomaly scans | One per backend |
 | Manual file triage | Up to 8 files in the card-based UI; 512 MiB aggregate upload budget per selection |
+| Bulk treatment intake | Up to 100 CSV files per batch into an active frac well; sequential import; normal per-file sample/channel limits |
 | Well QA/QC | All registered treatments in the active well; sequential archive scans, per-recording import limits, in-memory scan results only |
 | Rule limit | Up to 20 triage rules per scan |
 | UI anomaly retention | Up to 100 individual findings or 100 episodes; episode grouping processes up to 10,000 eligible findings |
@@ -512,7 +513,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
-- CSV alias templates are suggestions, not certified vendor import formats. Confirm channel meaning and units; mappings do not infer undeclared units. Manual file triage does not apply saved import mappings; Well QA/QC uses the archived treatment's confirmed mappings and calculated definitions. Bulk import using a single profile remains planned. Mapped investigations use schema v4; existing unmapped schema-v3 documents remain supported. Do not downgrade a workspace containing mapped recordings to an older version.
+- CSV alias templates are suggestions, not certified vendor import formats. Confirm channel meaning and units; mappings do not infer undeclared units. Manual file triage does not apply saved import mappings; Well QA/QC uses the archived treatment's confirmed mappings and calculated definitions. Bulk intake confirms one mapping for files with the same ordered headers and declared units; mismatched headers are skipped. Mapped investigations use schema v4; existing unmapped schema-v3 documents remain supported. Do not downgrade a workspace containing mapped recordings to an older version.
 - This beta is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, well switching, archive scan accuracy and cancellation, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup

@@ -35,6 +35,14 @@ public sealed class AnomalyScanner
         var numericChannels = channelSnapshot.Where(static channel => channel.ValueType == ChannelValueType.Numeric).ToArray();
         if (options.ChannelId is Guid filterChannelId && !numericChannels.Any(channel => channel.Id == filterChannelId))
             throw new ArgumentException("The filter must reference a numeric channel in the recording.", nameof(options));
+        if (options.ActiveStateGate is AnomalyActiveStateGate gate)
+        {
+            foreach (var clause in gate.Clauses)
+            {
+                if (!numericChannels.Any(channel => channel.Id == clause.ChannelId))
+                    throw new ArgumentException("Each gate clause must reference a numeric channel in the recording.", nameof(options));
+            }
+        }
         var channelsToScan = numericChannels;
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -61,7 +69,9 @@ public sealed class AnomalyScanner
         var retainedGate = new object();
         long totalCount = 0;
         long detectedCount = 0;
+        long suppressedCount = 0;
         long recordingLevelCount = 0;
+        AnomalyActiveStateMask? activityMask = null;
         var eligibleCountsByType = Enum.GetValues<AnomalyType>().ToDictionary(static type => type, static _ => 0L);
         var channelCountsByType = Enum.GetValues<AnomalyType>().ToDictionary(static type => type, static _ => 0L);
         double? maximumSeverity = null;
@@ -73,7 +83,10 @@ public sealed class AnomalyScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             var matchesChannel = options.ChannelId is not Guid filterChannel || filterChannel == channelId;
-            var eligible = matchesChannel && (options.AnomalyType is not AnomalyType filterType || filterType == type);
+            var matchesType = options.AnomalyType is not AnomalyType filterType || filterType == type;
+            var suppressed = matchesChannel && matchesType &&
+                AnomalyNoiseFilter.Suppresses(options, type, evidence, triggerSequence, activityMask);
+            var eligible = matchesChannel && matchesType && !suppressed;
             var (severity, confidence) = eligible ? AnomalyScorer.Score(evidence, options) : default;
             var suggestionId = eligible
                 ? AnomalySuggestionIdentity.Create(reader.RecordingId, CurrentAlgorithmVersion,
@@ -84,6 +97,8 @@ public sealed class AnomalyScanner
                 detectedCount = checked(detectedCount + 1);
                 if (matchesChannel)
                     channelCountsByType[type] = checked(channelCountsByType[type] + 1);
+                if (suppressed)
+                    suppressedCount = checked(suppressedCount + 1);
                 if (!eligible)
                     return;
                 totalCount = checked(totalCount + 1);
@@ -128,6 +143,9 @@ public sealed class AnomalyScanner
                 }
             }
         }
+
+        if (options.ActiveStateGate is AnomalyActiveStateGate activityGate)
+            activityMask = AnomalyActiveStateMask.Build(reader, activityGate, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Detecting, 0, channelsToScan.Length));
@@ -236,7 +254,7 @@ public sealed class AnomalyScanner
         progress?.Report(new AnomalyScanProgress(AnomalyScanStage.Completed, channelsToScan.Length, channelsToScan.Length));
         return new AnomalyScanResult(reader.RecordingId, CurrentAlgorithmVersion, options.Sensitivity,
             sampleCount, channelsToScan.Length, suggestions, totalCount, truncated, maximumSeverity,
-            eligibleCountsByType, recordingLevelCount, detectedCount, channelCountsByType, grouping);
+            eligibleCountsByType, recordingLevelCount, detectedCount, channelCountsByType, grouping, suppressedCount);
     }
 
     private static bool WouldRetain(SortedSet<Candidate> candidates, int capacity,
