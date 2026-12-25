@@ -20,7 +20,8 @@ public sealed record AnomalyScanResponse(
     long ReturnedRecordingLevelSuggestionCount,
     long DetectedSuggestionCount,
     IReadOnlyList<AnomalyChannelTypeCountResponse> ChannelCountsByType,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AnomalyEpisodeGroupingResponse? EpisodeGrouping = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AnomalyEpisodeGroupingResponse? EpisodeGrouping = null,
+    long SuppressedSuggestionCount = 0);
 
 public sealed record AnomalyEpisodeGroupingResponse(
     string PolicyVersion, int ProcessingLimit, long EligibleFindingCount, int ProcessedFindingCount,
@@ -80,7 +81,8 @@ public static class AnomalyScanResponseMapper
             result.ReturnedRecordingLevelSuggestionCount,
             result.DetectedSuggestionCount,
             Enum.GetValues<AnomalyType>().Select(type => new AnomalyChannelTypeCountResponse(type.ToString(),
-                result.ChannelCountsByType[type])).ToArray(), MapGrouping(result.EpisodeGrouping));
+                result.ChannelCountsByType[type])).ToArray(), MapGrouping(result.EpisodeGrouping),
+            result.SuppressedSuggestionCount);
     }
     private static AnomalySuggestionResponse MapSuggestion(AnomalySuggestion suggestion) =>
         new AnomalySuggestionResponse(

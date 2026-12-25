@@ -8,8 +8,10 @@ import {
   Card,
   CardActionArea,
   CardContent,
+  Checkbox,
   CircularProgress,
   FormControl,
+  FormControlLabel,
   InputLabel,
   MenuItem,
   Select,
@@ -26,7 +28,7 @@ import type { ChartSequenceRange } from "./chartDataZoom";
 import { replayApi } from "./replayApi";
 import { anomalyBreakpointDraft } from "./anomalyBreakpointDraft";
 import type { BreakpointDialogDraft } from "./BreakpointDialog";
-import type { AnomalyEpisode, AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
+import type { AnomalyEpisode, AnomalyGateOperator, AnomalyScanNoiseFilters, AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
 
 interface AnomalyScanPanelProps {
   sessionId: string;
@@ -47,9 +49,45 @@ const anomalyTypeLabels: Readonly<Record<string, string>> = {
   Dropout: "Missing data",
 };
 const maximumSuggestions = 100;
+const defaultVisibleResults = 5;
+const gateOperators: AnomalyGateOperator[] = ["GreaterThan", "GreaterThanOrEqual", "LessThan", "LessThanOrEqual", "Equal", "NotEqual"];
+const gateOperatorLabels: Readonly<Record<AnomalyGateOperator, string>> = {
+  GreaterThan: ">",
+  GreaterThanOrEqual: "≥",
+  LessThan: "<",
+  LessThanOrEqual: "≤",
+  Equal: "=",
+  NotEqual: "≠",
+};
 
 function anomalyTypeLabel(type: string): string {
   return anomalyTypeLabels[type] ?? type;
+}
+
+function parseOptionalNonNegative(value: string): number | undefined {
+  if (value.trim() === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : Number.NaN;
+}
+
+function secondsToNanoseconds(seconds: number): number {
+  return Math.round(seconds * 1_000_000_000);
+}
+
+function hasNoiseFilters(filters: AnomalyScanNoiseFilters | undefined): boolean {
+  return !!filters && (
+    filters.minimumSpikeDelta !== undefined ||
+    filters.minimumStepDelta !== undefined ||
+    filters.minimumFlatlineDurationNanoseconds !== undefined ||
+    filters.suppressIdleFlatlines === true ||
+    !!filters.activeStateGate
+  );
+}
+
+function episodeScopeLabel(episode: AnomalyEpisode): string {
+  if (episode.channels.length > 1) return "Multiple channels";
+  if (episode.channels.length === 1) return "Single channel";
+  return episode.containsRecordingLevelFinding ? "Recording-wide" : "No channel";
 }
 
 function formatTimestamp(nanoseconds: number, origin: "Unix" | "Elapsed"): string {
@@ -242,7 +280,7 @@ function EpisodeCard({ episode, timestampOrigin, onJumpToSample, renderFinding }
             aria-label={`${expanded ? "Collapse" : "Expand"} episode at sample ${episode.startSequence}`}>
             <Stack spacing={0.5}>
               <Typography variant="subtitle2">
-                {episode.findingCount} {episode.findingCount === 1 ? "finding" : "findings"} · {episode.channels.length} {episode.channels.length === 1 ? "channel" : "channels"} · Max severity {(episode.maximumSeverity * 100).toFixed(0)}%
+                {episode.findingCount} {episode.findingCount === 1 ? "finding" : "findings"} · {episode.channels.length} {episode.channels.length === 1 ? "channel" : "channels"} · {episodeScopeLabel(episode)} · Max severity {(episode.maximumSeverity * 100).toFixed(0)}%
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 Samples {episode.startSequence.toLocaleString()}–{episode.endSequence.toLocaleString()}
@@ -292,9 +330,16 @@ function ScanSummary({ result, grouped, filtered, onViewType, onClear }: {
           Showing {displayedSuggestions.length.toLocaleString()} {displayedSuggestions.length === 1 ? "entry" : "entries"} for {result.totalSuggestionCount.toLocaleString()} matching findings. Highest signal strength: {result.maximumSeverity === null ? "unavailable" : `${(result.maximumSeverity * 100).toFixed(0)}%`}.
         </Alert>
       )}
+      {(result.suppressedSuggestionCount ?? 0) > 0 && (
+        <Alert severity="info" sx={{ py: 0 }}>
+          {(result.suppressedSuggestionCount ?? 0).toLocaleString()} {(result.suppressedSuggestionCount ?? 0) === 1 ? "finding was" : "findings were"} hidden by noise filters.
+        </Alert>
+      )}
       {result.eligibleSuggestionCount === 0 && (
         <Alert severity="info" sx={{ py: 0 }}>
-          {filtered ? <>No findings match these filters. <Button size="small" onClick={onClear}>Clear filters</Button></> : domainText("No unusual patterns found. This does not establish that the recording is healthy.")}
+          {filtered || (result.suppressedSuggestionCount ?? 0) > 0
+            ? <>No findings match these filters. <Button size="small" onClick={onClear}>Clear filters</Button></>
+            : domainText("No unusual patterns found. This does not establish that the recording is healthy.")}
         </Alert>
       )}
       {grouping ? (
@@ -349,13 +394,30 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
   const [channelId, setChannelId] = useState("");
   const [result, setResult] = useState<AnomalyScanResult | null>(null);
   const [view, setView] = useState<"episodes" | "individual">("episodes");
+  const [showAllResults, setShowAllResults] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelled, setCancelled] = useState(false);
+  const [minimumSpikeDelta, setMinimumSpikeDelta] = useState("");
+  const [minimumStepDelta, setMinimumStepDelta] = useState("");
+  const [minimumFlatlineDurationSeconds, setMinimumFlatlineDurationSeconds] = useState("");
+  const [suppressIdleFlatlines, setSuppressIdleFlatlines] = useState(false);
+  const [idleFlatlineMagnitude, setIdleFlatlineMagnitude] = useState("0");
+  const [gateChannelId, setGateChannelId] = useState("");
+  const [gateOperator, setGateOperator] = useState<AnomalyGateOperator>("GreaterThan");
+  const [gateThreshold, setGateThreshold] = useState("");
+  const [secondGateChannelId, setSecondGateChannelId] = useState("");
+  const [secondGateOperator, setSecondGateOperator] = useState<AnomalyGateOperator>("GreaterThan");
+  const [secondGateThreshold, setSecondGateThreshold] = useState("");
+  const [gateGraceSeconds, setGateGraceSeconds] = useState("");
   const started = useRef(false);
   const requestController = useRef<AbortController | null>(null);
   const numericChannels = channels.filter((channel) => !channel.valueType || channel.valueType === "Numeric");
   const selectedChannel = numericChannels.find((channel) => channel.channelId === channelId) ?? null;
+  const gateChannel = numericChannels.find((channel) => channel.channelId === gateChannelId) ?? null;
+  const secondGateChannel = numericChannels.find((channel) => channel.channelId === secondGateChannelId) ?? null;
+  const distinctUnits = new Set(numericChannels.map((channel) => channel.unit).filter((unit): unit is string => !!unit));
+  const mixedUnits = distinctUnits.size > 1;
 
   useEffect(() => () => {
     requestController.current?.abort();
@@ -367,7 +429,53 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     if (selected) setSensitivity(selected);
   };
 
-  const handleScan = useCallback(async (selectedType = anomalyType, selectedChannelId = channelId) => {
+  const buildNoiseFilters = useCallback((): AnomalyScanNoiseFilters | string => {
+    const spikeDelta = parseOptionalNonNegative(minimumSpikeDelta);
+    const stepDelta = parseOptionalNonNegative(minimumStepDelta);
+    const durationSeconds = parseOptionalNonNegative(minimumFlatlineDurationSeconds);
+    const idleMagnitude = parseOptionalNonNegative(idleFlatlineMagnitude);
+    const graceSeconds = parseOptionalNonNegative(gateGraceSeconds);
+    if ([spikeDelta, stepDelta, durationSeconds, idleMagnitude, graceSeconds].some((value) => Number.isNaN(value)))
+      return "Noise filters must use finite numbers greater than or equal to zero.";
+    const filters: AnomalyScanNoiseFilters = {};
+    if (spikeDelta !== undefined) filters.minimumSpikeDelta = spikeDelta;
+    if (stepDelta !== undefined) filters.minimumStepDelta = stepDelta;
+    if (durationSeconds !== undefined) filters.minimumFlatlineDurationNanoseconds = secondsToNanoseconds(durationSeconds);
+    if (suppressIdleFlatlines) {
+      filters.suppressIdleFlatlines = true;
+      filters.idleFlatlineMagnitude = idleMagnitude ?? 0;
+    }
+    const clauses: NonNullable<AnomalyScanNoiseFilters["activeStateGate"]>["clauses"] = [];
+    if (gateChannelId) {
+      const threshold = Number(gateThreshold);
+      if (gateThreshold.trim() === "" || !Number.isFinite(threshold))
+        return "The active-state gate needs a finite threshold.";
+      clauses.push({ channelId: gateChannelId, operator: gateOperator, threshold });
+    }
+    if (secondGateChannelId) {
+      const threshold = Number(secondGateThreshold);
+      if (secondGateThreshold.trim() === "" || !Number.isFinite(threshold))
+        return "The second gate clause needs a finite threshold.";
+      clauses.push({ channelId: secondGateChannelId, operator: secondGateOperator, threshold });
+    }
+    if (clauses.length > 0) {
+      filters.activeStateGate = {
+        clauses,
+        ...(graceSeconds !== undefined ? { transitionGraceNanoseconds: secondsToNanoseconds(graceSeconds) } : {}),
+      };
+    } else if (graceSeconds !== undefined && graceSeconds > 0) {
+      return "A transition grace window requires an active-state gate.";
+    }
+    return filters;
+  }, [gateChannelId, gateGraceSeconds, gateOperator, gateThreshold, idleFlatlineMagnitude, minimumFlatlineDurationSeconds,
+    minimumSpikeDelta, minimumStepDelta, secondGateChannelId, secondGateOperator, secondGateThreshold, suppressIdleFlatlines]);
+
+  const handleScan = useCallback(async (selectedType = anomalyType, selectedChannelId = channelId, ignoreNoiseFilters = false) => {
+    const noiseFilters = ignoreNoiseFilters ? {} : buildNoiseFilters();
+    if (typeof noiseFilters === "string") {
+      setError(noiseFilters);
+      return;
+    }
     started.current = true;
     requestController.current?.abort();
     const controller = new AbortController();
@@ -376,12 +484,16 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     setCancelled(false);
     setError(null);
     setResult(null);
+    setShowAllResults(false);
     try {
       let scan: AnomalyScanResult | undefined;
       for (let attempt = 0; attempt < 20; attempt++) {
         try {
-          scan = await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal,
-            selectedType || undefined, selectedChannelId || undefined);
+          scan = hasNoiseFilters(noiseFilters)
+            ? await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal,
+              selectedType || undefined, selectedChannelId || undefined, noiseFilters)
+            : await replayApi.scanAnomalies(sessionId, sensitivity, maximumSuggestions, controller.signal,
+              selectedType || undefined, selectedChannelId || undefined);
           break;
         } catch (reason) {
           if (controller.signal.aborted || !(reason instanceof ApiError) || reason.status !== 429 || attempt === 19) throw reason;
@@ -400,7 +512,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
         setLoading(false);
       }
     }
-  }, [anomalyType, channelId, sensitivity, sessionId]);
+  }, [anomalyType, buildNoiseFilters, channelId, sensitivity, sessionId]);
 
   useEffect(() => {
     if (!onInitialScan) return;
@@ -414,6 +526,12 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
     if (started.current) void handleScan(type, channel);
   };
   const grouped = view === "episodes" && !!result?.episodeGrouping;
+  const groupedEpisodes = grouped ? result!.episodeGrouping!.episodes : [];
+  const visibleEpisodes = showAllResults ? groupedEpisodes : groupedEpisodes.slice(0, defaultVisibleResults);
+  const hiddenEpisodeCount = groupedEpisodes.length - visibleEpisodes.length;
+  const individualFindings = result?.suggestions ?? [];
+  const visibleFindings = showAllResults ? individualFindings : individualFindings.slice(0, defaultVisibleResults);
+  const hiddenFindingCount = individualFindings.length - visibleFindings.length;
   const renderFinding = (suggestion: AnomalySuggestion) => (
     <SuggestionCard key={suggestion.id} suggestion={suggestion} timestampOrigin={timestampOrigin}
       onJumpToSample={onJumpToSample} onBookmark={onBookmark}
@@ -481,6 +599,98 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
         renderInput={(params) => <TextField {...params} label="Channel" placeholder="All channels" />}
       />
       {channelId && <Typography variant="caption" color="text.secondary">{domainText("Recording-wide findings are excluded when a channel is selected.")}</Typography>}
+      <details>
+        <summary style={{ cursor: "pointer", fontSize: "0.8rem" }}>Noise filters</summary>
+        <Stack spacing={1} sx={{ mt: 1 }}>
+          <Typography variant="caption" color="text.secondary">
+            Optional floors stay off until you enter them. They apply on the next scan. Dropouts stay visible as data-quality findings.
+          </Typography>
+          {mixedUnits && (minimumSpikeDelta.trim() !== "" || minimumStepDelta.trim() !== "") && (
+            <Alert severity="warning" sx={{ py: 0 }}>
+              Spike and step floors use each channel’s own units. This recording mixes units, so one floor is not comparable across channels.
+            </Alert>
+          )}
+          <TextField size="small" label="Minimum spike change" value={minimumSpikeDelta}
+            onChange={(event) => setMinimumSpikeDelta(event.target.value)} disabled={loading}
+            helperText="Channel units. Leave blank to keep current spike detection." />
+          <TextField size="small" label="Minimum sudden-change size" value={minimumStepDelta}
+            onChange={(event) => setMinimumStepDelta(event.target.value)} disabled={loading}
+            helperText="Channel units. Leave blank to keep current step-change detection." />
+          <TextField size="small" label="Minimum frozen-signal duration (seconds)" value={minimumFlatlineDurationSeconds}
+            onChange={(event) => setMinimumFlatlineDurationSeconds(event.target.value)} disabled={loading} />
+          <FormControlLabel
+            control={<Checkbox checked={suppressIdleFlatlines} onChange={(_, checked) => setSuppressIdleFlatlines(checked)} disabled={loading} />}
+            label="Hide frozen signals near zero"
+          />
+          {suppressIdleFlatlines && (
+            <TextField size="small" label="Idle magnitude around zero" value={idleFlatlineMagnitude}
+              onChange={(event) => setIdleFlatlineMagnitude(event.target.value)} disabled={loading} />
+          )}
+          <Autocomplete
+            size="small"
+            options={numericChannels}
+            value={gateChannel}
+            getOptionLabel={(channel) => channel.name}
+            isOptionEqualToValue={(left, right) => left.channelId === right.channelId}
+            getOptionKey={(channel) => channel.channelId}
+            onChange={(_, selected) => setGateChannelId(selected?.channelId ?? "")}
+            renderInput={(params) => <TextField {...params} label="Active-state channel" placeholder="No gate" />}
+            disabled={loading}
+          />
+          {gateChannelId && (
+            <Stack direction="row" spacing={1}>
+              <FormControl size="small" sx={{ minWidth: 88 }}>
+                <InputLabel id="anomaly-gate-operator-label">Gate</InputLabel>
+                <Select<AnomalyGateOperator>
+                  labelId="anomaly-gate-operator-label"
+                  label="Gate"
+                  value={gateOperator}
+                  onChange={(event) => setGateOperator(event.target.value)}
+                  disabled={loading}
+                >
+                  {gateOperators.map((value) => <MenuItem key={value} value={value}>{gateOperatorLabels[value]}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <TextField size="small" label="Gate threshold" value={gateThreshold}
+                onChange={(event) => setGateThreshold(event.target.value)} disabled={loading} fullWidth />
+            </Stack>
+          )}
+          <Autocomplete
+            size="small"
+            options={numericChannels}
+            value={secondGateChannel}
+            getOptionLabel={(channel) => channel.name}
+            isOptionEqualToValue={(left, right) => left.channelId === right.channelId}
+            getOptionKey={(channel) => channel.channelId}
+            onChange={(_, selected) => setSecondGateChannelId(selected?.channelId ?? "")}
+            renderInput={(params) => <TextField {...params} label="Second active-state channel" placeholder="Optional AND clause" />}
+            disabled={loading}
+          />
+          {secondGateChannelId && (
+            <Stack direction="row" spacing={1}>
+              <FormControl size="small" sx={{ minWidth: 88 }}>
+                <InputLabel id="anomaly-second-gate-operator-label">Second gate</InputLabel>
+                <Select<AnomalyGateOperator>
+                  labelId="anomaly-second-gate-operator-label"
+                  label="Second gate"
+                  value={secondGateOperator}
+                  onChange={(event) => setSecondGateOperator(event.target.value)}
+                  disabled={loading}
+                >
+                  {gateOperators.map((value) => <MenuItem key={value} value={value}>{gateOperatorLabels[value]}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <TextField size="small" label="Second gate threshold" value={secondGateThreshold}
+                onChange={(event) => setSecondGateThreshold(event.target.value)} disabled={loading} fullWidth />
+            </Stack>
+          )}
+          {(gateChannelId || secondGateChannelId) && (
+            <TextField size="small" label="Transition grace (seconds)" value={gateGraceSeconds}
+              onChange={(event) => setGateGraceSeconds(event.target.value)} disabled={loading}
+              helperText="Hides spikes, sudden changes, and frozen signals around gate on/off transitions." />
+          )}
+        </Stack>
+      </details>
       {loading && <Typography role="status" variant="caption">{anomalyType || channelId ? "Retrieving filtered findings…" : domainText("Scanning recording…")}</Typography>}
       {cancelled && <Alert severity="info">Scan cancelled.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
@@ -493,15 +703,34 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
           </ToggleButtonGroup>}
           <ScanSummary result={result} grouped={grouped} filtered={!!anomalyType || !!channelId} onViewType={(type) => changeFilters(type, channelId)}
             onClear={() => changeFilters("", "")} />
+          {(result.suppressedSuggestionCount ?? 0) > 0 && (
+            <Button size="small" onClick={() => void handleScan(anomalyType, channelId, true)} disabled={loading}>
+              Show hidden findings
+            </Button>
+          )}
           {grouped ? (
-            <Box component="ol" aria-label="Anomaly episodes" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
-              {result.episodeGrouping!.episodes.map(episode => <EpisodeCard key={episode.id}
-                episode={episode} timestampOrigin={timestampOrigin} onJumpToSample={onJumpToSample} renderFinding={renderFinding} />)}
-            </Box>
+            <>
+              <Box component="ol" aria-label="Anomaly episodes" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
+                {visibleEpisodes.map(episode => <EpisodeCard key={episode.id}
+                  episode={episode} timestampOrigin={timestampOrigin} onJumpToSample={onJumpToSample} renderFinding={renderFinding} />)}
+              </Box>
+              {hiddenEpisodeCount > 0 && (
+                <Button size="small" onClick={() => setShowAllResults(true)}>
+                  Show {hiddenEpisodeCount.toLocaleString()} additional {hiddenEpisodeCount === 1 ? "episode" : "episodes"}
+                </Button>
+              )}
+            </>
           ) : result.suggestions.length > 0 && (
-            <Box component="ol" aria-label="Findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
-              {result.suggestions.map(renderFinding)}
-            </Box>
+            <>
+              <Box component="ol" aria-label="Findings" sx={{ display: "flex", flexDirection: "column", gap: 1, p: 0, m: 0 }}>
+                {visibleFindings.map(renderFinding)}
+              </Box>
+              {hiddenFindingCount > 0 && (
+                <Button size="small" onClick={() => setShowAllResults(true)}>
+                  Show {hiddenFindingCount.toLocaleString()} additional {hiddenFindingCount === 1 ? "finding" : "findings"}
+                </Button>
+              )}
+            </>
           )}
         </>
       )}
