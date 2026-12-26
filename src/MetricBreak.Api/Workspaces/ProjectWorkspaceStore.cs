@@ -529,6 +529,7 @@ public sealed class ProjectWorkspaceStore
         if (!TryLoadManifest(root, out var manifest, out error) || manifest is null)
             return false;
 
+        metadata = metadata with { DetectedWellName = existing.TreatmentMetadata?.DetectedWellName ?? metadata.DetectedWellName, DetectedApiUwi = existing.TreatmentMetadata?.DetectedApiUwi ?? metadata.DetectedApiUwi, OverrideReason = metadata.OverrideReason };
         if (!WellIdentityValidator.TryValidate(manifest, metadata, out error))
             return false;
 
@@ -595,7 +596,7 @@ public sealed class ProjectWorkspaceStore
         string projectName,
         string folder,
         out ProjectSummaryResponse? project,
-        out ProjectStoreError? error)
+        out ProjectStoreError? error, string? apiUwi = null)
     {
         var rootPath = Path.Combine(folder, projectName);
         lock (_projectCreationGate)
@@ -609,7 +610,7 @@ public sealed class ProjectWorkspaceStore
                 return false;
             }
 
-            return TryCreateProject(projectName, rootPath, out project, out error);
+            return TryCreateProject(projectName, rootPath, out project, out error, apiUwi);
         }
     }
 
@@ -617,7 +618,7 @@ public sealed class ProjectWorkspaceStore
         string projectName,
         string rootPath,
         out ProjectSummaryResponse? project,
-        out ProjectStoreError? error)
+        out ProjectStoreError? error, string? apiUwi = null)
     {
         project = null;
         error = null;
@@ -635,6 +636,12 @@ public sealed class ProjectWorkspaceStore
             error = new ProjectStoreError(
                 "InvalidRootPath",
                 "Project root path is required.");
+            return false;
+        }
+
+        if (!WellIdentityValidator.TryNormalizeApi(apiUwi, out var normalizedApi))
+        {
+            error = new ProjectStoreError("InvalidWellApiUwi", "API/UWI must contain 10 to 14 digits.");
             return false;
         }
 
@@ -662,7 +669,7 @@ public sealed class ProjectWorkspaceStore
             CreatedAtUtc: now,
             UpdatedAtUtc: now,
             Investigations: Array.Empty<ProjectInvestigationIndexItem>(),
-            Recordings: Array.Empty<ProjectRecordingIndexItem>());
+            Recordings: Array.Empty<ProjectRecordingIndexItem>(), WellApiUwi: normalizedApi);
 
         SaveManifest(fullRootPath, manifest);
         RememberProjectRoot(fullRootPath);

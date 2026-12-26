@@ -353,7 +353,7 @@ export function RecordingComparisonSection({
         if (!cancelled) setError(err instanceof Error ? err.message : domainText("Unable to load recording events."));
       });
     return () => { cancelled = true; };
-  }, [session.sessionId]);
+  }, [session.sessionId, domainText]);
 
   useEffect(() => {
     setReferenceTimeline(null);

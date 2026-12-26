@@ -33,7 +33,7 @@ export function InvestigationSourceView({ investigationId, projectId, recordingN
       .then(result => { if (current) setData(result); })
       .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : domainText("Unable to load source recording.")); });
     return () => { current = false; controller.abort(); };
-  }, [investigationId, projectId, page, rowsPerPage, retry]);
+  }, [investigationId, projectId, page, rowsPerPage, retry, domainText]);
 
   return <Stack spacing={1} sx={{ height: "100%", minHeight: 0, p: 1, boxSizing: "border-box" }}>
     <Box sx={{ flexShrink: 0 }}>

@@ -30,6 +30,9 @@ export interface TreatmentMetadataRecord {
   sourceContentHash: string;
   sourceSizeInBytes: number;
   confirmedAtUtc: string;
+  detectedWellName?: string | null;
+  detectedApiUwi?: string | null;
+  overrideReason?: string | null;
 }
 
 export interface RecordingCatalogItem {

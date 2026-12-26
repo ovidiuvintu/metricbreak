@@ -26,10 +26,10 @@ export function useRecordingChartViewport() {
     setViewportFocusRange(range ?? null);
     setViewportFocusRequestId((value) => value + 1);
   };
-  const restoreViewport = (viewport: InvestigationUiState["chartViewport"]) => {
+  const restoreViewport = useCallback((viewport: InvestigationUiState["chartViewport"]) => {
     setRestoreChartViewport(viewport);
     setRestoreChartViewportRequestId((value) => value + 1);
-  };
+  }, []);
 
   const registerChartViewportReader = useCallback(
     (reader: ChartViewportReader | null) => {

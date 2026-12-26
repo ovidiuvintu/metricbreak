@@ -45,7 +45,8 @@ import type { ChannelMetadata } from "./channelMetadata";
 import { breakpointApi, type Breakpoint, type CompositeBreakpoint } from "./breakpointApi";
 import { bindPresetBreakpoints, parseForensicsPreset, type ForensicsPreset } from "./forensicsPreset";
 
-import { createTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
+import { useWellIdentity } from "./useWellIdentity";
+import { identityConflict, identityReady, createTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
 import { recordingCatalogApi } from "./recordingCatalogApi";
 
 const steps = ["Channels", "Breakpoints", "Debug or run"] as const;
@@ -102,6 +103,8 @@ export function CsvOpenWizard({
   onFinish,
 }: CsvOpenWizardProps) {
   const domainText = useDomainText();
+  const identity = useWellIdentity(open, treatmentWell?.projectId);
+  const expectedApi = identity?.identity?.apiUwi ?? null;
   const [metadata, setMetadata] = useState<TreatmentMetadataDraft | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("pick");
@@ -172,7 +175,7 @@ export function CsvOpenWizard({
     mapped: CsvChannelMapping[] = [],
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
-    if (treatmentWell && (!metadata?.treatmentName.trim() || !metadata.wellConflictConfirmed)) return;
+    if (treatmentWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) return;
     importingRef.current = true;
     setPhase("importing");
     setError("");
@@ -220,6 +223,8 @@ export function CsvOpenWizard({
             apiUwi: metadata.apiUwi.trim() || null,
             detectionSource: metadata.detectionSource,
             wellConflictConfirmed: metadata.wellConflictConfirmed,
+            detectedWellName: metadata.detectedWellName || null, detectedApiUwi: metadata.detectedApiUwi || null,
+            overrideReason: metadata.overrideReason.trim() || null,
           });
         } catch (failure) {
           await releaseReplaySession(session.sessionId);
@@ -490,12 +495,14 @@ export function CsvOpenWizard({
               onChange={event => setMetadata({ ...metadata, stageNumber: event.target.value })} />
             <TextField label="Well name" size="small" value={metadata.wellName}
               onChange={event => setMetadata({ ...metadata, wellName: event.target.value,
-                wellConflictConfirmed: event.target.value.trim() === treatmentWell.name.trim() })} />
+                wellConflictConfirmed: false, overrideReason: "" })} />
             <TextField label="API / UWI" size="small" value={metadata.apiUwi}
-              onChange={event => setMetadata({ ...metadata, apiUwi: event.target.value })} />
-            {metadata.wellName.trim() !== treatmentWell.name.trim() && (
+              onChange={event => setMetadata({ ...metadata, apiUwi: event.target.value, wellConflictConfirmed: false, overrideReason: "" })} />
+            {!identity?.identity && <Alert severity={identity?.error ? "error" : "info"}>{identity?.error ?? "Loading well identity…"}</Alert>}
+            {identityConflict(metadata, treatmentWell.name, expectedApi) && (
               <Alert severity="warning">
-                The entered well name differs from the active well or is missing.
+                Identity conflict. Expected well: {treatmentWell.name}; API/UWI: {expectedApi ?? "not configured"}.
+                <TextField label="Override reason" value={metadata.overrideReason} onChange={e => setMetadata({ ...metadata, overrideReason: e.target.value })} />
                 <FormControlLabel label="Confirm import into the active well despite the mismatch"
                   control={<Checkbox checked={metadata.wellConflictConfirmed}
                     onChange={(_, checked) => setMetadata({ ...metadata, wellConflictConfirmed: checked })} />} />
@@ -813,7 +820,7 @@ export function CsvOpenWizard({
         {phase === "timestamp" && (
           <Button
             variant="contained"
-            disabled={busy || (!!treatmentWell && (!metadata?.treatmentName.trim() || !metadata.wellConflictConfirmed)) || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
+            disabled={busy || (!!treatmentWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
             onClick={() => {
               if (!file || !preview || columnIndex === "" || !format) return;
               const mapped = effectiveChannelMappings(channelMappings);

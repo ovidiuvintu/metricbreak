@@ -512,7 +512,7 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
         setLoading(false);
       }
     }
-  }, [anomalyType, buildNoiseFilters, channelId, sensitivity, sessionId]);
+  }, [anomalyType, buildNoiseFilters, channelId, sensitivity, sessionId, domainText]);
 
   useEffect(() => {
     if (!onInitialScan) return;

@@ -7,6 +7,9 @@ export interface TreatmentMetadataDraft {
   apiUwi: string;
   detectionSource: string;
   wellConflictConfirmed: boolean;
+  detectedWellName: string;
+  detectedApiUwi: string;
+  overrideReason: string;
 }
 
 function parseFilename(fileName: string) {
@@ -36,7 +39,10 @@ export function createTreatmentMetadata(fileName: string, activeWellName: string
     detectionSource: detected.treatmentName || detected.stageNumber || detected.apiUwi
       ? "Filename"
       : "Manual",
-    wellConflictConfirmed: !detectedWell || detectedWell === activeWellName,
+    wellConflictConfirmed: false,
+    detectedWellName: detectedWell,
+    detectedApiUwi: detected.apiUwi,
+    overrideReason: "",
   };
 }
 
@@ -45,5 +51,16 @@ export function updateTreatmentMetadata(
   fileName: string,
   patch: Partial<TreatmentMetadataDraft>,
 ): TreatmentMetadataDraft[] {
-  return rows.map(row => row.fileName === fileName ? { ...row, ...patch } : row);
+  return rows.map(row => row.fileName === fileName ? { ...row, ...patch, ...((patch.wellName !== undefined || patch.apiUwi !== undefined) ? { wellConflictConfirmed: false, overrideReason: "" } : {}) } : row);
+}
+
+export function identityConflict(row: TreatmentMetadataDraft, name: string, api: string | null): boolean {
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const digits = (s: string) => s.replace(/[-\s]/g, "");
+  return (!!row.wellName.trim() && norm(row.wellName) !== norm(name)) ||
+    (!!api && !!row.apiUwi.trim() && digits(row.apiUwi) !== digits(api));
+}
+export function identityReady(row: TreatmentMetadataDraft, name: string, api: string | null): boolean {
+  return (!api || !row.apiUwi.trim() || /^[0-9]{10,14}$/.test(row.apiUwi.replace(/[-\s]/g, ""))) &&
+    (!identityConflict(row, name, api) || (row.wellConflictConfirmed && !!row.overrideReason.trim()));
 }

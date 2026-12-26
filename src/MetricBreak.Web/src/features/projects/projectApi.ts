@@ -7,7 +7,15 @@ import type {
     ProjectDeletionResult,
 } from "./projectTypes";
 
+export interface WellIdentity { wellName: string; apiUwi: string | null }
+
 export const projectApi = {
+    getWellIdentity(id: string): Promise<WellIdentity> {
+        return apiRequest(`/api/projects/${encodeURIComponent(id)}/well-identity`);
+    },
+    setWellIdentity(id: string, apiUwi: string): Promise<void> {
+        return apiRequest(`/api/projects/${encodeURIComponent(id)}/well-identity`, { method: "PUT", body: JSON.stringify({ apiUwi }) });
+    },
     getOpenProjects(): Promise<ProjectSummary[]> {
         return apiRequest<ProjectSummary[]>("/api/projects/open");
     },

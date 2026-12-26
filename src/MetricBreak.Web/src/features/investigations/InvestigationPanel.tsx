@@ -249,7 +249,7 @@ export function InvestigationPanel({
         } catch (err) {
             setError(err instanceof Error ? err.message : domainText("Unable to load projects."));
         }
-    }, [projectId]);
+    }, [projectId, domainText]);
 
     const loadInvestigations = useCallback(async () => {
         if (view !== "all") return;

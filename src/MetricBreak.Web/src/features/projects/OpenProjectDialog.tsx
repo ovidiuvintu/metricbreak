@@ -38,7 +38,7 @@ export function OpenProjectDialog({ open, onClose, onOpened, beforeChange }: Pro
       }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [open]);
+  }, [open, domainText]);
 
   async function openProject(rootPath: string) {
     setOpening(true);

@@ -1,3 +1,4 @@
+import { projectApi } from "../projects/projectApi";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -168,6 +169,7 @@ describe("Reusable CSV mapping in the import wizard", () => {
  it("requires treatment review and persists edited metadata using archived source identity", async () => {
   vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);
   const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+  vi.spyOn(projectApi, "getWellIdentity").mockResolvedValue({ wellName: "Smith1H", apiUwi: null });
   const save = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
   const user = userEvent.setup();
   showWizard(false, file, { projectId: "well-a", name: "Smith1H" });
@@ -180,6 +182,7 @@ describe("Reusable CSV mapping in the import wizard", () => {
   await user.clear(well);
   await user.type(well, "Smith2H");
   expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await user.type(screen.getByRole("textbox", { name: "Override reason" }), "Reviewed source");
   await user.click(screen.getByRole("checkbox", { name: "Confirm import into the active well despite the mismatch" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() => expect(save).toHaveBeenCalledWith("well-a", "recording", expect.objectContaining({
