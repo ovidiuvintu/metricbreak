@@ -8,6 +8,7 @@ import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { triageApi, type TriageFile } from "./triageApi";
 import { createDefaultTriageRules, rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
+import { createFracQaQcProfile } from "./fracQaQcProfile";
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import { sortedResults, triageVerdict } from "./triageVerdict";
 
@@ -183,6 +184,13 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
         {running && <Button variant="outlined" onClick={() => scanRef.current?.abort()}>Cancel scan</Button>}
       </Stack>
       {rulesOpen && <Box sx={{ maxHeight: 420, overflow: "auto", p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
+        <Stack spacing={1} sx={{ mb: 2 }}>
+          <Button variant="outlined" disabled={busy || rules.length + ["frac-pressure-rise", "frac-pressure-flatline", "frac-rate-drop", "frac-pressure-missing", "frac-rate-missing"].filter(id => !rules.some(existing => existing.id === id)).length > 20}
+            onClick={() => setRules(current => [...current, ...createFracQaQcProfile().filter(rule => !current.some(existing => existing.id === rule.id))])}>
+            Add hydraulic fracturing QA/QC profile
+          </Button>
+          <Typography variant="caption" color="text.secondary">Optional screening candidates with illustrative thresholds. Review and edit before scanning. Planned shutdowns and pressure tests can match; findings are not diagnoses. Existing rules are retained.</Typography>
+        </Stack>
         <TriageRulesEditor rules={rules} onChange={setRules} disabled={busy} channelNames={[...new Set(rows.flatMap(row => row.file?.channels.map(c => c.name) ?? []))].sort()} />
       </Box>}
       {rulesError && <Alert severity="warning">{rulesError}</Alert>}

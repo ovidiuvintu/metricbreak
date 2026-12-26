@@ -15,6 +15,8 @@ export interface TriageRuleDraft {
   holdSeconds?: string;
   tolerance?: string;
   lookbackSamples?: string;
+  expectedUnit?: string;
+  gate?: TriageRuleDraft;
 }
 
 export const ruleKindOptions: { value: TriageRuleKind; label: string }[] = [
@@ -135,9 +137,13 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     if (needsThreshold && threshold === null) {
       return { error: `${label} needs a finite threshold.` };
     }
+    const gate = draft.gate ? parseDraft(draft.gate, number) : undefined;
+    if (gate && "error" in gate) return gate;
     return {
       rule: {
         kind: "Condition",
+        expectedUnit: draft.expectedUnit || undefined,
+        gate: gate && "rule" in gate ? gate.rule : undefined,
         channelName,
         operator: mode === "Flatline" ? "Equal" : draft.operator,
         threshold: mode === "Flatline" ? 0 : threshold ?? 0,
