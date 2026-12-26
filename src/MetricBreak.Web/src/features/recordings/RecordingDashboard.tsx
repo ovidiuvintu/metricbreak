@@ -2675,8 +2675,8 @@ export function RecordingDashboard({
     });
   };
 
-  const openInvestigationRef = useRef(handleOpenInvestigation);
-  openInvestigationRef.current = handleOpenInvestigation;
+  const handleOpenInvestigationRef = useRef(handleOpenInvestigation);
+  handleOpenInvestigationRef.current = handleOpenInvestigation;
   const deepLinkStartedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -2688,7 +2688,7 @@ export function RecordingDashboard({
 
     deepLinkStartedRef.current = key;
     onDeepLinkHandled?.();
-    void openInvestigationRef.current(investigationId, projectId);
+    void handleOpenInvestigationRef.current(investigationId, projectId);
   }, [deepLinkInvestigation, onDeepLinkHandled]);
 
   const projectsView = (
