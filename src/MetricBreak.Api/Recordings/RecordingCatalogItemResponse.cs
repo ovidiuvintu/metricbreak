@@ -7,4 +7,5 @@ public sealed record RecordingCatalogItemResponse(
     string SourceContentHash,
     long SourceSizeInBytes,
     long SampleCount,
-    DateTimeOffset ImportedAtUtc);
+    DateTimeOffset ImportedAtUtc,
+    MetricBreak.Api.Workspaces.TreatmentMetadataRecord? TreatmentMetadata = null);

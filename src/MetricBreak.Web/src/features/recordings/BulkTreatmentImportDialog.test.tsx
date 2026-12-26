@@ -19,10 +19,11 @@ const first = new File(["Timestamp,Pressure [psi]\n2026-12-20T10:00:00Z,100\n"],
 const second = new File(["Timestamp,Pressure [psi]\n2026-12-20T10:00:00Z,110\n"], "Treatment02.csv", { type: "text/csv" });
 const mismatch = new File(["Time,Rate\n0,1\n"], "Other.csv", { type: "text/csv" });
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("BulkTreatmentImportDialog", () => {
   it("confirms one mapping, imports matching files, and skips a different header", async () => {
+    vi.stubGlobal("crypto", { subtle: { digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer) } });
     vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async (file) => {
       if (file.name === "Other.csv") {
         return { ...matching, columns: [{ index: 0, name: "Time", unit: null }, { index: 1, name: "Rate", unit: null }] };
@@ -34,6 +35,7 @@ describe("BulkTreatmentImportDialog", () => {
       sampleCount: 1, status: "Ready",
     }));
     const attach = vi.spyOn(recordingCatalogApi, "attach").mockResolvedValue(undefined);
+    vi.spyOn(recordingCatalogApi, "updateMetadata").mockResolvedValue(undefined);
     vi.spyOn(recordingApi, "closeSession").mockResolvedValue(undefined);
     const save = vi.spyOn(csvMappingApi, "save").mockResolvedValue({
       id: "map", name: "Logger", columns: matching.columns.map(column => ({ name: column.name, unit: column.unit ?? null })),

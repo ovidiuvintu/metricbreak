@@ -35,7 +35,7 @@ internal static class RecordingEndpoints
                     return new RecordingCatalogItemResponse(item.RecordingId,
                         snapshot?.RecordingName ?? Path.GetFileNameWithoutExtension(item.SourceName),
                         item.SourceName, item.SourceContentHash, item.SourceSizeInBytes,
-                        snapshot?.SampleCount ?? 0, item.ArchivedAtUtc);
+                        snapshot?.SampleCount ?? 0, item.ArchivedAtUtc, item.TreatmentMetadata);
                 }).ToArray();
                 return Results.Ok(new RecordingListResponse(recordings));
             }).WithName("ListProjectRecordings").WithTags(_recordingTag);
@@ -53,6 +53,26 @@ internal static class RecordingEndpoints
                     out var error, Snapshot(entry))
                     ? Results.NoContent() : Results.BadRequest(new { Error = error?.Message });
             }).WithName("RegisterProjectRecording").WithTags(_recordingTag);
+
+        app.MapPut("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/metadata",
+            (Guid projectId, Guid recordingId, TreatmentMetadataRequest request,
+                ProjectWorkspaceStore projects) =>
+            {
+                var metadata = new TreatmentMetadataRecord(
+                    request.TreatmentName.Trim(),
+                    NormalizeOptional(request.StageNumber),
+                    NormalizeOptional(request.WellName),
+                    NormalizeOptional(request.ApiUwi),
+                    NormalizeOptional(request.DetectionSource) ?? "Manual",
+                    request.WellConflictConfirmed,
+                    request.SourceContentHash,
+                    request.SourceSizeInBytes,
+                    DateTimeOffset.UtcNow);
+
+                return projects.TryUpdateRecordingMetadata(projectId, recordingId, metadata, out var error)
+                    ? Results.NoContent()
+                    : Results.BadRequest(new { Error = error?.Message });
+            }).WithName("UpdateProjectRecordingMetadata").WithTags(_recordingTag);
 
         // Scan an archived recording using exactly its saved import configuration,
         // without creating a replay session or accepting a filesystem path from the browser.
@@ -242,6 +262,9 @@ internal static class RecordingEndpoints
         return app;
     }
 
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static RecordingExportSnapshot Snapshot(RecordingCatalogStore.RecordingCatalogEntry entry) =>
         new(entry.SourceName, entry.SourceContentHash, entry.SourceSizeInBytes, entry.Name,
             entry.SampleCount, entry.RecordingId,
@@ -272,3 +295,13 @@ public sealed record RecordingListResponse(
     IReadOnlyList<RecordingCatalogItemResponse> Recordings);
 
 public sealed record ScanProjectRecordingRequest(IReadOnlyList<CsvTriageRuleRequest>? Rules = null);
+
+public sealed record TreatmentMetadataRequest(
+    string TreatmentName,
+    string? StageNumber,
+    string? WellName,
+    string? ApiUwi,
+    string? DetectionSource,
+    bool WellConflictConfirmed,
+    string SourceContentHash,
+    long SourceSizeInBytes);

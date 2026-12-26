@@ -12,6 +12,7 @@ import { csvMappingApi } from "./csvMappingApi";
 import { recordingApi, TIMESTAMP_FORMATS, type TimestampPreview } from "./recordingApi";
 import { recordingCatalogApi } from "./recordingCatalogApi";
 import { releaseReplaySession } from "./sessionLifecycle";
+import { createTreatmentMetadata, sourceChecksum, updateTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
 import {
   bulkIntakeLimitError, collectCsvFiles, headerSignature,
 } from "./bulkTreatmentIntake";
@@ -27,12 +28,13 @@ export interface BulkImportResult {
 interface Props {
   open: boolean;
   projectId: string;
+  wellName?: string;
   onClose: () => void;
   onImported: () => void;
   onReviewWell?: () => void;
 }
 
-export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported, onReviewWell }: Props) {
+export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onClose, onImported, onReviewWell }: Props) {
   const domainText = useDomainText();
   const [phase, setPhase] = useState<Phase>("pick");
   const [files, setFiles] = useState<File[]>([]);
@@ -48,6 +50,7 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
   const [error, setError] = useState("");
   const [progress, setProgress] = useState({ current: 0, total: 0, name: "" });
   const [results, setResults] = useState<BulkImportResult[]>([]);
+  const [metadataRows, setMetadataRows] = useState<TreatmentMetadataDraft[]>([]);
   const cancelRef = useRef(false);
   const folderInput = useRef<HTMLInputElement | null>(null);
 
@@ -68,6 +71,7 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
     setError("");
     setProgress({ current: 0, total: 0, name: "" });
     setResults([]);
+    setMetadataRows([]);
   }, [open]);
 
   const mappingError = preview && columnIndex !== ""
@@ -85,6 +89,7 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
     }
     setError("");
     setFiles(collected.csvFiles);
+    setMetadataRows(collected.csvFiles.map(file => createTreatmentMetadata(file.webkitRelativePath || file.name, wellName)));
     setPhase("reading");
     try {
       const readable: { file: File; preview: TimestampPreview; signature: string }[] = [];
@@ -141,6 +146,14 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
 
   async function importAll() {
     if (!preview || columnIndex === "" || !format || mappingError) return;
+    if (metadataRows.some(row => row.included && !row.treatmentName.trim())) {
+      setError("Treatment name is required for every included file.");
+      return;
+    }
+    if (metadataRows.some(row => row.included && !row.wellConflictConfirmed)) {
+      setError("Confirm any well identity mismatch before importing.");
+      return;
+    }
     cancelRef.current = false;
     setPhase("importing");
     setError("");
@@ -153,7 +166,12 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
       if (cancelRef.current) break;
       const file = files[index];
       const name = file.webkitRelativePath || file.name;
+      const metadata = metadataRows.find(row => row.fileName === name);
       setProgress({ current: index + 1, total: files.length, name });
+      if (metadata && !metadata.included) {
+        nextResults.push({ name, status: "skipped", detail: "Excluded from this import by review." });
+        continue;
+      }
       try {
         const filePreview = file === representative ? preview : await recordingApi.previewTimestamp(file);
         if (headerSignature(filePreview.columns) !== signature) {
@@ -167,6 +185,19 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
           : await recordingApi.importCsv(file, confirmed);
         try {
           await recordingCatalogApi.attach(projectId, created.recordingId);
+          if (metadata) {
+            const checksum = await sourceChecksum(file);
+            await recordingCatalogApi.updateMetadata(projectId, created.recordingId, {
+              treatmentName: metadata.treatmentName.trim(),
+              stageNumber: metadata.stageNumber.trim() || null,
+              wellName: metadata.wellName.trim() || null,
+              apiUwi: metadata.apiUwi.trim() || null,
+              detectionSource: metadata.detectionSource,
+              wellConflictConfirmed: metadata.wellConflictConfirmed,
+              sourceContentHash: checksum,
+              sourceSizeInBytes: file.size,
+            });
+          }
           importedAny = true;
           nextResults.push({ name, status: "imported", detail: `${created.sampleCount.toLocaleString()} samples` });
         } catch (failure) {
@@ -274,6 +305,45 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
                 </Alert>
               )}
               {preview.mappingWarning && <Alert severity="warning">{preview.mappingWarning}</Alert>}
+              {metadataRows.length > 0 && (
+                <Stack spacing={1} sx={{ maxHeight: 280, overflowY: "auto", pr: 0.5 }}>
+                  <Typography variant="subtitle2">Treatment metadata review</Typography>
+                  {metadataRows.map(row => (
+                    <Stack key={row.fileName} spacing={1} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1 }}>
+                      <FormControlLabel
+                        control={<Checkbox checked={row.included} onChange={(_, included) =>
+                          setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { included }))} />}
+                        label={row.fileName}
+                      />
+                      {row.included && (
+                        <>
+                          <TextField size="small" label="Treatment name" value={row.treatmentName}
+                            onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { treatmentName: event.target.value }))} />
+                          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                            <TextField size="small" label="Stage number" value={row.stageNumber}
+                              onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { stageNumber: event.target.value }))} />
+                            <TextField size="small" label="API / UWI" value={row.apiUwi}
+                              onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { apiUwi: event.target.value }))} />
+                          </Stack>
+                          <TextField size="small" label="Well name" value={row.wellName}
+                            onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, {
+                              wellName: event.target.value,
+                              wellConflictConfirmed: event.target.value === wellName,
+                            }))} />
+                          {row.wellName && row.wellName !== wellName && (
+                            <FormControlLabel
+                              control={<Checkbox checked={row.wellConflictConfirmed} onChange={(_, confirmed) =>
+                                setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { wellConflictConfirmed: confirmed }))} />}
+                              label={`Confirm well mismatch: ${row.wellName} will be assigned to ${wellName || "this well"}`}
+                            />
+                          )}
+                          <Typography variant="caption" color="text.secondary">Detected source: {row.detectionSource}</Typography>
+                        </>
+                      )}
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
               {preview.note && <Alert severity="warning">{preview.note}</Alert>}
               {preview.preview.length > 0 && (
                 <Stack spacing={0.25}>
@@ -359,7 +429,9 @@ export function BulkTreatmentImportDialog({ open, projectId, onClose, onImported
           <Button onClick={onClose}>{phase === "done" ? "Close" : "Cancel"}</Button>
         )}
         {phase === "confirm" && (
-          <Button variant="contained" disabled={columnIndex === "" || !format || !!mappingError} onClick={() => void importAll()}>
+          <Button variant="contained" disabled={columnIndex === "" || !format || !!mappingError
+            || metadataRows.some(row => row.included && (!row.treatmentName.trim() || !row.wellConflictConfirmed))}
+            onClick={() => void importAll()}>
             Import {files.length} {files.length === 1 ? "file" : "files"}
           </Button>
         )}
