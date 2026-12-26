@@ -145,3 +145,6 @@ pnpm-debug.log*
 
 ScaffoldingReadMe.txt
 /metricbreak/
+
+# Commercial benchmark output
+/src/MetricBreak.Web/test-results/
