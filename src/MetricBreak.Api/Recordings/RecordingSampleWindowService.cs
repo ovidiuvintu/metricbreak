@@ -158,14 +158,27 @@ public sealed class RecordingSampleWindowService
             return false;
         }
 
+        var contentHash = entry.SourceContentHash;
+
+        if (string.IsNullOrWhiteSpace(contentHash))
+        {
+            error = "The archived recording does not have a valid content checksum.";
+            statusCode = StatusCodes.Status409Conflict;
+            return false;
+        }
+
         if (_cache.TryGetValue(recordingId, out var cached) &&
-            string.Equals(cached.ContentHash, entry.SourceContentHash, StringComparison.OrdinalIgnoreCase))
+            string.Equals(
+                cached.ContentHash,
+                contentHash,
+                StringComparison.OrdinalIgnoreCase))
         {
             imported = cached.Imported;
             return true;
         }
 
         var archivePath = _catalog.GetArchiveFilePath(entry);
+
         if (!File.Exists(archivePath))
         {
             error = "Recording archive file is missing.";
@@ -176,12 +189,26 @@ public sealed class RecordingSampleWindowService
         try
         {
             imported = _importer.Import(
-                archivePath,
-                entry.ReadTimestampMapping(),
-                recordingId: entry.RecordingId, channelMappings: entry.ChannelMappings).WithCalculatedChannels(entry.CalculatedChannels);
+                    archivePath,
+                    entry.ReadTimestampMapping(),
+                    recordingId: entry.RecordingId,
+                    channelMappings: entry.ChannelMappings,
+                    expectedContentHash: contentHash,
+                    expectedSizeInBytes: entry.SourceSizeInBytes)
+                .WithCalculatedChannels(entry.CalculatedChannels);
+        }
+        catch (RecordingIntegrityException exception)
+        {
+            error = exception.Message;
+            statusCode = StatusCodes.Status409Conflict;
+            return false;
         }
         catch (Exception exception) when (
-            exception is ArgumentException or FormatException or InvalidDataException)
+            exception is ArgumentException
+                or FormatException
+                or InvalidDataException
+                or IOException
+                or UnauthorizedAccessException)
         {
             error = exception.Message;
             statusCode = StatusCodes.Status400BadRequest;
@@ -190,15 +217,18 @@ public sealed class RecordingSampleWindowService
 
         if (!string.Equals(
                 imported.Recording.Source.ContentHash,
-                entry.SourceContentHash,
-                StringComparison.OrdinalIgnoreCase))
+                contentHash,
+                StringComparison.OrdinalIgnoreCase)
+            || imported.Recording.Source.SizeInBytes != entry.SourceSizeInBytes)
         {
+            imported = null;
             error = "Archived recording content does not match catalog metadata.";
             statusCode = StatusCodes.Status409Conflict;
             return false;
         }
 
-        _cache[recordingId] = new CachedRecording(entry.SourceContentHash, imported);
+        _cache[recordingId] = new CachedRecording(contentHash, imported);
+
         while (_cache.Count > _cacheLimit)
         {
             var oldest = _cache.Keys.First(id => id != recordingId);
