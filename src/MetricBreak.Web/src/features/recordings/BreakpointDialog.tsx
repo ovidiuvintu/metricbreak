@@ -136,6 +136,9 @@ export function BreakpointDialog({
   const [markerKind, setMarkerKind] = useState<"Event" | "Stage">("Event");
   const [markerName, setMarkerName] = useState("");
 
+  const hasTimelineEvents = (timeline?.events.length ?? 0) > 0;
+  const hasTimelineStages = (timeline?.stages.length ?? 0) > 0;
+
   useEffect(() => {
     if (!open) return;
     setKind(draft?.missing ? "missing" : draft?.timeline ? "timeline" : "comparison");
@@ -155,13 +158,11 @@ export function BreakpointDialog({
     setTypedValue(draft?.value ?? "");
     setMissingSeconds(draft?.missing?.minimumSeconds.toString() ?? "5");
     setMissingChannelId(draft?.missing?.channelId ?? "recording");
-    const events = timeline?.events ?? [];
-    const stages = timeline?.stages ?? [];
     const preferredKind = draft?.timeline?.kind
-      ?? (events.length > 0 || stages.length === 0 ? "Event" : "Stage");
-    setMarkerKind(preferredKind);
-    setMarkerName(draft?.timeline?.name?.trim() ?? "");
-  }, [open, draft]);
+              ?? (hasTimelineEvents || !hasTimelineStages ? "Event" : "Stage");
+        setMarkerKind(preferredKind);
+        setMarkerName(draft?.timeline?.name?.trim() ?? "");
+      }, [open, draft, hasTimelineEvents, hasTimelineStages]);
 
   const seriesColorById = useMemo(() => {
     const colors: Record<string, string> = {};

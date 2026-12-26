@@ -7,7 +7,8 @@ public sealed record ProjectManifest(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
     IReadOnlyList<ProjectInvestigationIndexItem> Investigations,
-    IReadOnlyList<ProjectRecordingIndexItem> Recordings);
+    IReadOnlyList<ProjectRecordingIndexItem> Recordings,
+    string? WellApiUwi = null);
 
 public sealed record ProjectRecordingIndexItem(
     Guid RecordingId,

@@ -458,6 +458,42 @@ public sealed class ProjectWorkspaceStore
         return true;
     }
 
+    public bool TryGetWellIdentity(Guid projectId, out WellIdentityResponse? identity, out ProjectStoreError? error)
+    {
+        identity = null;
+        error = null;
+        if (!_projectRoots.TryGetValue(projectId, out var root))
+        {
+            error = new ProjectStoreError("ProjectNotFound", "Open the project first.");
+            return false;
+        }
+        if (!TryLoadManifest(root, out var manifest, out error) || manifest is null) return false;
+        identity = new WellIdentityResponse(manifest.ProjectName, manifest.WellApiUwi);
+        return true;
+    }
+
+    public bool TrySetWellApiUwi(Guid projectId, string? apiUwi, out ProjectStoreError? error)
+    {
+        if (!TryGetWellIdentity(projectId, out _, out error)) return false;
+        var root = _projectRoots[projectId];
+        if (!TryLoadManifest(root, out var manifest, out error) || manifest is null) return false;
+        if (!WellIdentityValidator.TryNormalizeApi(apiUwi, out var normalized))
+        {
+            error = new ProjectStoreError("InvalidWellApiUwi", "Use 10 to 14 digits, optionally separated by spaces or hyphens.");
+            return false;
+        }
+        var updated = manifest with { WellApiUwi = normalized, UpdatedAtUtc = DateTimeOffset.UtcNow };
+        // Do not silently invalidate existing treatment assignments when changing identity.
+        foreach (var recording in updated.Recordings)
+        {
+            if (recording.TreatmentMetadata is { } metadata &&
+                !WellIdentityValidator.TryValidate(updated, metadata with { WellConflictConfirmed = false }, out error))
+                return false;
+        }
+        SaveManifest(root, updated);
+        return true;
+    }
+
     public bool TryUpdateRecordingMetadata(
         Guid projectId,
         Guid recordingId,
@@ -491,6 +527,9 @@ public sealed class ProjectWorkspaceStore
         }
 
         if (!TryLoadManifest(root, out var manifest, out error) || manifest is null)
+            return false;
+
+        if (!WellIdentityValidator.TryValidate(manifest, metadata, out error))
             return false;
 
         var updated = manifest.Recordings
@@ -962,6 +1001,9 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
+        if (treatmentMetadata is not null && !WellIdentityValidator.TryValidate(manifest, treatmentMetadata, out error))
+            return false;
+
         var relativePath = CreateRecordingRelativePath(recordingId);
         if (!TryResolveProjectStoragePath(rootPath, relativePath, "recordings", out var destinationPath))
         {
@@ -1362,7 +1404,8 @@ public sealed class ProjectWorkspaceStore
                 storage.CreatedAtUtc,
                 storage.UpdatedAtUtc,
                 storage.Investigations ?? [],
-                storage.Recordings ?? []);
+                storage.Recordings ?? [],
+                storage.WellApiUwi);
         }
         catch (JsonException)
         {
@@ -1546,7 +1589,8 @@ public sealed class ProjectWorkspaceStore
         DateTimeOffset CreatedAtUtc,
         DateTimeOffset UpdatedAtUtc,
         IReadOnlyList<ProjectInvestigationIndexItem>? Investigations,
-        IReadOnlyList<ProjectRecordingIndexItem>? Recordings);
+        IReadOnlyList<ProjectRecordingIndexItem>? Recordings,
+        string? WellApiUwi = null);
 
     private sealed record WorkspaceState(string LastProjectRootPath);
     private sealed record KnownProjectRoots(IReadOnlyList<string>? RootPaths);
