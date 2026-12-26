@@ -46,6 +46,7 @@ public static class CsvTimestampInspector
                 placeholder, [], "Choose the timestamp column and format. " + exception.Message)
             {
                 Units = table.Units,
+                Metadata = table.Metadata,
                 SavedMappingRejected = rejected,
                 NeedsManualMapping = true
             };
@@ -83,7 +84,7 @@ public static class CsvTimestampInspector
                 table.Rows,
                 applied,
                 recordNumbers: table.RecordNumbers),
-            RecoveryNote(table, applied, detection.Note)) { Units = table.Units };
+            RecoveryNote(table, applied, detection.Note)) { Units = table.Units, Metadata = table.Metadata };
     }
 
     private static TimestampDetection SyntheticDetection(
@@ -167,6 +168,7 @@ public sealed class TimestampInspection
     public string? Note { get; }
 
     public IReadOnlyList<string?> Units { get; init; } = [];
+    public IReadOnlyList<RecordingMetadataValue> Metadata { get; init; } = [];
     public bool SavedMappingRejected { get; internal set; }
     public bool NeedsManualMapping { get; init; }
 }

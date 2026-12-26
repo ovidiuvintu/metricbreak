@@ -15,7 +15,8 @@ public sealed record TimestampPreviewResponse(
     string? Note,
     CsvMappingProfile? SavedMapping = null,
     bool SavedMappingRejected = false,
-    string? MappingWarning = null);
+    string? MappingWarning = null,
+    IReadOnlyList<MetricBreak.Ingestion.Csv.RecordingMetadataValue>? Metadata = null);
 
 public sealed record TimestampColumnResponse(
     int Index,

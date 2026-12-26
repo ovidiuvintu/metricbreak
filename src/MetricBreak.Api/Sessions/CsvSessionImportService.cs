@@ -121,7 +121,8 @@ public sealed class CsvSessionImportService
                         row.Raw,
                         row.Normalized))
                     .ToArray(),
-                inspection.Note, saved, inspection.SavedMappingRejected, mappingWarning));
+                inspection.Note, saved, inspection.SavedMappingRejected, mappingWarning,
+                inspection.Metadata.Concat(RecordingMetadata.FromFilename(file.FileName)).ToArray()));
         }, cancellationToken);
     }
 
