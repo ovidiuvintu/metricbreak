@@ -12,7 +12,7 @@ import { csvMappingApi } from "./csvMappingApi";
 import { recordingApi, TIMESTAMP_FORMATS, type TimestampPreview } from "./recordingApi";
 import { recordingCatalogApi } from "./recordingCatalogApi";
 import { releaseReplaySession } from "./sessionLifecycle";
-import { createTreatmentMetadata, sourceChecksum, updateTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
+import { createTreatmentMetadata, updateTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
 import {
   bulkIntakeLimitError, collectCsvFiles, headerSignature,
 } from "./bulkTreatmentIntake";
@@ -184,19 +184,17 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           ? await recordingApi.importCsv(file, confirmed, undefined, mappings)
           : await recordingApi.importCsv(file, confirmed);
         try {
-          await recordingCatalogApi.attach(projectId, created.recordingId);
           if (metadata) {
-            const checksum = await sourceChecksum(file);
-            await recordingCatalogApi.updateMetadata(projectId, created.recordingId, {
+            await recordingCatalogApi.registerTreatment(projectId, created.recordingId, {
               treatmentName: metadata.treatmentName.trim(),
               stageNumber: metadata.stageNumber.trim() || null,
               wellName: metadata.wellName.trim() || null,
               apiUwi: metadata.apiUwi.trim() || null,
               detectionSource: metadata.detectionSource,
               wellConflictConfirmed: metadata.wellConflictConfirmed,
-              sourceContentHash: checksum,
-              sourceSizeInBytes: file.size,
             });
+          } else {
+            throw new Error("Treatment metadata is required.");
           }
           importedAny = true;
           nextResults.push({ name, status: "imported", detail: `${created.sampleCount.toLocaleString()} samples` });

@@ -9,6 +9,41 @@ namespace MetricBreak.Api.Tests.Sessions;
 public sealed class ProjectWorkspaceConsistencyTests
 {
     [Fact]
+    public void TreatmentRegistration_FailedCommitLeavesNoEntry_AndRetryIsIdempotent()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "metricbreak-treatment-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fail = true;
+            var store = new ProjectWorkspaceStore(Path.Combine(root, "workspace.json"),
+                beforeManifestCommit: () => { if (fail) throw new IOException("Injected failure"); });
+            Assert.True(store.TryCreateProject("Well A", root, out var project, out _));
+            var source = Path.Combine(root, "source.csv");
+            File.WriteAllText(source, "Timestamp,Pressure\n2026-12-26T00:00:00Z,100\n");
+            var bytes = File.ReadAllBytes(source);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            var id = Guid.NewGuid();
+            var metadata = new TreatmentMetadataRecord("Stage 01", "01", "Well A", null,
+                "Manual", true, hash, bytes.Length, DateTimeOffset.UtcNow);
+            bool Register(TreatmentMetadataRecord value) => store.TryEnsureRecordingArchive(project!.ProjectId,
+                id, hash, bytes.Length, "source.csv", source, out _, treatmentMetadata: value);
+            Assert.False(Register(metadata with { TreatmentName = " " }));
+            Assert.False(Register(metadata));
+            Assert.True(store.TryListRecordings(project!.ProjectId, out var items, out _));
+            Assert.Empty(items);
+            fail = false;
+            Assert.True(Register(metadata));
+            Assert.True(Register(metadata with { ConfirmedAtUtc = DateTimeOffset.UtcNow.AddSeconds(1) }));
+            Assert.False(Register(metadata with { TreatmentName = "Different" }));
+            Assert.True(store.TryListRecordings(project.ProjectId, out items, out _));
+            Assert.Equal(metadata, Assert.Single(items).TreatmentMetadata);
+            Assert.Equal(bytes, File.ReadAllBytes(source));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ManifestCommitFailure_PreservesPreviousInvestigation()
     {
         var rootPath = Path.Combine(

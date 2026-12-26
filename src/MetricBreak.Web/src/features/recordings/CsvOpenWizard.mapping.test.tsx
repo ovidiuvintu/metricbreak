@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CsvOpenWizard } from "./CsvOpenWizard";
+import { recordingCatalogApi } from "./recordingCatalogApi";
 import { csvMappingApi } from "./csvMappingApi";
 import { recordingApi, type TimestampPreview } from "./recordingApi";
 
@@ -20,9 +21,9 @@ const saved = {
 };
 const created = { sessionId: "session", recordingId: "recording", recordingName: "test", sampleCount: 2, status: "Ready" };
 
-function showWizard(confirmTimestamp: boolean, initialFile = file) {
+function showWizard(confirmTimestamp: boolean, initialFile = file, treatmentWell?: { projectId: string; name: string }) {
   const props = {
-    initialFile, confirmTimestamp, sessionReady: true, channels: [], selectedChannelIds: [],
+    initialFile, confirmTimestamp, treatmentWell, sessionReady: true, channels: [], selectedChannelIds: [],
     onSelectionChange: vi.fn(), breakpoints: [], compositeBreakpoints: [], breakpointBusy: false,
     breakpointError: null, onAddBreakpoint: vi.fn(), onAddComposite: vi.fn(),
     onSetBreakpointEnabled: vi.fn(), onDeleteBreakpoint: vi.fn(), onImported: vi.fn().mockResolvedValue(true),
@@ -163,3 +164,25 @@ describe("Reusable CSV mapping in the import wizard", () => {
     expect(save).not.toHaveBeenCalled();
   }, 15_000);
 });
+
+ it("requires treatment review and persists edited metadata using archived source identity", async () => {
+  vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);
+  const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+  const save = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  showWizard(false, file, { projectId: "well-a", name: "Smith1H" });
+  const name = await screen.findByRole("textbox", { name: "Treatment name" });
+  expect(imported).not.toHaveBeenCalled();
+  await user.clear(name);
+  await user.type(name, "Stage 004");
+  await user.type(screen.getByRole("textbox", { name: "Frac stage number" }), "004");
+  const well = screen.getByRole("textbox", { name: "Well name" });
+  await user.clear(well);
+  await user.type(well, "Smith2H");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: "Confirm import into the active well despite the mismatch" }));
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith("well-a", "recording", expect.objectContaining({
+    treatmentName: "Stage 004", stageNumber: "004", wellName: "Smith2H", wellConflictConfirmed: true,
+  })));
+ }, 15_000);

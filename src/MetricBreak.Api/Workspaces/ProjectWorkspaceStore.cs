@@ -913,9 +913,18 @@ public sealed class ProjectWorkspaceStore
         string sourceName,
         string workspaceArchivePath,
         out ProjectStoreError? error,
-        RecordingExportSnapshot? recording = null)
+        RecordingExportSnapshot? recording = null,
+        TreatmentMetadataRecord? treatmentMetadata = null)
     {
         error = null;
+
+        if (treatmentMetadata is not null && (string.IsNullOrWhiteSpace(treatmentMetadata.TreatmentName)
+            || !string.Equals(treatmentMetadata.SourceContentHash, sourceContentHash, StringComparison.OrdinalIgnoreCase)
+            || treatmentMetadata.SourceSizeInBytes != sourceSizeInBytes))
+        {
+            error = new ProjectStoreError("InvalidTreatmentMetadata", "Treatment name and matching source identity are required.");
+            return false;
+        }
 
         if (recordingId == Guid.Empty)
         {
@@ -971,6 +980,16 @@ public sealed class ProjectWorkspaceStore
                 StringComparison.OrdinalIgnoreCase)
             && existing.SourceSizeInBytes == sourceSizeInBytes)
         {
+            if (treatmentMetadata is not null)
+            {
+                if (existing.TreatmentMetadata is { } saved)
+                {
+                    if (saved == (treatmentMetadata with { ConfirmedAtUtc = saved.ConfirmedAtUtc })) return true;
+                    error = new ProjectStoreError("TreatmentAlreadyRegistered", "Treatment already registered with different metadata. Edit the existing treatment instead.");
+                    return false;
+                }
+                return TryUpdateRecordingMetadata(projectId, recordingId, treatmentMetadata, out error);
+            }
             if (existing.Recording is null && recording is not null)
             {
                 SaveManifest(rootPath, manifest with { Recordings = manifest.Recordings
@@ -979,11 +998,36 @@ public sealed class ProjectWorkspaceStore
             return true;
         }
 
-        Directory.CreateDirectory(GetRecordingsDirectory(rootPath));
+        if (treatmentMetadata is not null && existing is not null)
+        {
+            error = new ProjectStoreError("RecordingIdentityMismatch", "Existing recording cannot be replaced by treatment registration.");
+            return false;
+        }
+
+        var temporaryPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var published = false;
 
         try
         {
-            File.Copy(workspaceArchivePath, destinationPath, overwrite: true);
+            Directory.CreateDirectory(GetRecordingsDirectory(rootPath));
+            if (treatmentMetadata is null)
+                File.Copy(workspaceArchivePath, destinationPath, overwrite: true);
+            else
+            {
+                File.Copy(workspaceArchivePath, temporaryPath);
+                using (var stream = new FileStream(temporaryPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+                    if (stream.Length != sourceSizeInBytes || !string.Equals(hash, sourceContentHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        error = new ProjectStoreError("RecordingIdentityMismatch", "Source bytes do not match catalog identity.");
+                        return false;
+                    }
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporaryPath, destinationPath, overwrite: true);
+                published = true;
+            }
         }
         catch (IOException)
         {
@@ -1000,6 +1044,11 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
+        finally
+        {
+            if (File.Exists(temporaryPath)) TryDeleteTreatmentFile(temporaryPath);
+        }
+
         var updatedRecordings = manifest.Recordings
             .Where(item => item.RecordingId != recordingId)
             .ToList();
@@ -1013,7 +1062,8 @@ public sealed class ProjectWorkspaceStore
             SourceContentHash: sourceContentHash,
             SourceSizeInBytes: sourceSizeInBytes,
             ArchivedAtUtc: DateTimeOffset.UtcNow,
-            Recording: recording));
+            Recording: recording,
+            TreatmentMetadata: treatmentMetadata));
 
         var updatedManifest = manifest with
         {
@@ -1024,17 +1074,20 @@ public sealed class ProjectWorkspaceStore
 
         try
         {
+            if (treatmentMetadata is not null) _beforeManifestCommit?.Invoke();
             SaveManifest(rootPath, updatedManifest);
         }
         catch (IOException)
         {
+            if (published) TryDeleteTreatmentFile(destinationPath);
             error = new ProjectStoreError(
                 "ManifestWriteFailed",
-                "Recording was archived, but the project manifest could not be updated.");
+                "The project manifest could not be updated.");
             return false;
         }
         catch (UnauthorizedAccessException)
         {
+            if (published) TryDeleteTreatmentFile(destinationPath);
             error = new ProjectStoreError(
                 "ManifestWriteFailed",
                 "Access to project manifest storage was denied.");
@@ -1042,6 +1095,13 @@ public sealed class ProjectWorkspaceStore
         }
 
         return true;
+    }
+
+    private static void TryDeleteTreatmentFile(string path)
+    {
+        try { File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     public bool TryGetRecordingArchivePath(

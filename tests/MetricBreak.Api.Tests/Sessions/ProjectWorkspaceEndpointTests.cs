@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -39,21 +38,15 @@ public sealed class ProjectWorkspaceEndpointTests
             using var imported = await ReadJsonAsync(import);
             var recordingId = imported.RootElement.GetProperty("recordingId").GetGuid();
             var attach = $"/api/projects/{first}/recordings/{recordingId}";
-            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
-            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
-            var sourceBytes = Encoding.UTF8.GetBytes(_csvContent);
-            var sourceHash = Convert.ToHexString(SHA256.HashData(sourceBytes)).ToLowerInvariant();
-            Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{attach}/metadata", new
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{attach}/treatment", new { treatmentName = " " })).StatusCode);
+            var metadata = new
             {
-                treatmentName = "Stage 01",
-                stageNumber = "01",
-                wellName = "Well A",
-                apiUwi = "42-123-456",
-                detectionSource = "Filename",
-                wellConflictConfirmed = true,
-                sourceContentHash = sourceHash,
-                sourceSizeInBytes = (long)sourceBytes.Length,
-            })).StatusCode);
+                treatmentName = "Stage 01", stageNumber = "01", wellName = "Well A",
+                apiUwi = "42-123-456", detectionSource = "Filename", wellConflictConfirmed = true,
+            };
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"{attach}/treatment", metadata)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"{attach}/treatment", metadata)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
             using var empty = await client.GetAsync($"/api/projects/{first}/investigations");
             using var emptyJson = await ReadJsonAsync(empty);
             Assert.Empty(emptyJson.RootElement.GetProperty("investigations").EnumerateArray());

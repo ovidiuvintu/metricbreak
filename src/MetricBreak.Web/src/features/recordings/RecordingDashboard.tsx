@@ -3075,6 +3075,7 @@ export function RecordingDashboard({
 
       <CsvOpenWizard
         open={wizardOpen}
+        treatmentWell={domain === "frac" && activeProject ? { projectId: activeProject.projectId, name: activeProject.projectName } : undefined}
         initialFile={wizardFile}
         confirmTimestamp={wizardConfirmTimestamp}
         guide={wizardFile?.name === FIRST_INVESTIGATION_FILE}

@@ -54,6 +54,24 @@ internal static class RecordingEndpoints
                     ? Results.NoContent() : Results.BadRequest(new { Error = error?.Message });
             }).WithName("RegisterProjectRecording").WithTags(_recordingTag);
 
+        app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/treatment",
+            (Guid projectId, Guid recordingId, RegisterTreatmentRequest request,
+                ProjectWorkspaceStore projects, RecordingCatalogStore catalog) =>
+            {
+                if (string.IsNullOrWhiteSpace(request.TreatmentName))
+                    return Results.BadRequest(new { Error = "Treatment name is required." });
+                if (!catalog.TryGet(recordingId, out var entry) || entry is null)
+                    return Results.NotFound(new { Error = "Recording is not in the local catalog." });
+                var metadata = new TreatmentMetadataRecord(request.TreatmentName.Trim(),
+                    NormalizeOptional(request.StageNumber), NormalizeOptional(request.WellName),
+                    NormalizeOptional(request.ApiUwi), NormalizeOptional(request.DetectionSource) ?? "Manual",
+                    request.WellConflictConfirmed, entry.SourceContentHash, entry.SourceSizeInBytes, DateTimeOffset.UtcNow);
+                return projects.TryEnsureRecordingArchive(projectId, recordingId, entry.SourceContentHash,
+                    entry.SourceSizeInBytes, entry.SourceName, catalog.GetArchiveFilePath(entry),
+                    out var error, Snapshot(entry), metadata)
+                    ? Results.NoContent() : Results.BadRequest(new { Error = error?.Message });
+            }).WithName("RegisterProjectTreatment").WithTags(_recordingTag);
+
         app.MapPut("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/metadata",
             (Guid projectId, Guid recordingId, TreatmentMetadataRequest request,
                 ProjectWorkspaceStore projects) =>
@@ -305,3 +323,6 @@ public sealed record TreatmentMetadataRequest(
     bool WellConflictConfirmed,
     string SourceContentHash,
     long SourceSizeInBytes);
+
+public sealed record RegisterTreatmentRequest(string TreatmentName, string? StageNumber,
+    string? WellName, string? ApiUwi, string? DetectionSource, bool WellConflictConfirmed);
