@@ -9,6 +9,15 @@ internal static class ProjectEndpoints
     public static WebApplication MapProjectEndpoints(
         this WebApplication app)
     {
+        app.MapGet("/api/projects/{projectId:guid}/well-identity",
+            (Guid projectId, ProjectWorkspaceStore store) =>
+                WithProjectStorageErrors(() => store.TryGetWellIdentity(projectId, out var identity, out var error)
+                    ? Results.Ok(identity) : Results.BadRequest(ToErrorBody(error!)), app.Logger, "Unable to read well identity."));
+        app.MapPut("/api/projects/{projectId:guid}/well-identity",
+            (Guid projectId, UpdateWellIdentityRequest request, ProjectWorkspaceStore store) =>
+                WithProjectStorageErrors(() => store.TrySetWellApiUwi(projectId, request.ApiUwi, out var error)
+                    ? Results.NoContent() : Results.BadRequest(ToErrorBody(error!)), app.Logger, "Unable to save well identity."));
+
         app.MapGet("/api/projects/location", (ProjectLocationSettings settings) =>
             WithProjectStorageErrors(() => Results.Ok(settings.Get()), app.Logger, "Unable to read the project folder setting."))
             .WithName("GetProjectLocation")

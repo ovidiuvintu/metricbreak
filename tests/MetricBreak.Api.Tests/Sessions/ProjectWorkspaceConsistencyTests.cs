@@ -9,6 +9,44 @@ namespace MetricBreak.Api.Tests.Sessions;
 public sealed class ProjectWorkspaceConsistencyTests
 {
     [Fact]
+    public void WellIdentity_EnforcesRegistrationAndMetadataUpdates()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "metricbreak-identity-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var store = new ProjectWorkspaceStore(Path.Combine(root, "workspace.json"));
+            Assert.True(store.TryCreateProject("Well A", root, out var project, out _));
+            var projectId = project!.ProjectId;
+            Assert.True(store.TrySetWellApiUwi(projectId, "01-234-56789", out _));
+            Assert.True(store.TryGetWellIdentity(projectId, out var identity, out _));
+            Assert.Equal("0123456789", identity!.ApiUwi);
+            var source = Path.Combine(root, "source.csv");
+            File.WriteAllText(source, "Timestamp,Pressure\n2026-12-26T00:00:00Z,100\n");
+            var bytes = File.ReadAllBytes(source);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            var id = Guid.NewGuid();
+            var metadata = new TreatmentMetadataRecord("Stage 01", "01", " well  a ", "0123456789",
+                "Manual", false, hash, bytes.Length, DateTimeOffset.UtcNow);
+            bool Register(TreatmentMetadataRecord value) => store.TryEnsureRecordingArchive(projectId,
+                id, hash, bytes.Length, "source.csv", source, out _, treatmentMetadata: value);
+            Assert.False(Register(metadata with { WellName = "Well B" }));
+            Assert.False(Register(metadata with { ApiUwi = "1123456789" }));
+            Assert.False(Register(metadata with { ApiUwi = "01234567890000" }));
+            Assert.True(store.TryListRecordings(projectId, out var items, out _));
+            Assert.Empty(items);
+            Assert.True(Register(metadata));
+            var conflict = metadata with { ApiUwi = "1123456789" };
+            Assert.False(store.TryUpdateRecordingMetadata(projectId, id, conflict, out var error));
+            Assert.Equal("WellIdentityConflict", error!.Code);
+            Assert.True(store.TryUpdateRecordingMetadata(projectId, id, conflict with { WellConflictConfirmed = true }, out _));
+            Assert.False(store.TrySetWellApiUwi(projectId, "invalid", out _));
+            Assert.Equal(bytes, File.ReadAllBytes(source));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void TreatmentRegistration_FailedCommitLeavesNoEntry_AndRetryIsIdempotent()
     {
         var root = Path.Combine(Path.GetTempPath(), "metricbreak-treatment-tests", Guid.NewGuid().ToString("N"));
