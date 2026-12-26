@@ -12,7 +12,8 @@ import { csvMappingApi } from "./csvMappingApi";
 import { recordingApi, TIMESTAMP_FORMATS, type TimestampPreview } from "./recordingApi";
 import { recordingCatalogApi } from "./recordingCatalogApi";
 import { releaseReplaySession } from "./sessionLifecycle";
-import { createTreatmentMetadata, updateTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
+import { useWellIdentity } from "./useWellIdentity";
+import { identityConflict, identityReady, createTreatmentMetadata, updateTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
 import {
   bulkIntakeLimitError, collectCsvFiles, headerSignature,
 } from "./bulkTreatmentIntake";
@@ -36,6 +37,8 @@ interface Props {
 
 export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onClose, onImported, onReviewWell }: Props) {
   const domainText = useDomainText();
+  const identity = useWellIdentity(open, projectId);
+  const expectedApi = identity?.identity?.apiUwi ?? null;
   const [phase, setPhase] = useState<Phase>("pick");
   const [files, setFiles] = useState<File[]>([]);
   const [representative, setRepresentative] = useState<File | null>(null);
@@ -150,7 +153,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
       setError("Treatment name is required for every included file.");
       return;
     }
-    if (metadataRows.some(row => row.included && !row.wellConflictConfirmed)) {
+    if (metadataRows.some(row => row.included && (!identity?.identity || !identityReady(row, wellName, expectedApi)))) {
       setError("Confirm any well identity mismatch before importing.");
       return;
     }
@@ -192,6 +195,8 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
               apiUwi: metadata.apiUwi.trim() || null,
               detectionSource: metadata.detectionSource,
               wellConflictConfirmed: metadata.wellConflictConfirmed,
+            detectedWellName: metadata.detectedWellName || null, detectedApiUwi: metadata.detectedApiUwi || null,
+            overrideReason: metadata.overrideReason.trim() || null,
             });
           } else {
             throw new Error("Treatment metadata is required.");
@@ -328,13 +333,18 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                               wellName: event.target.value,
                               wellConflictConfirmed: event.target.value === wellName,
                             }))} />
-                          {row.wellName && row.wellName !== wellName && (
+                          {identityConflict(row, wellName, expectedApi) && (
+                            <Stack>
+                            <Typography>Expected API/UWI: {expectedApi ?? "not configured"}</Typography>
+                            <TextField label="Override reason" value={row.overrideReason} onChange={e => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { overrideReason: e.target.value }))} />
                             <FormControlLabel
                               control={<Checkbox checked={row.wellConflictConfirmed} onChange={(_, confirmed) =>
                                 setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { wellConflictConfirmed: confirmed }))} />}
                               label={`Confirm well mismatch: ${row.wellName} will be assigned to ${wellName || "this well"}`}
                             />
+                            </Stack>
                           )}
+                          <Typography variant="caption" color="text.secondary">{identity?.error ?? (!identity?.identity ? "Loading well identity…" : "")}</Typography>
                           <Typography variant="caption" color="text.secondary">Detected source: {row.detectionSource}</Typography>
                         </>
                       )}
@@ -428,7 +438,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         )}
         {phase === "confirm" && (
           <Button variant="contained" disabled={columnIndex === "" || !format || !!mappingError
-            || metadataRows.some(row => row.included && (!row.treatmentName.trim() || !row.wellConflictConfirmed))}
+            || metadataRows.some(row => row.included && (!row.treatmentName.trim() || (!identity?.identity || !identityReady(row, wellName, expectedApi))))}
             onClick={() => void importAll()}>
             Import {files.length} {files.length === 1 ? "file" : "files"}
           </Button>

@@ -29,7 +29,7 @@ public sealed record TreatmentMetadataRecord(
     bool WellConflictConfirmed,
     string SourceContentHash,
     long SourceSizeInBytes,
-    DateTimeOffset ConfirmedAtUtc);
+    DateTimeOffset ConfirmedAtUtc, string? DetectedWellName = null, string? DetectedApiUwi = null, string? OverrideReason = null);
 
 public sealed record ProjectInvestigationIndexItem(
     Guid InvestigationId,

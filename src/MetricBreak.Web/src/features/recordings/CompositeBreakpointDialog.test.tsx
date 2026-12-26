@@ -29,3 +29,16 @@ it("uses every imported channel for a composite rule, even if not plotted", asyn
     ],
   });
 }, 15_000);
+
+it("preserves draft thresholds when channel metadata is refreshed while open", async () => {
+  const user = userEvent.setup();
+  const props = { open: true, busy: false, error: null, onClose: vi.fn(), onCreate: vi.fn() };
+  const channels = [{ channelId: "a", name: "Pressure", unit: "psi" }];
+  const { rerender } = render(<CompositeBreakpointDialog {...props} channels={channels} />);
+  await user.type(screen.getAllByRole("spinbutton", { name: "Threshold" })[0], "42");
+  rerender(<CompositeBreakpointDialog {...props} channels={[{ ...channels[0] }]} />);
+  expect(screen.getAllByRole("spinbutton", { name: "Threshold" })[0]).toHaveValue(42);
+  rerender(<CompositeBreakpointDialog {...props} open={false} channels={channels} />);
+  rerender(<CompositeBreakpointDialog {...props} channels={channels} />);
+  expect(screen.getAllByRole("spinbutton", { name: "Threshold" })[0]).toHaveValue(null);
+}, 15_000);

@@ -1,3 +1,4 @@
+import { projectApi } from "../projects/projectApi";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +34,7 @@ describe("BulkTreatmentImportDialog", () => {
       sessionId: `session-${file.name}`, recordingId: `id-${file.name}`, recordingName: file.name,
       sampleCount: 1, status: "Ready",
     }));
+    vi.spyOn(projectApi, "getWellIdentity").mockResolvedValue({ wellName: "", apiUwi: null });
     const attach = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
     vi.spyOn(recordingApi, "closeSession").mockResolvedValue(undefined);
     const save = vi.spyOn(csvMappingApi, "save").mockResolvedValue({

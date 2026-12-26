@@ -104,7 +104,7 @@ export function AnalysisPanel({
     } finally {
       setLoading(false);
     }
-  }, [selectedChannelIds, session]);
+  }, [selectedChannelIds, session, domainText]);
 
   useEffect(() => {
     if (!session || session.sampleCount < 1) {

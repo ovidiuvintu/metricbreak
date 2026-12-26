@@ -41,7 +41,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [open, retry]);
+  }, [open, retry, domainText]);
 
   function close() {
     if (busy) return;

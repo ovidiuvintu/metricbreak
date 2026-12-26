@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent,
   DialogTitle, FormControl, IconButton, InputLabel, MenuItem,
@@ -62,8 +62,14 @@ export function CompositeBreakpointDialog({
   const [conditions, setConditions] = useState<DraftCondition[]>([]);
   const [nextKey, setNextKey] = useState(2);
 
+  const initializedRef = useRef(false);
   useEffect(() => {
-    if (open) {
+    if (!open) {
+      initializedRef.current = false;
+      return;
+    }
+    if (!initializedRef.current) {
+      initializedRef.current = true;
       setLogicalOperator("And");
       setConditions([
         { key: 0, channelId: channels[0]?.channelId ?? "", operator: (channels[0]?.valueType ?? "Numeric") === "Numeric" ? "GreaterThan" : "Changed", threshold: "", value: "" },
@@ -71,7 +77,7 @@ export function CompositeBreakpointDialog({
       ]);
       setNextKey(2);
     }
-  }, [open]);
+  }, [open, channels]);
 
   const update = (key: number, change: Partial<DraftCondition>) =>
     setConditions(current => current.map(c => c.key === key ? { ...c, ...change } : c));

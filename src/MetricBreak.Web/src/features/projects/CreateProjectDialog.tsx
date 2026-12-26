@@ -1,4 +1,4 @@
-import { useDomainText } from "../../presentation/DomainPresentationProvider";
+import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 
 import { useState } from "react";
 import {
@@ -27,7 +27,8 @@ export function CreateProjectDialog({
     onCreated,
     beforeChange,
 }: Props) {
-  const domainText = useDomainText();
+  const { domain, text: domainText } = useDomainPresentation();
+    const [apiUwi, setApiUwi] = useState("");
     const [name, setName] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -51,9 +52,11 @@ export function CreateProjectDialog({
             if (beforeChange && !await beforeChange()) return;
       const project = await projectApi.createProject({
                 projectName: name.trim(),
+                ...(domain === "frac" && apiUwi.trim() ? { apiUwi: apiUwi.trim() } : {}),
             });
 
             setName("");
+            setApiUwi("");
             await onCreated(project);
             onClose();
         } catch (err) {
@@ -80,6 +83,7 @@ disabled = { busy }
 fullWidth
 autoFocus
     />
+    {domain === "frac" && <TextField label="API / UWI (optional)" value={apiUwi} onChange={e => setApiUwi(e.target.value)} disabled={busy} />}
     </Stack>
     </DialogContent>
     < DialogActions >

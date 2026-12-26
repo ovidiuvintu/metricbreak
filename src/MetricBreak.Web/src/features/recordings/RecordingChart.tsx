@@ -315,7 +315,7 @@ export function RecordingChart({
     if (key === publishedRightAxisKeyRef.current) return;
     publishedRightAxisKeyRef.current = key;
     onEffectiveRightAxisChange?.(effectiveRightIds);
-  }, [effectiveRightIds, onEffectiveRightAxisChange]);
+  }, [sessionId, effectiveRightIds, onEffectiveRightAxisChange]);
 
   const [stageView, setStageView] = useState(false);
   const [stackedByUnit, setStackedByUnit] = useState(false);
@@ -363,14 +363,14 @@ export function RecordingChart({
     : null;
   const stackedCursorLineRef = useRef<HTMLDivElement>(null);
   const stackedScrollContainerRef = useRef<HTMLDivElement>(null);
-  const setCursorLabelX = (x: number | null) => {
+  const setCursorLabelX = useCallback((x: number | null) => {
     if (stackedCursorLineRef.current && x !== null) stackedCursorLineRef.current.style.left = `${x}px`;
     setCursorLabelPosition((current) => {
       if (x === null) return current === null ? current : null;
       if (current?.pageStart === pageStart && current.x === x) return current;
       return { pageStart, x };
     });
-  };
+  }, [pageStart]);
   const dragRef = useRef<{ sequence: number } | null>(null);
   // Drag visuals are updated imperatively, without a React/ECharts option rebuild
   // on every pointer event.
@@ -982,7 +982,7 @@ export function RecordingChart({
       setInspectedSample(null);
       setCursorLabelX(null);
     }
-  }, [selectedChannelIds.length]);
+  }, [selectedChannelIds.length, setCursorLabelX]);
 
   useEffect(() => {
     if (!readyChart || readyChart.isDisposed()) return;

@@ -54,6 +54,10 @@ export function ProjectDashboard({
   const [openOpen, setOpenOpen] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [projectMenu, setProjectMenu] = useState<{ anchor: HTMLElement; project: ProjectSummary } | null>(null);
+  const [identityTarget, setIdentityTarget] = useState<ProjectSummary | null>(null);
+  const [identityApi, setIdentityApi] = useState("");
+  const [identityBusy, setIdentityBusy] = useState(false);
+  const [identityError, setIdentityError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -283,6 +287,13 @@ export function ProjectDashboard({
         open={projectMenu !== null}
         onClose={() => setProjectMenu(null)}
       >
+        {domain === "frac" && <MenuItem onClick={async () => {
+          if (!projectMenu) return;
+          const target = projectMenu.project;
+          setProjectMenu(null); setIdentityTarget(target); setIdentityBusy(true); setIdentityError(""); setIdentityApi("");
+          try { setIdentityApi((await projectApi.getWellIdentity(target.projectId)).apiUwi ?? ""); }
+          catch (e) { setIdentityError(String(e)); } finally { setIdentityBusy(false); }
+        }}>Edit well identity</MenuItem>}
         <MenuItem onClick={() => { if (projectMenu) void copyPath(projectMenu.project); }}>{domainText("Copy project folder path")}</MenuItem>
         <MenuItem onClick={() => {
           if (!projectMenu) return;
@@ -299,6 +310,20 @@ export function ProjectDashboard({
         }}>{domainText("Delete project…")}</MenuItem>
       </Menu>
 
+      <Dialog open={identityTarget !== null} onClose={() => { if (!identityBusy) setIdentityTarget(null); }} fullWidth maxWidth="sm">
+        <DialogTitle>Edit well identity</DialogTitle>
+        <DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
+          <Typography>{identityTarget?.projectName}</Typography>
+          {identityError && <Alert severity="error">{identityError}</Alert>}
+          <TextField label="API / UWI" value={identityApi} disabled={identityBusy} onChange={e => { setIdentityApi(e.target.value); setIdentityError(""); }} />
+        </Stack></DialogContent>
+        <DialogActions><Button disabled={identityBusy} onClick={() => setIdentityTarget(null)}>Cancel</Button>
+          <Button disabled={identityBusy || !!identityError} onClick={async () => {
+            if (!identityTarget) return; setIdentityBusy(true);
+            try { await projectApi.setWellIdentity(identityTarget.projectId, identityApi); setIdentityTarget(null); }
+            catch (e) { setIdentityError(String(e)); } finally { setIdentityBusy(false); }
+          }}>Save</Button></DialogActions>
+      </Dialog>
       <Dialog open={deleteTarget !== null} onClose={cancelDeletion} fullWidth maxWidth="sm">
         <DialogTitle>{domainText("Delete project?")}</DialogTitle>
         <DialogContent>

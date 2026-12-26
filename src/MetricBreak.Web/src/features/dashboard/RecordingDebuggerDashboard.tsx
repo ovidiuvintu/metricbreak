@@ -191,7 +191,7 @@ export function RecordingDebuggerDashboard({
         })();
 
         return () => { cancelled = true; };
-    }, [session, bookmarkRefreshKey, liveBookmarks, investigationLabel]);
+    }, [session, bookmarkRefreshKey, liveBookmarks, investigationLabel, projectId]);
 
     const breakpointStats = useMemo(() => {
         const all = [

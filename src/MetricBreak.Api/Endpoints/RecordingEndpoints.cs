@@ -65,7 +65,7 @@ internal static class RecordingEndpoints
                 var metadata = new TreatmentMetadataRecord(request.TreatmentName.Trim(),
                     NormalizeOptional(request.StageNumber), NormalizeOptional(request.WellName),
                     NormalizeOptional(request.ApiUwi), NormalizeOptional(request.DetectionSource) ?? "Manual",
-                    request.WellConflictConfirmed, entry.SourceContentHash, entry.SourceSizeInBytes, DateTimeOffset.UtcNow);
+                    request.WellConflictConfirmed, entry.SourceContentHash, entry.SourceSizeInBytes, DateTimeOffset.UtcNow, NormalizeOptional(request.DetectedWellName), NormalizeOptional(request.DetectedApiUwi), NormalizeOptional(request.OverrideReason));
                 return projects.TryEnsureRecordingArchive(projectId, recordingId, entry.SourceContentHash,
                     entry.SourceSizeInBytes, entry.SourceName, catalog.GetArchiveFilePath(entry),
                     out var error, Snapshot(entry), metadata)
@@ -325,4 +325,4 @@ public sealed record TreatmentMetadataRequest(
     long SourceSizeInBytes);
 
 public sealed record RegisterTreatmentRequest(string TreatmentName, string? StageNumber,
-    string? WellName, string? ApiUwi, string? DetectionSource, bool WellConflictConfirmed);
+    string? WellName, string? ApiUwi, string? DetectionSource, bool WellConflictConfirmed, string? DetectedWellName = null, string? DetectedApiUwi = null, string? OverrideReason = null);

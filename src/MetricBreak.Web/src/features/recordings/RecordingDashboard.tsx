@@ -407,6 +407,8 @@ export function RecordingDashboard({
 
   useEffect(() => {
     mountedRef.current = true;
+    // Capture the mutable epoch container, not its numeric value.
+    const playbackEpoch = playbackEpochRef;
     return () => {
       mountedRef.current = false;
       pendingProjectChangeRef.current?.(false);
@@ -415,7 +417,7 @@ export function RecordingDashboard({
       pendingSessionNavRef.current = null;
       if (pending?.kind === "import")
         void releaseUnadoptedSession(pending.result.sessionId, activeSessionIdRef.current);
-      ++playbackEpochRef.current;
+      ++playbackEpoch.current;
       if (playbackTimerRef.current !== null) {
         clearTimeout(playbackTimerRef.current);
         playbackTimerRef.current = null;
@@ -483,10 +485,12 @@ export function RecordingDashboard({
     inspectorTab === 2,
   );
 
+  const resumeRecordingId = session?.recordingId;
+  const resumeSequence = session?.currentSample?.sequence;
   useEffect(() => {
-    if (!session?.recordingId || session.currentSample == null) return;
-    saveResumeSequence(session.recordingId, session.currentSample.sequence);
-  }, [session?.recordingId, session?.currentSample?.sequence]);
+    if (!resumeRecordingId || resumeSequence == null) return;
+    saveResumeSequence(resumeRecordingId, resumeSequence);
+  }, [resumeRecordingId, resumeSequence]);
 
   const breakpointCoverageKey = [
     breakpoints.map(item => item.breakpointId).join(","),
@@ -1794,7 +1798,7 @@ export function RecordingDashboard({
       axisPins: pins,
       chartViewport: viewport,
     };
-  }, [channels]);
+  }, [channels, restoreViewport, setAxisPins, setSelectedChannelIds]);
 
   const resolveExportUiState = useCallback((): InvestigationUiState => ({
     presentation: domain,
@@ -1804,7 +1808,7 @@ export function RecordingDashboard({
     rightAxisChannelNames: channelNamesFor(effectiveRightAxisIds),
     axisPins,
     chartViewport: readViewport(),
-  }), [domain, selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor]);
+  }), [domain, selectedChannelIds, effectiveRightAxisIds, axisPins, channelNamesFor, readViewport]);
 
   const persistInvestigation = async (input: {
     name: string;
@@ -1875,10 +1879,12 @@ export function RecordingDashboard({
     setImportSuccess(`${domainText("Saved as project ")}${project.projectName}.`);
   };
 
+  const saveRecordingAsProjectRef = useRef(saveRecordingAsProject);
+  saveRecordingAsProjectRef.current = saveRecordingAsProject;
   useEffect(() => {
-    registerSaveRecordingAsProject(saveRecordingAsProject);
+    registerSaveRecordingAsProject((name) => saveRecordingAsProjectRef.current(name));
     return () => registerSaveRecordingAsProject(null);
-  }, [registerSaveRecordingAsProject, saveRecordingAsProject]);
+  }, [registerSaveRecordingAsProject]);
 
   const isInvestigationUiDirty = useCallback(() => {
     const investigationId = context.investigationId;
@@ -2026,7 +2032,7 @@ export function RecordingDashboard({
     }
 
     openCsvWizard(file, confirmTimestamp);
-  }, [wizardOpen, loading, hasUnsavedInvestigationWork, openCsvWizard]);
+  }, [wizardOpen, loading, hasUnsavedInvestigationWork, openCsvWizard, domainText]);
 
   useEffect(() => {
     requestCsvWizardRef.current = requestCsvWizard;
@@ -2184,7 +2190,7 @@ export function RecordingDashboard({
     void registerSessionRef.current().catch((error: unknown) => {
       setLoadError(errorMessage(error, domainText("Unable to save this recording in the active project.")));
     });
-  }, [activeProject, session, autoSaveProjectImport]);
+  }, [activeProject, session, autoSaveProjectImport, domainText]);
 
   const closeCsvWizard = (imported: boolean) => {
     setWizardOpen(false);
@@ -2669,6 +2675,8 @@ export function RecordingDashboard({
     });
   };
 
+  const handleOpenInvestigationRef = useRef(handleOpenInvestigation);
+  handleOpenInvestigationRef.current = handleOpenInvestigation;
   const deepLinkStartedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -2680,7 +2688,7 @@ export function RecordingDashboard({
 
     deepLinkStartedRef.current = key;
     onDeepLinkHandled?.();
-    void handleOpenInvestigation(investigationId, projectId);
+    void handleOpenInvestigationRef.current(investigationId, projectId);
   }, [deepLinkInvestigation, onDeepLinkHandled]);
 
   const projectsView = (

@@ -64,11 +64,11 @@ internal static class ProjectEndpoints
                         || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0
                         || System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                         return Results.BadRequest(new { ErrorCode = "InvalidProjectName", Error = "Enter a project name that can be used as a folder name." });
-                    created = projectStore.TryCreateProjectInFolder(name, settings.Get().Folder, out project, out error);
+                    created = projectStore.TryCreateProjectInFolder(name, settings.Get().Folder, out project, out error, request.ApiUwi);
                 }
                 else
                 {
-                    created = projectStore.TryCreateProject(name, rootPath, out project, out error);
+                    created = projectStore.TryCreateProject(name, rootPath, out project, out error, request.ApiUwi);
                 }
                 if (!created || project is null)
                 {

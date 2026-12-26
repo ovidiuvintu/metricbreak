@@ -80,7 +80,7 @@ export function AppToolbar({
     return () => {
       cancelled = true;
     };
-  }, [projectListRevision]);
+  }, [projectListRevision, domainText]);
 
   const openProjectMenu = async (anchor: HTMLElement) => {
     setProjectMenuAnchor(anchor);

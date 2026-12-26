@@ -24,7 +24,7 @@ export function ProjectFolderSettings() {
       if (active) setError(failure instanceof Error ? failure.message : domainText("Unable to load project location."));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [domainText]);
 
   async function save(candidate: string | null) {
     setLoading(true);
