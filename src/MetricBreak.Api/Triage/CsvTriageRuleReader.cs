@@ -125,7 +125,16 @@ internal static class CsvTriageRuleReader
             name,
             op,
             threshold,
-            string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim(), request.Stateful);
+            string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim(), request.Stateful,
+            string.IsNullOrWhiteSpace(request.ExpectedUnit) ? null : request.ExpectedUnit.Trim(),
+            request.Gate is null ? null : ReadGate(request.Gate, label));
+    }
+
+    private static CsvTriageRule.Condition ReadGate(CsvTriageRuleRequest request, string label)
+    {
+        if (!Is(request.Kind ?? "", "Condition") || request.Gate is not null)
+            throw new TriageRuleException($"{label} requires a single non-nested channel condition gate.");
+        return (CsvTriageRule.Condition)ReadCondition(request, label);
     }
 
     private static CsvTriageRule ReadMissingData(CsvTriageRuleRequest request, string label)
@@ -229,4 +238,6 @@ public sealed record CsvTriageRuleRequest(
     double? MinimumSeconds = null,
     long? SampleCount = null,
     double? DurationSeconds = null,
-    StatefulBreakpointOptions? Stateful = null);
+    StatefulBreakpointOptions? Stateful = null,
+    string? ExpectedUnit = null,
+    CsvTriageRuleRequest? Gate = null);

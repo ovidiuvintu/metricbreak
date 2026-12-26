@@ -93,6 +93,10 @@ public static class CsvTriageRuleEvaluator
                 $"Channel '{rule.ChannelName.Trim()}' was not found.");
         }
 
+        if (rule.ExpectedUnit is not null && (channel.ValueType != ChannelValueType.Numeric ||
+            !string.Equals(channel.Unit?.Trim(), rule.ExpectedUnit, StringComparison.OrdinalIgnoreCase)))
+            return Result(index, summary, NotApplicableStatus, 0, null, null, $"Expected numeric channel in {rule.ExpectedUnit}; found {channel.Unit ?? "no unit"}.");
+
         try
         {
             BreakpointOperatorValidation.Validate(channel.ValueType, rule.Operator);
@@ -119,14 +123,47 @@ public static class CsvTriageRuleEvaluator
             StatefulConditionKind.RateOfChange => $"{channel.Name} rate of change {Symbol(rule.Operator)} {Number(rule.Threshold)}/s",
             _ => ConditionSummary(channel.Name, rule.Operator, rule.Threshold, rule.Value)
         };
-        var breakpoint = new ConditionalBreakpoint(
+        IBreakpoint breakpoint = new ConditionalBreakpoint(
             Guid.NewGuid(),
             channel.Id,
             rule.Operator,
             rule.Threshold,
             expected, rule.Stateful);
 
-        return FromHits(imported, index, summary, CountHits(imported, breakpoint, cancellationToken));
+        if (rule.Gate is { } gate)
+        {
+            var gateChannel = FindChannel(imported, gate.ChannelName);
+            summary += $" AND {gate.ChannelName} {Symbol(gate.Operator)} {Number(gate.Threshold)}";
+            if (gateChannel is null || gateChannel.ValueType != ChannelValueType.Numeric ||
+                (gate.ExpectedUnit is not null && !string.Equals(gateChannel.Unit?.Trim(), gate.ExpectedUnit, StringComparison.OrdinalIgnoreCase)))
+                return Result(index, summary, NotApplicableStatus, 0, null, null, "Gate channel missing, nonnumeric or incompatible unit.");
+            try
+            {
+                BreakpointOperatorValidation.Validate(gateChannel.ValueType, gate.Operator);
+                gate.Stateful?.Validate(gate.Operator, gateChannel.ValueType);
+                breakpoint = new CompositeBreakpoint(Guid.NewGuid(), LogicalOperator.And,
+                [new BreakpointCondition(channel.Id, rule.Operator, rule.Threshold, expected, rule.Stateful),
+                 new BreakpointCondition(gateChannel.Id, gate.Operator, gate.Threshold, null, gate.Stateful)]);
+            }
+            catch (ArgumentException exception)
+            {
+                return Result(index, summary, NotApplicableStatus, 0, null, null, exception.Message);
+            }
+        }
+        var hits = CountHits(imported, breakpoint, cancellationToken);
+        if (hits.Count == 0 && rule.ExpectedUnit is not null)
+        {
+            var gateChannel = rule.Gate is null ? null : FindChannel(imported, rule.Gate.ChannelName);
+            for (long sequence = 0; sequence < imported.Reader.SampleCount; sequence++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var sample = imported.Reader.Read(sequence);
+                if (!sample.Values.TryGetValue(channel.Id, out var value) || value is null || !double.IsFinite(value.Value) ||
+                    (gateChannel is not null && (!sample.Values.TryGetValue(gateChannel.Id, out var gateValue) || gateValue is null || !double.IsFinite(gateValue.Value))))
+                    return Result(index, summary, NotApplicableStatus, 0, null, null, "Incomplete measurements prevent a no-findings verdict.");
+            }
+        }
+        return FromHits(imported, index, summary, hits);
     }
 
     private static CsvTriageRuleResult EvaluateMissingData(

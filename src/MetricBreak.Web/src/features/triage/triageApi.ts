@@ -48,6 +48,8 @@ export interface TriageRuleRequest {
   sampleCount?: number;
   durationSeconds?: number;
   stateful?: StatefulBreakpointOptions;
+  expectedUnit?: string;
+  gate?: TriageRuleRequest;
 }
 
 export interface TriageRuleResult {

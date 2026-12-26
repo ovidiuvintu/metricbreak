@@ -137,6 +137,15 @@ export function TriageRulesEditor({
                       onChange={(patch, commit) => update(rule.id, patch, commit)}
                       onBlur={() => onCommit?.(rules)}
                     />
+                    {rule.kind === "Condition" && rule.expectedUnit && <Typography variant="caption">Required unit: {rule.expectedUnit}</Typography>}
+                    {rule.kind === "Condition" && rule.gate && <Box sx={{ gridColumn: "1 / -1" }}>
+                      <Typography variant="subtitle2">AND condition (required unit: {rule.gate.expectedUnit})</Typography>
+                      <Stack spacing={1}>
+                        <RuleFields rule={rule.gate} channelNames={channelNames} disabled={disabled}
+                          onChange={(patch, commit) => update(rule.id, { gate: { ...rule.gate!, ...patch } }, commit)}
+                          onBlur={() => onCommit?.(rules)} />
+                      </Stack>
+                    </Box>}
                     {pending && (
                       <Typography variant="body2" color="text.secondary" sx={{ gridColumn: "1 / -1" }}>
                         {pending}
@@ -175,6 +184,7 @@ function ruleSummary(rule: TriageRuleDraft): string {
   } else if (["MinimumDuration", "MaximumDuration"].includes(rule.kind) && rule.durationSeconds) {
     parts.push(`${rule.durationSeconds}s`);
   }
+  if (rule.kind === "Condition" && rule.gate) parts.push(`AND ${ruleSummary(rule.gate)}`);
   return parts.join(" · ");
 }
 
