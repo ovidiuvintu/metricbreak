@@ -85,7 +85,7 @@ internal static class RecordingEndpoints
                     request.WellConflictConfirmed,
                     request.SourceContentHash,
                     request.SourceSizeInBytes,
-                    DateTimeOffset.UtcNow);
+                    DateTimeOffset.UtcNow, OverrideReason: NormalizeOptional(request.OverrideReason));
 
                 return projects.TryUpdateRecordingMetadata(projectId, recordingId, metadata, out var error)
                     ? Results.NoContent()
@@ -322,7 +322,7 @@ public sealed record TreatmentMetadataRequest(
     string? DetectionSource,
     bool WellConflictConfirmed,
     string SourceContentHash,
-    long SourceSizeInBytes);
+    long SourceSizeInBytes, string? OverrideReason = null);
 
 public sealed record RegisterTreatmentRequest(string TreatmentName, string? StageNumber,
     string? WellName, string? ApiUwi, string? DetectionSource, bool WellConflictConfirmed, string? DetectedWellName = null, string? DetectedApiUwi = null, string? OverrideReason = null);

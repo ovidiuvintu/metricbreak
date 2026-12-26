@@ -4,6 +4,7 @@ import {
   TableContainer, TableHead, TableRow, Typography,
 } from "@mui/material";
 import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
+import { TreatmentIdentityIndicator } from "../recordings/TreatmentIdentityIndicator";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { triageApi, type TriageFile } from "./triageApi";
@@ -228,7 +229,8 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
             const status = verdict(row);
             return <TableRow key={recording.recordingId}>
               <TableCell><Button size="small" disabled={busy} onClick={() => void open(recording, 0)} sx={{ textTransform: "none" }}>{recording.name}</Button>
-                <Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{recording.sourceName}</Typography></TableCell>
+                <Typography variant="caption" sx={{ display: "block" }} color="text.secondary">{recording.sourceName}</Typography>
+                {recording.treatmentMetadata && <TreatmentIdentityIndicator metadata={recording.treatmentMetadata} />}</TableCell>
               <TableCell align="right">{(result?.sampleCount ?? recording.sampleCount).toLocaleString()}</TableCell>
               <TableCell align="right">{span(result)}</TableCell>
               <TableCell align="right">{result?.matchedRuleCount ?? "—"}</TableCell>

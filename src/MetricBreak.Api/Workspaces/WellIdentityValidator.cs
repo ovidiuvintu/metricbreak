@@ -18,26 +18,45 @@ internal static class WellIdentityValidator
         return true;
     }
 
+    private static bool NameMatches(ProjectManifest manifest, string? name) =>
+        !string.IsNullOrWhiteSpace(name) && string.Equals(NormalizeName(name), NormalizeName(manifest.ProjectName), StringComparison.OrdinalIgnoreCase);
+
+    private static bool ApiMatches(ProjectManifest manifest, string? api) =>
+        manifest.WellApiUwi is not null && TryNormalizeApi(api, out var normalized) && normalized == manifest.WellApiUwi;
+
+    private static bool HasConflict(ProjectManifest manifest, TreatmentMetadataRecord metadata) =>
+        new[] { metadata.WellName, metadata.DetectedWellName }.Any(name => !string.IsNullOrWhiteSpace(name) && !NameMatches(manifest, name)) ||
+        (manifest.WellApiUwi is not null && new[] { metadata.ApiUwi, metadata.DetectedApiUwi }.Any(api => !string.IsNullOrWhiteSpace(api) && !ApiMatches(manifest, api)));
+
+    internal static string GetStatus(ProjectManifest manifest, TreatmentMetadataRecord metadata)
+    {
+        if (HasConflict(manifest, metadata))
+            return metadata.WellConflictConfirmed && !string.IsNullOrWhiteSpace(metadata.OverrideReason) ? "Overridden" : "Conflict";
+        var name = NameMatches(manifest, metadata.DetectedWellName);
+        var api = ApiMatches(manifest, metadata.DetectedApiUwi);
+        return name && api ? "Verified" : name || api ? "PartiallyVerified" : "Unverified";
+    }
+
     internal static bool TryValidate(ProjectManifest manifest, TreatmentMetadataRecord metadata, out ProjectStoreError? error)
     {
         error = null;
-        var name = NormalizeName(metadata.WellName);
-        var nameConflict = name.Length != 0 && !string.Equals(name, NormalizeName(manifest.ProjectName), StringComparison.OrdinalIgnoreCase);
-        // Legacy identifiers remain accepted for projects without a configured API/UWI.
-        var apiConflict = false;
-        if (manifest.WellApiUwi is not null && !string.IsNullOrWhiteSpace(metadata.ApiUwi))
+        if (manifest.WellApiUwi is not null && !TryNormalizeApi(metadata.ApiUwi, out _))
         {
-            if (!TryNormalizeApi(metadata.ApiUwi, out var api))
+            error = new ProjectStoreError("InvalidTreatmentApiUwi", "Treatment API/UWI must contain 10 to 14 digits.");
+            return false;
+        }
+        if (HasConflict(manifest, metadata))
+        {
+            if (!metadata.WellConflictConfirmed)
             {
-                error = new ProjectStoreError("InvalidTreatmentApiUwi", "Treatment API/UWI must contain 10 to 14 digits.");
+                error = new ProjectStoreError("WellIdentityConflict", "Treatment identity conflicts with the destination well. Explicitly confirm the conflict.");
                 return false;
             }
-            apiConflict = !string.Equals(api, manifest.WellApiUwi, StringComparison.Ordinal);
-        }
-        if ((nameConflict || apiConflict) && !metadata.WellConflictConfirmed)
-        {
-            error = new ProjectStoreError("WellIdentityConflict", "Treatment well name or API/UWI conflicts with the destination well. Correct the identity or explicitly confirm the conflict.");
-            return false;
+            if (string.IsNullOrWhiteSpace(metadata.OverrideReason))
+            {
+                error = new ProjectStoreError("OverrideReasonRequired", "An identity conflict override requires a reason.");
+                return false;
+            }
         }
         return true;
     }
