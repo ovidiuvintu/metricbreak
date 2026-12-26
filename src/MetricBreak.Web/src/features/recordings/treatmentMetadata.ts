@@ -57,8 +57,8 @@ export function updateTreatmentMetadata(
 export function identityConflict(row: TreatmentMetadataDraft, name: string, api: string | null): boolean {
   const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
   const digits = (s: string) => s.replace(/[-\s]/g, "");
-  return (!!row.wellName.trim() && norm(row.wellName) !== norm(name)) ||
-    (!!api && !!row.apiUwi.trim() && digits(row.apiUwi) !== digits(api));
+  return [row.wellName, row.detectedWellName].some(value => !!value.trim() && norm(value) !== norm(name)) ||
+    (!!api && [row.apiUwi, row.detectedApiUwi].some(value => !!value.trim() && digits(value) !== digits(api)));
 }
 export function identityReady(row: TreatmentMetadataDraft, name: string, api: string | null): boolean {
   return (!api || !row.apiUwi.trim() || /^[0-9]{10,14}$/.test(row.apiUwi.replace(/[-\s]/g, ""))) &&

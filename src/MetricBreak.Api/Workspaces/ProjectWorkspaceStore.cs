@@ -438,7 +438,9 @@ public sealed class ProjectWorkspaceStore
             error ??= new ProjectStoreError("ProjectNotOpen", "Project is not open.");
             return false;
         }
-        recordings = manifest.Recordings;
+        recordings = manifest.Recordings.Select(item => item.TreatmentMetadata is { } metadata
+            ? item with { TreatmentMetadata = metadata with { IdentityStatus = WellIdentityValidator.GetStatus(manifest, metadata) } }
+            : item).ToArray();
         return true;
     }
 
@@ -490,7 +492,9 @@ public sealed class ProjectWorkspaceStore
                 !WellIdentityValidator.TryValidate(updated, metadata with { WellConflictConfirmed = false }, out error))
                 return false;
         }
-        SaveManifest(root, updated);
+        SaveManifest(root, updated with { Recordings = updated.Recordings.Select(item => item.TreatmentMetadata is { } metadata
+            ? item with { TreatmentMetadata = metadata with { IdentityStatus = WellIdentityValidator.GetStatus(updated, metadata) } }
+            : item).ToArray() });
         return true;
     }
 
@@ -529,9 +533,10 @@ public sealed class ProjectWorkspaceStore
         if (!TryLoadManifest(root, out var manifest, out error) || manifest is null)
             return false;
 
-        metadata = metadata with { DetectedWellName = existing.TreatmentMetadata?.DetectedWellName ?? metadata.DetectedWellName, DetectedApiUwi = existing.TreatmentMetadata?.DetectedApiUwi ?? metadata.DetectedApiUwi, OverrideReason = metadata.OverrideReason };
+        metadata = metadata with { DetectedWellName = existing.TreatmentMetadata?.DetectedWellName ?? metadata.DetectedWellName, DetectedApiUwi = existing.TreatmentMetadata?.DetectedApiUwi ?? metadata.DetectedApiUwi, DetectionSource = existing.TreatmentMetadata?.DetectionSource ?? metadata.DetectionSource, OverrideReason = metadata.OverrideReason?.Trim() };
         if (!WellIdentityValidator.TryValidate(manifest, metadata, out error))
             return false;
+        metadata = metadata with { IdentityStatus = WellIdentityValidator.GetStatus(manifest, metadata) };
 
         var updated = manifest.Recordings
             .Select(recording => recording.RecordingId == recordingId
@@ -1008,8 +1013,11 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        if (treatmentMetadata is not null && !WellIdentityValidator.TryValidate(manifest, treatmentMetadata, out error))
-            return false;
+        if (treatmentMetadata is not null)
+        {
+            if (!WellIdentityValidator.TryValidate(manifest, treatmentMetadata, out error)) return false;
+            treatmentMetadata = treatmentMetadata with { IdentityStatus = WellIdentityValidator.GetStatus(manifest, treatmentMetadata), OverrideReason = treatmentMetadata.OverrideReason?.Trim() };
+        }
 
         var relativePath = CreateRecordingRelativePath(recordingId);
         if (!TryResolveProjectStoragePath(rootPath, relativePath, "recordings", out var destinationPath))
@@ -1033,7 +1041,7 @@ public sealed class ProjectWorkspaceStore
             {
                 if (existing.TreatmentMetadata is { } saved)
                 {
-                    if (saved == (treatmentMetadata with { ConfirmedAtUtc = saved.ConfirmedAtUtc })) return true;
+                    if ((saved with { IdentityStatus = treatmentMetadata.IdentityStatus }) == (treatmentMetadata with { ConfirmedAtUtc = saved.ConfirmedAtUtc })) return true;
                     error = new ProjectStoreError("TreatmentAlreadyRegistered", "Treatment already registered with different metadata. Edit the existing treatment instead.");
                     return false;
                 }

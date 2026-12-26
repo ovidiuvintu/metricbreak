@@ -33,6 +33,7 @@ export interface TreatmentMetadataRecord {
   detectedWellName?: string | null;
   detectedApiUwi?: string | null;
   overrideReason?: string | null;
+  identityStatus?: "Verified" | "PartiallyVerified" | "Unverified" | "Conflict" | "Overridden" | null;
 }
 
 export interface RecordingCatalogItem {
@@ -56,7 +57,7 @@ export const recordingCatalogApi = {
   },
 
   registerTreatment(projectId: string, recordingId: string, metadata: Omit<TreatmentMetadataRecord,
-    "sourceContentHash" | "sourceSizeInBytes" | "confirmedAtUtc">): Promise<void> {
+    "sourceContentHash" | "sourceSizeInBytes" | "confirmedAtUtc" | "identityStatus">): Promise<void> {
     return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/treatment`, {
       method: "POST", body: JSON.stringify(metadata),
     });
@@ -69,6 +70,7 @@ export const recordingCatalogApi = {
     apiUwi: string | null;
     detectionSource: string;
     wellConflictConfirmed: boolean;
+    overrideReason?: string | null;
     sourceContentHash: string;
     sourceSizeInBytes: number;
   }): Promise<void> {

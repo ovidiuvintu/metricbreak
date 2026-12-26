@@ -35,11 +35,18 @@ public sealed class ProjectWorkspaceConsistencyTests
             Assert.False(Register(metadata with { ApiUwi = "01234567890000" }));
             Assert.True(store.TryListRecordings(projectId, out var items, out _));
             Assert.Empty(items);
+            Assert.False(Register(metadata with { DetectedWellName = "Well B", WellConflictConfirmed = true }));
             Assert.True(Register(metadata));
+            Assert.True(store.TryListRecordings(projectId, out items, out _));
+            Assert.Equal("Unverified", Assert.Single(items).TreatmentMetadata!.IdentityStatus);
             var conflict = metadata with { ApiUwi = "1123456789" };
             Assert.False(store.TryUpdateRecordingMetadata(projectId, id, conflict, out var error));
             Assert.Equal("WellIdentityConflict", error!.Code);
-            Assert.True(store.TryUpdateRecordingMetadata(projectId, id, conflict with { WellConflictConfirmed = true }, out _));
+            Assert.False(store.TryUpdateRecordingMetadata(projectId, id, conflict with { WellConflictConfirmed = true }, out error));
+            Assert.Equal("OverrideReasonRequired", error!.Code);
+            Assert.True(store.TryUpdateRecordingMetadata(projectId, id, conflict with { WellConflictConfirmed = true, OverrideReason = "Reviewed source" }, out _));
+            Assert.True(store.TryListRecordings(projectId, out items, out _));
+            Assert.Equal("Overridden", Assert.Single(items).TreatmentMetadata!.IdentityStatus);
             Assert.False(store.TrySetWellApiUwi(projectId, "invalid", out _));
             Assert.Equal(bytes, File.ReadAllBytes(source));
         }
@@ -75,7 +82,13 @@ public sealed class ProjectWorkspaceConsistencyTests
             Assert.True(Register(metadata with { ConfirmedAtUtc = DateTimeOffset.UtcNow.AddSeconds(1) }));
             Assert.False(Register(metadata with { TreatmentName = "Different" }));
             Assert.True(store.TryListRecordings(project.ProjectId, out items, out _));
-            Assert.Equal(metadata, Assert.Single(items).TreatmentMetadata);
+
+            var item = Assert.Single(items);
+
+            Assert.Equal(
+                metadata with { IdentityStatus = "Unverified" },
+                item.TreatmentMetadata);
+
             Assert.Equal(bytes, File.ReadAllBytes(source));
         }
         finally { Directory.Delete(root, recursive: true); }
