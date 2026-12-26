@@ -458,6 +458,70 @@ public sealed class ProjectWorkspaceStore
         return true;
     }
 
+    public bool TryUpdateRecordingMetadata(
+        Guid projectId,
+        Guid recordingId,
+        TreatmentMetadataRecord metadata,
+        out ProjectStoreError? error)
+    {
+        error = null;
+        ArgumentNullException.ThrowIfNull(metadata);
+
+        if (string.IsNullOrWhiteSpace(metadata.TreatmentName))
+        {
+            error = new ProjectStoreError("InvalidTreatmentMetadata", "Treatment name is required.");
+            return false;
+        }
+
+        if (!TryListRecordings(projectId, out var recordings, out error) || !_projectRoots.TryGetValue(projectId, out var root))
+            return false;
+
+        var existing = recordings.FirstOrDefault(recording => recording.RecordingId == recordingId);
+        if (existing is null)
+        {
+            error = new ProjectStoreError("ProjectRecordingNotFound", "Recording is not available in this project.");
+            return false;
+        }
+
+        if (!string.Equals(existing.SourceContentHash, metadata.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+            || existing.SourceSizeInBytes != metadata.SourceSizeInBytes)
+        {
+            error = new ProjectStoreError("RecordingIdentityMismatch", "Treatment metadata source identity does not match the archived recording.");
+            return false;
+        }
+
+        if (!TryLoadManifest(root, out var manifest, out error) || manifest is null)
+            return false;
+
+        var updated = manifest.Recordings
+            .Select(recording => recording.RecordingId == recordingId
+                ? recording with { TreatmentMetadata = metadata }
+                : recording)
+            .ToArray();
+        var updatedManifest = manifest with
+        {
+            SchemaVersion = _manifestSchemaVersion,
+            UpdatedAtUtc = DateTimeOffset.UtcNow,
+            Recordings = updated,
+        };
+
+        try
+        {
+            SaveManifest(root, updatedManifest);
+            return true;
+        }
+        catch (IOException)
+        {
+            error = new ProjectStoreError("ManifestWriteFailed", "Treatment metadata could not be saved.");
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = new ProjectStoreError("ManifestWriteFailed", "Access to project manifest storage was denied.");
+            return false;
+        }
+    }
+
     public bool TryCloseProject(
         Guid projectId,
         out ProjectStoreError? error)

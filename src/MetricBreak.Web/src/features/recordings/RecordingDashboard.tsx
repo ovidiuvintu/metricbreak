@@ -3060,6 +3060,7 @@ export function RecordingDashboard({
         <BulkTreatmentImportDialog
           open={bulkImportOpen}
           projectId={activeProjectId}
+          wellName={activeProject?.projectName}
           onClose={() => setBulkImportOpen(false)}
           onImported={() => {
             notifyProjectsChanged();

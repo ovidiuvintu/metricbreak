@@ -16,7 +16,19 @@ public sealed record ProjectRecordingIndexItem(
     string SourceContentHash,
     long SourceSizeInBytes,
     DateTimeOffset ArchivedAtUtc,
-    MetricBreak.Api.Investigations.RecordingExportSnapshot? Recording = null);
+    MetricBreak.Api.Investigations.RecordingExportSnapshot? Recording = null,
+    TreatmentMetadataRecord? TreatmentMetadata = null);
+
+public sealed record TreatmentMetadataRecord(
+    string TreatmentName,
+    string? StageNumber,
+    string? WellName,
+    string? ApiUwi,
+    string DetectionSource,
+    bool WellConflictConfirmed,
+    string SourceContentHash,
+    long SourceSizeInBytes,
+    DateTimeOffset ConfirmedAtUtc);
 
 public sealed record ProjectInvestigationIndexItem(
     Guid InvestigationId,

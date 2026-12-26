@@ -20,6 +20,18 @@ export interface RecordingSampleWindow {
   samples: SampleRangeItem[];
 }
 
+export interface TreatmentMetadataRecord {
+  treatmentName: string;
+  stageNumber: string | null;
+  wellName: string | null;
+  apiUwi: string | null;
+  detectionSource: string;
+  wellConflictConfirmed: boolean;
+  sourceContentHash: string;
+  sourceSizeInBytes: number;
+  confirmedAtUtc: string;
+}
+
 export interface RecordingCatalogItem {
   recordingId: string;
   name: string;
@@ -28,6 +40,7 @@ export interface RecordingCatalogItem {
   sourceSizeInBytes: number;
   sampleCount: number;
   importedAtUtc: string;
+  treatmentMetadata?: TreatmentMetadataRecord | null;
 }
 
 export const recordingCatalogApi = {
@@ -37,6 +50,21 @@ export const recordingCatalogApi = {
 
   attach(projectId: string, recordingId: string): Promise<void> {
     return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}`, { method: "POST" });
+  },
+
+  updateMetadata(projectId: string, recordingId: string, metadata: {
+    treatmentName: string;
+    stageNumber: string | null;
+    wellName: string | null;
+    apiUwi: string | null;
+    detectionSource: string;
+    wellConflictConfirmed: boolean;
+    sourceContentHash: string;
+    sourceSizeInBytes: number;
+  }): Promise<void> {
+    return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/metadata`, {
+      method: "PUT", body: JSON.stringify(metadata),
+    });
   },
 
   open(recordingId: string, projectId?: string | null): Promise<CreateSessionResponse> {

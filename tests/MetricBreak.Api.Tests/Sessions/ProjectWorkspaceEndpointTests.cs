@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -40,6 +41,19 @@ public sealed class ProjectWorkspaceEndpointTests
             var attach = $"/api/projects/{first}/recordings/{recordingId}";
             Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(attach, null)).StatusCode);
+            var sourceBytes = Encoding.UTF8.GetBytes(_csvContent);
+            var sourceHash = Convert.ToHexString(SHA256.HashData(sourceBytes)).ToLowerInvariant();
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"{attach}/metadata", new
+            {
+                treatmentName = "Stage 01",
+                stageNumber = "01",
+                wellName = "Well A",
+                apiUwi = "42-123-456",
+                detectionSource = "Filename",
+                wellConflictConfirmed = true,
+                sourceContentHash = sourceHash,
+                sourceSizeInBytes = (long)sourceBytes.Length,
+            })).StatusCode);
             using var empty = await client.GetAsync($"/api/projects/{first}/investigations");
             using var emptyJson = await ReadJsonAsync(empty);
             Assert.Empty(emptyJson.RootElement.GetProperty("investigations").EnumerateArray());
@@ -59,7 +73,13 @@ public sealed class ProjectWorkspaceEndpointTests
             Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/projects/{first}/activate", null)).StatusCode);
             using var list = await client.GetAsync($"/api/projects/{first}/recordings");
             using var listJson = await ReadJsonAsync(list);
-            Assert.Equal(recordingId, Assert.Single(listJson.RootElement.GetProperty("recordings").EnumerateArray()).GetProperty("recordingId").GetGuid());
+            var reopenedRecording = Assert.Single(listJson.RootElement.GetProperty("recordings").EnumerateArray());
+            Assert.Equal(recordingId, reopenedRecording.GetProperty("recordingId").GetGuid());
+            var persistedMetadata = reopenedRecording.GetProperty("treatmentMetadata");
+            Assert.Equal("Stage 01", persistedMetadata.GetProperty("treatmentName").GetString());
+            Assert.Equal("01", persistedMetadata.GetProperty("stageNumber").GetString());
+            Assert.Equal("Well A", persistedMetadata.GetProperty("wellName").GetString());
+            Assert.Equal("42-123-456", persistedMetadata.GetProperty("apiUwi").GetString());
             using var replay = await client.PostAsync($"/api/projects/{first}/recordings/{recordingId}/open", null);
             Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
             using var replayJson = await ReadJsonAsync(replay);
