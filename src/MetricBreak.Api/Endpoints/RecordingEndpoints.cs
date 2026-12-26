@@ -116,7 +116,8 @@ internal static class RecordingEndpoints
                         mapping = new TimestampMapping(saved.ColumnIndex, format);
                     }
                     var imported = importer.Import(path, mapping, recordingId: recordingId,
-                        cancellationToken: cancellationToken, channelMappings: snapshot.ChannelMappings);
+                        cancellationToken: cancellationToken, channelMappings: snapshot.ChannelMappings,
+                        expectedContentHash: item.SourceContentHash ?? "", expectedSizeInBytes: item.SourceSizeInBytes);
                     if (!string.Equals(imported.Recording.Source.ContentHash, item.SourceContentHash, StringComparison.OrdinalIgnoreCase)
                         || imported.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
                         return Results.Conflict(new { Error = "Archived recording content does not match project metadata." });
@@ -131,6 +132,10 @@ internal static class RecordingEndpoints
                 {
                     return Results.BadRequest(new { Code = "InvalidRules", Error = exception.Message });
                 }
+                catch (RecordingIntegrityException exception)
+                {
+                    return Results.Conflict(new { Code = "RecordingIntegrityFailure", Error = exception.Message });
+                }
                 catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     return Results.BadRequest(new { Error = exception.Message });
@@ -139,42 +144,119 @@ internal static class RecordingEndpoints
             .Produces<CsvCatalogFile>(StatusCodes.Status200OK);
 
         app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/open",
-            (Guid projectId, Guid recordingId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
-                ReplaySessionManager manager, CsvRecordingImporter importer) =>
-            {
-                if (!projects.TryResolveRecording(projectId, recordingId, out var item, out var path, out var error)
-                    || item is null || path is null)
-                    return Results.NotFound(new { Error = error?.Message });
-                var snapshot = ResolveProjectSnapshot(projectId, item, projects, catalog);
-                if (snapshot is null)
-                    return Results.Conflict(new { Error = "Recording mapping metadata is unavailable. Reimport the original CSV." });
-                try
+                (Guid projectId, Guid recordingId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
+                    ReplaySessionManager manager, CsvRecordingImporter importer, CancellationToken cancellationToken) =>
                 {
-                    TimestampMapping? mapping = null;
-                    if (snapshot.TimestampMapping is { } saved)
+                    if (!projects.TryResolveRecording(projectId, recordingId, out var item, out var path, out var error)
+                        || item is null || path is null)
+                        return Results.NotFound(new { Error = error?.Message });
+
+                    var contentHash = item.SourceContentHash;
+
+                    if (string.IsNullOrWhiteSpace(contentHash))
+                        return Results.Conflict(new
+                        {
+                            Code = "RecordingIntegrityFailure",
+                            Error = "The archived recording does not have a valid content checksum."
+                        });
+
+                    var snapshot = ResolveProjectSnapshot(projectId, item, projects, catalog);
+
+                    if (snapshot is null)
+                        return Results.Conflict(new
+                        {
+                            Error = "Recording mapping metadata is unavailable. Reimport the original CSV."
+                        });
+
+                    try
                     {
-                        if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format) || !Enum.IsDefined(format))
-                            return Results.BadRequest(new { Error = "Invalid archived timestamp mapping." });
-                        mapping = new TimestampMapping(saved.ColumnIndex, format);
+                        TimestampMapping? mapping = null;
+
+                        if (snapshot.TimestampMapping is { } saved)
+                        {
+                            if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format)
+                                || !Enum.IsDefined(format))
+                                return Results.BadRequest(new
+                                {
+                                    Error = "Invalid archived timestamp mapping."
+                                });
+
+                            mapping = new TimestampMapping(saved.ColumnIndex, format);
+                        }
+
+                        var raw = importer.Import(
+                            path,
+                            mapping,
+                            recordingId: recordingId,
+                            cancellationToken: cancellationToken,
+                            channelMappings: snapshot.ChannelMappings,
+                            expectedContentHash: contentHash,
+                            expectedSizeInBytes: item.SourceSizeInBytes);
+
+                        if (!string.Equals(
+                                raw.Recording.Source.ContentHash,
+                                contentHash,
+                                StringComparison.OrdinalIgnoreCase)
+                            || raw.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
+                            return Results.Conflict(new
+                            {
+                                Code = "RecordingIntegrityFailure",
+                                Error = "Archived recording content does not match project metadata."
+                            });
+
+                        var recording = new Recording(
+                            recordingId,
+                            snapshot.RecordingName,
+                            new RecordingSource(
+                                item.SourceName,
+                                contentHash,
+                                item.SourceSizeInBytes),
+                            item.ArchivedAtUtc);
+
+                        var imported = new ImportedCsvRecording(
+                                recording,
+                                raw.Channels,
+                                raw.Reader,
+                                raw.TimestampOrigin,
+                                raw.Timeline,
+                                raw.TimestampMapping,
+                                raw.ImportIssues,
+                                raw.ChannelMappings)
+                            .WithCalculatedChannels(snapshot.CalculatedChannels);
+
+                        var sessionId = manager.Create(imported);
+
+                        return Results.Created(
+                            $"/api/sessions/{sessionId}",
+                            new CreateSessionResponse(
+                                sessionId,
+                                recordingId,
+                                recording.Name,
+                                imported.Reader.SampleCount,
+                                "Ready",
+                                CsvImportWarnings.ForResponse(imported.ImportIssues)));
                     }
-                    var raw = importer.Import(path, mapping, recordingId: recordingId, channelMappings: snapshot.ChannelMappings);
-                    if (!string.Equals(raw.Recording.Source.ContentHash, item.SourceContentHash, StringComparison.OrdinalIgnoreCase)
-                        || raw.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
-                        return Results.Conflict(new { Error = "Archived recording content does not match project metadata." });
-                    var recording = new Recording(recordingId, snapshot.RecordingName,
-                        new RecordingSource(item.SourceName, item.SourceContentHash, item.SourceSizeInBytes), item.ArchivedAtUtc);
-                    var imported = new ImportedCsvRecording(recording, raw.Channels, raw.Reader, raw.TimestampOrigin,
-                        raw.Timeline, raw.TimestampMapping, raw.ImportIssues, raw.ChannelMappings)
-                        .WithCalculatedChannels(snapshot.CalculatedChannels);
-                    var sessionId = manager.Create(imported);
-                    return Results.Created($"/api/sessions/{sessionId}", new CreateSessionResponse(sessionId,
-                        recordingId, recording.Name, imported.Reader.SampleCount, "Ready", CsvImportWarnings.ForResponse(imported.ImportIssues)));
-                }
-                catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidDataException)
-                {
-                    return Results.BadRequest(new { Error = exception.Message });
-                }
-            }).TrackBrowserSessionCreation().WithName("OpenProjectRecording").WithTags(_recordingTag);
+                    catch (RecordingIntegrityException exception)
+                    {
+                        return Results.Conflict(new
+                        {
+                            Code = "RecordingIntegrityFailure",
+                            Error = exception.Message
+                        });
+                    }
+                    catch (Exception exception) when (
+                        exception is ArgumentException
+                            or FormatException
+                            or InvalidDataException
+                            or IOException
+                            or UnauthorizedAccessException)
+                    {
+                        return Results.BadRequest(new { Error = exception.Message });
+                    }
+                })
+                .TrackBrowserSessionCreation()
+                .WithName("OpenProjectRecording")
+                .WithTags(_recordingTag);
 
         app.MapPost(
             "/api/recordings/{recordingId:guid}/open",
@@ -182,7 +264,7 @@ internal static class RecordingEndpoints
                 Guid recordingId,
                 RecordingCatalogStore catalog,
                 ReplaySessionManager manager,
-                CsvRecordingImporter importer) =>
+                CsvRecordingImporter importer, CancellationToken cancellationToken) =>
             {
                 if (!catalog.TryGet(recordingId, out var entry) || entry is null)
                     return Results.NotFound();
@@ -201,10 +283,15 @@ internal static class RecordingEndpoints
                     imported = importer.Import(
                         archivePath,
                         entry.ReadTimestampMapping(),
-                        recordingId: entry.RecordingId, channelMappings: entry.ChannelMappings).WithCalculatedChannels(entry.CalculatedChannels);
+                        recordingId: entry.RecordingId, cancellationToken: cancellationToken, channelMappings: entry.ChannelMappings,
+                        expectedContentHash: entry.SourceContentHash ?? "", expectedSizeInBytes: entry.SourceSizeInBytes).WithCalculatedChannels(entry.CalculatedChannels, cancellationToken);
+                }
+                catch (RecordingIntegrityException exception)
+                {
+                    return Results.Conflict(new { Code = "RecordingIntegrityFailure", Error = exception.Message });
                 }
                 catch (Exception exception) when (
-                    exception is ArgumentException or FormatException or InvalidDataException)
+                    exception is ArgumentException or FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     return Results.BadRequest(new { Error = exception.Message });
                 }

@@ -15,13 +15,26 @@ public sealed class CsvRecordingImporter
         Guid? recordingId = null,
         CancellationToken cancellationToken = default,
         CsvMissingValues? missingValues = null,
-        IReadOnlyList<CsvChannelMapping>? channelMappings = null)
+        IReadOnlyList<CsvChannelMapping>? channelMappings = null,
+        string? expectedContentHash = null,
+        long? expectedSizeInBytes = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         cancellationToken.ThrowIfCancellationRequested();
 
         using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var sourceSizeInBytes = stream.Length;
+
+        if (expectedSizeInBytes is long expectedSize && sourceSizeInBytes != expectedSize)
+            throw new RecordingIntegrityException("Archived recording size does not match the original recording.");
+        if (expectedContentHash is not null)
+        {
+            if (expectedContentHash.Length != 64 || !expectedContentHash.All(Uri.IsHexDigit))
+                throw new RecordingIntegrityException("Archived recording integrity cannot be verified: invalid or missing checksum.");
+            if (!string.Equals(HashStream(stream, cancellationToken), expectedContentHash, StringComparison.OrdinalIgnoreCase))
+                throw new RecordingIntegrityException("Archived recording SHA-256 checksum does not match the original recording.");
+            stream.Position = 0;
+        }
 
         IndexedCsvTelemetryResult parsed;
         try
@@ -37,19 +50,12 @@ public sealed class CsvRecordingImporter
         }
 
         stream.Position = 0;
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[81_920];
-        int bytesRead;
-        while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            hash.AppendData(buffer, 0, bytesRead);
-        }
-
-        var source = new RecordingSource(
-            Path.GetFileName(filePath),
-            Convert.ToHexString(hash.GetHashAndReset()),
-            sourceSizeInBytes);
+        var contentHash = HashStream(stream, cancellationToken);
+        if (expectedContentHash is not null && !string.Equals(contentHash, expectedContentHash, StringComparison.OrdinalIgnoreCase))
+            throw new RecordingIntegrityException("Archived recording changed during import.");
+        if (stream.Length != sourceSizeInBytes)
+            throw new RecordingIntegrityException("Recording size changed during import.");
+        var source = new RecordingSource(Path.GetFileName(filePath), contentHash, sourceSizeInBytes);
 
         var resolvedRecordingId = recordingId is Guid stableId && stableId != Guid.Empty
             ? stableId
@@ -73,5 +79,18 @@ public sealed class CsvRecordingImporter
             parsed.Timeline,
             parsed.TimestampMapping,
             parsed.ImportIssues, parsed.ChannelMappings);
+    }
+    private static string HashStream(Stream stream, CancellationToken cancellationToken)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[81_920];
+        int bytesRead;
+        while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            hash.AppendData(buffer, 0, bytesRead);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 }

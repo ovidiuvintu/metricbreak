@@ -542,10 +542,15 @@ internal static class SessionEndpoints
                     imported = importer.Import(
                         archivePath,
                         entry.ReadTimestampMapping(),
-                        recordingId: entry.RecordingId, channelMappings: entry.ChannelMappings).WithCalculatedChannels(entry.CalculatedChannels);
+                        recordingId: entry.RecordingId, channelMappings: entry.ChannelMappings,
+                        expectedContentHash: entry.SourceContentHash ?? "", expectedSizeInBytes: entry.SourceSizeInBytes).WithCalculatedChannels(entry.CalculatedChannels);
+                }
+                catch (RecordingIntegrityException exception)
+                {
+                    return Results.Conflict(new { Code = "RecordingIntegrityFailure", Error = exception.Message });
                 }
                 catch (Exception exception) when (
-                    exception is ArgumentException or FormatException or InvalidDataException)
+                    exception is ArgumentException or FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     return Results.BadRequest(new { Error = exception.Message });
                 }

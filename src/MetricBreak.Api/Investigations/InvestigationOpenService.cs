@@ -68,10 +68,12 @@ public sealed class InvestigationOpenService
                 recordingId: importRecordingId != Guid.Empty
                     ? importRecordingId
                     : null,
-                channelMappings: investigation.Recording.ChannelMappings);
+                channelMappings: investigation.Recording.ChannelMappings,
+                expectedContentHash: investigation.Recording.SourceContentHash ?? "",
+                expectedSizeInBytes: investigation.Recording.SourceSizeInBytes);
         }
         catch (Exception exception) when (
-            exception is ArgumentException or FormatException or InvalidDataException)
+            exception is ArgumentException or FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
             error = exception.Message;
             return false;
