@@ -12,13 +12,14 @@ internal sealed class CsvTable
         IReadOnlyList<string?> units,
         IReadOnlyList<string[]> rows,
         IReadOnlyList<int> recordNumbers,
-        IReadOnlyList<string> issues)
+        IReadOnlyList<string> issues, IReadOnlyList<RecordingMetadataValue> metadata)
     {
         Headers = headers;
         Units = units;
         Rows = rows;
         RecordNumbers = recordNumbers;
         Issues = issues;
+        Metadata = metadata;
     }
 
     public IReadOnlyList<string> Headers { get; }
@@ -30,6 +31,7 @@ internal sealed class CsvTable
     public IReadOnlyList<int> RecordNumbers { get; }
 
     public IReadOnlyList<string> Issues { get; }
+    public IReadOnlyList<RecordingMetadataValue> Metadata { get; }
 
     public static CsvTable Read(
         TextReader reader,
@@ -40,7 +42,8 @@ internal sealed class CsvTable
         cancellationToken.ThrowIfCancellationRequested();
 
         var cursor = new RecordCursor(reader);
-        var header = FindHeader(cursor, cancellationToken);
+        var metadata = new List<RecordingMetadataValue>();
+        var header = FindHeader(cursor, cancellationToken, metadata);
         if (enforceRecordingLimits && header.Fields.Count > RecordingLimits.MaximumChannels + 1)
             throw new FormatException($"{RecordingLimits.Description} This CSV has too many channels.");
 
@@ -84,12 +87,12 @@ internal sealed class CsvTable
                     : CsvImportMessages.NoRowsImported());
         }
 
-        return new CsvTable(header.Fields, units, rows, recordNumbers, issues);
+        return new CsvTable(header.Fields, units, rows, recordNumbers, issues, metadata);
     }
 
     private static BufferedRow FindHeader(
         RecordCursor cursor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, List<RecordingMetadataValue> metadata)
     {
         var skipped = 0;
         var sawRow = false;
@@ -105,6 +108,12 @@ internal sealed class CsvTable
             }
 
             sawRow = true;
+            if (RecordingMetadata.ReadRow(row.Fields) is { } entry)
+            {
+                metadata.Add(entry);
+                if (++skipped > MaxPreambleRows) throw new FormatException(CsvImportMessages.NeedsHeaderAndChannel);
+                continue;
+            }
             if (IsBlankRow(row.Fields) ||
                 IsCommentRow(row.Fields) ||
                 IsSingleFieldKeyValue(row.Fields))
