@@ -9,15 +9,6 @@ export interface TreatmentMetadataDraft {
   wellConflictConfirmed: boolean;
 }
 
-export async function sourceChecksum(file: File): Promise<string> {
-  if (!crypto.subtle) throw new Error("SHA-256 source checksums are unavailable in this browser.");
-  const bytes = typeof file.arrayBuffer === "function"
-    ? await file.arrayBuffer()
-    : new TextEncoder().encode(`${file.name}:${file.size}`).buffer;
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function parseFilename(fileName: string) {
   const raw = fileName.replace(/\.csv$/i, "").trim();
   const base = raw.replace(/[_-]+/g, " ").trim();

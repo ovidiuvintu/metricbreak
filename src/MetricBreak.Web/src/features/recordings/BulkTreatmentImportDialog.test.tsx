@@ -23,7 +23,6 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("BulkTreatmentImportDialog", () => {
   it("confirms one mapping, imports matching files, and skips a different header", async () => {
-    vi.stubGlobal("crypto", { subtle: { digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer) } });
     vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async (file) => {
       if (file.name === "Other.csv") {
         return { ...matching, columns: [{ index: 0, name: "Time", unit: null }, { index: 1, name: "Rate", unit: null }] };
@@ -34,8 +33,7 @@ describe("BulkTreatmentImportDialog", () => {
       sessionId: `session-${file.name}`, recordingId: `id-${file.name}`, recordingName: file.name,
       sampleCount: 1, status: "Ready",
     }));
-    const attach = vi.spyOn(recordingCatalogApi, "attach").mockResolvedValue(undefined);
-    vi.spyOn(recordingCatalogApi, "updateMetadata").mockResolvedValue(undefined);
+    const attach = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
     vi.spyOn(recordingApi, "closeSession").mockResolvedValue(undefined);
     const save = vi.spyOn(csvMappingApi, "save").mockResolvedValue({
       id: "map", name: "Logger", columns: matching.columns.map(column => ({ name: column.name, unit: column.unit ?? null })),
@@ -57,8 +55,8 @@ describe("BulkTreatmentImportDialog", () => {
     expect(imported).toHaveBeenCalledTimes(2);
     expect(imported).toHaveBeenCalledWith(first, { columnIndex: 0, format: "Iso8601" });
     expect(imported).toHaveBeenCalledWith(second, { columnIndex: 0, format: "Iso8601" });
-    expect(attach).toHaveBeenCalledWith("well-a", "id-Treatment01.csv");
-    expect(attach).toHaveBeenCalledWith("well-a", "id-Treatment02.csv");
+    expect(attach).toHaveBeenCalledWith("well-a", "id-Treatment01.csv", expect.objectContaining({ treatmentName: expect.any(String) }));
+    expect(attach).toHaveBeenCalledWith("well-a", "id-Treatment02.csv", expect.objectContaining({ treatmentName: expect.any(String) }));
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "Logger", timestampFormat: "Iso8601" }));
     expect(onImported).toHaveBeenCalledOnce();
   }, 20_000);

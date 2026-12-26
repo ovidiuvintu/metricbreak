@@ -45,6 +45,9 @@ import type { ChannelMetadata } from "./channelMetadata";
 import { breakpointApi, type Breakpoint, type CompositeBreakpoint } from "./breakpointApi";
 import { bindPresetBreakpoints, parseForensicsPreset, type ForensicsPreset } from "./forensicsPreset";
 
+import { createTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
+import { recordingCatalogApi } from "./recordingCatalogApi";
+
 const steps = ["Channels", "Breakpoints", "Debug or run"] as const;
 
 type Phase = "pick" | "reading" | "timestamp" | "importing" | "setup" | "failed";
@@ -53,6 +56,7 @@ export type CsvWizardFinish = "investigate" | "debug" | "run";
 
 interface CsvOpenWizardProps {
   open: boolean;
+  treatmentWell?: { projectId: string; name: string };
   initialFile: File | null;
   /** When true, always confirm the timestamp column before the three setup steps. */
   confirmTimestamp: boolean;
@@ -78,6 +82,7 @@ interface CsvOpenWizardProps {
 export function CsvOpenWizard({
   open,
   initialFile,
+  treatmentWell,
   confirmTimestamp,
   guide = false,
   sessionReady,
@@ -97,6 +102,7 @@ export function CsvOpenWizard({
   onFinish,
 }: CsvOpenWizardProps) {
   const domainText = useDomainText();
+  const [metadata, setMetadata] = useState<TreatmentMetadataDraft | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("pick");
   const [step, setStep] = useState(0);
@@ -134,6 +140,7 @@ export function CsvOpenWizard({
     setSeenOpen(open);
     if (open) {
       setFile(initialFile);
+      setMetadata(null);
       setPhase(initialFile ? "reading" : "pick");
       setStep(0);
       setPreview(null);
@@ -165,6 +172,7 @@ export function CsvOpenWizard({
     mapped: CsvChannelMapping[] = [],
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
+    if (treatmentWell && (!metadata?.treatmentName.trim() || !metadata.wellConflictConfirmed)) return;
     importingRef.current = true;
     setPhase("importing");
     setError("");
@@ -202,6 +210,26 @@ export function CsvOpenWizard({
           return;
         }
       }
+      const importWarnings = [...(session.warnings ?? [])];
+      if (treatmentWell && metadata) {
+        try {
+          await recordingCatalogApi.registerTreatment(treatmentWell.projectId, session.recordingId, {
+            treatmentName: metadata.treatmentName.trim(),
+            stageNumber: metadata.stageNumber.trim() || null,
+            wellName: metadata.wellName.trim() || null,
+            apiUwi: metadata.apiUwi.trim() || null,
+            detectionSource: metadata.detectionSource,
+            wellConflictConfirmed: metadata.wellConflictConfirmed,
+          });
+        } catch (failure) {
+          await releaseReplaySession(session.sessionId);
+          throw failure;
+        }
+      }
+      if (!stillCurrent(request)) {
+        void releaseReplaySession(session.sessionId);
+        return;
+      }
       const loaded = await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
       if (!loaded) {
@@ -209,7 +237,6 @@ export function CsvOpenWizard({
         setPhase("failed");
         return;
       }
-      const importWarnings = [...(session.warnings ?? [])];
       if (mappingToSave) {
         try {
           await csvMappingApi.save(mappingToSave);
@@ -238,6 +265,7 @@ export function CsvOpenWizard({
       nextPreview = await recordingApi.previewTimestamp(selected);
       if (!stillCurrent(request)) return;
       setPreview(nextPreview);
+      setMetadata(treatmentWell ? createTreatmentMetadata(selected.name, treatmentWell.name) : null);
       // The API has validated any matched local mapping against this file.
       setColumnIndex(nextPreview.appliedColumnIndex);
       setFormat(nextPreview.appliedFormat);
@@ -250,7 +278,7 @@ export function CsvOpenWizard({
         && nextPreview.suggestedFormat.trim().length > 0
         && Number.isInteger(nextPreview.suggestedColumnIndex);
 
-      if (detected && !confirm && !nextPreview.savedMapping && !nextPreview.mappingWarning) {
+      if (detected && !treatmentWell && !confirm && !nextPreview.savedMapping && !nextPreview.mappingWarning) {
         await commitImport(
           selected,
           {
@@ -450,6 +478,31 @@ export function CsvOpenWizard({
           </Stack>
         )}
 
+        {phase === "timestamp" && treatmentWell && metadata && (
+          <Stack spacing={1.5} sx={{ mb: 2 }}>
+            <Typography variant="subtitle1">Treatment identification</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Active well: {treatmentWell.name}. Suggested from filename or active well; review before importing.
+            </Typography>
+            <TextField label="Treatment name" required size="small" value={metadata.treatmentName}
+              onChange={event => setMetadata({ ...metadata, treatmentName: event.target.value })} />
+            <TextField label="Frac stage number" size="small" value={metadata.stageNumber}
+              onChange={event => setMetadata({ ...metadata, stageNumber: event.target.value })} />
+            <TextField label="Well name" size="small" value={metadata.wellName}
+              onChange={event => setMetadata({ ...metadata, wellName: event.target.value,
+                wellConflictConfirmed: event.target.value.trim() === treatmentWell.name.trim() })} />
+            <TextField label="API / UWI" size="small" value={metadata.apiUwi}
+              onChange={event => setMetadata({ ...metadata, apiUwi: event.target.value })} />
+            {metadata.wellName.trim() !== treatmentWell.name.trim() && (
+              <Alert severity="warning">
+                The entered well name differs from the active well or is missing.
+                <FormControlLabel label="Confirm import into the active well despite the mismatch"
+                  control={<Checkbox checked={metadata.wellConflictConfirmed}
+                    onChange={(_, checked) => setMetadata({ ...metadata, wellConflictConfirmed: checked })} />} />
+              </Alert>
+            )}
+          </Stack>
+        )}
         {phase === "timestamp" && preview && columnIndex !== "" && (
           <Stack spacing={2}>
             {preview.mappingWarning && <Alert severity="warning">{preview.mappingWarning}</Alert>}
@@ -760,7 +813,7 @@ export function CsvOpenWizard({
         {phase === "timestamp" && (
           <Button
             variant="contained"
-            disabled={busy || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
+            disabled={busy || (!!treatmentWell && (!metadata?.treatmentName.trim() || !metadata.wellConflictConfirmed)) || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
             onClick={() => {
               if (!file || !preview || columnIndex === "" || !format) return;
               const mapped = effectiveChannelMappings(channelMappings);

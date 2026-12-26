@@ -52,6 +52,13 @@ export const recordingCatalogApi = {
     return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}`, { method: "POST" });
   },
 
+  registerTreatment(projectId: string, recordingId: string, metadata: Omit<TreatmentMetadataRecord,
+    "sourceContentHash" | "sourceSizeInBytes" | "confirmedAtUtc">): Promise<void> {
+    return apiRequest<void>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/treatment`, {
+      method: "POST", body: JSON.stringify(metadata),
+    });
+  },
+
   updateMetadata(projectId: string, recordingId: string, metadata: {
     treatmentName: string;
     stageNumber: string | null;
