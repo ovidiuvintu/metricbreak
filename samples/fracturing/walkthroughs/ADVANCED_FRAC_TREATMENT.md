@@ -2,11 +2,7 @@
 
 **Synthetic training examples; not operating limits, diagnoses, or a hydraulic simulator.**
 
-From Dashboard, choose **Explore Advanced Frac Treatment** to create a project with
-one 90-minute Stage 18 recording, a fresh exercise and a completed example.
-An optional matched Stage 17 reference is available for manual import only.
-Both contain the complete treatment timeline. Existing projects are not overwritten; names are numbered
-when necessary. Pump Trip and Stage Forensics remain unchanged.
+Import the [Stage 18 recording](../../../src/MetricBreak.Web/public/samples/frac_stage_18_treatment.csv) and apply its [native preset](../../../src/MetricBreak.Web/public/samples/frac_treatment_presets.json) using the regular CSV import wizard. A matched Stage 17 reference is available for manual import and comparison. Previously created Advanced Frac Treatment projects still reopen normally, but the dashboard no longer creates this exercise or its completed example automatically.
 
 Each recording has 5,400 samples at 1 Hz, 19 recorded numeric channels, four
 calculated channels, three liquid additives (friction reducer, biocide, scale
@@ -47,7 +43,7 @@ identifies an illustrative sample rather than an automatically calculated ISIP.
 
 ## Investigate
 
-1. Open the Stage 18 exercise and inspect Timeline. Use **Find next hit** and
+1. Open the imported Stage 18 recording (or the previously saved exercise) and inspect Timeline. Use **Find next hit** and
    step backward to investigate the onset. The rules are preconfigured for the
    four planted abnormalities; the UI displays their native conditions.
 2. Open Channels to reveal actual vs target friction reducer, active pump count,
@@ -55,8 +51,8 @@ identifies an illustrative sample rather than an automatically calculated ISIP.
    Run anomaly detection separately; ordinary planned transitions may also be
    suggested, and automated suggestions do not determine root cause.
 3. Bookmark relevant evidence, save your investigation, and export its HTML
-   report or Excel bookmark workbook. Compare your findings to the completed
-   example with four focused bookmarks.
+   report or Excel bookmark workbook. Compare your findings to the answer key, or to the completed
+   example if you previously created that sample project.
 4. Optionally import the Stage 17 reference CSV and its preset for the
    recording comparison workflow. If your build includes synchronized replay,
    use **Compare recordings** and select a shared numeric channel, then play or

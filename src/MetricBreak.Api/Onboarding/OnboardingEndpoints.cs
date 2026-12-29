@@ -12,35 +12,12 @@ internal static class OnboardingEndpoints
                 Id: "pump-trip",
                 Title: "Pump trip",
                 Subtitle: "Watch a hydraulic fracturing stage stop at the exact moment slurry rate falls.",
-                ActionLabel: "Watch the pump trip",
+                ActionLabel: "Try the sample",
                 DurationLabel: "3 minutes · guided demo",
                 Breakpoint: new OnboardingBreakpoint(
                     Name: "Slurry rate below 50 barrels/minute",
                     Description: "Stops replay when the slurry rate falls below 50 barrels per minute.")),
-            Additional: new[]
-            {
-                new OnboardingSample(
-                    Id: "stage-forensics",
-                    Title: "Stage Forensics",
-                    Subtitle: "Investigate process disturbances, sensor faults and recording gaps across four synthetic stages.",
-                    ActionLabel: "Explore Stage Forensics",
-                    DurationLabel: "20–30 minutes · advanced exercise",
-                    Breakpoint: null),
-                new OnboardingSample(
-                    Id: "synchronized-freeze",
-                    Title: "Synchronized freeze",
-                    Subtitle: "See multiple channels stop changing at the same time.",
-                    ActionLabel: "Explore synchronized freeze",
-                    DurationLabel: "Guided anomaly demo",
-                    Breakpoint: null),
-                new OnboardingSample(
-                    Id: "fracturing-operations",
-                    Title: "Long operations log",
-                    Subtitle: "Find a short operational event inside a multi-hour recording.",
-                    ActionLabel: "Explore the operations log",
-                    DurationLabel: "Long-recording demo",
-                    Breakpoint: null),
-            },
+            Additional: Array.Empty<OnboardingSample>(),
             Actions: new[] { "open-csv", "skip" })))
             .WithName("GetOnboardingCatalog")
             .WithTags("Onboarding")

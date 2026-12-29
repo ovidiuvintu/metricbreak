@@ -2,10 +2,8 @@
 
 Start with **Dashboard → Try the sample** for the built-in pump-trip exercise. Its bundled CSV is [here](../src/MetricBreak.Web/public/samples/pump-trip.csv); the runtime URL has not changed.
 
-For a longer guided exercise, choose **Dashboard → Explore Stage Forensics** to create a complete sample project locally. See the [Stage Forensics walkthrough](fracturing/walkthroughs/STAGE_FORENSICS.md).
+For longer exercises, generate and manually import the recordings described in the [Stage Forensics walkthrough](fracturing/walkthroughs/STAGE_FORENSICS.md), or import the checked-in Stage 18 treatment, optional matched reference and preset described in [Advanced Frac Treatment](fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md). Previously created sample projects can still be reopened; they are no longer offered as dashboard launch actions.
 
-Choose **Dashboard → Explore Advanced Frac Treatment** for a single 90-minute
-treatment. A matched reference CSV is available for manual import. See the [walkthrough](fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md).
 The original [eight-hour CSV](../src/MetricBreak.Web/public/samples/frac_four_stages_8hr_additives.csv)
 and [preset](../src/MetricBreak.Web/public/samples/frac_four_stages_8hr_additives_presets.json)
 remain available as a manual import.

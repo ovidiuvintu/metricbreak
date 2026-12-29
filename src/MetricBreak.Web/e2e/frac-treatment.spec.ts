@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openAdvancedSample } from "./helpers/advancedSample.mjs";
 
 test("advanced frac treatment preserves full operational timeline and exact breakpoint hits", async ({ page, request }, testInfo) => {
   test.setTimeout(180_000);
@@ -13,12 +14,13 @@ test("advanced frac treatment preserves full operational timeline and exact brea
   // Load the dashboard afresh rather than replacing an unsaved replay session.
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Try the sample", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Explore Stage Forensics", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Explore Stage Forensics", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Explore Advanced Frac Treatment", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Explore Frac Treatment Comparison", exact: true })).toHaveCount(0);
   const openedSession = page.waitForResponse(response =>
     response.request().method() === "POST" &&
     /\/api\/investigations\/[^/]+\/open$/.test(new URL(response.url()).pathname), { timeout: 120_000 });
-  await page.getByRole("button", { name: "Explore Advanced Frac Treatment", exact: true }).click();
+  await openAdvancedSample(page, "frac-treatment");
   const response = await openedSession;
   expect(response.ok()).toBe(true);
   const { sessionId, sampleCount } = await response.json();

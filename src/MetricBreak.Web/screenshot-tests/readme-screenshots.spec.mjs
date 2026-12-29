@@ -1,3 +1,4 @@
+import { openAdvancedSample } from "../e2e/helpers/advancedSample.mjs";
 import { expect, test } from "@playwright/test";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -117,7 +118,7 @@ async function captureWellViews(browser, baseURL, request, testInfo, file) {
     const wellPage = await wellContext.newPage();
     await wellPage.addInitScript(() => localStorage.setItem("metricbreak-engineering-domain", "frac"));
     await wellPage.goto("/");
-    await wellPage.getByRole("button", { name: "Explore Stage Forensics", exact: true }).click();
+    await openAdvancedSample(wellPage, "stage-forensics");
     await expect(wellPage.getByText("Current sample: 0")).toBeVisible({ timeout: 120_000 });
     await expect(wellPage.getByRole("button", { name: /^Well - Stage Forensics/ })).toBeVisible();
 

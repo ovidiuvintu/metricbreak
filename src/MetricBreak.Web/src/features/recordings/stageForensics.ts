@@ -7,7 +7,6 @@ import { bindPresetBreakpoints, parseForensicsPreset } from "./forensicsPreset";
 import { recordingApi } from "./recordingApi";
 import { releaseReplaySession } from "./sessionLifecycle";
 
-export type SampleKind = "pump-trip" | "stage-forensics" | "frac-treatment";
 export const STAGE_FORENSICS_PROJECT = "Stage Forensics";
 const PRESSURE = "Treating_Pressure_psi";
 const RATE = "Slurry_Rate_bpm";

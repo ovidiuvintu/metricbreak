@@ -96,6 +96,8 @@ public sealed class EndpointMappingsMetadataTests
 
         Assert.Equal(1, root.GetProperty("version").GetInt32());
         Assert.Equal("pump-trip", root.GetProperty("primary").GetProperty("id").GetString());
+        Assert.Equal("Try the sample", root.GetProperty("primary").GetProperty("actionLabel").GetString());
+        Assert.Equal(0, root.GetProperty("additional").GetArrayLength());
         Assert.Equal(
             "Slurry rate below 50 barrels/minute",
             root.GetProperty("primary").GetProperty("breakpoint").GetProperty("name").GetString());

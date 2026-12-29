@@ -43,8 +43,6 @@ interface RecordingDebuggerDashboardProps {
     onQuickOpenFile: (file: File) => void;
     quickOpenBusy?: boolean;
     onTrySample?: () => void;
-    onExploreStageForensics?: () => void;
-    onExploreFracTreatment?: () => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
@@ -82,8 +80,6 @@ export function RecordingDebuggerDashboard({
     onQuickOpenFile,
     quickOpenBusy = false,
     onTrySample,
-    onExploreStageForensics,
-    onExploreFracTreatment,
     onOpenRecording,
     onResumeDebugging,
     onManageBreakpoints,
@@ -232,13 +228,7 @@ export function RecordingDebuggerDashboard({
                 }}
             >
                 <Typography variant="h6">{domainText("Recording Dashboard")}</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Learn the debugger with Pump Trip (beginner), or drop a CSV here to investigate it without a project.")}</Typography>
-                {onExploreStageForensics && (
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Stage Forensics (intermediate) explores four synthetic three-hour recordings.")}</Typography>
-                )}
-                {onExploreFracTreatment && (
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Advanced Frac Treatment: a 90-minute treatment with operational stages and four planted faults.")}</Typography>
-                )}
+                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Learn the debugger with Pump Trip, or drop a CSV here to investigate it without a project.")}</Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
                     {onTrySample && (
                         <Button
@@ -248,20 +238,6 @@ export function RecordingDebuggerDashboard({
                             disabled={quickOpenBusy}
                         >
                             Try the sample
-                        </Button>
-                    )}
-                    {onExploreStageForensics && (
-                        <Button variant="outlined" size="small"
-                            onClick={onExploreStageForensics} disabled={quickOpenBusy}
-                        >
-                            Explore Stage Forensics
-                        </Button>
-                    )}
-                    {onExploreFracTreatment && (
-                        <Button variant="outlined" size="small"
-                            onClick={onExploreFracTreatment} disabled={quickOpenBusy}
-                        >
-                            Explore Advanced Frac Treatment
                         </Button>
                     )}
                     <Button
@@ -519,8 +495,6 @@ export function RecordingDebuggerDashboard({
                 projectId={projectId}
                 busy={quickOpenBusy}
                 onTrySample={onTrySample}
-                onExploreStageForensics={onExploreStageForensics}
-                onExploreFracTreatment={onExploreFracTreatment}
                 onImport={onImport}
                 onQuickOpenFile={onQuickOpenFile}
                 onOpenRecording={onOpenRecording}
@@ -620,8 +594,6 @@ function StartAnotherRecording({
     currentRecordingId, projectId,
     busy,
     onTrySample,
-    onExploreStageForensics,
-    onExploreFracTreatment,
     onImport,
     onQuickOpenFile,
     onOpenRecording,
@@ -630,8 +602,6 @@ function StartAnotherRecording({
     projectId?: string | null;
     busy: boolean;
     onTrySample?: () => void;
-    onExploreStageForensics?: () => void;
-    onExploreFracTreatment?: () => void;
     onImport: () => void;
     onQuickOpenFile: (file: File) => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
@@ -690,20 +660,6 @@ function StartAnotherRecording({
                             disabled={busy || openingId !== null}
                         >
                             Try the sample
-                        </Button>
-                    )}
-                    {onExploreStageForensics && (
-                        <Button variant="outlined" size="small"
-                            onClick={onExploreStageForensics} disabled={busy || openingId !== null}
-                        >
-                            Explore Stage Forensics
-                        </Button>
-                    )}
-                    {onExploreFracTreatment && (
-                        <Button variant="outlined" size="small"
-                            onClick={onExploreFracTreatment} disabled={busy || openingId !== null}
-                        >
-                            Explore Advanced Frac Treatment
                         </Button>
                     )}
                     <Button

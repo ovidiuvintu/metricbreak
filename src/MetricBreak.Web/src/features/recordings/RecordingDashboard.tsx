@@ -1,6 +1,4 @@
 import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
-import { createFracTreatmentProject, FRAC_TREATMENT_PROJECT } from "./fracTreatmentForensics";
-import { createStageForensicsProject, type SampleKind } from "./stageForensics";
 import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
 import { RecordingToolbar } from "./RecordingToolbar";
@@ -281,8 +279,8 @@ export function RecordingDashboard({
     file: File | null;
     confirmTimestamp: boolean;
   } | null>(null);
-  const pendingSampleRef = useRef<SampleKind | null>(null);
-  const launchSampleRef = useRef<(kind: SampleKind) => Promise<void>>(async () => {});
+  const pendingSampleRef = useRef(false);
+  const launchSampleRef = useRef<() => Promise<void>>(async () => {});
   const requestCsvWizardRef = useRef<
     (file: File | null, confirmTimestamp: boolean) => void
   >(() => {});
@@ -299,8 +297,6 @@ export function RecordingDashboard({
   const [initialScanSessionId, setInitialScanSessionId] = useState<string | null>(null);
   const clearInitialScan = useCallback(() => setInitialScanSessionId(null), []);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
-  const [sampleProjectProgress, setSampleProjectProgress] = useState<string | null>(null);
-  const sampleProjectBusyRef = useRef(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
   const [bookmarkEdits, setBookmarkEdits] = useState<Record<string, BookmarkEdit>>({});
@@ -472,7 +468,7 @@ export function RecordingDashboard({
     if (pending?.kind === "import")
       void releaseUnadoptedSession(pending.result.sessionId, activeSessionIdRef.current);
     pendingWizardRef.current = null;
-    pendingSampleRef.current = null;
+    pendingSampleRef.current = false;
     setSessionNavDiscardOpen(false);
     setLoading(false);
     loadedSessionIdRef.current = null;
@@ -1992,9 +1988,8 @@ export function RecordingDashboard({
           openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
         }
         if (pendingSampleRef.current) {
-          const kind = pendingSampleRef.current;
-          pendingSampleRef.current = null;
-          void launchSampleRef.current(kind);
+          pendingSampleRef.current = false;
+          void launchSampleRef.current();
         }
       }
     } catch (error) {
@@ -2121,48 +2116,16 @@ export function RecordingDashboard({
       setSampleRecordingBusy(false);
     }
   };
-  const launchForensicsSample = async (kind: Exclude<SampleKind, "pump-trip">) => {
-    const advanced = kind !== "stage-forensics";
-    const projectTitle = advanced ? FRAC_TREATMENT_PROJECT : "Stage Forensics";
-    if (sampleRecordingBusy || sampleProjectBusyRef.current) return;
-    sampleProjectBusyRef.current = true;
-    setSampleRecordingBusy(true);
-    setSampleProjectProgress(`Creating a new ${projectTitle} project…`);
-    setLoadError(null);
-    cancelLocalPlayback();
-    const version = loadVersionRef.current;
-    const sourceProjectId = currentProjectIdRef.current;
-    try {
-      const result = advanced
-        ? await createFracTreatmentProject(setSampleProjectProgress)
-        : await createStageForensicsProject(setSampleProjectProgress);
-      if (!mountedRef.current || version !== loadVersionRef.current ||
-          sourceProjectId !== currentProjectIdRef.current) return;
-      await openInvestigationRef.current(result.investigationId, result.projectId, "recordings");
-      setImportSuccess(`Created ${result.projectName}. Open Investigations for ${advanced ? "the exercise and completed example with four bookmarks" : "all four exercises and the completed example"}.`);
-      setFirstInvestigationGuide(false);
-    } catch (error) {
-      if (mountedRef.current) setLoadError(errorMessage(error, `Unable to create ${projectTitle}.`));
-    } finally {
-      sampleProjectBusyRef.current = false;
-      if (mountedRef.current) {
-        setSampleRecordingBusy(false);
-        setSampleProjectProgress(null);
-      }
-    }
-  };
-  const launchSample = (kind: SampleKind) => kind === "pump-trip"
-    ? launchSampleRecording() : launchForensicsSample(kind);
-  launchSampleRef.current = launchSample;
+  launchSampleRef.current = launchSampleRecording;
 
-  const openSampleRecording = (kind: SampleKind = "pump-trip") => {
-    if (sampleRecordingBusy || sampleProjectBusyRef.current || wizardOpen || loading) return;
+  const openSampleRecording = () => {
+    if (sampleRecordingBusy || wizardOpen || loading) return;
     if (hasUnsavedInvestigationWork()) {
-      pendingSampleRef.current = kind;
+      pendingSampleRef.current = true;
       setSessionNavDiscardOpen(true);
       return;
     }
-    void launchSample(kind);
+    void launchSampleRecording();
   };
 
   const registerSessionInActiveProject = async () => {
@@ -2829,8 +2792,6 @@ export function RecordingDashboard({
       onQuickOpenFile={(file) => requestCsvWizardRef.current(file, false)}
       quickOpenBusy={wizardOpen || sampleRecordingBusy}
       onTrySample={() => void openSampleRecording()}
-      onExploreStageForensics={() => void openSampleRecording("stage-forensics")}
-      onExploreFracTreatment={() => void openSampleRecording("frac-treatment")}
       projectId={domain === "frac" ? activeProjectId : null}
       onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
@@ -3054,16 +3015,6 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
-      <Dialog open={sampleProjectProgress !== null} aria-labelledby="sample-project-title">
-        <DialogTitle id="sample-project-title">{domainText("Creating sample project")}</DialogTitle>
-        <DialogContent>
-          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }} role="status">
-            <CircularProgress size={24} />
-            <DialogContentText>{sampleProjectProgress}</DialogContentText>
-          </Stack>
-        </DialogContent>
-      </Dialog>
-
       {domain === "frac" && activeProjectId && (
         <BulkTreatmentImportDialog
           open={bulkImportOpen}
@@ -3185,7 +3136,7 @@ export function RecordingDashboard({
           continueAfterSaveRef.current = false;
           abandonPendingNavigation();
           pendingWizardRef.current = null;
-          pendingSampleRef.current = null;
+          pendingSampleRef.current = false;
         }}
         onSave={() => { void handleSaveInvestigation(); }}
       />
@@ -3196,7 +3147,7 @@ export function RecordingDashboard({
           setSessionNavDiscardOpen(false);
           abandonPendingNavigation();
           pendingWizardRef.current = null;
-          pendingSampleRef.current = null;
+          pendingSampleRef.current = false;
         }}
       >
         <DialogTitle>{pendingProjectChangeRef.current ? "Save investigation before leaving the current treatment?" : domainText("Save investigation before leaving this recording?")}</DialogTitle>
@@ -3209,7 +3160,7 @@ export function RecordingDashboard({
               setSessionNavDiscardOpen(false);
               abandonPendingNavigation();
               pendingWizardRef.current = null;
-              pendingSampleRef.current = null;
+              pendingSampleRef.current = false;
             }}
           >
             Cancel
@@ -3241,9 +3192,8 @@ export function RecordingDashboard({
                 openCsvWizard(pendingWizard.file, pendingWizard.confirmTimestamp);
               }
               if (pendingSampleRef.current) {
-                const kind = pendingSampleRef.current;
-                pendingSampleRef.current = null;
-                void launchSampleRef.current(kind);
+                pendingSampleRef.current = false;
+                void launchSampleRef.current();
               }
             }}
           >
