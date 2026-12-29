@@ -65,6 +65,47 @@ describe("WellTriagePanel", () => {
     expect(scan).toHaveBeenCalledTimes(40);
   }, 30_000);
 
+  it("scans only enabled rules, marks old results stale, and retains disabled rules in the scan cache", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 1) });
+    const scan = vi.spyOn(triageApi, "scanProjectRecording").mockImplementation(async (_well, _id, rules) => ({
+      ...result(0),
+      ruleResults: rules.map((rule, ruleIndex) => ({
+        ruleIndex, summary: rule.kind, status: "Unmatched", matchCount: 0,
+        firstSampleSequence: null, firstTimestamp: null, detail: null,
+      })),
+    }));
+    const onCache = vi.fn();
+    const view = render(<WellTriagePanel projectId="well-a" cache={null} onCache={onCache} onOpened={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scan well" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await screen.findByText("1/1 processed");
+    fireEvent.click(screen.getByRole("button", { name: /QA\/QC rules/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Enable rule 1:/ }));
+    expect(screen.getByText(/Rules have changed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+    expect(scan.mock.calls[1][2]).toEqual([{ kind: "DuplicateTimestamps", sampleCount: 1 }]);
+    await waitFor(() => expect(screen.getByRole("switch", { name: /Enable rule 2:/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole("switch", { name: /Enable rule 2:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(3));
+    expect(scan.mock.calls[2][2]).toEqual([]);
+    await screen.findByText("Metadata only");
+    expect(screen.getByText("0 no findings")).toBeInTheDocument();
+    const cache = onCache.mock.calls.at(-1)?.[0] as WellTriageCache;
+    expect(cache.rules.map(rule => rule.enabled)).toEqual([false, false]);
+    view.unmount();
+    render(<WellTriagePanel projectId="well-a" cache={cache} onCache={onCache} onOpened={vi.fn()} />);
+    await screen.findByText("Metadata only");
+    fireEvent.click(screen.getByRole("button", { name: /QA\/QC rules/ }));
+    expect(screen.getByRole("switch", { name: /Enable rule 1:/ })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /Enable rule 2:/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: /Enable rule 1:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(4));
+    expect(scan.mock.calls[3][2]).toEqual([{ kind: "MissingRows", sampleCount: 1 }]);
+  });
+
   it("cancels a scan without marking missing results as clean", async () => {
     vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 2) });
     const scan = vi.spyOn(triageApi, "scanProjectRecording").mockImplementation((_well, _id, _rules, signal) =>

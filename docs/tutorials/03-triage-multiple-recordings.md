@@ -16,7 +16,7 @@
 
 1. Select **Add rule**. In the rules drawer, set **Type** to **Channel condition**.
 2. Choose the pressure channel, set the operator to **>**, and enter your threshold. Leave the field to apply the typed value. Use the same channel name and compatible units across recordings.
-3. Wait for the completed rule to be applied. An unfinished rule prevents applying the updated rule set.
+3. Wait for the completed rule to be applied. An unfinished enabled rule prevents applying the updated rule set. Use the On/Off switch beside any rule to temporarily exclude it without losing its settings; turning it on reapplies it. If the original CSVs are no longer available in the current session, select them again to rescan. With all rules off, the scan is metadata-only.
 4. Review the counts and cards:
    - **Red / Matched:** at least one rule matched. Inspect **Rule details** for the relevant rule and first hit.
    - **Green / No match:** all rules were evaluated and none matched. This is not a general health or data-quality certification.

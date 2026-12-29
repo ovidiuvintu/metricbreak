@@ -8,7 +8,7 @@ import { TreatmentIdentityIndicator } from "../recordings/TreatmentIdentityIndic
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { triageApi, type TriageFile } from "./triageApi";
-import { createDefaultTriageRules, rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
+import { createDefaultTriageRules, isRuleEnabled, rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
 import { createFracQaQcProfile } from "./fracQaQcProfile";
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import { sortedResults, triageVerdict } from "./triageVerdict";
@@ -104,7 +104,8 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
   }, [projectId]);
 
   const parsed = rulesFromDrafts(rules);
-  const rulesError = "error" in parsed ? parsed.error : rules.length > 20 ? "At most 20 rules can be applied." : null;
+  const enabledCount = rules.filter(isRuleEnabled).length;
+  const rulesError = "error" in parsed ? parsed.error : enabledCount > 20 ? "At most 20 enabled rules can be applied." : null;
   const staleRules = scanRulesKey !== null && scanRulesKey !== JSON.stringify(rules);
 
   const scan = async () => {
@@ -179,14 +180,14 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
           <Typography variant="h6">Well Treatment Matrix</Typography>
           <Typography color="text.secondary" variant="body2">Scan archived treatments using their saved channel mappings and calculated channels.</Typography>
         </Box>
-        <Button variant="outlined" onClick={() => setRulesOpen(value => !value)} aria-expanded={rulesOpen}>QA/QC rules ({rules.length})</Button>
+        <Button variant="outlined" onClick={() => setRulesOpen(value => !value)} aria-expanded={rulesOpen}>QA/QC rules ({enabledCount}/{rules.length} enabled)</Button>
         {onBulkImport && <Button variant="outlined" disabled={busy} onClick={onBulkImport}>Import treatments</Button>}
         <Button variant="contained" disabled={busy || loading || recordings.length === 0 || !!rulesError} onClick={() => void scan()}>Scan well</Button>
         {running && <Button variant="outlined" onClick={() => scanRef.current?.abort()}>Cancel scan</Button>}
       </Stack>
       {rulesOpen && <Box sx={{ maxHeight: 420, overflow: "auto", p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
         <Stack spacing={1} sx={{ mb: 2 }}>
-          <Button variant="outlined" disabled={busy || rules.length + ["frac-pressure-rise", "frac-pressure-flatline", "frac-rate-drop", "frac-pressure-missing", "frac-rate-missing"].filter(id => !rules.some(existing => existing.id === id)).length > 20}
+          <Button variant="outlined" disabled={busy || enabledCount + ["frac-pressure-rise", "frac-pressure-flatline", "frac-rate-drop", "frac-pressure-missing", "frac-rate-missing"].filter(id => !rules.some(existing => existing.id === id)).length > 20}
             onClick={() => setRules(current => [...current, ...createFracQaQcProfile().filter(rule => !current.some(existing => existing.id === rule.id))])}>
             Add hydraulic fracturing QA/QC profile
           </Button>
@@ -209,7 +210,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
           aria-pressed={onlyReview}>Hide no findings</Button>
       </Stack>
       {!running && scannedAt && <Typography variant="caption" color="text.secondary">
-        {rows.length < recordings.length ? "Partial scan" : "Last scan"} · {new Date(scannedAt).toLocaleString()}. Results apply only to the configured rules.
+        {rows.length < recordings.length ? "Partial scan" : "Last scan"} · {new Date(scannedAt).toLocaleString()}. Results apply only to the enabled rules at the time of the scan.
       </Typography>}
       {!loading && recordings.length === 0 && <Alert severity="info" action={onBulkImport ? <Button color="inherit" size="small" onClick={onBulkImport}>Import treatments</Button> : undefined}>
         {onBulkImport ? "Import a folder of treatment CSVs, confirm the mapping once, then scan this well." : "Import treatments into this well first using the Treatments page."}

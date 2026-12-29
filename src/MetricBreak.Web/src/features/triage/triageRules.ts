@@ -3,6 +3,8 @@ import type { TriageRuleKind, TriageRuleRequest } from "./triageApi";
 
 export interface TriageRuleDraft {
   id: string;
+  // Older saved drafts have no enabled flag and remain enabled.
+  enabled?: boolean;
   kind: TriageRuleKind;
   channelName: string;
   operator: ComparisonOperator;
@@ -49,6 +51,7 @@ export const conditionOperators: { value: ComparisonOperator; label: string }[] 
 export function createRuleDraft(): TriageRuleDraft {
   return {
     id: crypto.randomUUID(),
+    enabled: true,
     kind: "Condition",
     channelName: "",
     operator: "GreaterThan",
@@ -98,7 +101,12 @@ export function createMissingChannelRule(channelName: string): TriageRuleDraft {
   };
 }
 
+export function isRuleEnabled(draft: TriageRuleDraft): boolean {
+  return draft.enabled !== false;
+}
+
 export function ruleDraftError(draft: TriageRuleDraft, number: number): string | null {
+  if (!isRuleEnabled(draft)) return null;
   const parsed = parseDraft(draft, number);
   return "error" in parsed ? parsed.error : null;
 }
@@ -106,6 +114,7 @@ export function ruleDraftError(draft: TriageRuleDraft, number: number): string |
 export function rulesFromDrafts(drafts: TriageRuleDraft[]): { rules: TriageRuleRequest[] } | { error: string } {
   const rules: TriageRuleRequest[] = [];
   for (let index = 0; index < drafts.length; index++) {
+    if (!isRuleEnabled(drafts[index])) continue;
     const parsed = parseDraft(drafts[index], index + 1);
     if ("error" in parsed) return parsed;
     rules.push(parsed.rule);
