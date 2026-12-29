@@ -1,8 +1,10 @@
 # Stage Forensics — advanced sample project
 
-**About 20–30 minutes · synthetic data · no downloads or external services required.**
+**About 20–30 minutes · synthetic data · offline exercise.**
 
-Start with **Dashboard → Try the sample** if you are new to MetricBreak. For a larger exercise, choose **Dashboard → Explore Stage Forensics**. This creates a fresh project (with a numeric suffix if necessary) and opens the Stage 14 exercise at sample zero. Existing projects and investigations are not replaced. Wait for all four recordings to be prepared. The project can be reopened normally from Projects and Investigations.
+Start with **Dashboard → Try the sample** if you are new to MetricBreak. The Stage Forensics project is retained as an advanced exercise for existing saved projects and automated regression tests, but is no longer created from the dashboard.
+
+To practice the same scenarios manually, generate the four CSVs and corresponding native presets using the [.NET sample generator](../../../tools/MetricBreak.SampleGenerator/README.md) with scenario IDs `frac-clean`, `frac-multiple-faults`, `frac-sensor-faults` and `frac-recording-gaps`. Create a project (or well), import the recordings, apply their presets and save investigations. The following walkthrough describes the previously prepared project; if you import manually, use your own investigation names, rules and bookmarks instead of expecting a pre-populated completed example.
 
 All four recordings share the same three-hour reference schedule, twelve measured channels, UTC timestamps beginning at 14:00 on 2026-11-22, and one-second nominal cadence. The project imports four calculated channels:
 
@@ -15,7 +17,7 @@ They are calculations on synthetic signals, not validated equipment models.
 
 ## 1. Triage the recordings
 
-In the Stage Forensics project, open **Triage → Add Stage Forensics recordings**. The four generated CSVs are added using the ordinary triage upload flow and existing rules; this does not replace your rule set. If the batch is full, remove unneeded files first; existing file names are skipped rather than replaced. With default missing-row and duplicate-timestamp rules, Stage 16 matches, while Stage 13 does not.
+In a previously prepared Stage Forensics project, open **Triage → Add Stage Forensics recordings**. For a manually created project, upload the four generated CSVs using the ordinary triage import or scan the archived treatments in Well QA/QC. The four generated CSVs are added using the ordinary triage upload flow and existing rules; this does not replace your rule set. If the batch is full, remove unneeded files first; existing file names are skipped rather than replaced. With default missing-row and duplicate-timestamp rules, Stage 16 matches, while Stage 13 does not.
 
 Add a condition rule for `Treating_Pressure_psi >= 9200` to contrast the sustained process event in Stage 14 with the isolated bad pressure reading in Stage 15. Use a missing-data rule on `Suction_Pressure_psi` to find missing readings. Inspect preview charts and open matched files as needed.
 
@@ -70,4 +72,4 @@ These are deliberately planted mathematical patterns, not field incident evidenc
 
 ## Implementation and repeatability
 
-The application creates the recordings offline from the same deterministic generator as the CLI. The scenarios are `frac-clean`, `frac-multiple-faults`, `frac-sensor-faults`, and `frac-recording-gaps`. Run the CLI with `--scenario <id>` to produce the equivalent CSV and its ground-truth answer key. The application saves native breakpoint definitions, calculations and investigations through the ordinary APIs, releases temporary replay sessions, and opens the Stage 14 exercise. No large new CSVs are committed. If creation fails partway through, already saved investigations remain available; delete only the partial sample project if you want to retry from scratch.
+The retained automated-test fixture builder creates the recordings offline from the same deterministic generator as the CLI. The scenarios are `frac-clean`, `frac-multiple-faults`, `frac-sensor-faults`, and `frac-recording-gaps`. Run the CLI with `--scenario <id>` to produce the equivalent CSV and its ground-truth answer key. The fixture builder saves native breakpoint definitions, calculations and investigations through the ordinary APIs and releases temporary replay sessions. Automated browser tests reopen the saved Stage 14 exercise through the standard investigation deep link. No large new CSVs are committed. If creation fails partway through, already saved investigations remain available; delete only the partial sample project if you want to retry from scratch.

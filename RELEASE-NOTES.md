@@ -65,8 +65,8 @@ Debug your data. No code required.
 - Save and reopen investigations, add bookmarks and notes, export HTML
   engineering reports and Excel bookmark evidence, and share editable
   investigation ZIPs with original CSVs.
-- Explore three built-in examples: Pump Trip, Stage Forensics and
-  Advanced Frac Treatment.
+- Explore the guided built-in Pump Trip example. Advanced synthetic recordings
+  and presets remain available for manual import.
 - Run locally using the self-contained Windows package or Docker, without
   uploading operational recordings to a cloud service.
 

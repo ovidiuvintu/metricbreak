@@ -319,6 +319,9 @@ for (const existingName of [null, "sAMPLE PROJECT"]) {
     }
     const projectName = existingName ? "Sample project 2" : "Sample project";
     await page.goto("/");
+    await expect(page.getByRole("button", { name: "Try the sample", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Explore Stage Forensics", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Explore Advanced Frac Treatment", exact: true })).toHaveCount(0);
     const saved = page.waitForResponse(response => response.request().method() === "POST" && /\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
     await page.getByRole("button", { name: "Try the sample" }).first().click();
     expect((await saved).ok()).toBe(true);
@@ -337,6 +340,10 @@ for (const existingName of [null, "sAMPLE PROJECT"]) {
     const opened = await request.get("/api/projects/open");
     expect(opened.ok()).toBe(true);
     expect(await opened.json()).toMatchObject([{ projectName, investigationCount: 1 }]);
+    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Try the sample", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Explore Stage Forensics", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Explore Advanced Frac Treatment", exact: true })).toHaveCount(0);
   });
 }
 

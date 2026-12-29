@@ -109,7 +109,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 1. Open the [beta.14 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.14) and download `MetricBreak-0.1.0-beta.14-win-x64.zip` and `SHA256SUMS.txt`.
 2. Verify the archive checksum against `SHA256SUMS.txt`, then extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
-4. Choose **Dashboard / Overview → Try the sample** (beginner), **Explore Stage Forensics** (intermediate), **Explore Advanced Frac Treatment** (advanced), or open your own CSV.
+4. Choose **Dashboard / Overview → Try the sample** for the guided pump-trip exercise, or open your own CSV.
 
 No .NET SDK, Node.js, Docker, or internet access is required at runtime. When launched from a source checkout, the equivalent package is in `artifacts\metricbreak-windows`. Back up important recordings and investigations before upgrading.
 
@@ -166,47 +166,21 @@ See [development and deployment](docs/development.md) for more details, includin
 
 The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
 
-### Intermediate sample — Stage Forensics
+### Additional synthetic recordings (manual import)
 
-Choose **Dashboard / Overview → Explore Stage Forensics** for a guided 20–30 minute investigation of four matched synthetic three-hour recordings. MetricBreak creates a separate project without deleting existing projects or investigations. In Hydraulic fracturing presentation the new sample well becomes active and the previous well closes; the original pump-trip sample remains available by reopening its well.
+The dashboard has one guided sample: **Try the sample** (Pump Trip). For more practice, import additional recordings and their native presets from the source repository or deterministic sample generator.
 
-| Recording | Samples | Investigation focus |
-| --- | ---: | --- |
-| Stage 13 — Reference treatment | 10,800 | Normal operating behavior and expected milestones |
-| Stage 14 — Process disturbances | 10,800 | Low suction, pump-count reduction, and a screenout-like pressure rise |
-| Stage 15 — Sensor integrity | 10,800 | Isolated spike, flatline, and missing channel values |
-| Stage 16 — Recording integrity | 10,785 | Missing timestamp rows and a retained duplicate timestamp |
+| Recording pack | Purpose |
+| --- | --- |
+| [Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Four matched synthetic three-hour recordings for investigation, anomaly detection and batch triage |
+| [Advanced Frac Treatment](samples/fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md) | One 90-minute treatment with four planted abnormalities, a matched reference and a native preset |
+| [Four-Stage Additive Forensics](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md) | Optional eight-hour manual import |
 
-The project includes four investigation exercises; preconfigured threshold, composite, stateful and missing-data breakpoints; four calculated engineering channels; and a completed Stage 14 example with five bookmarked observations, saved chart context and an exportable engineering report. Some breakpoint channels are intentionally not plotted, allowing the independent-channel replay workflow to be explored. With the sample well active, choose **Well Triage → Well QA/QC → Scan well** to review its archived treatments. The default rules check missing rows and duplicate timestamps. To practice the original card-based workflow, choose **Well Triage → Manual file triage → Add Stage Forensics treatments** (or **Triage → Add Stage Forensics recordings** in General telemetry).
-
-Follow the [Stage Forensics walkthrough](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) to investigate the events and export the completed report. It runs offline in the packaged application or Docker without requiring the CLI or downloading additional CSV files. All events and engineering thresholds in the samples are illustrative, not validated operational limits or automatic diagnoses.
-
-### Advanced sample — Advanced Frac Treatment
-
-Choose **Dashboard / Overview → Explore Advanced Frac Treatment** to investigate a single
-90-minute Stage 18 treatment (5,400 samples at 1 Hz). It includes 19 recorded
-and four calculated channels, three liquid additives and one dry additive, the
-full operational timeline from pre-job to shut-in and handover, four planted
-abnormalities, and four preconfigured breakpoints. A completed example includes
-four focused evidence bookmarks. No fault labels are given in the exercise timeline.
-
-An optional Stage 17 reference with the same operational schedule is available
-for manual CSV import and recording comparison. Follow the
-[walkthrough](samples/fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md).
-
-| Sample | Level | Purpose |
-| --- | --- | --- |
-| Pump Trip | Beginner | Learn the debugger |
-| Stage Forensics | Intermediate | Explore investigation, anomaly and triage capabilities |
-| Advanced Frac Treatment | Advanced | Investigate one complete treatment with four faults |
-
-The original eight-hour Four-Stage Additive Forensics recording remains an
-[optional manual import](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md).
-Existing projects and recordings are preserved; opening a different sample well closes the previous active well without deleting it.
+Previously created sample projects and investigations can still be reopened normally. All synthetic events and engineering thresholds remain illustrative, not validated operational limits or automatic diagnoses.
 
 ### Share evaluation feedback
 
-Try one of the built-in samples, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
+Try the built-in pump-trip sample, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
 
 ## Core concepts
 
@@ -471,8 +445,8 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | Example | Use |
 | --- | --- |
 | Dashboard → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
-| [Dashboard → Explore Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Built-in intermediate project; four matched recordings and a completed investigation |
-| [Dashboard → Explore Advanced Frac Treatment](samples/fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md) | One 90-minute treatment with four planted abnormalities |
+| [Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Generate four matched recordings for manual import |
+| [Advanced Frac Treatment](samples/fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md) | Manual import of a 90-minute treatment with four planted abnormalities |
 | [Four-Stage Additive Forensics](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md) | Optional eight-hour manual import |
 | [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
 | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
@@ -483,7 +457,7 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | [Generated regression fixtures](tests/fixtures/recordings/README.md) | Small deterministic inputs for automated tests |
 | [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
 
-All three built-in sample experiences are included in the Windows application and Docker. Additional scenario files and presets are available in the source repository or can be generated separately. To generate the matched demonstration files, run from a source checkout with the .NET 10 SDK:
+The guided pump-trip sample is included in the Windows application and Docker. Additional scenario files and presets are available in the source repository or can be generated separately. To generate the matched demonstration files, run from a source checkout with the .NET 10 SDK:
 
 ```powershell
 dotnet run --project tools/MetricBreak.SampleGenerator -- --list
@@ -585,7 +559,7 @@ Before release, also exercise the single-active-well, bulk import and well-wide 
 - [ ] Verify the .NET, frontend and browser suite is green on the exact release revision; repeat browser regression runs.
 - [ ] Verify anomaly rankings, discontinuity semantics and benchmark results on representative recordings.
 - [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior. During playback of a long recording with enabled breakpoints, verify that the hit-status refresh no longer inserts a progress bar or causes the chart to pulse.
-- [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open all three built-in sample projects in the packaged beta and verify the advanced sample opens at sequence zero, navigates to sample 1,150, and includes the completed investigation with four evidence bookmarks. Export a saved investigation ZIP, import it into another project, reopen it, and verify that its recording, cursor, chart layout, rules and bookmarks are restored without changing the original.
+- [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open the guided pump-trip sample in the packaged beta, verify that replay starts at sequence zero and reaches the first breakpoint at sample 92. Verify that additional synthetic CSVs and presets can still be imported manually. Export a saved investigation ZIP, import it into another project, reopen it, and verify that its recording, cursor, chart layout, rules and bookmarks are restored without changing the original.
 - [ ] Open two wells in sequence and verify only the selected well remains active; exercise save/discard/cancel while switching, reopen an independently archived treatment, and verify saved investigations remain isolated by recording identity.
 - [ ] Import at least ten treatments into a well, scan all of them with known rules, confirm counts and status categories, click a matched rule to navigate to the exact sample, cancel an in-progress scan, and return from replay without losing completed results. Exercise a 40-treatment workload with representative real data to measure performance and memory; verify missing archives and unevaluated rules are not treated as clean. Confirm manual eight-file triage still works.
 - [ ] Import a CSV with recognized aliases and declared units; review and apply suggestions, save a mapping, then reopen a second file with the same header signature. Verify converted values, unchanged original CSV bytes, and restoration of the same mapping in an exported and reimported investigation ZIP. Verify an ambiguous header and a missing unit are not silently resolved.

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openAdvancedSample } from "./helpers/advancedSample.mjs";
 
 test("advanced sample creates a new project, replays hidden-channel rules, saves evidence and supports triage", async ({ page, request }, testInfo) => {
     test.setTimeout(180_000);
@@ -22,10 +23,7 @@ test("advanced sample creates a new project, replays hidden-channel rules, saves
         exact: true,
     })).toBeVisible();
 
-    await page.getByRole("button", {
-        name: "Explore Stage Forensics",
-        exact: true,
-    }).click();
+    await openAdvancedSample(page, "stage-forensics");
 
     await expect(page.getByText("Current sample: 0")).toBeVisible({
         timeout: 120_000,
