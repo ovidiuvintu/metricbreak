@@ -36,15 +36,15 @@ public sealed class RecordingTimelineParserTests
     }
 
     [Fact]
-    public void Parse_HeartRateTimelineFile_ImportsDescriptions()
+    public void Parse_PumpTripTimelineFile_ImportsDescriptions()
     {
-        var path = RepositoryPath("samples", "healthcare", "heart_rate_3hr_1s_30channels_events_stages.csv");
+        var path = RepositoryPath("samples", "metricbreak_treatments_33_to_35_anomalies", "metricbreak_treatment_33_3hr_pump_trip.csv");
         using var reader = File.OpenText(path);
         var parsed = new IndexedCsvTelemetryParser().Parse(reader);
         Assert.Equal(10_800, parsed.Samples.Count);
         Assert.False(parsed.Timeline.IsEmpty);
-        var started = parsed.Timeline.Events.First(item => item.Name == "Recording Started");
-        Assert.Equal("Wearable monitoring session begins", started.Description);
+        var started = Assert.Single(parsed.Timeline.Events, item => item.Name == "Treatment Start (Pumps Online)");
+        Assert.Equal("Controlled treatment ramp begins.", started.Description);
     }
 
     [Fact]
