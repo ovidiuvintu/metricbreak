@@ -118,6 +118,7 @@ interface BreakpointHitTimelineProps {
     max: number;
   } | null;
   plotAnchorRef?: RefObject<HTMLElement | null>;
+  tooltipsEnabled?: boolean;
   onHitClick: (sampleSequence: number, breakpointId: string) => void;
 }
 
@@ -133,6 +134,7 @@ export function BreakpointHitTimeline({
   refreshKey = 0,
   plotFrame = null,
   plotAnchorRef,
+  tooltipsEnabled = true,
   onHitClick,
 }: BreakpointHitTimelineProps) {
   const [hits, setHits] = useState<BreakpointHitOccurrence[]>([]);
@@ -310,7 +312,7 @@ export function BreakpointHitTimeline({
         return (
           <Tooltip
             key={mark.key}
-            title={`${mark.label} · ${rangeLabel} (click to seek)`}
+            title={tooltipsEnabled ? `${mark.label} · ${rangeLabel} (click to seek)` : ""}
           >
             <Box
               component="button"

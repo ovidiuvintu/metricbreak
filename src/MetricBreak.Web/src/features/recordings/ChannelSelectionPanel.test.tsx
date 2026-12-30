@@ -33,9 +33,37 @@ describe("channel selection unit labels", () => {
     const pressure = screen.getByText("Treating pressure");
     const pressureUnit = screen.getByText("psi");
     expect(pressure.parentElement).toBe(pressureUnit.parentElement);
-    expect(pressure.parentElement).toHaveStyle({ display: "flex", alignItems: "baseline" });
-    expect(screen.getByText("Slurry rate").parentElement).toBe(screen.getByText("bbl/min").parentElement);
-    expect(screen.getByRole("group", { name: "Y-axis for Treating pressure" })).toBeInTheDocument();
+    const unitColumn = {
+      display: "grid",
+      gridTemplateColumns: "minmax(0, 1fr) minmax(0, 3.5rem)",
+      alignItems: "baseline",
+    };
+    expect(pressure.parentElement).toHaveStyle(unitColumn);
+    const rate = screen.getByText("Slurry rate");
+    expect(rate.parentElement).toBe(screen.getByText("bbl/min").parentElement);
+    expect(rate.parentElement).toHaveStyle(unitColumn);
+
+    // Both selected and unselected rows reserve the same axis space, so the
+    // unit column stays aligned when a checkbox changes.
+    const pressureSlot = screen.getByRole("group", { name: "Y-axis for Treating pressure" }).parentElement;
+    const rateSlot = rate.parentElement?.parentElement?.nextElementSibling;
+    expect(pressureSlot).toHaveStyle({ flex: "0 0 78px" });
+    expect(rateSlot).toHaveStyle({ flex: "0 0 78px" });
+    expect(rateSlot).toBeEmptyDOMElement();
+  });
+
+  it("reserves axis space only when the inspector supports axis pins", () => {
+    const channels = [{ channelId: "pressure", name: "Pressure", unit: "psi" }];
+    const props = { channels, onSelectionChange: vi.fn(), onAxisPinChange: vi.fn() };
+    const view = render(<ChannelSelectionPanel {...props} selectedChannelIds={["pressure"]} />);
+    const selectedSlot = screen.getByRole("group", { name: "Y-axis for Pressure" }).parentElement;
+    expect(selectedSlot).toHaveStyle({ flex: "0 0 78px" });
+    view.rerender(<ChannelSelectionPanel {...props} selectedChannelIds={[]} />);
+    const unselectedSlot = screen.getByText("Pressure").parentElement?.parentElement?.nextElementSibling;
+    expect(unselectedSlot).toBe(selectedSlot);
+    expect(unselectedSlot).toBeEmptyDOMElement();
+    view.rerender(<ChannelSelectionPanel {...props} selectedChannelIds={[]} showAxisControls={false} />);
+    expect(screen.getByText("Pressure").parentElement?.parentElement?.nextElementSibling).toBeNull();
   });
 
   it("displays dimensionless units as unitless without modifying the recorded unit", () => {
@@ -48,7 +76,9 @@ describe("channel selection unit labels", () => {
       { channelId: "frequency", name: "Frequency", unit: "count/min" },
     ];
     render(<ChannelSelectionPanel channels={channels} selectedChannelIds={[]} onSelectionChange={vi.fn()} />);
-    expect(screen.getAllByText("unitless")).toHaveLength(4);
+    expect(screen.getAllByText("unitless")).toHaveLength(2);
+    expect(screen.getAllByTitle("No unit specified")).toHaveLength(2);
+    expect(screen.getAllByText("—")).toHaveLength(2);
     expect(screen.getByTitle("Recorded unit: count")).toHaveTextContent("unitless");
     expect(screen.getByText("Active pumps").parentElement).toBe(screen.getByTitle("Recorded unit: count").parentElement);
     expect(screen.getByText("%")).toBeInTheDocument();

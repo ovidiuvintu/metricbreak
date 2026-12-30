@@ -46,7 +46,7 @@ export function useChartCursorSync({
   // Follow replay within a zoomed viewport without changing the zoom width.
   // Only a replay-position change can move the viewport: manual zoom/pan stays
   // untouched while paused. Chart pages retain their existing navigation rules.
-  const lastChartReplayRef = useRef<{ sessionId: string; pageStart: number; sequence: number | null } | null>(null);
+  const lastChartReplayRef = useRef<{ sessionId: string; pageStart: number; sequence: number | null; playbackState: string } | null>(null);
 
   // Keep the HTML handle aligned with the actual visible plot, not the canvas.
   // ECharts applies the new axis in its layout update, before paint. This has
@@ -72,10 +72,13 @@ export function useChartCursorSync({
     const previous = lastChartReplayRef.current;
     const replayMoved = previous?.sessionId === sessionId &&
       previous.pageStart === pageStart && previous.sequence !== currentSequence;
-    lastChartReplayRef.current = { sessionId, pageStart, sequence: currentSequence };
-    // Playback leaves a manual zoom where the user put it. The sliding window
-    // is what recenters the chart when the cursor reaches the edge.
-    let followPending = replayMoved && previewSequence === null && playbackState !== "playing";
+    const playbackStarted = previous?.sessionId === sessionId &&
+      previous.pageStart === pageStart && playbackState === "playing" &&
+      previous.playbackState !== "playing";
+    lastChartReplayRef.current = { sessionId, pageStart, sequence: currentSequence, playbackState };
+    // Follow on actual replay movement or when Play resumes; leave manual
+    // zooming and panning untouched otherwise. Preserve the zoom width.
+    let followPending = (replayMoved || playbackStarted) && previewSequence === null;
 
     const publishPlotFrame = () => {
       try {
@@ -320,5 +323,5 @@ export function useChartCursorSync({
   // Hover, palette, bookmarks and refs are read when the effect runs. Re-running
   // the layout pass for each of them would reposition the cursor mid-interaction.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chart, sessionId, currentSequence, showCursor, previewSequence, pageStart, pageEnd, sampleCount, samples, option]);
+  }, [chart, sessionId, currentSequence, showCursor, previewSequence, playbackState, pageStart, pageEnd, sampleCount, samples, option]);
 }

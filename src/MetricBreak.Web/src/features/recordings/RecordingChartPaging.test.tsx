@@ -40,6 +40,36 @@ async function expectAxis(min: number, max: number) {
 }
 
 describe("recording chart paging", () => {
+  it.each([true, false])("rejoins the actual replay page when Play starts from a browsed page (sliding: %s)", async (slidingWindow) => {
+    vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
+      sessionId, start, count, totalSamples: 12000,
+      samples: Array.from({ length: count }, (_, index) => ({
+        sequence: start + index, timestampNanoseconds: String(start + index), channels: { pressure: start + index },
+      })),
+    }));
+    const onSeek = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<RecordingChart {...props} slidingWindow={slidingWindow} onSeek={onSeek} />);
+    await expectAxis(0, 4999);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await expectAxis(5000, 9999);
+    rerender(<RecordingChart {...props} slidingWindow={slidingWindow} onSeek={onSeek} playbackState="playing" />);
+    await expectAxis(0, 4999);
+    rerender(<RecordingChart {...props} slidingWindow={slidingWindow} onSeek={onSeek} playbackState="playing" currentSequence={11} />);
+    await expectAxis(0, 4999);
+    expect(onSeek).not.toHaveBeenCalled();
+
+    // Fixed-page mode allows manual browsing while playing; Fit page is an
+    // explicit request to return to the current replay position during Play.
+    if (!slidingWindow) {
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await expectAxis(5000, 9999);
+      await user.click(screen.getByRole("button", { name: "Fit page" }));
+      await expectAxis(0, 4999);
+      expect(onSeek).not.toHaveBeenCalled();
+    }
+  });
+
   it("keeps manual paging separate from the replay cursor and resumes following on a later page", async () => {
     vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
       sessionId, start, count, totalSamples: 12000,

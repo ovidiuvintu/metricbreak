@@ -4,6 +4,8 @@ import { Box, Button, Checkbox, ListItemText, Menu, MenuItem, Typography } from 
 import ZoomInOutlinedIcon from "@mui/icons-material/ZoomInOutlined";
 import ZoomOutOutlinedIcon from "@mui/icons-material/ZoomOutOutlined";
 import CenterFocusStrongOutlinedIcon from "@mui/icons-material/CenterFocusStrongOutlined";
+import SpeakerNotesOutlinedIcon from "@mui/icons-material/SpeakerNotesOutlined";
+import SpeakerNotesOffOutlinedIcon from "@mui/icons-material/SpeakerNotesOffOutlined";
 
 import { isNumericChartChannel, type AxisPins } from "./chartAxisAssignment";
 import type { ChannelMetadata } from "./channelMetadata";
@@ -29,6 +31,9 @@ interface RecordingChartToolbarProps {
   handleZoomIn: () => void;
   handleZoomToReplay: () => void;
   handleResetZoom: () => void;
+  chartTooltipsEnabled: boolean;
+  chartTooltipsAvailable: boolean;
+  onToggleChartTooltips: () => void;
   stageView: boolean;
   onStageViewChange: (enabled: boolean) => void;
   stackedByUnit: boolean;
@@ -40,6 +45,7 @@ export function RecordingChartToolbar({
   onCursorContextMenu, selectedChannelIds, hasRightAxis, axisPins, onClearAxisPins,
   onAxisPinChange, channels, samples, rightAxisSet, loading, handleZoomOut,
   handleZoomIn, handleZoomToReplay, handleResetZoom,
+  chartTooltipsEnabled, chartTooltipsAvailable, onToggleChartTooltips,
   stageView, onStageViewChange, stackedByUnit, onStackedByUnitChange,
 }: RecordingChartToolbarProps) {
   const domainText = useDomainText();
@@ -161,6 +167,25 @@ export function RecordingChartToolbar({
           );
         })}
       </Menu>
+      <Box component="span" sx={{ display: "inline-flex", flexShrink: 0 }}
+        title={!chartTooltipsAvailable ? "Enable Show tooltips in Settings to use chart tooltips" : undefined}>
+        <Button
+          size="small"
+          variant="outlined"
+          aria-label="Chart tooltips"
+          aria-pressed={chartTooltipsEnabled}
+          disabled={!chartTooltipsAvailable}
+          title={chartTooltipsEnabled ? "Chart tooltips on — click to turn off" : "Chart tooltips off — click to turn on"}
+          onClick={onToggleChartTooltips}
+          sx={{
+            bgcolor: chartTooltipsEnabled ? "action.selected" : "background.paper",
+            color: chartTooltipsEnabled ? "primary.main" : "text.secondary",
+            minWidth: 0, px: 1, flexShrink: 0,
+          }}
+        >
+          {chartTooltipsEnabled ? <SpeakerNotesOutlinedIcon fontSize="small" /> : <SpeakerNotesOffOutlinedIcon fontSize="small" />}
+        </Button>
+      </Box>
       <Button
         size="small"
         variant="outlined"

@@ -99,6 +99,24 @@ describe("chart cursor lifecycle", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "dataZoom", dataZoomIndex: 0, start: 50, end: 100 });
   });
 
+  it("follows the replay cursor when Play advances beyond a zoomed viewport, without widening the zoom", () => {
+    const state = fixture();
+    vi.mocked(state.chart.setOption).mockRestore();
+    state.chart.setOption({ dataZoom: [{ start: 0, end: 40 }] });
+    vi.spyOn(state.chart, "setOption").mockImplementation(() => {});
+    const dispatch = vi.spyOn(state.chart, "dispatchAction").mockImplementation(() => {});
+    const input = { ...state.input, currentSequence: 3, playbackState: "playing" };
+    const { rerender } = renderHook(props => useChartCursorSync(props), { initialProps: input });
+    expect(dispatch).not.toHaveBeenCalled();
+    rerender({ ...input, currentSequence: 5 });
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: "dataZoom", start: expect.any(Number), end: expect.any(Number),
+    }));
+    const move = dispatch.mock.calls.at(-1)?.[0] as unknown as { start: number; end: number };
+    expect(move.start).toBeGreaterThan(0);
+    expect(move.end - move.start).toBeCloseTo(40);
+  });
+
   it("resets zoom percentages when a pending aligned page is ready", () => {
     const state = fixture();
     vi.mocked(state.chart.setOption).mockRestore();

@@ -37,6 +37,7 @@ interface StateTransitionTimelineProps {
   pageEnd: number;
   currentSequence: number | null;
   plotFrame: { left: number; width: number; min: number; max: number } | null;
+  tooltipsEnabled?: boolean;
   onSeek: (sequence: number) => void;
 }
 
@@ -49,6 +50,7 @@ export function StateTransitionTimeline({
   pageEnd,
   currentSequence,
   plotFrame,
+  tooltipsEnabled = true,
   onSeek,
 }: StateTransitionTimelineProps) {
   const stateChannels = useMemo(
@@ -104,7 +106,7 @@ export function StateTransitionTimeline({
             <Typography
               variant="caption"
               noWrap
-              title={channel.name}
+              title={tooltipsEnabled ? channel.name : undefined}
               sx={{ position: "absolute", left: 8, width: Math.max(48, plotLeft - 16), pr: 1, zIndex: 1 }}
             >
               {channel.name}
@@ -129,7 +131,7 @@ export function StateTransitionTimeline({
                   ? `${run.value} · sample ${run.start.toLocaleString()}`
                   : `${run.transitionFrom} → ${run.value} · sample ${run.start.toLocaleString()}`;
                 return (
-                  <Tooltip key={`${run.start}-${index}`} title={`${channel.name}: ${title} (click to seek)`}>
+                  <Tooltip key={`${run.start}-${index}`} title={tooltipsEnabled ? `${channel.name}: ${title} (click to seek)` : ""}>
                     <Box
                       component="button"
                       type="button"
@@ -165,7 +167,7 @@ export function StateTransitionTimeline({
               {samplingGaps.filter(gap => gap.afterSequence >= min && gap.beforeSequence <= max).map(gap => {
                 const left = Math.max(0, Math.min(100, ((gap.beforeSequence + 0.5 - min) / span) * 100));
                 return (
-                  <Box key={`${gap.beforeSequence}-${gap.afterSequence}`} title="Timestamp gap between samples" aria-label="Timestamp gap between samples"
+                  <Box key={`${gap.beforeSequence}-${gap.afterSequence}`} title={tooltipsEnabled ? "Timestamp gap between samples" : undefined} aria-label="Timestamp gap between samples"
                     sx={{ position: "absolute", left: `${left}%`, top: 0, bottom: 0,
                       width: 3, transform: "translateX(-50%)", bgcolor: "background.paper", borderInline: "1px dashed",
                       borderColor: "text.secondary", pointerEvents: "none", zIndex: 2 }} />
