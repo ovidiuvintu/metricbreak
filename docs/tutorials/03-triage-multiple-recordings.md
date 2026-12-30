@@ -9,7 +9,7 @@
 ## 1. Scan the files
 
 1. Open **Triage** from the sidebar.
-2. Select **Choose CSV files**, choose your files, and wait for the scans and mini charts. You can add files with another selection, up to eight charts in total.
+2. Select **Choose CSV files**, choose your files, and wait for the scans and mini charts. The Rules controls appear when CSV files are loaded. You can add files with another selection, up to eight charts in total. Removing the last chart hides the controls again without deleting the saved rules or changing their switches.
 3. With no rules configured, a scan lists metadata; do not interpret a gray outline as a successful test.
 
 ## 2. Add a rule

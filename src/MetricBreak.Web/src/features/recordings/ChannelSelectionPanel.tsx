@@ -235,6 +235,11 @@ export function ChannelSelectionPanel({
           const checked = selectedChannelIds.includes(
             channel.channelId,
           );
+          // Display dimensionless counts consistently without changing the recorded unit.
+          const recordedUnit = channel.unit?.trim();
+          const unit = !recordedUnit || ["count", "1", "unitless", "dimensionless"].includes(recordedUnit.toLowerCase())
+            ? "unitless"
+            : recordedUnit;
 
           return (
             <Box
@@ -274,14 +279,28 @@ export function ChannelSelectionPanel({
               />
 
               <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Typography
-                  variant="body2"
-                  noWrap
-                  title={channel.name}
-                  color={checked ? "text.primary" : "text.secondary"}
-                >
-                  {channel.name}
-                </Typography>
+                <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, minWidth: 0 }}>
+                  <Typography
+                    component="span"
+                    variant="body2"
+                    noWrap
+                    title={channel.name}
+                    color={checked ? "text.primary" : "text.secondary"}
+                    sx={{ minWidth: 0 }}
+                  >
+                    {channel.name}
+                  </Typography>
+                  <Typography
+                    component="span"
+                    variant="caption"
+                    color="text.secondary"
+                    noWrap
+                    title={recordedUnit ? `Recorded unit: ${recordedUnit}` : "No unit specified"}
+                    sx={{ flexShrink: 0, minWidth: 0, maxWidth: "45%" }}
+                  >
+                    {unit}
+                  </Typography>
+                </Box>
 
                 {channel.sourceMapping && (
                   <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}
@@ -292,14 +311,6 @@ export function ChannelSelectionPanel({
                 {channel.calculation && (
                   <Typography variant="caption" color="info.main" sx={{ display: "block" }} title={describeCalculation(channel.calculation)}>
                     Calculated
-                  </Typography>
-                )}
-                {channel.unit && (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                  >
-                    {channel.unit}
                   </Typography>
                 )}
               </Box>

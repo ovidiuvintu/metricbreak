@@ -122,11 +122,22 @@ describe("WellTriagePanel", () => {
     expect(scan).toHaveBeenCalledTimes(1);
   }, 20_000);
 
+  it("shows QA/QC rules as soon as an archived treatment is available, without requiring a scan", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 1) });
+    const scan = vi.spyOn(triageApi, "scanProjectRecording");
+    render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /QA\/QC rules/ }));
+    expect(screen.getByRole("switch", { name: /Enable rule 1:/ })).toBeEnabled();
+    expect(scan).not.toHaveBeenCalled();
+  });
+
   it("offers bulk treatment import when the well catalog is empty", async () => {
     vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: [] });
     const onBulkImport = vi.fn();
     render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} onBulkImport={onBulkImport} />);
     await screen.findByText(/Import a folder of treatment CSVs/);
+    expect(screen.queryByRole("button", { name: /QA\/QC rules/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Import treatments" })[0]);
     expect(onBulkImport).toHaveBeenCalledOnce();
   });
