@@ -180,12 +180,12 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
           <Typography variant="h6">Well Treatment Matrix</Typography>
           <Typography color="text.secondary" variant="body2">Scan archived treatments using their saved channel mappings and calculated channels.</Typography>
         </Box>
-        <Button variant="outlined" onClick={() => setRulesOpen(value => !value)} aria-expanded={rulesOpen}>QA/QC rules ({enabledCount}/{rules.length} enabled)</Button>
+        {recordings.length > 0 && <Button variant="outlined" onClick={() => setRulesOpen(value => !value)} aria-expanded={rulesOpen}>QA/QC rules ({enabledCount}/{rules.length} enabled)</Button>}
         {onBulkImport && <Button variant="outlined" disabled={busy} onClick={onBulkImport}>Import treatments</Button>}
         <Button variant="contained" disabled={busy || loading || recordings.length === 0 || !!rulesError} onClick={() => void scan()}>Scan well</Button>
         {running && <Button variant="outlined" onClick={() => scanRef.current?.abort()}>Cancel scan</Button>}
       </Stack>
-      {rulesOpen && <Box sx={{ maxHeight: 420, overflow: "auto", p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
+      {recordings.length > 0 && rulesOpen && <Box sx={{ maxHeight: 420, overflow: "auto", p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
         <Stack spacing={1} sx={{ mb: 2 }}>
           <Button variant="outlined" disabled={busy || enabledCount + ["frac-pressure-rise", "frac-pressure-flatline", "frac-rate-drop", "frac-pressure-missing", "frac-rate-missing"].filter(id => !rules.some(existing => existing.id === id)).length > 20}
             onClick={() => setRules(current => [...current, ...createFracQaQcProfile().filter(rule => !current.some(existing => existing.id === rule.id))])}>
@@ -195,8 +195,8 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
         </Stack>
         <TriageRulesEditor rules={rules} onChange={setRules} disabled={busy} channelNames={[...new Set(rows.flatMap(row => row.file?.channels.map(c => c.name) ?? []))].sort()} />
       </Box>}
-      {rulesError && <Alert severity="warning">{rulesError}</Alert>}
-      {staleRules && <Alert severity="warning">Rules have changed. Displayed results use the previous rules; scan again to apply edits.</Alert>}
+      {recordings.length > 0 && rulesError && <Alert severity="warning">{rulesError}</Alert>}
+      {recordings.length > 0 && staleRules && <Alert severity="warning">Rules have changed. Displayed results use the previous rules; scan again to apply edits.</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       {(running || loading) && <LinearProgress variant={running && recordings.length ? "determinate" : "indeterminate"}
         value={recordings.length ? 100 * rows.length / recordings.length : 0} />}

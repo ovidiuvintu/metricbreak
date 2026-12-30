@@ -193,7 +193,7 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(triageApiMocks.checkStale).not.toHaveBeenCalled();
   });
 
-  it("enables rules only after a CSV file has been scanned", async () => {
+  it("hides all rule controls before CSV upload and reveals them after a file has been scanned", async () => {
     const user = userEvent.setup();
     triageApiMocks.scanFiles.mockResolvedValue({
       ...createScan("upload"),
@@ -209,13 +209,18 @@ describe("TriageCatalogPanel restore flow", () => {
 
     render(<TriageCatalogPanel onOpened={() => {}} />);
 
-    const addRule = screen.getByRole("button", { name: "Add rule" });
-    expect(addRule).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Add rule" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Rules:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Expand rules" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: /Triage rules/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose CSV files" })).toBeEnabled();
 
     const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
     await user.upload(input, new File(["Pressure"], "a.csv", { type: "text/csv" }));
 
-    await waitFor(() => expect(addRule).toBeEnabled());
+    const addRule = await screen.findByRole("button", { name: "Add rule" });
+    expect(addRule).toBeEnabled();
     expect(await screen.findByRole("button", { name: "Rules: 2" })).toBeInTheDocument();
     expect(screen.getByLabelText("File status summary")).toHaveTextContent("Matched 0 · No match 0 · Not evaluated 1");
     await user.click(addRule);
@@ -226,6 +231,62 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(screen.queryByRole("complementary", { name: "Triage rules" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand rules" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Rules: 3" })).toBeInTheDocument();
+  });
+
+  it("hides rules when the last CSV is removed and restores saved switches on the next upload", async () => {
+    const user = userEvent.setup();
+    triageApiMocks.scanFiles.mockResolvedValue({
+      ...createScan("upload"),
+      folderPath: null,
+      manifestId: null,
+      files: [{ ...createScan("upload").files[0], fileName: "a.csv", filePath: "a.csv" }],
+    });
+    const view = render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, new File(["Pressure"], "a.csv", { type: "text/csv" }));
+    await screen.findByText("a.csv");
+    await user.click(screen.getByRole("button", { name: "Rules: 2" }));
+    await user.click(screen.getByRole("switch", { name: /Enable rule 1:/ }));
+    await waitFor(() => expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(2));
+    const second = screen.getByRole("switch", { name: /Enable rule 2:/ });
+    await waitFor(() => expect(second).toBeEnabled());
+    await user.click(second);
+    await waitFor(() => expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(3));
+    const remove = screen.getByRole("button", { name: "Remove a.csv" });
+    await waitFor(() => expect(remove).toBeEnabled());
+    await user.click(remove);
+
+    expect(screen.queryByRole("button", { name: /^Rules:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add rule" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: /Triage rules/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(3);
+
+    // The pinned drawer is hidden even after a remount, until another CSV is loaded.
+    view.unmount();
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    expect(screen.queryByRole("complementary", { name: /Triage rules/ })).not.toBeInTheDocument();
+    const nextInput = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(nextInput, new File(["Pressure"], "a.csv", { type: "text/csv" }));
+    await screen.findByText("a.csv");
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(4);
+    expect(triageApiMocks.scanFiles.mock.calls[3][0].get("rules")).toBeNull();
+    expect(screen.getByRole("button", { name: "Rules: 0/2 enabled" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Enable rule 1:/ })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /Enable rule 2:/ })).not.toBeChecked();
+  });
+
+  it("keeps rules hidden when a scan returns no CSV files", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("metricbreak-triage-rules-pinned", "true");
+    triageApiMocks.scanFiles.mockResolvedValue({ ...createScan("empty"), folderPath: null, manifestId: null, files: [] });
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, new File(["Pressure"], "a.csv", { type: "text/csv" }));
+    await screen.findByText("No CSV files were found.");
+    expect(screen.queryByRole("button", { name: /^Rules:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add rule" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: /Triage rules/ })).not.toBeInTheDocument();
   });
 
   it("rescans with only enabled rules and saves the switches without deleting rules", async () => {
@@ -263,18 +324,22 @@ describe("TriageCatalogPanel restore flow", () => {
     ]);
   });
 
-  it("expands and collapses the rules drawer and remembers the state", async () => {
+  it("expands and collapses the rules drawer for restored files and remembers the state", async () => {
     const user = userEvent.setup();
+    const manifestId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    saveSessionWithLastScan(manifestId);
+    triageApiMocks.getManifestScan.mockResolvedValue(createScan(manifestId));
+    triageApiMocks.checkStale.mockResolvedValue({ manifestId, scannedAtUtc: "2026-11-08T10:00:00Z", files: [] });
     const { unmount } = render(<TriageCatalogPanel onOpened={() => {}} />);
 
     expect(screen.queryByRole("complementary", { name: "Triage rules" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Expand rules" }));
+    await user.click(await screen.findByRole("button", { name: "Expand rules" }));
     expect(screen.getByRole("complementary", { name: "Triage rules" })).toBeInTheDocument();
     expect(localStorage.getItem("metricbreak-triage-rules-pinned")).toBe("true");
 
     unmount();
     render(<TriageCatalogPanel onOpened={() => {}} />);
-    expect(screen.getByRole("complementary", { name: "Triage rules" })).toBeInTheDocument();
+    await screen.findByRole("complementary", { name: "Triage rules" });
     await user.click(screen.getByRole("button", { name: "Rules: 2" }));
     expect(screen.queryByRole("complementary", { name: "Triage rules" })).not.toBeInTheDocument();
     expect(localStorage.getItem("metricbreak-triage-rules-pinned")).toBe("false");

@@ -475,7 +475,8 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
 
   const shown = filesWithStale;
   const channelNames = useMemo(() => channelNamesFromScan(scan), [scan]);
-  const rulesDisabled = busy || !scan || scan.files.length === 0;
+  const hasFiles = shown.length > 0;
+  const rulesDisabled = busy || !hasFiles;
   const enabledCount = rules.filter(isRuleEnabled).length;
   const rulesLabel = enabledCount === rules.length
     ? `Rules: ${rules.length}`
@@ -546,33 +547,37 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
         {showStageForensics && (
           <Button size="small" disabled={busy} onClick={() => void scanSampleRecordings()}>{domainText("Add Stage Forensics recordings")}</Button>
         )}
-        <Tooltip title={rulesOpen ? "Collapse the rules drawer" : "Expand the rules drawer"}>
-          <Button
-            size="small"
-            variant={rulesOpen ? "contained" : "outlined"}
-            startIcon={<RuleIcon />}
-            aria-pressed={rulesOpen}
-            aria-label={rulesLabel}
-            onClick={() => setRulesOpen(current => !current)}
-          >
-            {rulesLabel}
-          </Button>
-        </Tooltip>
-        <Button
-          size="small"
-          startIcon={<AddIcon />}
-          disabled={rulesDisabled}
-          onClick={() => {
-            const next = [...rules, createRuleDraft()];
-            setRules(next);
-            commitRules(next);
-            setRulesOpen(true);
-          }}
-        >
-          Add rule
-        </Button>
+        {hasFiles && (
+          <>
+            <Tooltip title={rulesOpen ? "Collapse the rules drawer" : "Expand the rules drawer"}>
+              <Button
+                size="small"
+                variant={rulesOpen ? "contained" : "outlined"}
+                startIcon={<RuleIcon />}
+                aria-pressed={rulesOpen}
+                aria-label={rulesLabel}
+                onClick={() => setRulesOpen(current => !current)}
+              >
+                {rulesLabel}
+              </Button>
+            </Tooltip>
+            <Button
+              size="small"
+              startIcon={<AddIcon />}
+              disabled={rulesDisabled}
+              onClick={() => {
+                const next = [...rules, createRuleDraft()];
+                setRules(next);
+                commitRules(next);
+                setRulesOpen(true);
+              }}
+            >
+              Add rule
+            </Button>
+          </>
+        )}
         <Box sx={{ flex: 1 }} />
-        {scan && (
+        {hasFiles && (
           <>
             <CountPill label="Matched" color="error.main" count={counts.matched} />
             <CountPill label="No match" color="success.main" count={counts["no-match"]} />
@@ -617,7 +622,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
         {error && <Alert severity="error">{error}</Alert>}
         {warning && <Alert severity="warning">{warning}</Alert>}
         {notice && <Alert severity="info">{notice}</Alert>}
-        {scan && (
+        {hasFiles && (
           <Alert severity={dataQuality.invalidFiles > 0 || dataQuality.missingValues > 0 ? "warning" : "info"}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>Data quality summary</Typography>
             <Typography variant="body2">
@@ -630,7 +635,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
             )}
           </Alert>
         )}
-        {scan && rulesChangedSinceScan && (
+        {hasFiles && rulesChangedSinceScan && (
           <Alert severity="warning">
             {needsLocalFiles
               ? "Rules have changed. Displayed results may use the previous rules; choose the CSV files again to apply edits."
@@ -691,7 +696,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
                   <TriageMiniChart
                     key={fileKey(file)}
                     file={file}
-                    busy={openingKey === file.filePath}
+                    busy={busy || openingKey === file.filePath}
                     onOpen={() => void openFile(file)}
                     onRemove={() => removeFile(file.filePath)}
                   />
@@ -708,7 +713,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
         </Box>
       )}
       </ToolWindow>
-      {rulesOpen ? (
+      {hasFiles && (rulesOpen ? (
         <ToolWindow
           title={domainText("Triage rules")}
           ariaLabel="Triage rules"
@@ -743,7 +748,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
             {rulesLabel}
           </Typography>
         </Stack>
-      )}
+      ))}
       </Box>
 
       <Stack
