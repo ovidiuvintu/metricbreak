@@ -778,7 +778,8 @@ export function buildRecordingChartOption({
     },
     splitLine: { show: true, lineStyle: { color: chartTheme.gridLineColor } },
     axisPointer: {
-      show: tooltipsEnabled,
+      // This is the navigation cursor, not a tooltip.
+      show: true,
       snap: false,
       label: {
         formatter: (params: { value: number | string }) =>

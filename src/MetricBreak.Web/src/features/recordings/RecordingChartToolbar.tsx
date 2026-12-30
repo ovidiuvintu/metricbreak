@@ -168,14 +168,14 @@ export function RecordingChartToolbar({
         })}
       </Menu>
       <Box component="span" sx={{ display: "inline-flex", flexShrink: 0 }}
-        title={!chartTooltipsAvailable ? "Enable Show tooltips in Settings to use chart tooltips" : undefined}>
+        title={!chartTooltipsAvailable ? "Enable Show tooltips in Settings to use sample-value tooltips" : undefined}>
         <Button
           size="small"
           variant="outlined"
           aria-label="Chart tooltips"
           aria-pressed={chartTooltipsEnabled}
           disabled={!chartTooltipsAvailable}
-          title={chartTooltipsEnabled ? "Chart tooltips on — click to turn off" : "Chart tooltips off — click to turn on"}
+          title={chartTooltipsEnabled ? "Sample-value tooltips on — click to turn off" : "Sample-value tooltips off — click to turn on"}
           onClick={onToggleChartTooltips}
           sx={{
             bgcolor: chartTooltipsEnabled ? "action.selected" : "background.paper",

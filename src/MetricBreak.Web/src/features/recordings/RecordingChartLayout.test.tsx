@@ -1,14 +1,24 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { EChartsType } from "echarts/core";
 import { RecordingChart } from "./RecordingChart";
 import { recordingApi } from "./recordingApi";
 import { TooltipPreferenceProvider } from "../../theme/TooltipPreference";
 
-vi.mock("echarts-for-react", () => ({
-  default: ({ option }: { option: unknown }) => <pre data-testid="chart-option">{JSON.stringify(option)}</pre>,
+const chartReady = vi.hoisted(() => ({
+  callback: undefined as ((chart: EChartsType) => void) | undefined,
 }));
-vi.mock("./BreakpointHitTimeline", () => ({ BreakpointHitTimeline: () => null }));
+vi.mock("echarts-for-react", () => ({
+  default: ({ option, onChartReady }: { option: unknown; onChartReady: (chart: EChartsType) => void }) => {
+    chartReady.callback = onChartReady;
+    return <pre data-testid="chart-option">{JSON.stringify(option)}</pre>;
+  },
+}));
+vi.mock("./BreakpointHitTimeline", () => ({
+  BreakpointHitTimeline: ({ tooltipsEnabled }: { tooltipsEnabled: boolean }) =>
+    <div data-testid="breakpoint-hit-timeline" data-tooltips={tooltipsEnabled} />,
+}));
 vi.mock("./useChartCursorSync", () => ({ CURSOR_LABEL_PAGE_HOLD: 128, useChartCursorSync: () => {} }));
 vi.mock("./recordingApi", () => ({ recordingApi: { getSamples: vi.fn() } }));
 
@@ -17,7 +27,7 @@ beforeAll(() => {
 });
 
 describe("recording chart layout", () => {
-  it("defaults chart tooltips on, toggles only chart hover details, and respects the master preference", async () => {
+  it("defaults sample tooltips on, preserves cursor and other hints, and respects the master preference", async () => {
     vi.mocked(recordingApi.getSamples).mockResolvedValue({
       sessionId: "recording", start: 0, count: 2, totalSamples: 2,
       samples: [
@@ -49,8 +59,9 @@ describe("recording chart layout", () => {
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(readOption().legend.tooltip.show).toBe(false);
-    expect(readOption().xAxis.axisPointer.show).toBe(false);
+    expect(readOption().legend.tooltip.show).toBe(true);
+    expect(readOption().xAxis.axisPointer.show).toBe(true);
+    expect(screen.getByTestId("breakpoint-hit-timeline")).toHaveAttribute("data-tooltips", "true");
     expect(screen.getByText("Current sample: 0")).toBeInTheDocument();
 
     // Explicit sample inspection is an action, not a hover tooltip.
@@ -61,7 +72,7 @@ describe("recording chart layout", () => {
 
     await user.click(screen.getByRole("button", { name: "Layout: Overlay" }));
     expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(readOption().xAxis.every((axis: { axisPointer: { show: boolean } }) => !axis.axisPointer.show)).toBe(true);
+    expect(readOption().xAxis.every((axis: { axisPointer: { show: boolean } }) => axis.axisPointer.show)).toBe(true);
     await user.click(screen.getByRole("button", { name: "Layout: By unit" }));
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -70,10 +81,88 @@ describe("recording chart layout", () => {
     expect(toggle).toBeDisabled();
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(readOption().legend.tooltip.show).toBe(false);
+    expect(readOption().xAxis.axisPointer.show).toBe(true);
+    expect(screen.getByTestId("breakpoint-hit-timeline")).toHaveAttribute("data-tooltips", "false");
     rerender(chart(true));
     expect(toggle).toBeEnabled();
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it("hides only sample-value hover details and keeps event hover available while disabled", async () => {
+    vi.mocked(recordingApi.getSamples).mockResolvedValue({
+      sessionId: "recording", start: 0, count: 3, totalSamples: 3,
+      samples: Array.from({ length: 3 }, (_, sequence) => ({
+        sequence, timestampNanoseconds: String(sequence), channels: { pressure: 1000 + sequence },
+      })),
+    });
+    const props = {
+      sessionId: "recording", sampleCount: 3, currentSequence: 0, showCursor: true,
+      channels: [{ channelId: "pressure", name: "Pressure", unit: "psi" }],
+      selectedChannelIds: ["pressure"], axisPins: {},
+      onAxisPinChange: vi.fn(), onSeek: vi.fn(), onScrubStart: vi.fn(), onScrubEnd: vi.fn(),
+      timelineEvents: [
+        { sampleSequence: 1, name: "Pump trip", description: "Pump shutdown" },
+        { sampleSequence: 2, name: "Pump restart", description: "Pump recovered" },
+      ],
+    };
+    const renderChart = (enabled: boolean) => <TooltipPreferenceProvider enabled={enabled}>
+      <RecordingChart {...props} />
+    </TooltipPreferenceProvider>;
+    const { rerender } = render(renderChart(true));
+    const user = userEvent.setup();
+    await screen.findByTestId("chart-option");
+
+    // Exercise the actual handlers registered with ZRender. Two event markers
+    // are only 5 pixels apart; a regular hover is outside both hit radii.
+    const handlers = new Map<string, (event: { offsetX: number; offsetY: number }) => void>();
+    const dom = document.createElement("div");
+    const chart = {
+      isDisposed: () => false,
+      getDom: () => dom,
+      getOption: () => ({ grid: [{}] }),
+      containPixel: () => true,
+      convertToPixel: (_finder: unknown, value: number[]) => [95 + value[0] * 5, 100],
+      convertFromPixel: () => [0, 1000],
+      getZr: () => ({
+        on: (event: string, handler: (event: { offsetX: number; offsetY: number }) => void) =>
+          handlers.set(event, handler),
+        off: (event: string) => handlers.delete(event),
+      }),
+    } as unknown as EChartsType;
+    act(() => chartReady.callback?.(chart));
+    const hoverAt = (offsetX: number, offsetY: number) =>
+      act(() => handlers.get("mousemove")?.({ offsetX, offsetY }));
+
+    hoverAt(200, 200);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Sequence 0");
+    const toggle = screen.getByRole("button", { name: "Chart tooltips" });
+    await user.click(toggle);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    hoverAt(200, 200);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    hoverAt(100, 100);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pump trip");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pump shutdown");
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent("Sequence 0");
+
+    hoverAt(105, 100);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pump restart");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pump recovered");
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent("Pump trip");
+
+    // Changing the sample-tooltip setting should not clear a latched event.
+    await user.click(toggle);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pump restart");
+    hoverAt(100, 100);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Pump trip");
+    hoverAt(200, 200);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Sequence 0");
+
+    rerender(renderChart(false));
+    hoverAt(100, 100);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(props.onSeek).not.toHaveBeenCalled();
   });
 
   it("preserves sample context-menu access and axis pins when switching layouts", async () => {
