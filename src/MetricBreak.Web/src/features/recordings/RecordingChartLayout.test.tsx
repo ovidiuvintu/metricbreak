@@ -27,6 +27,75 @@ beforeAll(() => {
 });
 
 describe("recording chart layout", () => {
+  it("zooms Y with the wheel, preserves the choice on replay, and resets without seeking", async () => {
+    vi.mocked(recordingApi.getSamples).mockResolvedValue({
+      sessionId: "recording", start: 0, count: 3, totalSamples: 3,
+      samples: Array.from({ length: 3 }, (_, sequence) => ({
+        sequence, timestampNanoseconds: String(sequence),
+        channels: { pressure: 10000 + sequence / 100, rate: 10 + sequence },
+      })),
+    });
+    const props = {
+      sessionId: "recording", sampleCount: 3, showCursor: true,
+      channels: [
+        { channelId: "pressure", name: "Pressure", unit: "psi" },
+        { channelId: "rate", name: "Rate", unit: "bpm" },
+      ],
+      selectedChannelIds: ["pressure", "rate"], axisPins: { pressure: "left" as const, rate: "right" as const },
+      onAxisPinChange: vi.fn(), onSeek: vi.fn(), onScrubStart: vi.fn(), onScrubEnd: vi.fn(),
+    };
+    const chartView = (sequence: number, selectedChannelIds = props.selectedChannelIds) =>
+      <RecordingChart {...props} selectedChannelIds={selectedChannelIds} currentSequence={sequence} />;
+    const { rerender } = render(chartView(0));
+    const user = userEvent.setup();
+    await screen.findByTestId("chart-option");
+    const readOption = () => JSON.parse(screen.getByTestId("chart-option").textContent ?? "{}");
+    const dom = document.createElement("div");
+    const dispatchAction = vi.fn();
+    const chart = {
+      isDisposed: () => false,
+      getDom: () => dom,
+      getWidth: () => 800,
+      getOption: readOption,
+      getModel: () => ({
+        getComponent: () => ({ coordinateSystem: { getRect: () => ({ x: 80, y: 40, width: 640, height: 200 }) } }),
+      }),
+      containPixel: () => false,
+      convertFromPixel: ({ yAxisIndex }: { yAxisIndex: number }, pixel: number) => yAxisIndex === 0
+        ? 10000.04 - (pixel - 40) / 5000 : 15 - (pixel - 40) / 20,
+      dispatchAction,
+      getZr: () => ({ on: vi.fn(), off: vi.fn() }),
+    } as unknown as EChartsType;
+    act(() => chartReady.callback?.(chart));
+    const wheel = (clientX: number, altKey = false) =>
+      fireEvent.wheel(dom, { clientX, clientY: 140, deltaY: -120, altKey });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fit Y" })).toBeEnabled());
+    const autoRight = readOption().yAxis[1].max;
+    wheel(40);
+    await waitFor(() => expect(readOption().yAxis[0].min).toBeDefined());
+    const zoomed = readOption().yAxis[0];
+    expect(zoomed.min).toBeGreaterThan(10000);
+    expect(zoomed.max).toBeLessThan(10000.04);
+    expect(readOption().yAxis[1].max).toBe(autoRight);
+    expect(dispatchAction).not.toHaveBeenCalled();
+    rerender(chartView(1));
+    expect(readOption().yAxis[0].min).toBe(zoomed.min);
+    wheel(600, true);
+    await waitFor(() => expect(readOption().yAxis[1].min).toBeDefined());
+    expect(readOption().yAxis[0].min).toBe(zoomed.min);
+    await user.click(screen.getByRole("button", { name: "Fit Y" }));
+    expect(readOption().yAxis[0].min).toBeUndefined();
+    expect(readOption().yAxis[1].max).toBe(autoRight);
+    expect(dispatchAction).not.toHaveBeenCalled();
+    wheel(40);
+    await waitFor(() => expect(readOption().yAxis[0].min).toBeDefined());
+    rerender(chartView(1, ["pressure"]));
+    await waitFor(() => expect(Array.isArray(readOption().yAxis)).toBe(false));
+    expect(readOption().yAxis.min).toBeUndefined();
+    expect(props.onSeek).not.toHaveBeenCalled();
+    expect(props.onScrubStart).not.toHaveBeenCalled();
+  });
+
   it("defaults sample tooltips on, preserves cursor and other hints, and respects the master preference", async () => {
     vi.mocked(recordingApi.getSamples).mockResolvedValue({
       sessionId: "recording", start: 0, count: 2, totalSamples: 2,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { init, setPlatformAPI } from "echarts";
 import { createChartTheme } from "../../theme/chartTheme";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
+import { readYAxisWheelTarget, yAxisZoomKey, zoomYAxisRange, type YAxisRanges } from "./chartYAxisZoom";
 import { TIMELINE_EVENTS_SERIES_ID } from "./chartTimelineMarks";
 import { buildFirstSeriesMarkLine, buildRecordingChartOption, formatChannelSeriesLabel } from "./recordingChartOptions";
 import type { ChartSamplingGap } from "./chartSamplingGaps";
@@ -62,6 +63,74 @@ function buildOptionsForChannels(
 }
 
 describe("recording chart options", () => {
+  it.each([false, true])("keeps X zoom and event markers while applying and clearing independent Y ranges (stacked: %s)", (stackedByUnit) => {
+    setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+    const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 500 });
+    const channels = [
+      { channelId: "pressure", name: "Pressure", unit: "psi" },
+      { channelId: "rate", name: "Rate", unit: "bpm" },
+    ];
+    const build = (yAxisRanges: YAxisRanges = {}) => buildRecordingChartOption({
+      channels, plotSamples: Array.from({ length: 20 }, (_, sequence) => ({
+        sequence, timestampNanoseconds: String(sequence),
+        channels: { pressure: 10000 + sequence / 100, rate: 10 + sequence / 10 },
+      })),
+      selectedChannelIds: ["pressure", "rate"], rightAxisSet: new Set(["rate"]), hasRightAxis: true,
+      chartTheme: createChartTheme("light"), currentSequence: 10, showCursor: true, cursorHovered: false,
+      previewSequence: null, plotPageStart: 0, plotPageEnd: 20, paletteMode: "light",
+      investigationBookmarks: [], timelineEvents: [{ sampleSequence: 10, name: "Test", description: null }],
+      stackedByUnit, yAxisRanges,
+    });
+    const apply = (result: ReturnType<typeof build>) =>
+      chart.setOption(result.option, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+    const readAxes = () => chart.getOption().yAxis as { min?: number; max?: number; minInterval?: number }[];
+    const key = yAxisZoomKey(stackedByUnit ? "stacked" : "left", ["pressure"])!;
+    try {
+      const initial = build();
+      apply(initial);
+      const initialAxes = readAxes();
+      const right = initialAxes[1].max;
+      chart.dispatchAction({ type: "dataZoom", dataZoomIndex: 0, start: 20, end: 80 });
+      // Use real ECharts geometry and conversion to verify the gesture reads
+      // the actual rendered range (not the raw sample extent).
+      const x = chart.convertToPixel({ xAxisIndex: 0 }, 6) as number;
+      const y = chart.convertToPixel({ yAxisIndex: 0 }, 10000.1) as number;
+      const target = readYAxisWheelTarget(chart, initial.axisZoomKeys, stackedByUnit, x, y, true)!;
+      expect(target.key).toBe(key);
+      expect(target.anchor).toBeCloseTo(10000.1, 6);
+      expect(zoomYAxisRange(target.range, target.anchor, 0.85)).not.toBeNull();
+      // A broad zoom renders integer bounds and enforces whole-unit ticks.
+      const whole = build({ [key]: { min: 2725, max: 8866 } });
+      apply(whole);
+      expect(readAxes()[0]).toMatchObject({ min: 2725, max: 8866, minInterval: 1 });
+      const wholeAxis = Array.isArray(whole.option.yAxis) ? whole.option.yAxis[0] : whole.option.yAxis;
+      const integerText = wholeAxis.axisLabel.formatter(8866);
+      expect(integerText).toBe((8866).toLocaleString());
+      expect(wholeAxis.axisLabel.formatter(2725)).toBe((2725).toLocaleString());
+
+      const range = { min: 10000.08, max: 10000.12 };
+      const zoomed = build({ [key]: range });
+      apply(zoomed);
+      expect(readAxes()[0]).toMatchObject(range);
+      expect(readAxes()[0].minInterval == null).toBe(true);
+      expect(readAxes()[1].max).toBe(right);
+      const formatter = (Array.isArray(zoomed.option.yAxis) ? zoomed.option.yAxis[0] : zoomed.option.yAxis).axisLabel.formatter;
+      expect(formatter(10000.08)).not.toBe(formatter(10000.09));
+      expect(formatter(10000.080000000002)).toBe(formatter(10000.08));
+      expect(zoomed.eventMarker?.y).toBeGreaterThan(range.min);
+      expect(zoomed.eventMarker?.y).toBeLessThan(range.max);
+      expect(chart.getOption().dataZoom).toMatchObject([{ start: 20, end: 80 }]);
+      // React option replacement must restore automatic bounds, not keep
+      // previously merged min/max values.
+      apply(build());
+      expect(readAxes()[0].min == null).toBe(true);
+      expect(readAxes()[0].max == null).toBe(true);
+      expect(readAxes()[0].minInterval == null).toBe(true);
+      expect(readAxes()[1].max).toBe(right);
+      expect(chart.getOption().dataZoom).toMatchObject([{ start: 20, end: 80 }]);
+    } finally { chart.dispose(); }
+  });
+
   it.each([false, true])("clears stale cursor and bookmark markers when the first plotted channel changes (stacked: %s)", (stackedByUnit) => {
     // Use real ECharts option merging, not just the generated option. Matched
     // series retain their previous index and marker options during replaceMerge.

@@ -49,10 +49,12 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
     const option = chart.getOption();
     const axes = option.xAxis as { min: number; max: number }[];
     const grids = option.grid as unknown[];
+    const valueAxes = (option.yAxis as { min?: number; max?: number }[])
+      .map(({ min, max }) => ({ min, max }));
     const zoom = (option.dataZoom as { start: number; end: number; xAxisIndex: number[] }[])[0];
     const position = chart.convertToPixel({ xAxisIndex: 1, yAxisIndex: 1 }, [10, 20]) as number[];
     const sequencePixels = axes.map((_, index) => chart.convertToPixel({ xAxisIndex: index }, 10) as number);
-    return { axes, grids: grids.length, zoom, position, sequencePixels };
+    return { axes, valueAxes, grids: grids.length, zoom, position, sequencePixels };
   });
   await expect.poll(async () => (await chartState()).grids).toBe(3);
   const initial = await chartState();
@@ -76,6 +78,26 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   await page.mouse.click(rect.x + zoomed.position[0], rect.y + zoomed.position[1]);
   await expect(page.getByText("Current sample: 10")).toBeVisible();
   expect((await chartState()).zoom.end - (await chartState()).zoom.start).toBeLessThan(100);
+
+  // Alt+wheel on the second group changes its value scale alone.
+  const beforeY = await chartState();
+  await page.mouse.move(rect.x + beforeY.position[0], rect.y + beforeY.position[1]);
+  await page.keyboard.down("Alt");
+  try {
+    await page.mouse.wheel(0, -120);
+  } finally {
+    await page.keyboard.up("Alt");
+  }
+  await expect.poll(async () => (await chartState()).valueAxes[1].min != null).toBe(true);
+  const afterY = await chartState();
+  expect(afterY.valueAxes[0]).toMatchObject(beforeY.valueAxes[0]);
+  expect(afterY.valueAxes[2]).toMatchObject(beforeY.valueAxes[2]);
+  expect(afterY.zoom).toEqual(beforeY.zoom);
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+  await page.getByRole("button", { name: "Fit Y", exact: true }).click();
+  await expect.poll(async () => (await chartState()).valueAxes[1].min == null).toBe(true);
+  expect((await chartState()).zoom).toEqual(beforeY.zoom);
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
 
   await plot.evaluate((element) => { element.style.height = "1200px"; });
   const scrollArea = plot.locator("..");
