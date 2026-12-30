@@ -405,8 +405,11 @@ export function RecordingChart({
   const tooltipPanelRef = useRef<HTMLDivElement>(null);
   const globalTooltipsEnabled = useTooltipsEnabled();
   const [chartTooltipsEnabled, setChartTooltipsEnabled] = useState(true);
-  const tooltipsEnabled = globalTooltipsEnabled && chartTooltipsEnabled;
-  const tooltipsEnabledRef = useRef(tooltipsEnabled);
+  // The chart-local toggle only controls the floating sample-value panel.
+  // Events, navigation hints, and the hover/replay cursors are independent.
+  const sampleTooltipsEnabled = globalTooltipsEnabled && chartTooltipsEnabled;
+  const sampleTooltipsEnabledRef = useRef(sampleTooltipsEnabled);
+  const globalTooltipsEnabledRef = useRef(globalTooltipsEnabled);
   const [chartMenu, setChartMenu] = useState<{
     clientX: number;
     clientY: number;
@@ -506,7 +509,7 @@ export function RecordingChart({
 
 
   const displayedSample =
-    inspectedSample ?? (tooltipsEnabled && !eventTip ? hover : null);
+    inspectedSample ?? (sampleTooltipsEnabled && !eventTip ? hover : null);
 
   useEffect(() => {
     eventTipKeyRef.current = null;
@@ -515,14 +518,18 @@ export function RecordingChart({
   }, [sessionId, pageStart]);
 
   useEffect(() => {
-    tooltipsEnabledRef.current = tooltipsEnabled;
-    if (!tooltipsEnabled) {
-      setHover(null);
+    sampleTooltipsEnabledRef.current = sampleTooltipsEnabled;
+    if (!sampleTooltipsEnabled) setHover(null);
+  }, [sampleTooltipsEnabled]);
+
+  useEffect(() => {
+    globalTooltipsEnabledRef.current = globalTooltipsEnabled;
+    if (!globalTooltipsEnabled) {
       eventTipKeyRef.current = null;
       eventTipPosRef.current = null;
       setEventTip(null);
     }
-  }, [tooltipsEnabled]);
+  }, [globalTooltipsEnabled]);
   const withChart = (action: (chart: EChartsType) => void) => {
     const chart = chartRef.current?.getEchartsInstance();
     if (!chart || chart.isDisposed()) return;
@@ -1146,7 +1153,7 @@ export function RecordingChart({
       showCursor: cursorVisualRef.current.showCursor && !dragRef.current,
        selectedTimelineEventSequence,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
-      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled,
+      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled: globalTooltipsEnabled,
     });
     seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
     eventMarkerRef.current = result.eventMarker;
@@ -1155,7 +1162,7 @@ export function RecordingChart({
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
     chartTheme,
      plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
-     selectedTimelineEventSequence, tooltipsEnabled,
+     selectedTimelineEventSequence, globalTooltipsEnabled,
   ]);
   // ECharts' merged series array can have a different order than our option.
   // Use the same designated host for imperative wheel updates as the option and
@@ -1664,12 +1671,13 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           publishEventTip(null);
           return;
         }
-        if (!tooltipsEnabledRef.current) {
+        // Event-marker hover is independent of the sample-value tooltip.
+        if (globalTooltipsEnabledRef.current) updateEventTip(event.offsetX, event.offsetY);
+        else publishEventTip(null);
+        if (!sampleTooltipsEnabledRef.current) {
           setHover(null);
-          publishEventTip(null);
           return;
         }
-        updateEventTip(event.offsetX, event.offsetY);
         const coordinates = chart.convertFromPixel(
           { gridIndex }, pixel,
         ) as number[];
@@ -1791,7 +1799,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         handleZoomIn={handleZoomIn}
         handleZoomToReplay={handleZoomToReplay}
         handleResetZoom={handleResetZoom}
-        chartTooltipsEnabled={tooltipsEnabled}
+        chartTooltipsEnabled={sampleTooltipsEnabled}
         chartTooltipsAvailable={globalTooltipsEnabled}
         onToggleChartTooltips={() => setChartTooltipsEnabled(enabled => !enabled)}
         stageView={stageView}
@@ -1970,7 +1978,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             const left = plotFrame.left + (boundary - plotFrame.min) / Math.max(1, plotFrame.max - plotFrame.min) * plotFrame.width;
             return <Box component="button" type="button" key={gap.afterSequence}
               aria-label={`Inspect discontinuity between samples ${gap.beforeSequence} and ${gap.afterSequence}`}
-              title={tooltipsEnabled ? recordingGapDescription(gap, timestampOrigin) : undefined}
+              title={globalTooltipsEnabled ? recordingGapDescription(gap, timestampOrigin) : undefined}
               onPointerDown={event => event.stopPropagation()}
               onPointerMove={event => event.stopPropagation()}
               onPointerUp={event => event.stopPropagation()}
@@ -2049,7 +2057,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               {(dragRef.current?.sequence ?? previewSequence ?? currentSequence)?.toLocaleString()}
             </Box>
           )}
-          {tooltipsEnabled && eventTip && !inspectedSample && (
+          {globalTooltipsEnabled && eventTip && !inspectedSample && (
             <Box
               role="tooltip"
               sx={{
@@ -2370,7 +2378,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             pageEnd={plotPageEnd}
             currentSequence={currentSequence}
             plotFrame={plotFrame}
-            tooltipsEnabled={tooltipsEnabled}
+            tooltipsEnabled={globalTooltipsEnabled}
             onSeek={(sequence) => {
               manualPageRef.current = false;
               onSeekRef.current(sequence);
@@ -2392,7 +2400,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           refreshKey={breakpointHitsRefreshKey}
           plotFrame={plotFrame}
           plotAnchorRef={plotAreaRef}
-          tooltipsEnabled={tooltipsEnabled}
+          tooltipsEnabled={globalTooltipsEnabled}
           onHitClick={handleBreakpointTimelineHit}
         />
       )}

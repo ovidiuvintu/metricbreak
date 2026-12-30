@@ -134,7 +134,7 @@ export function buildTimelineEventScatterSeries(options: {
 /** Pointer must enter this radius before an event tooltip appears. */
 export const TIMELINE_EVENT_HIT_ENTER_PX = 18;
 
-/** A shown event tooltip stays until the pointer leaves this larger radius. */
+/** Retain a shown event within this larger radius when no marker can be acquired. */
 export const TIMELINE_EVENT_HIT_EXIT_PX = 36;
 
 export type TimelineEventHitCandidate = {
@@ -150,8 +150,9 @@ export type TimelineEventHitCandidate = {
 export type TimelineEventHit = Omit<TimelineEventHitCandidate, "distance">;
 
 /**
- * Keeps the current event while the pointer stays inside the exit radius,
- * so a tooltip does not flicker between a marker and a nearby series line.
+ * Prefer the closest marker within the enter radius. Use the larger exit
+ * radius only as a fallback, so closely spaced events remain individually
+ * hoverable without flickering when the pointer moves away from a marker.
  */
 export function pickTimelineEventHit(
   candidates: TimelineEventHitCandidate[],
@@ -159,22 +160,20 @@ export function pickTimelineEventHit(
   enterPx = TIMELINE_EVENT_HIT_ENTER_PX,
   exitPx = TIMELINE_EVENT_HIT_EXIT_PX,
 ): TimelineEventHit | null {
-  if (latchedKey) {
-    const latched = candidates.find((candidate) => candidate.key === latchedKey);
-    if (latched && latched.distance <= exitPx) {
-      return toTimelineEventHit(latched);
-    }
-  }
-
   let nearest: TimelineEventHitCandidate | null = null;
+  let latched: TimelineEventHitCandidate | null = null;
   for (const candidate of candidates) {
-    if (!nearest || candidate.distance < nearest.distance) {
+    if (candidate.key === latchedKey) latched = candidate;
+    // On an exact tie keep the current marker rather than switching back and forth.
+    if (!nearest || candidate.distance < nearest.distance ||
+        (candidate.distance === nearest.distance && candidate.key === latchedKey)) {
       nearest = candidate;
     }
   }
 
-  if (!nearest || nearest.distance > enterPx) return null;
-  return toTimelineEventHit(nearest);
+  if (nearest && nearest.distance <= enterPx) return toTimelineEventHit(nearest);
+  if (latched && latched.distance <= exitPx) return toTimelineEventHit(latched);
+  return null;
 }
 
 function toTimelineEventHit(
