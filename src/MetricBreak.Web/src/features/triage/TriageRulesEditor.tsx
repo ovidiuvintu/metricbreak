@@ -2,8 +2,10 @@ import { useState } from "react";
 import {
   Box,
   Button,
+  FormControlLabel,
   MenuItem,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
@@ -15,6 +17,7 @@ import type { TriageRuleKind } from "./triageApi";
 import {
   conditionOperators,
   createRuleDraft,
+  isRuleEnabled,
   ruleDraftError,
   ruleKindOptions,
   type TriageRuleDraft,
@@ -47,7 +50,7 @@ export function TriageRulesEditor({
     <Stack spacing={1.5} sx={{ minHeight: 0, flex: 1 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
         <Typography variant="subtitle1" sx={{ flex: 1 }}>
-          Rules
+          Rules · {rules.filter(isRuleEnabled).length}/{rules.length} enabled
         </Typography>
         <Button
           size="small"
@@ -65,11 +68,12 @@ export function TriageRulesEditor({
         </Button>
       </Stack>
         <Typography variant="body2" color="text.secondary">
-        A typed value is applied when you leave the field. With no rules, a scan lists metadata only.
+        A typed value is applied when you leave the field. Disabled rules are kept but not evaluated. With no enabled rules, a scan lists metadata only.
       </Typography>
       {rules.length === 0 ? null : (
         <Stack spacing={1} sx={{ minHeight: 0, flex: 1, overflowY: "auto" }}>
           {rules.map((rule, index) => {
+            const enabled = isRuleEnabled(rule);
             const pending = ruleDraftError(rule, index + 1);
             return (
               <Box
@@ -85,12 +89,23 @@ export function TriageRulesEditor({
                       aria-label={`${expandedId === rule.id ? "Collapse" : "Edit"} rule ${index + 1}: ${ruleSummary(rule)}`}
                       title={ruleSummary(rule)}
                       onClick={() => setExpandedId(expandedId === rule.id ? null : rule.id)}
-                      sx={{ flex: 1, minWidth: 0, justifyContent: "space-between", textAlign: "left" }}
+                      sx={{ flex: 1, minWidth: 0, justifyContent: "space-between", textAlign: "left", color: enabled ? undefined : "text.secondary" }}
                     >
                       <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {`Rule ${index + 1}: ${ruleSummary(rule)}`}
                       </Box>
                     </Button>
+                    <FormControlLabel
+                      sx={{ m: 0, flexShrink: 0 }}
+                      label={enabled ? "On" : "Off"}
+                      control={<Switch
+                        size="small"
+                        checked={enabled}
+                        disabled={disabled}
+                        slotProps={{ input: { role: "switch", "aria-label": `Enable rule ${index + 1}: ${ruleSummary(rule)}` } }}
+                        onChange={(_, checked) => update(rule.id, { enabled: checked }, true)}
+                      />}
+                    />
                     <Button
                       size="small"
                       color="inherit"

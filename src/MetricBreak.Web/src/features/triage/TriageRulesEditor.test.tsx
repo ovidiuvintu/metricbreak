@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -164,5 +165,34 @@ describe("TriageRulesEditor frozen channel", () => {
     expect(onChange).toHaveBeenCalledWith([
       expect.objectContaining({ kind: "FrozenChannel", channelName: "Treating_Pressure_psi" }),
     ]);
+  });
+});
+
+describe("TriageRulesEditor enable switches", () => {
+  it("toggles collapsed rules independently, commits immediately, and preserves fields", async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    function Harness() {
+      const [rules, setRules] = useState([missingRule(), frozenRule()]);
+      return <TriageRulesEditor rules={rules} onChange={setRules} onCommit={onCommit} />;
+    }
+    render(<Harness />);
+    const first = screen.getByRole("switch", { name: /Enable rule 1:/ });
+    const second = screen.getByRole("switch", { name: /Enable rule 2:/ });
+    expect(first).toBeChecked();
+    expect(second).toBeChecked();
+    await user.click(first);
+    expect(first).not.toBeChecked();
+    expect(second).toBeChecked();
+    expect(onCommit).toHaveBeenLastCalledWith([{ ...missingRule(), enabled: false }, frozenRule()]);
+    expect(screen.getByText("Rules · 1/2 enabled")).toBeInTheDocument();
+    await user.click(first);
+    expect(first).toBeChecked();
+    expect(onCommit).toHaveBeenLastCalledWith([{ ...missingRule(), enabled: true }, frozenRule()]);
+  });
+
+  it("locks the switches while a scan is running", () => {
+    render(<TriageRulesEditor rules={[missingRule()]} disabled onChange={vi.fn()} />);
+    expect(screen.getByRole("switch", { name: /Enable rule 1:/ })).toBeDisabled();
   });
 });

@@ -52,6 +52,12 @@ describe("triageSessionStorage", () => {
     expect(loaded).toEqual(sessionState);
   });
 
+  it("retains a disabled rule and its configuration across save and load", () => {
+    const disabled = { ...sessionState.rules[0], enabled: false };
+    saveTriageSessionState({ ...sessionState, rules: [disabled] }, "well-a");
+    expect(loadTriageSessionState("well-a")?.rules).toEqual([disabled]);
+  });
+
   it("isolates saved scan references by well", () => {
     saveTriageSessionState(sessionState, "well-a");
     expect(loadTriageSessionState("well-a")).toEqual(sessionState);

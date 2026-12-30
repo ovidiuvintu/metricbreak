@@ -19,6 +19,7 @@ export interface TriageSessionState {
   sort: TriageSort;
   lastScan: TriageScanReference | null;
   removedFilePaths: string[];
+  rulesChangedSinceScan?: boolean;
 }
 
 interface StoredTriageSessionState extends TriageSessionState {
@@ -41,6 +42,7 @@ export function loadTriageSessionState(projectId?: string | null): TriageSession
       filters: parsed.filters,
       sort: parsed.sort,
       lastScan: parsed.lastScan ?? null,
+      ...(typeof parsed.rulesChangedSinceScan === "boolean" ? { rulesChangedSinceScan: parsed.rulesChangedSinceScan } : {}),
       removedFilePaths: Array.isArray(parsed.removedFilePaths)
         ? parsed.removedFilePaths.filter((path): path is string => typeof path === "string")
         : [],

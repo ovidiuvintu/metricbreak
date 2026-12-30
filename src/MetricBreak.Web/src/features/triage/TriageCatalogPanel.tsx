@@ -36,6 +36,7 @@ import {
 import {
   createDefaultTriageRules,
   createRuleDraft,
+  isRuleEnabled,
   rulesFromDrafts,
   withDefaultTriageRules,
   type TriageRuleDraft,
@@ -74,8 +75,15 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
   );
   const [committedRules, setCommittedRules] = useState(rules);
   const rulesCommit = useRef(0);
+  const [rulesChangedSinceScan, setRulesChangedSinceScan] = useState(restoredSession?.rulesChangedSinceScan ?? false);
   function commitRules(next: TriageRuleDraft[]) {
     rulesCommit.current += 1;
+    const parsed = rulesFromDrafts(next);
+    if ("rules" in parsed && JSON.stringify(parsed.rules) === appliedRulesKey.current) {
+      setRulesChangedSinceScan(false);
+    } else if (JSON.stringify(next) !== JSON.stringify(committedRules)) {
+      setRulesChangedSinceScan(true);
+    }
     setCommittedRules(next);
   }
   const [rulesOpen, setRulesOpenState] = useState(loadRulesPinned);
@@ -145,8 +153,9 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       sort,
       lastScan,
       removedFilePaths,
+      rulesChangedSinceScan,
     }, projectId);
-  }, [folderPath, rules, filters, sort, lastScan, removedFilePaths, projectId]);
+  }, [folderPath, rules, filters, sort, lastScan, removedFilePaths, rulesChangedSinceScan, projectId]);
 
   async function scanSampleRecordings() {
     setBusy(true);
@@ -253,7 +262,6 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
     files: File[],
     ruleRequests: TriageRuleRequest[],
     accept: (scanResult: TriageScan) => void,
-    lock = true,
   ) {
     const key = JSON.stringify(ruleRequests);
     appliedRulesKey.current = key;
@@ -265,7 +273,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       body.append("rules", JSON.stringify(ruleRequests));
     }
 
-    if (lock) setBusy(true);
+    setBusy(true);
     setError(null);
     try {
       accept(await triageApi.scanFiles(body));
@@ -277,7 +285,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       }
       setError(err instanceof Error ? err.message : "Unable to scan those files.");
     } finally {
-      if (lock) setBusy(false);
+      setBusy(false);
     }
   }
 
@@ -287,7 +295,10 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
     const files = restored
       ? next.files.filter((file) => !hidden.has(file.filePath))
       : next.files;
-    if (!restored) setRemovedFilePaths([]);
+    if (!restored) {
+      setRemovedFilePaths([]);
+      setRulesChangedSinceScan(false);
+    }
     if (restored && files.length === 0) {
       setScan(null);
       setRestoredFromLastScan(false);
@@ -331,7 +342,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
         byDisplayPath[normalizeDisplayPath(file.webkitRelativePath || file.name)] = file;
       }
       setUploadedFiles(byDisplayPath);
-    }, false);
+    });
   // A typed threshold is committed when the field is left, so this does not run between keystrokes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [committedRules, uploadedFiles, scan?.folderPath]);
@@ -465,6 +476,11 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
   const shown = filesWithStale;
   const channelNames = useMemo(() => channelNamesFromScan(scan), [scan]);
   const rulesDisabled = busy || !scan || scan.files.length === 0;
+  const enabledCount = rules.filter(isRuleEnabled).length;
+  const rulesLabel = enabledCount === rules.length
+    ? `Rules: ${rules.length}`
+    : `Rules: ${enabledCount}/${rules.length} enabled`;
+  const needsLocalFiles = Boolean(scan?.folderPath) || Object.keys(uploadedFiles).length === 0;
   const counts = { matched: 0, "no-match": 0, "not-evaluated": 0 };
   for (const file of shown) counts[triageVerdict(file).verdict] += 1;
   const dataQuality = useMemo(() => {
@@ -536,10 +552,10 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
             variant={rulesOpen ? "contained" : "outlined"}
             startIcon={<RuleIcon />}
             aria-pressed={rulesOpen}
-            aria-label={`Rules: ${rules.length}`}
+            aria-label={rulesLabel}
             onClick={() => setRulesOpen(current => !current)}
           >
-            {`Rules: ${rules.length}`}
+            {rulesLabel}
           </Button>
         </Tooltip>
         <Button
@@ -547,11 +563,9 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
           startIcon={<AddIcon />}
           disabled={rulesDisabled}
           onClick={() => {
-            setRules(current => {
-              const next = [...current, createRuleDraft()];
-              commitRules(next);
-              return next;
-            });
+            const next = [...rules, createRuleDraft()];
+            setRules(next);
+            commitRules(next);
             setRulesOpen(true);
           }}
         >
@@ -614,6 +628,13 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
                 {`Channels with missing values: ${dataQuality.missingChannels.join(", ")}`}
               </Typography>
             )}
+          </Alert>
+        )}
+        {scan && rulesChangedSinceScan && (
+          <Alert severity="warning">
+            {needsLocalFiles
+              ? "Rules have changed. Displayed results may use the previous rules; choose the CSV files again to apply edits."
+              : "Rules have changed. Displayed results may use the previous rules until the updated scan completes."}
           </Alert>
         )}
         {restoredFromLastScan && (
@@ -719,7 +740,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
             color="text.secondary"
             sx={{ display: { xs: "none", md: "block" }, writingMode: "vertical-rl", py: 1, userSelect: "none" }}
           >
-            {`Rules (${rules.length})`}
+            {rulesLabel}
           </Typography>
         </Stack>
       )}
