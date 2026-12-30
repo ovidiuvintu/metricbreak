@@ -1540,8 +1540,9 @@ export function RecordingChart({
           const { pageStart, pageEnd } = pageWindowRef.current;
           if (ps !== pageStart || pe !== pageEnd) return;
           const seriesId = markLineSeriesIdRef.current;
-          const installedSeries = chart.getOption().series as Array<{ id?: string }> | undefined;
-          if (!seriesId || !installedSeries?.some(series => series.id === seriesId)) return;
+          // Removed channels can leave null entries in ECharts' merged series.
+          const installedSeries = chart.getOption().series as Array<{ id?: string } | null> | undefined;
+          if (!seriesId || !installedSeries?.some(series => series?.id === seriesId)) return;
           const vp = readSequenceViewport(chart, ps, pe);
           if (!vp) return;
           const ui = cursorUiRef.current;

@@ -66,6 +66,69 @@ describe("chart cursor lifecycle", () => {
     expect(state.chart.setOption).toHaveBeenCalledOnce();
   });
 
+  it("keeps the cursor and badge synchronized after removing the first plotted series", () => {
+    const state = fixture();
+    const channels = [
+      { channelId: "pressure", name: "Pressure", unit: "psi" },
+      { channelId: "rate", name: "Rate", unit: "bpm" },
+      { channelId: "temperature", name: "Temperature", unit: "C" },
+    ];
+    const data = Array.from({ length: 10 }, (_, sequence) => ({
+      sequence, timestampNanoseconds: String(sequence),
+      channels: { pressure: 10 + sequence, rate: 20 + sequence, temperature: 30 + sequence },
+    }));
+    const makeOption = (selectedChannelIds: string[], currentSequence: number) =>
+      buildRecordingChartOption({
+        channels, plotSamples: data, selectedChannelIds,
+        rightAxisSet: new Set<string>(), hasRightAxis: false,
+        chartTheme: createChartTheme("light"), currentSequence, showCursor: true,
+        cursorHovered: false, previewSequence: null, plotPageStart: 0, plotPageEnd: 10,
+        paletteMode: "light", investigationBookmarks: [], timelineEvents: [],
+      }).option;
+
+    vi.mocked(state.chart.setOption).mockRestore();
+    const initial = makeOption(["pressure", "rate", "temperature"], 3);
+    state.chart.setOption(initial, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+    const initialProps = { ...state.input, samples: data, option: initial,
+      playbackState: "playing", currentSequence: 3 };
+    const { rerender } = renderHook(input => useChartCursorSync(input), { initialProps });
+    expect(state.input.setCursorLabelX).toHaveBeenLastCalledWith(30);
+
+    // replaceMerge retains existing series indices; a removed channel can
+    // leave a null slot before the new first (cursor-hosting) series.
+    const selected = makeOption(["rate", "temperature"], 3);
+    state.chart.setOption(selected, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+    const series = () => state.chart.getOption().series as Array<{
+      id: string; markLine?: { data: Array<{ xAxis: number }> };
+    } | null>;
+    expect(series()[0]).toBeNull();
+    rerender({ ...initialProps, option: selected, currentSequence: 4 });
+    expect(state.input.setCursorLabelX).toHaveBeenLastCalledWith(40);
+    expect(series().find(item => item?.id === "rate")?.markLine?.data).toEqual([
+      expect.objectContaining({ xAxis: 4 }),
+    ]);
+
+    // Advance without rebuilding the full chart option; the line and badge
+    // must still follow playback after the series was removed.
+    rerender({ ...initialProps, option: selected, currentSequence: 5 });
+    expect(state.input.setCursorLabelX).toHaveBeenLastCalledWith(50);
+    expect(series().find(item => item?.id === "rate")?.markLine?.data).toEqual([
+      expect.objectContaining({ xAxis: 5 }),
+    ]);
+  });
+
+  it("does not hide a valid badge when a marker update temporarily fails", () => {
+    const state = fixture();
+    vi.mocked(state.chart.setOption).mockImplementationOnce(() => {
+      throw new Error("Series replacement in progress");
+    });
+    renderHook(() => useChartCursorSync({ ...state.input, currentSequence: 4 }));
+    expect(state.input.setCursorLabelX).toHaveBeenLastCalledWith(40);
+    act(() => { state.chart.trigger("finished"); vi.advanceTimersByTime(20); });
+    expect(state.chart.setOption).toHaveBeenCalledTimes(2);
+    expect(state.input.setCursorLabelX).toHaveBeenLastCalledWith(40);
+  });
+
   it("does not feed unchanged cursor updates back into finished events", () => {
     const state = fixture();
     renderHook(() => useChartCursorSync(state.input));

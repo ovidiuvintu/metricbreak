@@ -64,10 +64,17 @@ export function useChartCursorSync({
       const value = markLine ?? { data: [] };
       const key = JSON.stringify([seriesId, value]);
       if (key === lastMarkLineKey) return;
-      const series = chart.getOption().series as Array<{ id?: string; type?: string }> | undefined;
-      if (!series?.some(item => item.id === seriesId && item.type)) return;
-      chart.setOption({ series: [{ id: seriesId, markLine: value }] }, { lazyUpdate: true });
-      lastMarkLineKey = key;
+      try {
+        // ECharts replaceMerge preserves component indices. Removing an
+        // earlier channel can leave null slots before the new marker host.
+        const series = chart.getOption().series as Array<{ id?: string; type?: string } | null> | undefined;
+        if (!series?.some(item => item?.id === seriesId && item.type)) return;
+        chart.setOption({ series: [{ id: seriesId, markLine: value }] }, { lazyUpdate: true });
+        lastMarkLineKey = key;
+      } catch {
+        // A transient series-merge failure must not hide a valid HTML badge.
+        // Leave the key unchanged so the next finished/replay update can retry.
+      }
     };
     const previous = lastChartReplayRef.current;
     const replayMoved = previous?.sessionId === sessionId &&
