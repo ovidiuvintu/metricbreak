@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { StateTransitionTimeline } from "./StateTransitionTimeline";
 import type { ChartSamplingGap } from "./chartSamplingGaps";
@@ -12,6 +13,24 @@ const samples = [
 ];
 
 describe("StateTransitionTimeline", () => {
+  it("hides state-segment tooltips without disabling segment navigation", async () => {
+    const user = userEvent.setup();
+    const onSeek = vi.fn();
+    const props = {
+      channels: [{ channelId: "alarm", name: "Alarm", unit: null, valueType: "Boolean" as const }],
+      selectedChannelIds: ["alarm"], samples, pageStart: 10, pageEnd: 12,
+      currentSequence: 10, plotFrame: null, onSeek,
+    };
+    const { rerender } = render(<StateTransitionTimeline {...props} />);
+    const segment = screen.getByRole("button", { name: "Alarm: False → True · sample 11" });
+    await user.hover(segment);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("False → True");
+    rerender(<StateTransitionTimeline {...props} tooltipsEnabled={false} />);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    await user.click(segment);
+    expect(onSeek).toHaveBeenCalledWith(11);
+  });
+
   it("positions narrow discontinuity markers by sequence without changing state-segment seek identities", () => {
     const timeSamples = [0, 1000, 62_000].map((time, index) => ({
       sequence: 10 + index, timestampNanoseconds: String(BigInt(time) * 1_000_000n), channels: {},

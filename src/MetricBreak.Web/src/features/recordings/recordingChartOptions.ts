@@ -448,6 +448,7 @@ interface RecordingChartOptionInput {
   investigationBookmarks: InvestigationBookmark[];
   timelineEvents: ChartTimelineEntry[];
   stackedByUnit?: boolean;
+  tooltipsEnabled?: boolean;
   samplingGaps?: ChartSamplingGap[];
 }
 
@@ -456,7 +457,7 @@ export function buildRecordingChartOption({
   chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
   selectedTimelineEventSequence = null,
   plotPageStart, plotPageEnd, paletteMode, investigationBookmarks, timelineEvents,
-  stackedByUnit = false, samplingGaps = [],
+  stackedByUnit = false, samplingGaps = [], tooltipsEnabled = true,
 }: RecordingChartOptionInput) {
   const pageStart = plotPageStart;
   const pageEnd = plotPageEnd;
@@ -714,7 +715,9 @@ export function buildRecordingChartOption({
     markedGroups.add(group);
     return {
       ...item,
-      ...(index === 0 && seriesMarkLine ? { markLine: seriesMarkLine } : {}),
+      // ECharts merges matching series by id even with replaceMerge. Omission
+      // leaves the previous marker on a channel that is no longer first.
+      markLine: index === 0 && seriesMarkLine ? seriesMarkLine : { data: [] },
       markArea: markGroup && noDataArea ? noDataArea : { data: [] },
     };
   });
@@ -775,7 +778,7 @@ export function buildRecordingChartOption({
     },
     splitLine: { show: true, lineStyle: { color: chartTheme.gridLineColor } },
     axisPointer: {
-      show: true,
+      show: tooltipsEnabled,
       snap: false,
       label: {
         formatter: (params: { value: number | string }) =>
@@ -848,7 +851,7 @@ export function buildRecordingChartOption({
           width: 2.5,
         },
       })),
-      ...(hasRightAxis && !stackedByUnit
+      ...(hasRightAxis && !stackedByUnit && tooltipsEnabled
         ? {
             tooltip: {
               show: true,
@@ -865,7 +868,7 @@ export function buildRecordingChartOption({
               },
             },
           }
-        : {}),
+        : { tooltip: { show: false } }),
       type: "scroll" as const,
       orient: "horizontal" as const,
 

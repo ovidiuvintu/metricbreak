@@ -328,6 +328,16 @@ for (const existingName of [null, "sAMPLE PROJECT"]) {
     await expect(page.getByRole("dialog", { name: "Choose a project" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: new RegExp(`^Project - ${projectName}(?:,|$)`) })).toBeVisible();
     await expect(page.getByText("Current sample: 0")).toBeVisible();
+    await page.getByRole("tab", { name: "Channels", exact: true }).click();
+    const channels = page.getByRole("tabpanel", { name: "Channels", exact: true });
+    for (const unit of ["psi", "bbl/min", "unitless"]) {
+      await expect(channels.getByText(unit, { exact: true })).toBeVisible();
+    }
+    await page.getByRole("tab", { name: "Values", exact: true }).click();
+    const values = page.getByRole("tabpanel", { name: "Values", exact: true });
+    for (const unit of ["psi", "bbl/min", "unitless"]) {
+      await expect(values.getByText(unit, { exact: true })).toBeVisible();
+    }
     await page.getByRole("button", { name: "Investigations", exact: true }).click();
     const project = page.getByRole("region", { name: projectName, exact: true });
     await expect(project.getByRole("listitem")).toHaveCount(1);

@@ -12,6 +12,21 @@ export interface ChannelMetadata {
   sourceMapping?: CsvChannelMapping | null;
 }
 
+/** Presentation only: preserve the original unit for import, calculations and rules. */
+export function formatChannelUnit(unit: string | null | undefined): { label: string; title: string } {
+  const recordedUnit = unit?.trim();
+  // Missing metadata is not evidence of a dimensionless measurement.
+  if (!recordedUnit) return { label: "—", title: "No unit specified" };
+
+  const label = ["count", "1", "unitless", "dimensionless"].includes(recordedUnit.toLowerCase())
+    ? "unitless"
+    : recordedUnit;
+  return {
+    label,
+    title: `Recorded unit: ${recordedUnit}`,
+  };
+}
+
 export interface ChannelExtent {
   minimum: number;
   maximum: number;

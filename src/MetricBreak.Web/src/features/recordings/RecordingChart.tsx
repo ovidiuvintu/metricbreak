@@ -239,7 +239,7 @@ export function RecordingChart({
   onEffectiveRightAxisChange,
   onSeriesColorsChange,
   currentSequence,
-  showCursor = false,
+  showCursor: requestedShowCursor = false,
   currentTimestampNanoseconds,
   timestampOrigin = "Unix",
   onSeek,
@@ -263,6 +263,7 @@ export function RecordingChart({
   playbackState = "stopped",
   slidingWindow = true,
 }: RecordingChartProps) {
+  const showCursor = requestedShowCursor || playbackState === "playing";
   const domainText = useDomainText();
   const theme = useTheme();
 
@@ -402,7 +403,9 @@ export function RecordingChart({
   };
   const suppressClickRef = useRef(false);
   const tooltipPanelRef = useRef<HTMLDivElement>(null);
-  const tooltipsEnabled = useTooltipsEnabled();
+  const globalTooltipsEnabled = useTooltipsEnabled();
+  const [chartTooltipsEnabled, setChartTooltipsEnabled] = useState(true);
+  const tooltipsEnabled = globalTooltipsEnabled && chartTooltipsEnabled;
   const tooltipsEnabledRef = useRef(tooltipsEnabled);
   const [chartMenu, setChartMenu] = useState<{
     clientX: number;
@@ -513,7 +516,12 @@ export function RecordingChart({
 
   useEffect(() => {
     tooltipsEnabledRef.current = tooltipsEnabled;
-    if (!tooltipsEnabled) setHover(null);
+    if (!tooltipsEnabled) {
+      setHover(null);
+      eventTipKeyRef.current = null;
+      eventTipPosRef.current = null;
+      setEventTip(null);
+    }
   }, [tooltipsEnabled]);
   const withChart = (action: (chart: EChartsType) => void) => {
     const chart = chartRef.current?.getEchartsInstance();
@@ -522,6 +530,19 @@ export function RecordingChart({
   };
 
   const handleResetZoom = () => {
+    // During Play, Fit page must return to the actual replay position if
+    // manual paging has moved the chart away from it. Do not seek.
+    if (playbackState === "playing" && !dragRef.current &&
+        currentSequence !== null && currentSequence >= rangeStart &&
+        currentSequence < rangeStart + rangeLength &&
+        (currentSequence < pageStart || currentSequence >= pageEnd)) {
+      manualPageRef.current = false;
+      pendingViewportRestoreRef.current = null;
+      pendingChartViewportRef.current = { kind: "reset" };
+      setCursorLabelX(null);
+      setPageStart(pageForSequence(currentSequence));
+      return;
+    }
     // Pausing playback intentionally retains the sliding window. An explicit
     // reset should restore the normal page, not just the zoom percentages of
     // that shifted window. Use stage-relative boundaries in stage view.
@@ -786,10 +807,11 @@ export function RecordingChart({
   });
   const chartViewSessionRef = useRef(sessionId);
   const edgeScrollAtRef = useRef(0);
-  const cursorUiRef = useRef({ cursorHovered, previewSequence, paletteMode: theme.palette.mode });
+  const cursorUiRef = useRef({ showCursor, cursorHovered, previewSequence, paletteMode: theme.palette.mode });
+  const markLineSeriesIdRef = useRef<string | undefined>(undefined);
 
   pageWindowRef.current = { pageStart, pageEnd };
-  cursorUiRef.current = { cursorHovered, previewSequence, paletteMode: theme.palette.mode };
+  cursorUiRef.current = { showCursor, cursorHovered, previewSequence, paletteMode: theme.palette.mode };
 
   onSeekRef.current = onSeek;
   onScrubStartRef.current = onScrubStart;
@@ -843,6 +865,7 @@ export function RecordingChart({
   const lastReplayPositionRef = useRef<{
     sessionId: string;
     sequence: number | null;
+    playbackState: RecordingChartProps["playbackState"];
   } | null>(null);
 
   useEffect(() => {
@@ -850,7 +873,10 @@ export function RecordingChart({
     const sessionChanged = previous?.sessionId !== sessionId;
     const sequenceChanged = previous?.sequence !== currentSequence;
 
-    lastReplayPositionRef.current = { sessionId, sequence: currentSequence };
+    const playbackStarted = !sessionChanged && playbackState === "playing" &&
+      previous?.playbackState !== "playing";
+
+    lastReplayPositionRef.current = { sessionId, sequence: currentSequence, playbackState };
 
     if (sessionChanged) {
       manualPageRef.current = false;
@@ -862,8 +888,22 @@ export function RecordingChart({
       setPreviewSequence(null);
     }
 
+    // Starting playback explicitly resumes cursor-follow mode even if the
+    // current sequence has not changed yet. Browsing while paused is separate.
+    if (playbackStarted && manualPageRef.current && !dragRef.current) {
+      manualPageRef.current = false;
+      if (currentSequence !== null && currentSequence >= rangeStart &&
+          currentSequence < rangeStart + rangeLength &&
+          (currentSequence < pageStart || currentSequence >= pageEnd)) {
+        pendingViewportRestoreRef.current = null;
+        pendingChartViewportRef.current = { kind: "reset" };
+        setPageStart(pageForSequence(currentSequence));
+        return;
+      }
+    }
+
     if (stageKey) {
-      if (dragRef.current || !sequenceChanged || currentSequence === null) return;
+      if (dragRef.current || (!sequenceChanged && !playbackStarted) || currentSequence === null) return;
       if (manualPageRef.current && currentSequence >= pageStart && currentSequence < pageEnd) {
         manualPageRef.current = false;
       }
@@ -903,7 +943,7 @@ export function RecordingChart({
     if (dragRef.current || manualPageRef.current) return;
 
     // Manual Next/Previous page navigation does not change either value.
-    if (!sessionChanged && !sequenceChanged) return;
+    if (!sessionChanged && !sequenceChanged && !playbackStarted) return;
 
     if (
       slidingWindow &&
@@ -1102,9 +1142,11 @@ export function RecordingChart({
     const result = buildRecordingChartOption({
       channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
       chartTheme, ...cursorVisualRef.current,
+      // The DOM drag line is the only cursor during a drag, including page changes.
+      showCursor: cursorVisualRef.current.showCursor && !dragRef.current,
        selectedTimelineEventSequence,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
-      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
+      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled,
     });
     seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
     eventMarkerRef.current = result.eventMarker;
@@ -1113,8 +1155,12 @@ export function RecordingChart({
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
     chartTheme,
      plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
-     selectedTimelineEventSequence,
+     selectedTimelineEventSequence, tooltipsEnabled,
   ]);
+  // ECharts' merged series array can have a different order than our option.
+  // Use the same designated host for imperative wheel updates as the option and
+  // useChartCursorSync, not the first series returned by getOption().
+  markLineSeriesIdRef.current = (option.series[0] as { id?: string } | undefined)?.id;
   const groupCount = Array.isArray(option.grid) ? option.grid.length : 1;
 
   const publishedSeriesColorKeyRef = useRef("");
@@ -1491,15 +1537,18 @@ export function RecordingChart({
         wheelFrame = requestAnimationFrame(() => {
           wheelFrame = null;
           if (chart.isDisposed() || dragRef.current) return;
-          const seriesId = (
-            chart.getOption().series as Array<{ id?: string }> | undefined
-          )?.[0]?.id;
-          if (!seriesId) return;
+          const { pageStart, pageEnd } = pageWindowRef.current;
+          if (ps !== pageStart || pe !== pageEnd) return;
+          const seriesId = markLineSeriesIdRef.current;
+          // Removed channels can leave null entries in ECharts' merged series.
+          const installedSeries = chart.getOption().series as Array<{ id?: string } | null> | undefined;
+          if (!seriesId || !installedSeries?.some(series => series?.id === seriesId)) return;
           const vp = readSequenceViewport(chart, ps, pe);
           if (!vp) return;
           const ui = cursorUiRef.current;
+          const cursorSequence = ui.showCursor ? ui.previewSequence ?? currentSequenceRef.current : null;
           const markLine = buildFirstSeriesMarkLine({
-            cursorSequence: ui.previewSequence ?? currentSequenceRef.current,
+            cursorSequence,
             pageStart: ps,
             pageEnd: pe,
             seriesLength: 1,
@@ -1520,7 +1569,6 @@ export function RecordingChart({
             { lazyUpdate: true },
           );
           const badge = cursorHandleRef.current;
-          const cursorSequence = ui.previewSequence ?? currentSequenceRef.current;
           if (!badge || cursorSequence == null) return;
           if (cursorSequence < vp.visibleMin || cursorSequence > vp.visibleMax) return;
           const pixel = chart.convertToPixel({ xAxisIndex: 0 }, cursorSequence) as number;
@@ -1616,11 +1664,12 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           publishEventTip(null);
           return;
         }
-        updateEventTip(event.offsetX, event.offsetY);
         if (!tooltipsEnabledRef.current) {
           setHover(null);
+          publishEventTip(null);
           return;
         }
+        updateEventTip(event.offsetX, event.offsetY);
         const coordinates = chart.convertFromPixel(
           { gridIndex }, pixel,
         ) as number[];
@@ -1742,6 +1791,9 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         handleZoomIn={handleZoomIn}
         handleZoomToReplay={handleZoomToReplay}
         handleResetZoom={handleResetZoom}
+        chartTooltipsEnabled={tooltipsEnabled}
+        chartTooltipsAvailable={globalTooltipsEnabled}
+        onToggleChartTooltips={() => setChartTooltipsEnabled(enabled => !enabled)}
         stageView={stageView}
         stackedByUnit={stackedByUnit}
         onStackedByUnitChange={(enabled) => {
@@ -1918,7 +1970,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             const left = plotFrame.left + (boundary - plotFrame.min) / Math.max(1, plotFrame.max - plotFrame.min) * plotFrame.width;
             return <Box component="button" type="button" key={gap.afterSequence}
               aria-label={`Inspect discontinuity between samples ${gap.beforeSequence} and ${gap.afterSequence}`}
-              title={recordingGapDescription(gap, timestampOrigin)}
+              title={tooltipsEnabled ? recordingGapDescription(gap, timestampOrigin) : undefined}
               onPointerDown={event => event.stopPropagation()}
               onPointerMove={event => event.stopPropagation()}
               onPointerUp={event => event.stopPropagation()}
@@ -1997,8 +2049,9 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               {(dragRef.current?.sequence ?? previewSequence ?? currentSequence)?.toLocaleString()}
             </Box>
           )}
-          {eventTip && !inspectedSample && (
+          {tooltipsEnabled && eventTip && !inspectedSample && (
             <Box
+              role="tooltip"
               sx={{
                 position: "absolute",
                 zIndex: 11,
@@ -2072,7 +2125,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               <Box
                 ref={tooltipPanelRef}
                 tabIndex={inspectedSample ? 0 : undefined}
-                role={inspectedSample ? "region" : undefined}
+                role={inspectedSample ? "region" : "tooltip"}
                 aria-label={inspectedSample ? "Inspect sample values" : undefined}
                 onWheel={(event) => event.stopPropagation()}
                 onClick={inspectedSample ? (event) => event.stopPropagation() : undefined}
@@ -2317,6 +2370,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             pageEnd={plotPageEnd}
             currentSequence={currentSequence}
             plotFrame={plotFrame}
+            tooltipsEnabled={tooltipsEnabled}
             onSeek={(sequence) => {
               manualPageRef.current = false;
               onSeekRef.current(sequence);
@@ -2338,6 +2392,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           refreshKey={breakpointHitsRefreshKey}
           plotFrame={plotFrame}
           plotAnchorRef={plotAreaRef}
+          tooltipsEnabled={tooltipsEnabled}
           onHitClick={handleBreakpointTimelineHit}
         />
       )}

@@ -20,7 +20,7 @@ import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
 import { describeCalculation } from "./calculatedChannels";
-import type { ChannelMetadata } from "./channelMetadata";
+import { formatChannelUnit, type ChannelMetadata } from "./channelMetadata";
 import type { AxisPins } from "./chartAxisAssignment";
 import { assignChartSeriesColors } from "../../theme/chartTheme";
 
@@ -80,6 +80,7 @@ export function ChannelSelectionPanel({
   );
 
   const hasPins = Object.keys(axisPins).length > 0;
+  const hasAxisColumn = showAxisControls && !!onAxisPinChange;
 
   return (
     <Box
@@ -235,11 +236,7 @@ export function ChannelSelectionPanel({
           const checked = selectedChannelIds.includes(
             channel.channelId,
           );
-          // Display dimensionless counts consistently without changing the recorded unit.
-          const recordedUnit = channel.unit?.trim();
-          const unit = !recordedUnit || ["count", "1", "unitless", "dimensionless"].includes(recordedUnit.toLowerCase())
-            ? "unitless"
-            : recordedUnit;
+          const unit = formatChannelUnit(channel.unit);
 
           return (
             <Box
@@ -279,7 +276,14 @@ export function ChannelSelectionPanel({
               />
 
               <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, minWidth: 0 }}>
+                {/* Every row reserves the same unit column, regardless of name length. */}
+                <Box sx={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 3.5rem)",
+                  alignItems: "baseline",
+                  columnGap: 0.75,
+                  minWidth: 0,
+                }}>
                   <Typography
                     component="span"
                     variant="body2"
@@ -295,10 +299,10 @@ export function ChannelSelectionPanel({
                     variant="caption"
                     color="text.secondary"
                     noWrap
-                    title={recordedUnit ? `Recorded unit: ${recordedUnit}` : "No unit specified"}
-                    sx={{ flexShrink: 0, minWidth: 0, maxWidth: "45%" }}
+                    title={unit.title}
+                    sx={{ display: "block", minWidth: 0, textAlign: "left" }}
                   >
-                    {unit}
+                    {unit.label}
                   </Typography>
                 </Box>
 
@@ -315,51 +319,57 @@ export function ChannelSelectionPanel({
                 )}
               </Box>
 
-              {showAxisControls && checked && onAxisPinChange && (
-                <ToggleButtonGroup
-                  onClick={(event) => event.stopPropagation()}
-                  size="small"
-                  exclusive
-                  value={axisPins[channel.channelId] ?? "auto"}
-                  onChange={(_, value: "left" | "right" | "auto" | null) => {
-                    if (value) onAxisPinChange(channel.channelId, value);
-                  }}
-                  aria-label={`Y-axis for ${channel.name}`}
-                  sx={{
-                    flexShrink: 0,
-                    ml: 0.5,
-                    "& .MuiToggleButton-root": {
-                      px: 0.75,
-                      py: 0.15,
-                      fontSize: "0.7rem",
-                      fontWeight: 700,
-                      lineHeight: 1.2,
-                      minWidth: 26,
-                    },
-                  }}
-                >
-                  <Tooltip
-                    title={
-                      rightAxisSet.has(channel.channelId)
-                        ? "Auto (currently right)"
-                        : "Auto (currently left)"
-                    }
-                  >
-                    <ToggleButton value="auto" aria-label="Auto Y-axis">
-                      A
-                    </ToggleButton>
-                  </Tooltip>
-                  <Tooltip title="Pin left Y-axis (solid)">
-                    <ToggleButton value="left" aria-label="Left Y-axis">
-                      L
-                    </ToggleButton>
-                  </Tooltip>
-                  <Tooltip title="Pin right Y-axis (dashed)">
-                    <ToggleButton value="right" aria-label="Right Y-axis">
-                      R
-                    </ToggleButton>
-                  </Tooltip>
-                </ToggleButtonGroup>
+              {/* Reserve the axis column even on unchecked rows so the unit column cannot shift. */}
+              {hasAxisColumn && (
+                <Box sx={{ flex: "0 0 78px", ml: 0.5, display: "flex", justifyContent: "flex-end" }}>
+                  {checked && onAxisPinChange && (
+                    <ToggleButtonGroup
+                      onClick={(event) => event.stopPropagation()}
+                      size="small"
+                      exclusive
+                      value={axisPins[channel.channelId] ?? "auto"}
+                      onChange={(_, value: "left" | "right" | "auto" | null) => {
+                        if (value) onAxisPinChange(channel.channelId, value);
+                      }}
+                      aria-label={`Y-axis for ${channel.name}`}
+                      sx={{
+                        width: "100%",
+                        flexShrink: 0,
+                        "& .MuiToggleButton-root": {
+                          flex: 1,
+                          px: 0.75,
+                          py: 0.15,
+                          fontSize: "0.7rem",
+                          fontWeight: 700,
+                          lineHeight: 1.2,
+                          minWidth: 26,
+                        },
+                      }}
+                    >
+                      <Tooltip
+                        title={
+                          rightAxisSet.has(channel.channelId)
+                            ? "Auto (currently right)"
+                            : "Auto (currently left)"
+                        }
+                      >
+                        <ToggleButton value="auto" aria-label="Auto Y-axis">
+                          A
+                        </ToggleButton>
+                      </Tooltip>
+                      <Tooltip title="Pin left Y-axis (solid)">
+                        <ToggleButton value="left" aria-label="Left Y-axis">
+                          L
+                        </ToggleButton>
+                      </Tooltip>
+                      <Tooltip title="Pin right Y-axis (dashed)">
+                        <ToggleButton value="right" aria-label="Right Y-axis">
+                          R
+                        </ToggleButton>
+                      </Tooltip>
+                    </ToggleButtonGroup>
+                  )}
+                </Box>
               )}
             </Box>
           );

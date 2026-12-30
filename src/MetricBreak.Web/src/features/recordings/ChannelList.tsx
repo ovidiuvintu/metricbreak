@@ -18,7 +18,7 @@ import type { TooltipProps } from "@mui/material";
 import { useTooltipsEnabled } from "../../theme/tooltipPreferenceContext";
 import type { CurrentSample } from "./sessionTypes";
 import { describeCalculation } from "./calculatedChannels";
-import type { ChannelMetadata } from "./channelMetadata";
+import { formatChannelUnit, type ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
 
 interface ChannelListProps {
@@ -162,7 +162,6 @@ export function ChannelList({
       : channels.filter((channel) =>
           selectedIds.has(channel.channelId)
         );
-  const showUnits = visibleChannels.some((channel) => !!channel.unit?.trim());
 
   return (
     <Paper
@@ -229,7 +228,7 @@ export function ChannelList({
         </Typography>
       )}
 
-      {/* One grid for every row, so values share a right edge and units share a left edge. */}
+      {/* One grid for every row. Cap long values so they cannot crowd out the fixed unit and navigation columns. */}
       <Box
         role="region"
         aria-label="Channel values"
@@ -243,9 +242,7 @@ export function ChannelList({
           flex: 1,
           minHeight: 0,
           display: "grid",
-          gridTemplateColumns: showUnits
-            ? "minmax(0, 1fr) max-content max-content max-content"
-            : "minmax(0, 1fr) max-content max-content",
+          gridTemplateColumns: "minmax(0, 1fr) fit-content(26%) minmax(0, 4.75rem) max-content",
           alignItems: "start",
           alignContent: "start",
         }}
@@ -260,7 +257,7 @@ export function ChannelList({
           const comparison = previousValue != null
             ? `${previousValue} → ${displayValue}`
             : displayValue;
-          const unit = channel.unit?.trim();
+          const unit = formatChannelUnit(channel.unit);
 
           return (
             <Box
@@ -308,6 +305,7 @@ export function ChannelList({
 
               <Box
                 sx={{
+                  minWidth: 0,
                   whiteSpace: "nowrap",
                   textAlign: "right",
                   py: 0.5,
@@ -350,29 +348,28 @@ export function ChannelList({
                 </Tooltip>
               </Box>
 
-              {showUnits && (
-                <Box
-                  sx={{
-                    whiteSpace: "nowrap",
-                    py: 0.5,
-                    pl: 0.75,
-                    pr: 0.5,
-                  }}
-                >
-                  {unit && (
-                    <Tooltip {...tooltipProps(channel.channelId, "unit")} title={unit} arrow>
-                      <Typography
-                        component="span"
-                        variant="caption"
-                        color="text.secondary"
-                        noWrap
-                      >
-                        {unit}
-                      </Typography>
-                    </Tooltip>
-                  )}
-                </Box>
-              )}
+              <Box
+                sx={{
+                  minWidth: 0,
+                  whiteSpace: "nowrap",
+                  textAlign: "left",
+                  py: 0.5,
+                  pl: 0.75,
+                  pr: 0.5,
+                }}
+              >
+                <Tooltip {...tooltipProps(channel.channelId, "unit")} title={unit.title} arrow>
+                  <Typography
+                    component="span"
+                    variant="caption"
+                    color="text.secondary"
+                    noWrap
+                    sx={{ display: "block" }}
+                  >
+                    {unit.label}
+                  </Typography>
+                </Tooltip>
+              </Box>
 
               <Box
                 sx={{

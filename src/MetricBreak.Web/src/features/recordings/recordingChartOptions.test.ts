@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { init, setPlatformAPI } from "echarts";
 import { createChartTheme } from "../../theme/chartTheme";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import { TIMELINE_EVENTS_SERIES_ID } from "./chartTimelineMarks";
@@ -61,6 +62,57 @@ function buildOptionsForChannels(
 }
 
 describe("recording chart options", () => {
+  it.each([false, true])("clears stale cursor and bookmark markers when the first plotted channel changes (stacked: %s)", (stackedByUnit) => {
+    // Use real ECharts option merging, not just the generated option. Matched
+    // series retain their previous index and marker options during replaceMerge.
+    setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+    const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 500 });
+    const channels = [
+      { channelId: "pressure", name: "Pressure", unit: "psi" },
+      { channelId: "rate", name: "Rate", unit: "bpm" },
+    ];
+    const update = (selectedChannelIds: string[], currentSequence: number, showCursor = true, investigationBookmarks = [bookmark]) => {
+      const { option } = buildRecordingChartOption({
+        channels,
+        plotSamples: Array.from({ length: 10 }, (_, i) => ({
+          sequence: 100 + i, timestampNanoseconds: String(i),
+          channels: { pressure: 2500 + i, rate: 30 + i },
+        })),
+        selectedChannelIds, rightAxisSet: new Set<string>(), hasRightAxis: false,
+        chartTheme: createChartTheme("light"), currentSequence, showCursor,
+        cursorHovered: false, previewSequence: null, plotPageStart: 100, plotPageEnd: 110,
+        paletteMode: "light", investigationBookmarks, timelineEvents: [], stackedByUnit,
+      });
+      chart.setOption(option, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+    };
+    const markers = () => (chart.getOption().series as Array<{
+      id: string; markLine?: { data: Array<{ xAxis: number; bookmarkSequence?: number }> };
+    }>).flatMap(series => (series.markLine?.data ?? []).map(marker => ({
+      seriesId: series.id, xAxis: marker.xAxis, bookmark: marker.bookmarkSequence !== undefined,
+    })));
+    try {
+      update(["rate"], 101);
+      expect(markers()).toEqual([
+        { seriesId: "rate", xAxis: 101, bookmark: false },
+        { seriesId: "rate", xAxis: 102, bookmark: true },
+      ]);
+      update(["pressure", "rate"], 106);
+      expect(markers()).toEqual([
+        { seriesId: "pressure", xAxis: 106, bookmark: false },
+        { seriesId: "pressure", xAxis: 102, bookmark: true },
+      ]);
+      expect(chart.renderToSVGString().match(/stroke="#f59e0b"/gi)).toHaveLength(1);
+      update(["pressure", "rate"], 107, false);
+      expect(markers()).toEqual([{ seriesId: "pressure", xAxis: 102, bookmark: true }]);
+      update(["pressure", "rate"], 107, false, []);
+      expect(markers()).toEqual([]);
+      update(["rate"], 108, true, []);
+      expect(markers()).toEqual([{ seriesId: "rate", xAxis: 108, bookmark: false }]);
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it("keeps recording colors when channels are hidden or move between axes", () => {
     const channels = [
       { channelId: "pressure", name: "Treating pressure", unit: "psi" },
