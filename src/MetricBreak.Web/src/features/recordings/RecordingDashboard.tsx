@@ -930,7 +930,7 @@ export function RecordingDashboard({
     setBreakpointHitDismissed(false);
     setInspectorTab(2);
     setBookmarkSnackOpen(false);
-    focusViewport(stop.sequence);
+    // A replay stop is not an explicit chart navigation request.
   };
 
   const handleReset = async () => {

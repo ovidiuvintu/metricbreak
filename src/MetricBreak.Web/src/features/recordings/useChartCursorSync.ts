@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { EChartsType } from "echarts/core";
 
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
@@ -43,11 +43,6 @@ export function useChartCursorSync({
   investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
   dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
 }: ChartCursorSyncInput) {
-  // Follow replay within a zoomed viewport without changing the zoom width.
-  // Only a replay-position change can move the viewport: manual zoom/pan stays
-  // untouched while paused. Chart pages retain their existing navigation rules.
-  const lastChartReplayRef = useRef<{ sessionId: string; pageStart: number; sequence: number | null; playbackState: string } | null>(null);
-
   // Keep the HTML handle aligned with the actual visible plot, not the canvas.
   // ECharts applies the new axis in its layout update, before paint. This has
   // to run in that same pass: once zoomed, one sample is many pixels, and a
@@ -76,17 +71,6 @@ export function useChartCursorSync({
         // Leave the key unchanged so the next finished/replay update can retry.
       }
     };
-    const previous = lastChartReplayRef.current;
-    const replayMoved = previous?.sessionId === sessionId &&
-      previous.pageStart === pageStart && previous.sequence !== currentSequence;
-    const playbackStarted = previous?.sessionId === sessionId &&
-      previous.pageStart === pageStart && playbackState === "playing" &&
-      previous.playbackState !== "playing";
-    lastChartReplayRef.current = { sessionId, pageStart, sequence: currentSequence, playbackState };
-    // Follow on actual replay movement or when Play resumes; leave manual
-    // zooming and panning untouched otherwise. Preserve the zoom width.
-    let followPending = (replayMoved || playbackStarted) && previewSequence === null;
-
     const publishPlotFrame = () => {
       try {
         const frame = readChartPlotFrame(chart, pageStart, pageEnd);
@@ -193,6 +177,7 @@ export function useChartCursorSync({
       if (sequence === null || sequence < pageStart || sequence >= pageEnd ||
           samples.length === 0) {
         setCursorLabelX(null);
+        updateMarkLine(buildFirstSeriesMarkLine({ cursorSequence: null, pageStart, pageEnd, seriesLength: (option.series as unknown[]).length, cursorHovered, previewSequence, paletteMode, bookmarks: investigationBookmarks }));
         return;
       }
       // A playback slide can render before the sample slice catches up. Keep
@@ -219,14 +204,7 @@ export function useChartCursorSync({
           setCursorLabelX(null);
           return;
         }
-        const {
-          visibleMin,
-          visibleMax,
-          visibleWidth,
-          fullMin,
-          fullMax,
-        } = viewport;
-        const fullWidth = Math.max(0.001, fullMax - fullMin);
+        const { visibleMin, visibleMax } = viewport;
 
         if (!dragRef.current) {
           const seriesId = (option.series?.[0] as { id?: string } | undefined)?.id;
@@ -244,28 +222,6 @@ export function useChartCursorSync({
               visibleMax,
             });
             updateMarkLine(markLine);
-          }
-        }
-
-        if (followPending) {
-          followPending = false;
-          // A forward cursor leaving the right edge returns near 80% of the
-          // viewport; reverse playback follows from the left at 20%.
-          // Preserve the exact zoom width, including near page boundaries.
-          if (visibleWidth > 0 && visibleWidth < fullWidth - 0.001 &&
-              (sequence < visibleMin || sequence > visibleMax)) {
-            const forward = previous?.sequence == null || sequence >= previous.sequence;
-            const anchor = forward ? 0.8 : 0.2;
-            const shiftedMin = Math.max(fullMin, Math.min(fullMax - visibleWidth,
-              sequence - visibleWidth * anchor));
-            const newStart = (shiftedMin - fullMin) / fullWidth * 100;
-            const newEnd = (shiftedMin + visibleWidth - fullMin) / fullWidth * 100;
-            chart.dispatchAction({
-              type: "dataZoom", dataZoomIndex: 0,
-              start: newStart, end: newEnd,
-            });
-            // datazoom/finished will update the handle after layout.
-            return;
           }
         }
 

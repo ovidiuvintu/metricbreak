@@ -140,7 +140,7 @@ describe("chart cursor lifecycle", () => {
     expect(state.input.setCursorLabelX).toHaveBeenCalledWith(0);
   });
 
-  it("positions the cursor at its sample and preserves sequence zoom width when following", () => {
+  it("positions the cursor at its sample without following outside the viewport", () => {
     const state = fixture();
     const timeSamples = [0, 1000, 62_000].map((time, sequence) => ({
       sequence, timestampNanoseconds: String(BigInt(time) * 1_000_000n), channels: { pressure: 10 + sequence },
@@ -159,10 +159,14 @@ describe("chart cursor lifecycle", () => {
       markLine: expect.objectContaining({ data: [expect.objectContaining({ xAxis: 1 })] }),
     })] }), expect.anything());
     rerender({ ...input, currentSequence: 2 });
-    expect(dispatch).toHaveBeenCalledWith({ type: "dataZoom", dataZoomIndex: 0, start: 50, end: 100 });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(input.setCursorLabelX).toHaveBeenLastCalledWith(null);
+    rerender({ ...input, currentSequence: 1, playbackState: "paused" });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(input.setCursorLabelX).toHaveBeenLastCalledWith(expect.any(Number));
   });
 
-  it("follows the replay cursor when Play advances beyond a zoomed viewport, without widening the zoom", () => {
+  it("keeps the viewport stationary when Play advances beyond it", () => {
     const state = fixture();
     vi.mocked(state.chart.setOption).mockRestore();
     state.chart.setOption({ dataZoom: [{ start: 0, end: 40 }] });
@@ -172,12 +176,11 @@ describe("chart cursor lifecycle", () => {
     const { rerender } = renderHook(props => useChartCursorSync(props), { initialProps: input });
     expect(dispatch).not.toHaveBeenCalled();
     rerender({ ...input, currentSequence: 5 });
-    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
-      type: "dataZoom", start: expect.any(Number), end: expect.any(Number),
-    }));
-    const move = dispatch.mock.calls.at(-1)?.[0] as unknown as { start: number; end: number };
-    expect(move.start).toBeGreaterThan(0);
-    expect(move.end - move.start).toBeCloseTo(40);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(input.setCursorLabelX).toHaveBeenLastCalledWith(null);
+    rerender({ ...input, currentSequence: 1, playbackState: "paused" });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(input.setCursorLabelX).toHaveBeenLastCalledWith(expect.any(Number));
   });
 
   it("resets zoom percentages when a pending aligned page is ready", () => {
