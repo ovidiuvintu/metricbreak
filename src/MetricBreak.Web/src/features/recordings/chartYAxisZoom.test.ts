@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EChartsType } from "echarts/core";
-import { readYAxisWheelTarget, yAxisZoomKey, zoomYAxisRange } from "./chartYAxisZoom";
+import { applyYAxisWheelZoom, panYAxisRange, readPlotYAxisWheelTargets, readYAxisWheelTarget, yAxisZoomKey, zoomYAxisRange } from "./chartYAxisZoom";
 
 describe("Y-axis zoom", () => {
   it("keeps the pointer's value at the same relative height without imposing a zero baseline", () => {
@@ -48,6 +48,29 @@ describe("Y-axis zoom", () => {
     expect(zoomYAxisRange({ min: 0, max: 1 }, 0.5, -1)).toBeNull();
   });
 
+  it("pans by screen distance with a fixed span and whole-unit limits", () => {
+    const range = { min: 2725, max: 8866 };
+    const down = panYAxisRange(range, 120, 400)!;
+    expect(down).toEqual({ min: 4567, max: 10708 });
+    expect(down.max - down.min).toBe(range.max - range.min);
+    expect(panYAxisRange(range, -120, 400)).toEqual({ min: 883, max: 7024 });
+    expect(panYAxisRange(range, 0, 400)).toEqual(range);
+    expect(panYAxisRange({ min: -50, max: -10 }, 100, 200)).toEqual({ min: -30, max: 10 });
+  });
+
+  it("pans fractional and initially non-integer axes without changing their span", () => {
+    const fraction = panYAxisRange({ min: 0.11, max: 0.29 }, 60, 200)!;
+    expect(fraction.min).toBeCloseTo(0.164, 10);
+    expect(fraction.max - fraction.min).toBeCloseTo(0.18, 10);
+    // Do not feed ECharts 0.12000000000000001 or 0.21000000000000002.
+    expect(panYAxisRange({ min: 0.1, max: 0.2 }, 40, 200)).toEqual({ min: 0.12, max: 0.22 });
+    expect(panYAxisRange({ min: 0.1, max: 0.2 }, 20, 200)).toEqual({ min: 0.11, max: 0.21 });
+    const automatic = panYAxisRange({ min: 0.5, max: 2.7 }, -40, 200)!;
+    expect(automatic.max - automatic.min).toBeCloseTo(2.2, 10);
+    expect(panYAxisRange({ min: 0, max: 1 }, 2, 0)).toBeNull();
+    expect(panYAxisRange({ min: 0, max: 1 }, Infinity, 10)).toBeNull();
+  });
+
   it("keeps axis identity independent of channel order and distinguishes axes and layouts", () => {
     expect(yAxisZoomKey("left", ["a", "b"])).toBe(yAxisZoomKey("left", ["b", "a"]));
     expect(yAxisZoomKey("left", ["a"])).not.toBe(yAxisZoomKey("right", ["a"]));
@@ -71,20 +94,50 @@ describe("Y-axis zoom", () => {
     return { chart, convert };
   };
 
-  it("routes left and right gutters independently; ordinary plot wheel remains horizontal", () => {
+  it("routes the independent left and right gutters and Alt+wheel", () => {
     const { chart, convert } = createChart();
     const keys = ["left", "right"];
     expect(readYAxisWheelTarget(chart, keys, false, 40, 140, false)).toEqual({
-      key: "left", range: { min: 20, max: 220 }, anchor: 120,
+      key: "left", range: { min: 20, max: 220 }, anchor: 120, plotHeight: 200,
     });
     expect(readYAxisWheelTarget(chart, keys, false, 760, 140, false)?.key).toBe("right");
     expect(convert).toHaveBeenLastCalledWith({ yAxisIndex: 1 }, 140);
     expect(readYAxisWheelTarget(chart, keys, false, 400, 140, false)).toBeNull();
+    expect(readYAxisWheelTarget(chart, keys, false, 82, 140, false, 4)?.key).toBe("left");
+    expect(readYAxisWheelTarget(chart, keys, false, 85, 140, false, 4)).toBeNull();
     expect(readYAxisWheelTarget(chart, keys, false, 40, 20, false)).toBeNull();
     expect(readYAxisWheelTarget(chart, [null, "right"], false, 40, 140, false)).toBeNull();
     expect(readYAxisWheelTarget(chart, keys, false, 200, 140, true)?.key).toBe("left");
     expect(readYAxisWheelTarget(chart, keys, false, 600, 140, true)?.key).toBe("right");
     expect(readYAxisWheelTarget(chart, [null, "right"], false, 200, 140, true)?.key).toBe("right");
+  });
+
+  it("targets all populated overlay axes for combined wheel zoom, using each axis's own scale", () => {
+    const { chart } = createChart();
+    const targets = readPlotYAxisWheelTargets(chart, ["left", "right"], false, 0, 140);
+    expect(targets).toEqual([
+      { key: "left", range: { min: 20, max: 220 }, anchor: 120, plotHeight: 200 },
+      { key: "right", range: { min: 760, max: 960 }, anchor: 860, plotHeight: 200 },
+    ]);
+    expect(readPlotYAxisWheelTargets(chart, [null, "right"], false, 0, 140)).toEqual([targets[1]]);
+    const ranges = applyYAxisWheelZoom({}, targets, 0.85);
+    expect(ranges).toEqual({ left: { min: 35, max: 205 }, right: { min: 775, max: 945 } });
+    // A second wheel tick can happen before ECharts renders the first.
+    const twice = applyYAxisWheelZoom(ranges, targets, 0.85);
+    expect(twice.left.max - twice.left.min).toBeLessThan(ranges.left.max - ranges.left.min);
+    expect(twice.right.max - twice.right.min).toBeLessThan(ranges.right.max - ranges.right.min);
+    const wider = applyYAxisWheelZoom(ranges, targets, 1 / 0.85);
+    expect(wider).toEqual({ left: targets[0].range, right: targets[1].range });
+  });
+
+  it("targets just the hovered stacked Y axis for combined wheel zoom", () => {
+    const { chart } = createChart();
+    const keys = ["psi", "bpm"];
+    const targets = readPlotYAxisWheelTargets(chart, keys, true, 1, 350);
+    expect(targets.map(t => t.key)).toEqual(["bpm"]);
+    const ranges = { psi: { min: 10, max: 50 } };
+    expect(applyYAxisWheelZoom(ranges, targets, 0.85).psi).toBe(ranges.psi);
+    expect(readPlotYAxisWheelTargets(chart, keys, true, 1, 260)).toEqual([]);
   });
 
   it("targets only the stacked group under the pointer and leaves inter-grid gaps alone", () => {

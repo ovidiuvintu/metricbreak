@@ -27,7 +27,7 @@ beforeAll(() => {
 });
 
 describe("recording chart layout", () => {
-  it("zooms Y with the wheel, preserves the choice on replay, and resets without seeking", async () => {
+  it("zooms X and Y together or independently, preserves the choice on replay, and resets without seeking", async () => {
     vi.mocked(recordingApi.getSamples).mockResolvedValue({
       sessionId: "recording", start: 0, count: 3, totalSamples: 3,
       samples: Array.from({ length: 3 }, (_, sequence) => ({
@@ -60,10 +60,13 @@ describe("recording chart layout", () => {
       getModel: () => ({
         getComponent: () => ({ coordinateSystem: { getRect: () => ({ x: 80, y: 40, width: 640, height: 200 }) } }),
       }),
-      containPixel: () => false,
-      convertFromPixel: ({ yAxisIndex }: { yAxisIndex: number }, pixel: number) => yAxisIndex === 0
-        ? 10000.04 - (pixel - 40) / 5000 : 15 - (pixel - 40) / 20,
+      containPixel: (_finder: unknown, [x, y]: [number, number]) => x > 80 && x < 720 && y >= 40 && y <= 240,
+      convertFromPixel: ({ yAxisIndex }: { yAxisIndex?: number }, pixel: number | number[]) =>
+        Array.isArray(pixel) ? [1, 12] : yAxisIndex === 0
+          ? 10000.04 - (pixel - 40) / 5000 : 15 - (pixel - 40) / 20,
+      setOption: vi.fn(), convertToPixel: () => 100,
       dispatchAction,
+      on: vi.fn(), off: vi.fn(),
       getZr: () => ({ on: vi.fn(), off: vi.fn() }),
     } as unknown as EChartsType;
     act(() => chartReady.callback?.(chart));
@@ -87,8 +90,23 @@ describe("recording chart layout", () => {
     expect(readOption().yAxis[0].min).toBeUndefined();
     expect(readOption().yAxis[1].max).toBe(autoRight);
     expect(dispatchAction).not.toHaveBeenCalled();
-    wheel(40);
-    await waitFor(() => expect(readOption().yAxis[0].min).toBeDefined());
+    wheel(400);
+    await waitFor(() => {
+      expect(readOption().yAxis[0].min).toBeGreaterThan(10000);
+      expect(readOption().yAxis[1].min).toBeGreaterThan(5);
+    });
+    expect(dispatchAction).toHaveBeenCalledWith(expect.objectContaining({ type: "dataZoom", start: expect.any(Number), end: expect.any(Number) }));
+    const combinedAxes = readOption().yAxis;
+    dispatchAction.mockClear();
+    // Chromium may express Shift+wheel as a horizontal wheel delta.
+    fireEvent.wheel(dom, { clientX: 400, clientY: 140, deltaX: -120, shiftKey: true });
+    expect(dispatchAction).toHaveBeenCalledWith(expect.objectContaining({ type: "dataZoom" }));
+    expect(readOption().yAxis).toEqual(combinedAxes);
+    dispatchAction.mockClear();
+    fireEvent.wheel(dom, { clientX: 400, clientY: 140, deltaY: 120 });
+    await waitFor(() => expect(readOption().yAxis[0].max - readOption().yAxis[0].min)
+      .toBeGreaterThan(combinedAxes[0].max - combinedAxes[0].min));
+    expect(dispatchAction).toHaveBeenCalledWith(expect.objectContaining({ type: "dataZoom" }));
     rerender(chartView(1, ["pressure"]));
     await waitFor(() => expect(Array.isArray(readOption().yAxis)).toBe(false));
     expect(readOption().yAxis.min).toBeUndefined();
@@ -186,7 +204,10 @@ describe("recording chart layout", () => {
     // are only 5 pixels apart; a regular hover is outside both hit radii.
     const handlers = new Map<string, (event: { offsetX: number; offsetY: number }) => void>();
     const dom = document.createElement("div");
+    const dispatchAction = vi.fn();
     const chart = {
+      dispatchAction,
+      on: vi.fn(), off: vi.fn(),
       isDisposed: () => false,
       getDom: () => dom,
       getOption: () => ({ grid: [{}] }),
@@ -210,6 +231,7 @@ describe("recording chart layout", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     hoverAt(200, 200);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(dispatchAction).toHaveBeenLastCalledWith({ type: "updateAxisPointer", currTrigger: "mousemove", x: 200, y: 200 });
     hoverAt(100, 100);
     expect(screen.getByRole("tooltip")).toHaveTextContent("Pump trip");
     expect(screen.getByRole("tooltip")).toHaveTextContent("Pump shutdown");
@@ -231,6 +253,9 @@ describe("recording chart layout", () => {
     rerender(renderChart(false));
     hoverAt(100, 100);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(dispatchAction).toHaveBeenLastCalledWith({ type: "updateAxisPointer", currTrigger: "mousemove", x: 100, y: 100 });
+    act(() => handlers.get("globalout")?.({ offsetX: 100, offsetY: 100 }));
+    expect(dispatchAction).toHaveBeenLastCalledWith({ type: "updateAxisPointer", currTrigger: "leave" });
     expect(props.onSeek).not.toHaveBeenCalled();
   });
 

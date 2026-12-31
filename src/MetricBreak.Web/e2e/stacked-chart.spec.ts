@@ -54,7 +54,14 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
     const zoom = (option.dataZoom as { start: number; end: number; xAxisIndex: number[] }[])[0];
     const position = chart.convertToPixel({ xAxisIndex: 1, yAxisIndex: 1 }, [10, 20]) as number[];
     const sequencePixels = axes.map((_, index) => chart.convertToPixel({ xAxisIndex: index }, 10) as number);
-    return { axes, valueAxes, grids: grids.length, zoom, position, sequencePixels };
+    const model = (chart as unknown as {
+      getModel: () => { getComponent: (type: string, index: number) => {
+        coordinateSystem: { getRect: () => { x: number; y: number; width: number; height: number } };
+      } };
+    }).getModel();
+    const frame = model.getComponent("grid", grids.length > 1 ? 1 : 0).coordinateSystem.getRect();
+    return { axes, valueAxes, grids: grids.length, zoom, position, sequencePixels,
+      groupFrame: { x: frame.x, y: frame.y, width: frame.width, height: frame.height } };
   });
   await expect.poll(async () => (await chartState()).grids).toBe(3);
   const initial = await chartState();
@@ -72,7 +79,10 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   await page.mouse.move(rect.x + initial.position[0], rect.y + initial.position[1]);
   await page.mouse.wheel(0, -120);
   await expect.poll(async () => (await chartState()).zoom.end - (await chartState()).zoom.start).toBeLessThan(100);
+  await expect.poll(async () => (await chartState()).valueAxes[1].min != null).toBe(true);
   const zoomed = await chartState();
+  expect(zoomed.valueAxes[0]).toEqual(initial.valueAxes[0]);
+  expect(zoomed.valueAxes[2]).toEqual(initial.valueAxes[2]);
   expect(zoomed.zoom.xAxisIndex).toEqual([0, 1, 2]);
   for (const pixel of zoomed.sequencePixels) expect(pixel).toBeCloseTo(zoomed.sequencePixels[0], 1);
   await page.mouse.click(rect.x + zoomed.position[0], rect.y + zoomed.position[1]);
@@ -88,15 +98,65 @@ test("groups series by unit and synchronizes zoom and seek across plots", async 
   } finally {
     await page.keyboard.up("Alt");
   }
-  await expect.poll(async () => (await chartState()).valueAxes[1].min != null).toBe(true);
+  await expect.poll(async () => {
+    const { min, max } = (await chartState()).valueAxes[1];
+    return max! - min!;
+  }).toBeLessThan(beforeY.valueAxes[1].max! - beforeY.valueAxes[1].min!);
   const afterY = await chartState();
   expect(afterY.valueAxes[0]).toMatchObject(beforeY.valueAxes[0]);
   expect(afterY.valueAxes[2]).toMatchObject(beforeY.valueAxes[2]);
   expect(afterY.zoom).toEqual(beforeY.zoom);
   await expect(page.getByText("Current sample: 10")).toBeVisible();
+  // Drag the second Y-axis and finish inside its plot. Only its value
+  // viewport translates; the fixed span, X zoom and replay sample stay put.
+  const groupFrame = afterY.groupFrame;
+  await plot.evaluate((element, y) => {
+    const scrollArea = element.parentElement;
+    if (scrollArea) scrollArea.scrollTop = y - scrollArea.clientHeight / 2;
+  }, groupFrame.y + groupFrame.height / 2);
+  const panRect = await plot.boundingBox();
+  if (!panRect) throw new Error("Plot has no bounding box");
+  const axisX = panRect.x + groupFrame.x;
+  const axisY = panRect.y + groupFrame.y + groupFrame.height / 2;
+  await page.mouse.move(axisX - 12, axisY);
+  await expect(plot).toHaveAttribute("data-y-pan-cursor", "true");
+  await page.mouse.down();
+  await page.mouse.move(axisX + 40, axisY + groupFrame.height * 0.2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await chartState()).valueAxes[1].min).toBeGreaterThan(afterY.valueAxes[1].min!);
+  const panned = await chartState();
+  expect(panned.valueAxes[1].max! - panned.valueAxes[1].min!)
+    .toBeCloseTo(afterY.valueAxes[1].max! - afterY.valueAxes[1].min!, 8);
+  expect(panned.valueAxes[0]).toEqual(afterY.valueAxes[0]);
+  expect(panned.valueAxes[2]).toEqual(afterY.valueAxes[2]);
+  expect(panned.zoom).toEqual(afterY.zoom);
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+
+  // A rectangular drag in the second subplot zooms the shared sequence
+  // viewport and that subplot's values, without seeking or scaling the others.
+  const boxFrame = panned.groupFrame;
+  const boxRect = await plot.boundingBox();
+  if (!boxRect) throw new Error("Plot has no bounding box");
+  await page.mouse.move(boxRect.x + boxFrame.x + boxFrame.width * 0.25,
+    boxRect.y + boxFrame.y + boxFrame.height * 0.25);
+  await page.mouse.down();
+  await page.mouse.move(boxRect.x + boxFrame.x + boxFrame.width * 0.75,
+    boxRect.y + boxFrame.y + boxFrame.height * 0.75, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await chartState()).zoom.end - (await chartState()).zoom.start)
+    .toBeLessThan(panned.zoom.end - panned.zoom.start);
+  await expect.poll(async () => {
+    const { min, max } = (await chartState()).valueAxes[1];
+    return max! - min!;
+  }).toBeLessThan(panned.valueAxes[1].max! - panned.valueAxes[1].min!);
+  const boxed = await chartState();
+  expect(boxed.valueAxes[0]).toEqual(panned.valueAxes[0]);
+  expect(boxed.valueAxes[2]).toEqual(panned.valueAxes[2]);
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+
   await page.getByRole("button", { name: "Fit Y", exact: true }).click();
   await expect.poll(async () => (await chartState()).valueAxes[1].min == null).toBe(true);
-  expect((await chartState()).zoom).toEqual(beforeY.zoom);
+  expect((await chartState()).zoom).toEqual(boxed.zoom);
   await expect(page.getByText("Current sample: 10")).toBeVisible();
 
   await plot.evaluate((element) => { element.style.height = "1200px"; });

@@ -50,7 +50,9 @@ import {
   viewportToFocusRange,
   type ChartSequenceRange,
 } from "./chartDataZoom";
-import { EMPTY_Y_AXIS_RANGES, readYAxisWheelTarget, zoomYAxisRange, type YAxisRanges } from "./chartYAxisZoom";
+import { EMPTY_Y_AXIS_RANGES, applyYAxisWheelZoom, readPlotYAxisWheelTargets, readYAxisPanLayout, readYAxisWheelTarget, type AxisWheelTarget, type YAxisRanges, type YAxisPanLayout } from "./chartYAxisZoom";
+import { useYAxisPan } from "./useYAxisPan";
+import { BOX_ZOOM_DRAG_THRESHOLD_PX, boxZoomYAxisRange, readBoxZoomGrid, resolveBoxZoomSelection, type PlotRect } from "./chartBoxZoom";
 import type {
   Breakpoint,
   CompositeBreakpoint,
@@ -275,6 +277,27 @@ export function RecordingChart({
 
   const chartRef = useRef<ReactECharts>(null);
   const [readyChart, setReadyChart] = useState<EChartsType | null>(null);
+  // Store only the mouse's pixel position, never a replay sequence. Native
+  // axis pointers can redraw without React state updates or data lookups.
+  const crosshairRef = useRef<{ chart: EChartsType; x: number; y: number } | null>(null);
+  const hideCrosshair = useCallback(() => {
+    const point = crosshairRef.current;
+    crosshairRef.current = null;
+    if (point && !point.chart.isDisposed()) {
+      point.chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "leave" });
+    }
+  }, []);
+  const refreshCrosshair = useCallback(() => {
+    const point = crosshairRef.current;
+    if (!point) return;
+    if (point.chart.isDisposed() || plotGridAt(point.chart, point.x, point.y) === null) {
+      hideCrosshair();
+      return;
+    }
+    // Refresh from pixels after a viewport/scale/layout change instead of
+    // retaining a stale numeric coordinate at the old plot location.
+    point.chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "mousemove", x: point.x, y: point.y });
+  }, [hideCrosshair]);
   const containerRef = useRef<HTMLDivElement>(null);
   const [plotFrame, setPlotFrame] = useState<ChartPlotFrame | null>(null);
   const plotAreaRef = useRef<HTMLDivElement>(null);
@@ -283,12 +306,17 @@ export function RecordingChart({
     pointerId: number;
     originX: number;
     originY: number;
+    startX: number;
+    startY: number;
+    chart: EChartsType;
+    gridIndex: number;
+    grid: PlotRect;
+    scope: string;
+    pageStart: number;
+    pageEnd: number;
     active: boolean;
     dragging: boolean;
-    applied: boolean;
   } | null>(null);
-
-  const BOX_ZOOM_DRAG_THRESHOLD_PX = 8;
 
   const [samples, setSamples] = useState<SampleRangeItem[]>([]);
   const timestampOriginRef = useRef(timestampOrigin);
@@ -332,6 +360,8 @@ export function RecordingChart({
     setYZoom({ scope: yZoomScope, ranges: EMPTY_Y_AXIS_RANGES });
   }
   const yAxisRanges = yZoom.scope === yZoomScope ? yZoom.ranges : EMPTY_Y_AXIS_RANGES;
+  const [panLayout, setPanLayout] = useState<{ scope: string; grids: YAxisPanLayout } | null>(null);
+  const lockedYAxisLayout = panLayout?.scope === yZoomScope ? panLayout.grids : undefined;
   const yZoomContextRef = useRef({ scope: yZoomScope, keys: [] as (string | null)[], stackedByUnit, enabled: false });
   const handleResetYZoom = () => {
     setYZoom({ scope: yZoomScope, ranges: EMPTY_Y_AXIS_RANGES });
@@ -458,6 +488,7 @@ export function RecordingChart({
         : "";
 
     const bounds = event.currentTarget.getBoundingClientRect();
+    hideCrosshair();
     setHover(null);
     setInspectedSample(null);
     setChartMenu({
@@ -488,6 +519,7 @@ export function RecordingChart({
     const sequence = nearestLoadedSampleSequence(samples, coordinates[0]);
     const nearest = samples.find(sample => sample.sequence === sequence);
     if (!nearest) return;
+    hideCrosshair();
     setHover(null);
     setInspectedSample(null);
     setChartMenu({
@@ -630,21 +662,32 @@ export function RecordingChart({
     if (band) band.style.display = "none";
   };
 
-  const updateZoomSelection = (clientX: number) => {
+  const getBoxSelection = (clientX: number, clientY: number) => {
+    const box = boxZoomRef.current;
+    if (!box || box.chart.isDisposed()) return null;
+    const rect = box.chart.getDom().getBoundingClientRect();
+    return resolveBoxZoomSelection(box.grid,
+      { x: box.startX, y: box.startY },
+      { x: clientX - rect.left, y: clientY - rect.top });
+  };
+
+  const updateZoomSelection = (clientX: number, clientY: number) => {
     const band = zoomSelectRef.current;
     const plot = plotAreaRef.current;
     const box = boxZoomRef.current;
     if (!band || !plot || !box) return;
-
-    const rect = plot.getBoundingClientRect();
-    const start = Math.max(0, Math.min(rect.width, box.originX - rect.left));
-    const end = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const left = Math.min(start, end);
-    const width = Math.abs(end - start);
-
-    band.style.display = width < 2 ? "none" : "block";
-    band.style.left = `${left}px`;
-    band.style.width = `${width}px`;
+    const selection = getBoxSelection(clientX, clientY);
+    if (!selection) {
+      hideZoomSelection();
+      return;
+    }
+    const rect = box.chart.getDom().getBoundingClientRect();
+    const plotRect = plot.getBoundingClientRect();
+    band.style.display = "block";
+    band.style.left = `${rect.left - plotRect.left + selection.left}px`;
+    band.style.top = `${rect.top - plotRect.top + selection.top}px`;
+    band.style.width = `${selection.right - selection.left}px`;
+    band.style.height = `${selection.bottom - selection.top}px`;
   };
 
   const seekAtClientPosition = (clientX: number, clientY: number) => {
@@ -675,77 +718,93 @@ export function RecordingChart({
     }
   };
 
-  const applyBoxZoom = (clientX: number) => {
-    const plot = plotAreaRef.current;
+  const boxContextIsCurrent = (box: NonNullable<typeof boxZoomRef.current>) =>
+    !box.chart.isDisposed() && box.chart === chartRef.current?.getEchartsInstance() &&
+    box.scope === yZoomContextRef.current.scope &&
+    box.pageStart === pageWindowRef.current.pageStart && box.pageEnd === pageWindowRef.current.pageEnd;
+
+  const applyBoxZoom = (clientX: number, clientY: number) => {
     const box = boxZoomRef.current;
-    const chart = chartRef.current?.getEchartsInstance();
-    if (!plot || !box || !chart || chart.isDisposed()) return false;
+    if (!box || !boxContextIsCurrent(box) || !samplesRef.current.length) return;
+    const selection = getBoxSelection(clientX, clientY);
+    if (!selection) return;
+    const chart = box.chart;
+    const vertical = yZoomContextRef.current;
 
-    const rect = plot.getBoundingClientRect();
-    const delta = Math.abs(clientX - box.originX);
-    if (delta < BOX_ZOOM_DRAG_THRESHOLD_PX) return false;
-
-    const x0 = Math.max(0, Math.min(rect.width, box.originX - rect.left));
-    const x1 = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const left = Math.min(x0, x1);
-    const right = Math.max(x0, x1);
-
-    const startCoord = chart.convertFromPixel(
-      { gridIndex: 0 },
-      [left, rect.height / 2],
-    ) as number[];
-    const endCoord = chart.convertFromPixel(
-      { gridIndex: 0 },
-      [right, rect.height / 2],
-    ) as number[];
-
-    const loaded = samplesRef.current;
-    if (!loaded.length || !Number.isFinite(startCoord[0]) || !Number.isFinite(endCoord[0])) {
-      return false;
+    // Read every selection coordinate before committing either dimension.
+    // Overlay axes have independent scales; stacked Y selection is local.
+    const startSequence = selection.zoomX
+      ? chart.convertFromPixel({ xAxisIndex: box.gridIndex }, selection.left) as number : NaN;
+    const endSequence = selection.zoomX
+      ? chart.convertFromPixel({ xAxisIndex: box.gridIndex }, selection.right) as number : NaN;
+    const ranges: Record<string, { min: number; max: number }> = {};
+    if (selection.zoomY && vertical.enabled) {
+      for (const [index, key] of vertical.keys.entries()) {
+        if (!key || (vertical.stackedByUnit && index !== box.gridIndex)) continue;
+        const min = chart.convertFromPixel({ yAxisIndex: index }, selection.bottom) as number;
+        const max = chart.convertFromPixel({ yAxisIndex: index }, selection.top) as number;
+        const range = boxZoomYAxisRange(min, max);
+        if (range) ranges[key] = range;
+      }
     }
 
-    const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
-    const percents = sequencesToViewportPercents(ps, pe, startCoord[0], endCoord[0]);
-    applyViewportPercents(chart, percents.startPercent, percents.endPercent);
-    suppressClickRef.current = true;
-    return true;
+    if (Object.keys(ranges).length) {
+      setYZoom(current => current.scope === box.scope
+        ? { ...current, ranges: { ...current.ranges, ...ranges } } : current);
+    }
+    if (selection.zoomX && Number.isFinite(startSequence) && Number.isFinite(endSequence)) {
+      const percents = sequencesToViewportPercents(box.pageStart, box.pageEnd, startSequence, endSequence);
+      applyViewportPercents(chart, percents.startPercent, percents.endPercent);
+    }
+    eventTipKeyRef.current = null;
+    eventTipPosRef.current = null;
+    setEventTip(null);
+    setHover(null);
   };
 
   const handlePlotPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || event.shiftKey || dragRef.current) return;
+    if (event.button !== 0 || event.shiftKey || dragRef.current || yPanActiveRef.current) return;
     const chart = chartRef.current?.getEchartsInstance();
-    if (!chart || chart.isDisposed()) return;
-
-    const plot = plotAreaRef.current;
-    if (!plot) return;
-
-    const rect = plot.getBoundingClientRect();
-    const localX = event.clientX - rect.left;
-    const localY = event.clientY - rect.top;
-    if (plotGridAt(chart, localX, localY) === null) return;
+    if (!chart || chart.isDisposed() || !chart.getDom().contains(event.target as Node)) return;
+    const rect = chart.getDom().getBoundingClientRect();
+    const gridIndex = plotGridAt(chart, event.clientX - rect.left, event.clientY - rect.top);
+    if (gridIndex === null) return;
+    const grid = readBoxZoomGrid(chart, gridIndex);
+    if (!grid) return;
 
     boxZoomRef.current = {
       pointerId: event.pointerId,
       originX: event.clientX,
       originY: event.clientY,
+      startX: event.clientX - rect.left,
+      startY: event.clientY - rect.top,
+      chart, gridIndex, grid, scope: yZoomContextRef.current.scope,
+      ...pageWindowRef.current,
       active: true,
       dragging: false,
-      applied: false,
     };
   };
 
   const handlePlotPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const box = boxZoomRef.current;
     if (!box?.active || box.pointerId !== event.pointerId) return;
-
-    const deltaX = Math.abs(event.clientX - box.originX);
-    if (!box.dragging && deltaX >= BOX_ZOOM_DRAG_THRESHOLD_PX) {
+    if (!boxContextIsCurrent(box)) {
+      finishPlotPointer(event, true);
+      return;
+    }
+    const distance = Math.max(Math.abs(event.clientX - box.originX), Math.abs(event.clientY - box.originY));
+    if (!box.dragging && distance >= BOX_ZOOM_DRAG_THRESHOLD_PX) {
       box.dragging = true;
+      hideCrosshair();
+      eventTipKeyRef.current = null;
+      eventTipPosRef.current = null;
+      setEventTip(null);
+      setHover(null);
       plotAreaRef.current?.setPointerCapture(event.pointerId);
     }
 
     if (box.dragging) {
-      updateZoomSelection(event.clientX);
+      updateZoomSelection(event.clientX, event.clientY);
     }
   };
 
@@ -753,21 +812,22 @@ export function RecordingChart({
     const box = boxZoomRef.current;
     if (!box?.active || box.pointerId !== event.pointerId) return;
 
+    if (!cancelled && boxContextIsCurrent(box)) {
+      if (box.dragging) {
+        applyBoxZoom(event.clientX, event.clientY);
+      } else {
+        seekAtClientPosition(event.clientX, event.clientY);
+      }
+      // A drag, including a returned-to-origin rectangle, never seeks.
+      suppressClickRef.current = true;
+    }
+
+    if (box.dragging) suppressClickRef.current = true;
+    boxZoomRef.current = null;
+    hideZoomSelection();
     if (plotAreaRef.current?.hasPointerCapture(event.pointerId)) {
       plotAreaRef.current.releasePointerCapture(event.pointerId);
     }
-
-    if (!cancelled) {
-      if (box.dragging) {
-        box.applied = applyBoxZoom(event.clientX);
-      } else {
-        seekAtClientPosition(event.clientX, event.clientY);
-        suppressClickRef.current = true;
-      }
-    }
-
-    boxZoomRef.current = null;
-    hideZoomSelection();
   };
 
   const handlePlotPointerUp = (event: PointerEvent<HTMLDivElement>) => {
@@ -1064,6 +1124,7 @@ export function RecordingChart({
         frameId = null;
         if (!readyChart.isDisposed() && element.clientWidth > 0 && element.clientHeight > 0) {
           readyChart.resize({ width: "auto", height: "auto" });
+          refreshCrosshair();
         }
       });
     });
@@ -1077,7 +1138,7 @@ export function RecordingChart({
         cancelAnimationFrame(frameId);
       }
     };
-  }, [readyChart]);
+  }, [readyChart, refreshCrosshair]);
 
   // Browsing another chart page must not seek or invalidate playback.
   // Keep the selected page visible until the user explicitly scrubs/seeks.
@@ -1172,7 +1233,7 @@ export function RecordingChart({
       showCursor: cursorVisualRef.current.showCursor && !dragRef.current,
        selectedTimelineEventSequence,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
-      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled: globalTooltipsEnabled, yAxisRanges,
+      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled: globalTooltipsEnabled, yAxisRanges, lockedYAxisLayout,
     });
     seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
     eventMarkerRef.current = result.eventMarker;
@@ -1181,9 +1242,30 @@ export function RecordingChart({
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
     chartTheme,
      plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
-     selectedTimelineEventSequence, globalTooltipsEnabled, yAxisRanges,
+     selectedTimelineEventSequence, globalTooltipsEnabled, yAxisRanges, lockedYAxisLayout,
   ]);
   yZoomContextRef.current = { scope: yZoomScope, keys: axisZoomKeys, stackedByUnit, enabled: !loading && hasPlottedSeries };
+  const yAxisPan = useYAxisPan({
+    chart: readyChart, scope: yZoomScope, axisKeys: axisZoomKeys,
+    stackedByUnit, enabled: !loading && hasPlottedSeries,
+    isOtherDragActive: () => dragRef.current !== null || boxZoomRef.current?.active === true,
+    onPanStart: () => {
+      hideCrosshair();
+      const grids = readyChart && readYAxisPanLayout(readyChart, stackedByUnit ? axisZoomKeys.length : 1);
+      setPanLayout(grids ? { scope: yZoomScope, grids } : null);
+      eventTipKeyRef.current = null;
+      eventTipPosRef.current = null;
+      setEventTip(null);
+      setHover(null);
+    },
+    onPanEnd: () => setPanLayout(null),
+    onPan: (scope, key, range) => {
+      setYZoom(current => current.scope === scope
+        ? { ...current, ranges: { ...current.ranges, [key]: range } }
+        : current);
+    },
+  });
+  const yPanActiveRef = yAxisPan.activeRef;
   // ECharts' merged series array can have a different order than our option.
   // Use the same designated host for imperative wheel updates as the option and
   // useChartCursorSync, not the first series returned by getOption().
@@ -1206,6 +1288,11 @@ export function RecordingChart({
     investigationBookmarks, pageWindowRef, latestViewportRef, pendingChartViewportRef,
     dragRef, cursorHandleRef, setCursorLabelX, setPlotFrame,
   });
+
+  useLayoutEffect(() => {
+    if (!readyChart || loading || !hasPlottedSeries) hideCrosshair();
+    else refreshCrosshair();
+  }, [option, readyChart, loading, hasPlottedSeries, hideCrosshair, refreshCrosshair]);
 
   useLayoutEffect(() => {
     syncCursorHandleVerticalPosition();
@@ -1326,6 +1413,7 @@ export function RecordingChart({
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { sequence };
+    hideCrosshair();
     if (stackedCursorLineRef.current) stackedCursorLineRef.current.style.display = "none";
     suppressClickRef.current = true;
     setHover(null);
@@ -1538,48 +1626,58 @@ export function RecordingChart({
         const rect = chartDom.getBoundingClientRect();
         const localX = event.clientX - rect.left;
         const localY = event.clientY - rect.top;
-        if (event.deltaY === 0 || dragRef.current || boxZoomRef.current?.dragging) return;
+        // Some browsers translate a physical Shift+wheel gesture to deltaX.
+        const delta = event.deltaY || (event.shiftKey ? event.deltaX : 0);
+        if (!delta || dragRef.current || boxZoomRef.current?.dragging || yPanActiveRef.current) return;
+        const factor = delta < 0 ? 0.85 : 1 / 0.85;
         const vertical = yZoomContextRef.current;
         const yTarget = vertical.enabled
           ? readYAxisWheelTarget(chart, vertical.keys, vertical.stackedByUnit, localX, localY, event.altKey)
           : null;
+        const clearHover = () => {
+          eventTipKeyRef.current = null;
+          eventTipPosRef.current = null;
+          setEventTip(null);
+          setHover(null);
+        };
+        const zoomY = (targets: readonly AxisWheelTarget[]) => {
+          if (!targets.length) return;
+          setYZoom(current => {
+            if (current.scope !== vertical.scope) return current;
+            const ranges = applyYAxisWheelZoom(current.ranges, targets, factor);
+            return ranges === current.ranges ? current : { ...current, ranges };
+          });
+        };
+        // Axis gutters and Alt+wheel retain independent vertical-only zoom.
         if (yTarget) {
           event.preventDefault();
           event.stopPropagation();
-          const next = zoomYAxisRange(yTarget.range, yTarget.anchor, event.deltaY < 0 ? 0.85 : 1 / 0.85);
-          if (next) {
-            setYZoom(current => current.scope === vertical.scope
-              ? { ...current, ranges: { ...current.ranges, [yTarget.key]: next } }
-              : current);
-            eventTipKeyRef.current = null;
-            eventTipPosRef.current = null;
-            setEventTip(null);
-            setHover(null);
-          }
+          zoomY([yTarget]);
+          clearHover();
           return;
         }
-        // Alt is reserved for vertical zoom; don't fall through to X zoom.
         if (event.altKey) return;
         const gridIndex = plotGridAt(chart, localX, localY);
         if (gridIndex === null) return;
 
         event.preventDefault();
         event.stopPropagation();
-        eventTipKeyRef.current = null;
-        eventTipPosRef.current = null;
-        setEventTip(null);
+        clearHover();
 
+        // Capture both coordinates before dataZoom changes the rendered grid.
+        // Normal wheel zooms both dimensions; Shift+wheel is X-only.
         const coordinates = chart.convertFromPixel(
           { gridIndex },
           [localX, localY],
         ) as number[];
         const loaded = samplesRef.current;
         if (!loaded.length || !Number.isFinite(coordinates[0])) return;
-
         const anchor = nearestLoadedSampleSequence(loaded, coordinates[0]);
         if (anchor == null) return;
 
-        const factor = event.deltaY < 0 ? 0.85 : 1.18;
+        if (vertical.enabled && !event.shiftKey) {
+          zoomY(readPlotYAxisWheelTargets(chart, vertical.keys, vertical.stackedByUnit, gridIndex, localY));
+        }
         const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
         zoomViewportAtAnchor(chart, ps, pe, anchor, factor);
         if (wheelFrame !== null) cancelAnimationFrame(wheelFrame);
@@ -1705,14 +1803,20 @@ const publishEventTip = (next: TimelineEventHit | null) => {
         publishEventTip(pickTimelineEventHit(candidates, eventTipKeyRef.current));
       };
 
-const handleMove = (event: { offsetX: number; offsetY: number }) => {
+      const handleMove = (event: { offsetX: number; offsetY: number; event?: MouseEvent }) => {
         const pixel: [number, number] = [event.offsetX, event.offsetY];
         const gridIndex = plotGridAt(chart, pixel[0], pixel[1]);
-        if (gridIndex === null) {
+        if (gridIndex === null || dragRef.current || boxZoomRef.current?.dragging ||
+            yPanActiveRef.current || event.event?.buttons) {
+          hideCrosshair();
           setHover(null);
           publishEventTip(null);
           return;
         }
+        // Hover pointers are independent of both tooltip preferences. They
+        // represent axis coordinates, not a click, seek or sampled value.
+        crosshairRef.current = { chart, x: pixel[0], y: pixel[1] };
+        chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "mousemove", x: pixel[0], y: pixel[1] });
         // Event-marker hover is independent of the sample-value tooltip.
         if (globalTooltipsEnabledRef.current) updateEventTip(event.offsetX, event.offsetY);
         else publishEventTip(null);
@@ -1764,6 +1868,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
       };
 
       const handleLeave = () => {
+        hideCrosshair();
         setHover(null);
         publishEventTip(null);
         setCursorHovered(false);
@@ -1773,7 +1878,9 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
       renderer.on("click", handleClick);
       renderer.on("mousemove", handleMove);
       renderer.on("globalout", handleLeave);
+      chart.on("datazoom", refreshCrosshair);
       listenerCleanupRef.current = () => {
+        if (crosshairRef.current?.chart === chart) hideCrosshair();
         chartDom.removeEventListener("wheel", handleWheel, true);
         if (wheelFrame !== null) cancelAnimationFrame(wheelFrame);
         wheelFrame = null;
@@ -1781,10 +1888,11 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
           renderer.off("click", handleClick);
           renderer.off("mousemove", handleMove);
           renderer.off("globalout", handleLeave);
+          chart.off("datazoom", refreshCrosshair);
         }
       };
     },
-    [],
+    [yPanActiveRef, hideCrosshair, refreshCrosshair],
   );
 
   return (
@@ -1951,6 +2059,9 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
               "& canvas": {
                 pointerEvents: "none",
               },
+              '&[data-y-pan-cursor="true"], &[data-y-pan-cursor="true"] .echarts-for-react, &[data-y-pan-cursor="true"] .echarts-for-react *': {
+                cursor: "ns-resize !important",
+              },
             }}
             onContextMenu={handlePlotContextMenu}
             onDoubleClick={handlePlotDoubleClick}
@@ -1958,16 +2069,32 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             onPointerMove={handlePlotPointerMove}
             onPointerUp={handlePlotPointerUp}
             onPointerCancel={handlePlotPointerCancel}
-            onPointerDownCapture={() => containerRef.current?.focus({ preventScroll: true })}
+            onPointerDownCapture={event => {
+              containerRef.current?.focus({ preventScroll: true });
+              yAxisPan.onPointerDownCapture(event);
+            }}
+            onPointerMoveCapture={yAxisPan.onPointerMoveCapture}
+            onPointerUpCapture={yAxisPan.onPointerUpCapture}
+            onPointerCancelCapture={yAxisPan.onPointerCancelCapture}
+            onLostPointerCapture={event => {
+              yAxisPan.onLostPointerCapture(event);
+              handlePlotPointerCancel(event);
+            }}
+            onPointerLeave={event => {
+              yAxisPan.onPointerLeave(event);
+              if (!boxZoomRef.current?.dragging) handlePlotPointerCancel(event);
+            }}
+            onClickCapture={yAxisPan.onClickCapture}
+            onDoubleClickCapture={yAxisPan.onDoubleClickCapture}
           >
           <Box
             ref={zoomSelectRef}
+            data-chart-zoom-selection="true"
             aria-hidden
             sx={{
               display: "none",
               position: "absolute",
-              top: 36,
-              bottom: 44,
+              boxSizing: "border-box",
               border: 1,
               borderColor: "primary.main",
               bgcolor: (muiTheme) =>
@@ -2470,7 +2597,7 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
             {visibleInvestigationBookmarkCount > 0
               ? ` · ${visibleInvestigationBookmarkCount} bookmark${visibleInvestigationBookmarkCount === 1 ? "" : "s"} (dashed violet — click to seek)`
               : ""}
-            {" · Click seek · Drag zoom · Shift+pan · Wheel at pointer · Dbl-click fit page"}
+            {" · Click seek · Box zoom X+Y · Shift+pan · Wheel X+Y · Shift+wheel X · Alt+wheel Y · Dbl-click fit page"}
           </Typography>
           {pageCount > 1 && (
             <ButtonGroup size="small" variant="outlined" aria-label="Chart page navigation" sx={{ flexShrink: 0 }}>
