@@ -167,7 +167,12 @@ describe("Reusable CSV mapping in the import wizard", () => {
 });
 
  it("requires treatment review and persists edited metadata using archived source identity", async () => {
-  vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue(preview);
+  vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({
+    ...preview, wellMatch: { status: "Matched", detectedWellName: "Smith1H", normalizedApiUwi: null,
+      suggestedWell: { projectId: "well-a", wellName: "Smith1H", apiUwi: null,
+        rootPath: "C:/wells/smith", matchesName: true, matchesApi: false },
+      candidates: [], issues: [] },
+  });
   const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
   vi.spyOn(projectApi, "getWellIdentity").mockResolvedValue({ wellName: "Smith1H", apiUwi: null });
   const save = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
@@ -189,3 +194,38 @@ describe("Reusable CSV mapping in the import wizard", () => {
     treatmentName: "Stage 004", stageNumber: "004", wellName: "Smith2H", wellConflictConfirmed: true,
   })));
  }, 15_000);
+
+it("defaults a CSV with no well identity to unassigned even with an active well", async () => {
+  vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({
+    ...preview, wellMatch: { status: "Unassigned", detectedWellName: null, normalizedApiUwi: null,
+      suggestedWell: null, candidates: [], issues: [] },
+  });
+  vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+  vi.spyOn(projectApi, "getWellIdentity").mockResolvedValue({ wellName: "Smith1H", apiUwi: null });
+  const save = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  const props = showWizard(false, file, { projectId: "well-a", name: "Smith1H" });
+  expect(await screen.findByRole("checkbox", { name: "Keep recording unassigned (no well)" })).toBeChecked();
+  expect(screen.queryByRole("textbox", { name: "Treatment name" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(props.onImported).toHaveBeenCalledWith(created, true));
+  expect(save).not.toHaveBeenCalled();
+}, 15_000);
+
+it("does not permit an active-well assignment when the detected identity is ambiguous", async () => {
+  vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({
+    ...preview, wellMatch: { status: "Ambiguous", detectedWellName: "Smith1H", normalizedApiUwi: null,
+      suggestedWell: null, candidates: [], issues: [{ code: "MultipleNameMatches", message: "More than one well matches." }] },
+  });
+  vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+  vi.spyOn(projectApi, "getWellIdentity").mockResolvedValue({ wellName: "Smith1H", apiUwi: null });
+  const save = vi.spyOn(recordingCatalogApi, "registerTreatment").mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  const props = showWizard(false, file, { projectId: "well-a", name: "Smith1H" });
+  const checkbox = await screen.findByRole("checkbox", { name: "Keep recording unassigned (no well)" });
+  expect(checkbox).toBeChecked();
+  expect(checkbox).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(props.onImported).toHaveBeenCalledWith(created, true));
+  expect(save).not.toHaveBeenCalled();
+}, 15_000);

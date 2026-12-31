@@ -48,9 +48,28 @@ export interface RecordingCatalogItem {
   metadata?: RecordingMetadataValue[] | null;
 }
 
+export interface WellAssignmentDestination {
+  projectId: string;
+  wellName: string;
+  apiUwi: string | null;
+  rootPath: string;
+}
+
 export const recordingCatalogApi = {
   list(projectId?: string | null): Promise<{ recordings: RecordingCatalogItem[] }> {
     return apiRequest<{ recordings: RecordingCatalogItem[] }>(projectId ? `/api/projects/${encodeURIComponent(projectId)}/recordings` : "/api/recordings");
+  },
+
+  listUnassigned(): Promise<{ recordings: RecordingCatalogItem[] }> {
+    return apiRequest<{ recordings: RecordingCatalogItem[] }>("/api/recordings/unassigned");
+  },
+
+  listWellDestinations(): Promise<WellAssignmentDestination[]> {
+    return apiRequest<WellAssignmentDestination[]>("/api/recordings/well-destinations");
+  },
+
+  assignUnassigned(recordingId: string, projectId: string): Promise<void> {
+    return apiRequest<void>(`/api/recordings/${encodeURIComponent(recordingId)}/assign/${encodeURIComponent(projectId)}`, { method: "POST" });
   },
 
   matchWell(recordingId: string): Promise<WellMatchResult> {

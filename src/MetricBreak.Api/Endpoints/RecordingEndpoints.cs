@@ -24,6 +24,64 @@ internal static class RecordingEndpoints
             .WithTags(_recordingTag)
             .Produces<RecordingListResponse>(StatusCodes.Status200OK);
 
+        app.MapGet("/api/recordings/unassigned",
+            (RecordingCatalogStore catalog, ProjectWorkspaceStore projects, ProjectLocationSettings settings,
+                CancellationToken cancellationToken) =>
+            {
+                try
+                {
+                    var assigned = projects.GetAssignedRecordingIds(settings.Get().Folder, cancellationToken);
+                    return Results.Ok(new RecordingListResponse(catalog.List()
+                        .Where(item => !assigned.Contains(item.RecordingId)).ToArray()));
+                }
+                catch (Exception exception) when (IsCatalogReadError(exception))
+                {
+                    return Results.Conflict(new { Error = "Unable to verify well membership. The unassigned list could not be loaded." });
+                }
+            }).WithName("ListUnassignedRecordings").WithTags(_recordingTag)
+              .Produces<RecordingListResponse>(StatusCodes.Status200OK)
+              .Produces(StatusCodes.Status409Conflict);
+
+        app.MapGet("/api/recordings/well-destinations",
+            (ProjectWorkspaceStore projects, ProjectLocationSettings settings, CancellationToken cancellationToken) =>
+            {
+                try
+                {
+                    return Results.Ok(projects.GetWellIdentityCandidates(settings.Get().Folder, cancellationToken)
+                        .Select(well => new WellAssignmentDestination(well.ProjectId, well.WellName, well.ApiUwi, well.RootPath))
+                        .OrderBy(well => well.WellName, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(well => well.RootPath, StringComparer.Ordinal).ToArray());
+                }
+                catch (Exception exception) when (IsCatalogReadError(exception))
+                {
+                    return Results.Conflict(new { Error = "Unable to read the local well catalog." });
+                }
+            }).WithName("ListWellAssignmentDestinations").WithTags(_recordingTag)
+              .Produces<WellAssignmentDestination[]>(StatusCodes.Status200OK)
+              .Produces(StatusCodes.Status409Conflict);
+
+        app.MapPost("/api/recordings/{recordingId:guid}/assign/{projectId:guid}",
+            (Guid recordingId, Guid projectId, RecordingCatalogStore catalog,
+                ProjectWorkspaceStore projects, ProjectLocationSettings settings) =>
+            {
+                if (!catalog.TryGet(recordingId, out var entry) || entry is null)
+                    return Results.NotFound(new { Error = "Recording is not in the local catalog." });
+                try
+                {
+                    return projects.TryAssignUnassignedRecording(settings.Get().Folder, projectId, Snapshot(entry),
+                        catalog.GetArchiveFilePath(entry), out var error)
+                        ? Results.NoContent()
+                        : Results.Conflict(new { Code = error?.Code, Error = error?.Message });
+                }
+                catch (Exception exception) when (IsCatalogReadError(exception))
+                {
+                    return Results.Conflict(new { Error = "Unable to verify well membership or archive the recording safely." });
+                }
+            }).WithName("AssignUnassignedRecording").WithTags(_recordingTag)
+              .Produces(StatusCodes.Status204NoContent)
+              .Produces(StatusCodes.Status404NotFound)
+              .Produces(StatusCodes.Status409Conflict);
+
         app.MapGet("/api/recordings/{recordingId:guid}/well-match",
             (Guid recordingId, RecordingCatalogStore catalog, ProjectWorkspaceStore projects,
                 ProjectLocationSettings settings, CancellationToken cancellationToken) =>
@@ -382,6 +440,10 @@ internal static class RecordingEndpoints
         return app;
     }
 
+    private static bool IsCatalogReadError(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or System.Text.Json.JsonException or ArgumentException;
+
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -428,3 +490,6 @@ public sealed record TreatmentMetadataRequest(
 
 public sealed record RegisterTreatmentRequest(string TreatmentName, string? StageNumber,
     string? WellName, string? ApiUwi, string? DetectionSource, bool WellConflictConfirmed, string? DetectedWellName = null, string? DetectedApiUwi = null, string? OverrideReason = null);
+
+
+public sealed record WellAssignmentDestination(Guid ProjectId, string WellName, string? ApiUwi, string RootPath);

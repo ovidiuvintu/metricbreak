@@ -75,7 +75,7 @@ interface CsvOpenWizardProps {
   onAddComposite: () => void;
   onSetBreakpointEnabled: (breakpointId: string, isEnabled: boolean) => void;
   onDeleteBreakpoint: (breakpointId: string) => void;
-  onImported: (session: CreateSessionResponse) => Promise<boolean>;
+  onImported: (session: CreateSessionResponse, keepUnassigned?: boolean) => Promise<boolean>;
   onClose: (imported: boolean) => void;
   onFinish: (mode: CsvWizardFinish) => Promise<void>;
 }
@@ -106,10 +106,15 @@ export function CsvOpenWizard({
   const identity = useWellIdentity(open, treatmentWell?.projectId);
   const expectedApi = identity?.identity?.apiUwi ?? null;
   const [metadata, setMetadata] = useState<TreatmentMetadataDraft | null>(null);
+  const [keepUnassigned, setKeepUnassigned] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("pick");
   const [step, setStep] = useState(0);
   const [preview, setPreview] = useState<TimestampPreview | null>(null);
+  const match = preview?.wellMatch;
+  const activeWellEligible = !!match && (match.status === "Unassigned"
+    || (match.status === "Matched" && match.suggestedWell?.projectId === treatmentWell?.projectId));
+  const assignToActiveWell = Boolean(treatmentWell && !keepUnassigned && activeWellEligible);
   const [columnIndex, setColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
   const [saveMapping, setSaveMapping] = useState(false);
@@ -144,6 +149,7 @@ export function CsvOpenWizard({
     if (open) {
       setFile(initialFile);
       setMetadata(null);
+      setKeepUnassigned(false);
       setPhase(initialFile ? "reading" : "pick");
       setStep(0);
       setPreview(null);
@@ -175,7 +181,7 @@ export function CsvOpenWizard({
     mapped: CsvChannelMapping[] = [],
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
-    if (treatmentWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) return;
+    if (treatmentWell && assignToActiveWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) return;
     importingRef.current = true;
     setPhase("importing");
     setError("");
@@ -214,7 +220,7 @@ export function CsvOpenWizard({
         }
       }
       const importWarnings = [...(session.warnings ?? [])];
-      if (treatmentWell && metadata) {
+      if (treatmentWell && assignToActiveWell && metadata) {
         try {
           await recordingCatalogApi.registerTreatment(treatmentWell.projectId, session.recordingId, {
             treatmentName: metadata.treatmentName.trim(),
@@ -235,7 +241,9 @@ export function CsvOpenWizard({
         void releaseReplaySession(session.sessionId);
         return;
       }
-      const loaded = await onImportedRef.current(session);
+      const loaded = treatmentWell && !assignToActiveWell
+        ? await onImportedRef.current(session, true)
+        : await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
       if (!loaded) {
         setError(domainText("The file was imported, but the recording could not be opened."));
@@ -270,7 +278,20 @@ export function CsvOpenWizard({
       nextPreview = await recordingApi.previewTimestamp(selected);
       if (!stillCurrent(request)) return;
       setPreview(nextPreview);
-      setMetadata(treatmentWell ? createTreatmentMetadata(selected.name, treatmentWell.name) : null);
+      const detectedWell = nextPreview.wellMatch;
+      setKeepUnassigned(Boolean(treatmentWell &&
+        (!detectedWell || detectedWell.status !== "Matched" || detectedWell.suggestedWell?.projectId !== treatmentWell.projectId)));
+      const draft = treatmentWell ? createTreatmentMetadata(selected.name, treatmentWell.name) : null;
+      if (draft && detectedWell) {
+        // Source identity is authoritative. Filename-based treatment labels may
+        // still be reviewed, but never populate the well identity from the filename.
+        draft.detectedWellName = detectedWell.detectedWellName ?? "";
+        draft.detectedApiUwi = detectedWell.normalizedApiUwi ?? "";
+        draft.wellName = draft.detectedWellName || treatmentWell!.name;
+        draft.apiUwi = draft.detectedApiUwi;
+        draft.detectionSource = draft.detectedWellName || draft.detectedApiUwi ? "CsvHeader" : "Manual";
+      }
+      setMetadata(draft);
       // The API has validated any matched local mapping against this file.
       setColumnIndex(nextPreview.appliedColumnIndex);
       setFormat(nextPreview.appliedFormat);
@@ -366,6 +387,7 @@ export function CsvOpenWizard({
     setPhase("reading");
     setError("");
     setPreview(null);
+    setKeepUnassigned(false);
     setSaveMapping(false);
     setChannelMappings([]);
     setMappingName("");
@@ -483,11 +505,26 @@ export function CsvOpenWizard({
           </Stack>
         )}
 
-        {phase === "timestamp" && treatmentWell && metadata && (
+        {phase === "timestamp" && treatmentWell && (
+          <Stack spacing={1} sx={{ mb: 2 }}>
+            <FormControlLabel
+              label="Keep recording unassigned (no well)"
+              control={<Checkbox checked={!assignToActiveWell} disabled={!activeWellEligible}
+                onChange={(_, checked) => setKeepUnassigned(checked)} />}
+            />
+            {!assignToActiveWell && <Alert severity="info">
+              The active well will close and the recording will open independently. You can assign it later from Unassigned recordings.
+            </Alert>}
+            {!activeWellEligible && <Alert severity="warning">
+              CSV well identity does not uniquely match the active well. Keep this recording unassigned for review.
+            </Alert>}
+          </Stack>
+        )}
+        {phase === "timestamp" && treatmentWell && assignToActiveWell && metadata && (
           <Stack spacing={1.5} sx={{ mb: 2 }}>
             <Typography variant="subtitle1">Treatment identification</Typography>
             <Typography variant="body2" color="text.secondary">
-              Active well: {treatmentWell.name}. Suggested from filename or active well; review before importing.
+              Active well: {treatmentWell.name}. Review the treatment identity before importing.
             </Typography>
             <TextField label="Treatment name" required size="small" value={metadata.treatmentName}
               onChange={event => setMetadata({ ...metadata, treatmentName: event.target.value })} />
@@ -820,7 +857,7 @@ export function CsvOpenWizard({
         {phase === "timestamp" && (
           <Button
             variant="contained"
-            disabled={busy || (!!treatmentWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
+            disabled={busy || (!!treatmentWell && assignToActiveWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) || !file || !preview || columnIndex === "" || !format || error !== "" || presetError !== "" || !!mappingError || preview.preview.length === 0 || (saveMapping && !mappingName.trim())}
             onClick={() => {
               if (!file || !preview || columnIndex === "" || !format) return;
               const mapped = effectiveChannelMappings(channelMappings);

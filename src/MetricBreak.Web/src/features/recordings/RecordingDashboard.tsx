@@ -198,6 +198,7 @@ export function RecordingDashboard({
     setRecordingSession,
     setActiveInvestigation,
     activateProject: setActiveProject,
+    setActiveProject: setWorkspaceProject,
     confirmProjectChange,
     registerProjectChangeGuard,
     notifyProjectsChanged,
@@ -2055,8 +2056,24 @@ export function RecordingDashboard({
     setBreakpointHitsRefreshKey((value) => value + 1);
   };
 
-  const handleWizardImported = async (result: CreateSessionResponse) => {
-    const loaded = await loadRecording(result.sessionId, { selectChannels: "none" });
+  const handleWizardImported = async (result: CreateSessionResponse, keepUnassigned = false) => {
+    const sourceProjectId = currentProjectIdRef.current;
+    if (domain === "frac" && keepUnassigned && sourceProjectId) {
+      try {
+        // The explicit no-well choice leaves the active well without discarding
+        // the current session until the imported session is ready to replace it.
+        await projectApi.closeProject(sourceProjectId);
+        setWorkspaceProject(null, { keepSession: true });
+      } catch (error) {
+        void releaseUnadoptedSession(result.sessionId, activeSessionIdRef.current);
+        setLoadError(errorMessage(error, "Unable to leave the active well. The CSV is still in the local catalog."));
+        return false;
+      }
+    }
+    const loaded = await loadRecording(result.sessionId, {
+      selectChannels: "none", sourceProjectId,
+      ...(keepUnassigned ? { destinationProjectId: null } : {}),
+    });
     if (!loaded || activeSessionIdRef.current !== result.sessionId) return false;
     setWizardSessionId(result.sessionId);
     if (wizardFile?.name === FIRST_INVESTIGATION_FILE) {
@@ -2957,7 +2974,7 @@ export function RecordingDashboard({
           </Box>
         )}
 
-        {domain === "frac" && activeProjectId && session && section === "recordings" && <Box sx={{ pb: 0.5 }}><Button size="small" variant="outlined" onClick={() => setShowWellCatalog(value => !value)}>{showWellCatalog ? "Return to replay" : "Treatment list"}</Button></Box>}
+        {domain === "frac" && session && section === "recordings" && <Box sx={{ pb: 0.5 }}><Button size="small" variant="outlined" onClick={() => setShowWellCatalog(value => !value)}>{showWellCatalog ? "Return to replay" : activeProjectId ? "Treatment list" : "Unassigned recordings"}</Button></Box>}
         {session && (section === "recordings" || retainedWorkspaceSessionId === session.sessionId) && (
           <Box hidden={section !== "recordings" || showWellCatalog} sx={{ display: section === "recordings" && !showWellCatalog ? "flex" : "none", flex: 1, minHeight: 0 }}>
             <RecordingWorkspace
@@ -2998,6 +3015,8 @@ export function RecordingDashboard({
                 <RecordingsCatalogPanel
                   key={`${activeProjectId ?? "catalog"}-${catalogEpoch}`}
                   projectId={domain === "frac" ? activeProjectId : null}
+                  unassignedOnly={domain === "frac" && !activeProjectId}
+                  onAssignmentChanged={notifyProjectsChanged}
                   busy={loading || sampleRecordingBusy || wizardOpen}
                   onImport={() => requestCsvWizardRef.current(null, true)}
                   onBulkImport={domain === "frac" && activeProjectId ? () => setBulkImportOpen(true) : undefined}
