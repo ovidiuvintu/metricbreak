@@ -1,4 +1,4 @@
-import type { RecordingMetadataValue } from "../recordings/recordingTypes";
+import type { RecordingMetadataValue } from "../recordings/recordingTypes.js";
 import type { EngineeringDomain } from "../../presentation/domainPresentation.js";
 export interface InvestigationSummary {
     investigationId: string;
