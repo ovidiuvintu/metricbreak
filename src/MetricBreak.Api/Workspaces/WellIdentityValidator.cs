@@ -8,6 +8,13 @@ internal static class WellIdentityValidator
     internal static string NormalizeName(string? name) => string.Join(" ",
         (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    internal static bool IsSafeFolderName(string name) =>
+        !string.IsNullOrWhiteSpace(name) && name is not "." and not ".." &&
+        !name.EndsWith('.') && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+        !name.Any(char.IsControl) && name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) < 0 &&
+        !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     internal static bool TryNormalizeApi(string? value, out string? normalized)
     {
         normalized = null;
