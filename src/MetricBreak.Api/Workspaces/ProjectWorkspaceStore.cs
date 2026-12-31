@@ -148,8 +148,11 @@ public sealed class ProjectWorkspaceStore
     // Explicit manual assignment is restricted to a unique known existing well.
     // The source CSV and the global catalog entry remain unchanged.
     internal bool TryAssignUnassignedRecording(string folder, Guid projectId, RecordingExportSnapshot recording,
-        string workspaceArchivePath, out ProjectStoreError? error)
+        string workspaceArchivePath, out ProjectStoreError? error, string? treatmentName = null, string? stageNumber = null,
+        string? expectedWellName = null, string? expectedApiUwi = null)
     {
+        treatmentName = string.IsNullOrWhiteSpace(treatmentName) ? null : treatmentName.Trim();
+        stageNumber = string.IsNullOrWhiteSpace(stageNumber) ? null : stageNumber.Trim();
         lock (_recordingArchiveGate)
         {
             var manifests = ReadKnownProjectManifests(folder);
@@ -160,6 +163,15 @@ public sealed class ProjectWorkspaceStore
                 return false;
             }
             var target = targets[0];
+            // A reviewed manual destination must still be the same well when
+            // committed, even for CSVs that supply no identity of their own.
+            if (expectedWellName is not null &&
+                (!string.Equals(expectedWellName, target.Manifest.ProjectName, StringComparison.Ordinal) ||
+                    !string.Equals(expectedApiUwi, target.Manifest.WellApiUwi, StringComparison.Ordinal)))
+            {
+                error = new("WellDestinationChanged", "The selected well identity changed after review. Review the destination again.");
+                return false;
+            }
             var assigned = manifests.Where(project => project.Manifest.Recordings.Any(
                 item => item.RecordingId == recording.RecordingId)).ToArray();
             if (assigned.Length > 0)
@@ -180,6 +192,13 @@ public sealed class ProjectWorkspaceStore
                             recording.SourceContentHash, StringComparison.OrdinalIgnoreCase))
                     {
                         error = new("RecordingIntegrityFailure", "The assigned recording archive does not match the source identity.");
+                        return false;
+                    }
+                    if (treatmentName is not null &&
+                        (existing.TreatmentMetadata?.TreatmentName != treatmentName ||
+                            existing.TreatmentMetadata?.StageNumber != stageNumber))
+                    {
+                        error = new("TreatmentAlreadyRegistered", "The recording is already assigned with different treatment labels.");
                         return false;
                     }
                     error = null;
@@ -204,7 +223,7 @@ public sealed class ProjectWorkspaceStore
                 return false;
             }
 
-            var treatment = new TreatmentMetadataRecord(recording.RecordingName, null,
+            var treatment = new TreatmentMetadataRecord(treatmentName ?? recording.RecordingName, stageNumber,
                 target.Manifest.ProjectName, apiUwi, match.Status == "Unassigned" ? "Manual" : "CsvHeader",
                 false, recording.SourceContentHash, recording.SourceSizeInBytes, DateTimeOffset.UtcNow,
                 match.DetectedWellName, match.NormalizedApiUwi);

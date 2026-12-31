@@ -68,8 +68,12 @@ export const recordingCatalogApi = {
     return apiRequest<WellAssignmentDestination[]>("/api/recordings/well-destinations");
   },
 
-  assignUnassigned(recordingId: string, projectId: string): Promise<void> {
-    return apiRequest<void>(`/api/recordings/${encodeURIComponent(recordingId)}/assign/${encodeURIComponent(projectId)}`, { method: "POST" });
+  assignUnassigned(recordingId: string, projectId: string, labels?: {
+    treatmentName: string; stageNumber: string | null; expectedWellName?: string; expectedApiUwi?: string | null;
+  }): Promise<void> {
+    return apiRequest<void>(`/api/recordings/${encodeURIComponent(recordingId)}/assign/${encodeURIComponent(projectId)}`, {
+      method: "POST", ...(labels ? { body: JSON.stringify(labels) } : {}),
+    });
   },
 
   matchWell(recordingId: string): Promise<WellMatchResult> {

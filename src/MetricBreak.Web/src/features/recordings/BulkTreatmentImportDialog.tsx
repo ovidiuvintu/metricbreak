@@ -3,17 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControl, FormControlLabel, InputLabel, LinearProgress, MenuItem, Select,
-  Stack, TextField, Typography,
+  Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { ChannelMappingEditor } from "./ChannelMappingEditor";
 import { effectiveChannelMappings, mappingValidationError, type CsvChannelMapping } from "./channelMappings";
 import { csvMappingApi } from "./csvMappingApi";
 import { recordingApi, TIMESTAMP_FORMATS, type TimestampPreview } from "./recordingApi";
-import { recordingCatalogApi } from "./recordingCatalogApi";
+import { recordingCatalogApi, type WellAssignmentDestination } from "./recordingCatalogApi";
+import type { WellMatchResult } from "./recordingTypes";
 import { releaseReplaySession } from "./sessionLifecycle";
-import { useWellIdentity } from "./useWellIdentity";
-import { identityConflict, identityReady, createTreatmentMetadata, updateTreatmentMetadata, type TreatmentMetadataDraft } from "./treatmentMetadata";
+import { createTreatmentMetadata } from "./treatmentMetadata";
 import {
   bulkIntakeLimitError, collectCsvFiles, headerSignature,
 } from "./bulkTreatmentIntake";
@@ -24,11 +24,61 @@ export interface BulkImportResult {
   name: string;
   status: "imported" | "skipped" | "failed";
   detail: string;
+  destination?: "well" | "unassigned" | "unconfirmed";
+  projectId?: string;
+}
+
+interface ReviewRow {
+  name: string;
+  included: boolean;
+  readable: boolean;
+  headerMatches: boolean;
+  readError?: string;
+  detectedName: string;
+  detectedApi: string;
+  match: WellMatchResult | null;
+  destinations: WellAssignmentDestination[];
+  destination: string; // Empty means no well.
+  treatmentName: string;
+  stageNumber: string;
+}
+
+function sourceValues(preview: TimestampPreview | undefined, field: string, fallback?: string | null): string {
+  const values = [...new Set((preview?.metadata ?? [])
+    .filter(value => value.source.toLowerCase() === "csvheader" && value.field.toLowerCase() === field.toLowerCase())
+    .map(value => value.value.trim()).filter(Boolean))];
+  return values.length ? values.join(" · ") : fallback || "—";
+}
+
+function eligibleDestinations(match: WellMatchResult | null, wells: WellAssignmentDestination[]) {
+  const unique = wells.filter(well => wells.filter(other => other.projectId === well.projectId).length === 1);
+  if (match?.status === "Unassigned") return unique;
+  const suggested = match?.suggestedWell;
+  return match?.status === "Matched" && suggested
+    ? unique.filter(well => well.projectId === suggested.projectId && well.rootPath === suggested.rootPath)
+    : [];
+}
+
+function matchLabel(row: ReviewRow): string {
+  if (!row.readable) return "Unreadable";
+  if (!row.headerMatches) return "Different header";
+  switch (row.match?.status) {
+    case "Matched": return "Matched";
+    case "Unassigned": return "No CSV identity";
+    case "NoMatch": return "No existing well";
+    case "Ambiguous": return "Ambiguous";
+    case "ReviewRequired": return "Review required";
+    default: return "Identity unavailable";
+  }
+}
+
+function destinationLabel(well: WellAssignmentDestination): string {
+  return well.apiUwi ? `${well.wellName} · ${well.apiUwi}` : well.wellName;
 }
 
 interface Props {
   open: boolean;
-  projectId: string;
+  projectId: string | null;
   wellName?: string;
   onClose: () => void;
   onImported: () => void;
@@ -37,8 +87,6 @@ interface Props {
 
 export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onClose, onImported, onReviewWell }: Props) {
   const domainText = useDomainText();
-  const identity = useWellIdentity(open, projectId);
-  const expectedApi = identity?.identity?.apiUwi ?? null;
   const [phase, setPhase] = useState<Phase>("pick");
   const [files, setFiles] = useState<File[]>([]);
   const [representative, setRepresentative] = useState<File | null>(null);
@@ -53,12 +101,17 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const [error, setError] = useState("");
   const [progress, setProgress] = useState({ current: 0, total: 0, name: "" });
   const [results, setResults] = useState<BulkImportResult[]>([]);
-  const [metadataRows, setMetadataRows] = useState<TreatmentMetadataDraft[]>([]);
+  const [reviewRows, setReviewRows] = useState<ReviewRow[]>([]);
+  const [catalogWarning, setCatalogWarning] = useState("");
+  const requestRef = useRef(0);
+  const updateRow = (index: number, values: Partial<ReviewRow>) =>
+    setReviewRows(rows => rows.map((row, rowIndex) => rowIndex === index ? { ...row, ...values } : row));
   const cancelRef = useRef(false);
   const folderInput = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    ++requestRef.current;
     cancelRef.current = false;
     setPhase("pick");
     setFiles([]);
@@ -74,8 +127,14 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     setError("");
     setProgress({ current: 0, total: 0, name: "" });
     setResults([]);
-    setMetadataRows([]);
+    setReviewRows([]);
+    setCatalogWarning("");
+    return () => { ++requestRef.current; cancelRef.current = true; };
   }, [open]);
+
+  const importable = reviewRows.filter(row => row.included && row.readable && row.headerMatches);
+  const invalidLabels = importable.some(row => !!row.destination &&
+    (!row.treatmentName.trim() || !row.destinations.some(well => well.projectId === row.destination)));
 
   const mappingError = preview && columnIndex !== ""
     ? mappingValidationError(preview.columns, columnIndex, channelMappings) : "";
@@ -92,18 +151,25 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     }
     setError("");
     setFiles(collected.csvFiles);
-    setMetadataRows(collected.csvFiles.map(file => createTreatmentMetadata(file.webkitRelativePath || file.name, wellName)));
+    setReviewRows([]);
+    setCatalogWarning("");
+    const request = ++requestRef.current;
+    const current = () => request === requestRef.current;
     setPhase("reading");
     try {
-      const readable: { file: File; preview: TimestampPreview; signature: string }[] = [];
+      const readable: { file: File; index: number; preview: TimestampPreview; signature: string }[] = [];
+      const readErrors = new Map<number, string>();
       for (let index = 0; index < collected.csvFiles.length; index++) {
+        if (!current()) return;
         const file = collected.csvFiles[index];
         setProgress({ current: index + 1, total: collected.csvFiles.length, name: file.webkitRelativePath || file.name });
         try {
           const next = await recordingApi.previewTimestamp(file);
-          readable.push({ file, preview: next, signature: headerSignature(next.columns) });
-        } catch {
-          // Unreadable files are reported during import instead of aborting the batch.
+          if (!current()) return;
+          readable.push({ file, index, preview: next, signature: headerSignature(next.columns) });
+        } catch (failure) {
+          if (!current()) return;
+          readErrors.set(index, failure instanceof Error ? failure.message : "Unable to read CSV.");
         }
       }
       if (readable.length === 0) throw new Error("None of the selected CSV files could be read.");
@@ -117,6 +183,33 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         || (left[0].file.webkitRelativePath || left[0].file.name)
           .localeCompare(right[0].file.webkitRelativePath || right[0].file.name, undefined, { numeric: true, sensitivity: "base" }))[0];
       const chosen = majority[0];
+      let wells: WellAssignmentDestination[] = [];
+      try {
+        wells = await recordingCatalogApi.listWellDestinations();
+      } catch {
+        if (!current()) return;
+        setCatalogWarning("The local well catalog is unavailable. Matching files can still be imported without a well.");
+      }
+      if (!current()) return;
+      const byIndex = new Map(readable.map(item => [item.index, item]));
+      setReviewRows(collected.csvFiles.map((file, index) => {
+        const item = byIndex.get(index);
+        const name = file.webkitRelativePath || file.name;
+        const match = item?.preview.wellMatch ?? null;
+        const headerMatches = item?.signature === chosen.signature;
+        const destinations = headerMatches ? eligibleDestinations(match, wells) : [];
+        // The filename may supply a treatment/stage label, never well identity.
+        const labels = createTreatmentMetadata(file.name, "");
+        return {
+          name, included: true, readable: !!item, headerMatches,
+          readError: readErrors.get(index),
+          detectedName: sourceValues(item?.preview, "wellName", match?.detectedWellName),
+          detectedApi: sourceValues(item?.preview, "apiUwi", match?.normalizedApiUwi),
+          match, destinations,
+          destination: match?.status === "Matched" && destinations.length === 1 ? destinations[0].projectId : "",
+          treatmentName: labels.treatmentName || file.name, stageNumber: labels.stageNumber,
+        };
+      }));
       setRepresentative(chosen.file);
       setMatchCount(majority.length);
       setPreview(chosen.preview);
@@ -127,6 +220,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
       setMappingName(saved?.name ?? "");
       setPhase("confirm");
     } catch (failure) {
+      if (!current()) return;
       setError(failure instanceof Error ? failure.message : "Unable to read the selected CSV files.");
       setPhase("pick");
     }
@@ -134,79 +228,84 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
 
   async function refreshPreview(nextColumn: number, nextFormat: string) {
     if (!representative) return;
+    const request = ++requestRef.current;
+    setError("");
     setPhase("reading");
     try {
       const next = await recordingApi.previewTimestamp(representative, { columnIndex: nextColumn, format: nextFormat });
+      if (request !== requestRef.current) return;
       setPreview(next);
       setColumnIndex(next.appliedColumnIndex);
       setFormat(next.appliedFormat);
       setPhase("confirm");
     } catch (failure) {
+      if (request !== requestRef.current) return;
       setError(failure instanceof Error ? failure.message : "Unable to preview timestamps.");
       setPhase("confirm");
     }
   }
 
   async function importAll() {
-    if (!preview || columnIndex === "" || !format || mappingError) return;
-    if (metadataRows.some(row => row.included && !row.treatmentName.trim())) {
-      setError("Treatment name is required for every included file.");
-      return;
-    }
-    if (metadataRows.some(row => row.included && (!identity?.identity || !identityReady(row, wellName, expectedApi)))) {
-      setError("Confirm any well identity mismatch before importing.");
-      return;
-    }
+    if (!preview || columnIndex === "" || !format || mappingError || invalidLabels || !importable.length) return;
+    const request = ++requestRef.current;
     cancelRef.current = false;
     setPhase("importing");
     setError("");
     const confirmed = { columnIndex, format };
     const mappings = effectiveChannelMappings(channelMappings);
-    const signature = headerSignature(preview.columns);
     const nextResults: BulkImportResult[] = [];
     let importedAny = false;
     for (let index = 0; index < files.length; index++) {
-      if (cancelRef.current) break;
+      if (request !== requestRef.current) return;
       const file = files[index];
-      const name = file.webkitRelativePath || file.name;
-      const metadata = metadataRows.find(row => row.fileName === name);
+      const row = reviewRows[index];
+      const name = row.name;
+      if (cancelRef.current) {
+        nextResults.push({ name, status: "skipped", detail: "Cancelled before import." });
+        continue;
+      }
       setProgress({ current: index + 1, total: files.length, name });
-      if (metadata && !metadata.included) {
-        nextResults.push({ name, status: "skipped", detail: "Excluded from this import by review." });
+      if (!row.included || !row.headerMatches || !row.readable) {
+        nextResults.push({
+          name, status: !row.included || row.readable ? "skipped" : "failed",
+          detail: !row.included ? "Excluded from this import by review." :
+            row.readable ? "Header does not match the confirmed mapping." : row.readError ?? "Unable to read CSV.",
+        });
         continue;
       }
       try {
-        const filePreview = file === representative ? preview : await recordingApi.previewTimestamp(file);
-        if (headerSignature(filePreview.columns) !== signature) {
-          nextResults.push({ name, status: "skipped", detail: "Header does not match the confirmed mapping." });
-          continue;
-        }
         if (file !== representative)
           await recordingApi.previewTimestamp(file, confirmed);
+        if (request !== requestRef.current) return;
+        if (cancelRef.current) {
+          nextResults.push({ name, status: "skipped", detail: "Cancelled before import." });
+          continue;
+        }
         const created = mappings.length
           ? await recordingApi.importCsv(file, confirmed, undefined, mappings)
           : await recordingApi.importCsv(file, confirmed);
+        importedAny = true; // Global recording is already durable, even if assignment fails.
         try {
-          if (metadata) {
-            await recordingCatalogApi.registerTreatment(projectId, created.recordingId, {
-              treatmentName: metadata.treatmentName.trim(),
-              stageNumber: metadata.stageNumber.trim() || null,
-              wellName: metadata.wellName.trim() || null,
-              apiUwi: metadata.apiUwi.trim() || null,
-              detectionSource: metadata.detectionSource,
-              wellConflictConfirmed: metadata.wellConflictConfirmed,
-            detectedWellName: metadata.detectedWellName || null, detectedApiUwi: metadata.detectedApiUwi || null,
-            overrideReason: metadata.overrideReason.trim() || null,
+          const destination = row.destinations.find(well => well.projectId === row.destination);
+          if (destination && request === requestRef.current) {
+            // Server recomputes the match from saved source metadata and checks
+            // membership, then archives the verified source to the chosen well.
+            await recordingCatalogApi.assignUnassigned(created.recordingId, destination.projectId, {
+              treatmentName: row.treatmentName.trim(),
+              stageNumber: row.stageNumber.trim() || null,
+              expectedWellName: destination.wellName,
+              expectedApiUwi: destination.apiUwi,
             });
+            nextResults.push({ name, status: "imported", destination: "well", projectId: destination.projectId,
+              detail: `${created.sampleCount.toLocaleString()} samples · ${destinationLabel(destination)}` });
           } else {
-            throw new Error("Treatment metadata is required.");
+            nextResults.push({ name, status: "imported", destination: "unassigned",
+              detail: `${created.sampleCount.toLocaleString()} samples · Unassigned` });
           }
-          importedAny = true;
-          nextResults.push({ name, status: "imported", detail: `${created.sampleCount.toLocaleString()} samples` });
         } catch (failure) {
           nextResults.push({
-            name, status: "failed",
-            detail: failure instanceof Error ? failure.message : "Imported, but the well archive could not be updated.",
+            name, status: "imported", destination: "unconfirmed",
+            detail: `Recording saved; assignment not confirmed. Check the catalogs before retrying. ${failure instanceof Error ? failure.message : ""}`.trim(),
           });
         } finally {
           await releaseReplaySession(created.sessionId);
@@ -218,6 +317,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         });
       }
     }
+    if (request !== requestRef.current) return;
     if (saveMapping && importedAny && preview) {
       try {
         await csvMappingApi.save({
@@ -231,6 +331,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         setError(failure instanceof Error ? failure.message : "Treatments imported, but the CSV mapping could not be saved.");
       }
     }
+    if (request !== requestRef.current) return;
     setResults(nextResults);
     setPhase("done");
     if (importedAny) onImported();
@@ -239,18 +340,25 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const importedCount = results.filter(result => result.status === "imported").length;
   const skippedCount = results.filter(result => result.status === "skipped").length;
   const failedCount = results.filter(result => result.status === "failed").length;
+  const assignedCount = results.filter(result => result.destination === "well").length;
+  const unassignedCount = results.filter(result => result.destination === "unassigned").length;
+  const unconfirmedCount = results.filter(result => result.destination === "unconfirmed").length;
+  const importedIntoActiveWell = !!projectId && results.some(result => result.projectId === projectId);
+  const close = () => { ++requestRef.current; onClose(); };
 
   return (
-    <Dialog open={open} onClose={phase === "importing" ? undefined : onClose} fullWidth maxWidth="md"
+    <Dialog open={open} onClose={phase === "importing" ? undefined : close} fullWidth maxWidth="lg"
       aria-labelledby="bulk-import-title">
       <DialogTitle id="bulk-import-title">{domainText("Import treatments")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            Select a folder or several CSV files, confirm the timestamp and channel mapping once, then archive matching files into this {domainText("project")}.
-            Files with a different header are skipped. Calculated channels still use single-file import. At most 100 CSV files per batch.
+            Select up to 100 CSV files, review each well destination, and confirm one timestamp and channel mapping.
+            Files with different headers are skipped. No wells are created automatically. Calculated channels use single-file import.
+            {projectId && wellName ? ` Active well: ${wellName}.` : ""}
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
+          {catalogWarning && phase === "confirm" && <Alert severity="warning">{catalogWarning}</Alert>}
           {phase === "pick" && (
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
               <Button component="label" variant="contained" startIcon={<UploadFileIcon />}>
@@ -308,50 +416,68 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                 </Alert>
               )}
               {preview.mappingWarning && <Alert severity="warning">{preview.mappingWarning}</Alert>}
-              {metadataRows.length > 0 && (
-                <Stack spacing={1} sx={{ maxHeight: 280, overflowY: "auto", pr: 0.5 }}>
-                  <Typography variant="subtitle2">Treatment metadata review</Typography>
-                  {metadataRows.map(row => (
-                    <Stack key={row.fileName} spacing={1} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1 }}>
-                      <FormControlLabel
-                        control={<Checkbox checked={row.included} onChange={(_, included) =>
-                          setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { included }))} />}
-                        label={row.fileName}
-                      />
-                      {row.included && (
-                        <>
-                          <TextField size="small" label="Treatment name" value={row.treatmentName}
-                            onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { treatmentName: event.target.value }))} />
-                          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                            <TextField size="small" label="Stage number" value={row.stageNumber}
-                              onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { stageNumber: event.target.value }))} />
-                            <TextField size="small" label="API / UWI" value={row.apiUwi}
-                              onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { apiUwi: event.target.value }))} />
-                          </Stack>
-                          <TextField size="small" label="Well name" value={row.wellName}
-                            onChange={event => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, {
-                              wellName: event.target.value,
-                              wellConflictConfirmed: event.target.value === wellName,
-                            }))} />
-                          {identityConflict(row, wellName, expectedApi) && (
-                            <Stack>
-                            <Typography>Expected API/UWI: {expectedApi ?? "not configured"}</Typography>
-                            <TextField label="Override reason" value={row.overrideReason} onChange={e => setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { overrideReason: e.target.value }))} />
-                            <FormControlLabel
-                              control={<Checkbox checked={row.wellConflictConfirmed} onChange={(_, confirmed) =>
-                                setMetadataRows(updateTreatmentMetadata(metadataRows, row.fileName, { wellConflictConfirmed: confirmed }))} />}
-                              label={`Confirm well mismatch: ${row.wellName} will be assigned to ${wellName || "this well"}`}
-                            />
-                            </Stack>
-                          )}
-                          <Typography variant="caption" color="text.secondary">{identity?.error ?? (!identity?.identity ? "Loading well identity…" : "")}</Typography>
-                          <Typography variant="caption" color="text.secondary">Detected source: {row.detectionSource}</Typography>
-                        </>
-                      )}
-                    </Stack>
-                  ))}
-                </Stack>
-              )}
+              <Typography variant="subtitle2">Review well destinations</Typography>
+              <TableContainer sx={{ maxHeight: 400, border: 1, borderColor: "divider", borderRadius: 1 }}>
+                <Table size="small" stickyHeader aria-label="CSV import review">
+                  <TableHead><TableRow>
+                    <TableCell padding="checkbox">Import</TableCell>
+                    <TableCell>CSV file</TableCell>
+                    <TableCell>Detected well</TableCell>
+                    <TableCell>Detected API / UWI</TableCell>
+                    <TableCell>Identity status</TableCell>
+                    <TableCell>Destination</TableCell>
+                  </TableRow></TableHead>
+                  <TableBody>{reviewRows.map((row, index) => (
+                    <TableRow key={index}>
+                      <TableCell padding="checkbox">
+                        <Checkbox checked={row.included} slotProps={{ input: { "aria-label": `Include ${row.name}` } }}
+                          onChange={(_, included) => updateRow(index, { included })} />
+                      </TableCell>
+                      <TableCell sx={{ minWidth: 175, overflowWrap: "anywhere" }}>
+                        <Typography variant="body2">{row.name}</Typography>
+                        {row.included && row.destination && row.headerMatches && <>
+                          <TextField size="small" fullWidth label="Treatment name" value={row.treatmentName}
+                            onChange={event => updateRow(index, { treatmentName: event.target.value })} sx={{ mt: 1 }} />
+                          <TextField size="small" fullWidth label="Stage number" value={row.stageNumber}
+                            onChange={event => updateRow(index, { stageNumber: event.target.value })} sx={{ mt: 1 }} />
+                        </>}
+                      </TableCell>
+                      <TableCell sx={{ overflowWrap: "anywhere" }}>{row.detectedName}</TableCell>
+                      <TableCell sx={{ overflowWrap: "anywhere" }}>{row.detectedApi}</TableCell>
+                      <TableCell sx={{ minWidth: 150 }}>
+                        <Typography variant="body2" color={row.match?.status === "Matched" && row.headerMatches ? "success.main" : "text.primary"}>{matchLabel(row)}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {row.readError || row.match?.issues.map(issue => issue.message).join(" ")}
+                          {row.headerMatches && row.match?.status === "Matched" && !row.destinations.length && " Matching destination unavailable."}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={{ minWidth: 220 }}>
+                        {!row.included || !row.readable || !row.headerMatches ? "Not imported" :
+                          <TextField select fullWidth size="small" value={row.destination}
+                            label="Destination" slotProps={{ inputLabel: { shrink: true }, select: {
+                              displayEmpty: true,
+                              renderValue: value => {
+                                const well = row.destinations.find(item => item.projectId === value);
+                                return well ? destinationLabel(well) : "Unassigned (no well)";
+                              },
+                            } }}
+                            disabled={!row.destinations.length}
+                            onChange={event => updateRow(index, { destination: event.target.value })}>
+                            <MenuItem value="">Unassigned (no well)</MenuItem>
+                            {row.destinations.map(well => <MenuItem key={well.projectId} value={well.projectId}>
+                              <Stack><Typography variant="body2">{destinationLabel(well)}</Typography>
+                                <Typography variant="caption" color="text.secondary">{well.rootPath}</Typography></Stack>
+                            </MenuItem>)}
+                          </TextField>}
+                      </TableCell>
+                    </TableRow>
+                  ))}</TableBody>
+                </Table>
+              </TableContainer>
+              <Typography variant="body2" color="text.secondary">
+                {importable.filter(row => row.destination).length} to existing wells · {importable.filter(row => !row.destination).length} unassigned.
+                Missing identity may be assigned manually; conflicting identities must remain unassigned for review.
+              </Typography>
               {preview.note && <Alert severity="warning">{preview.note}</Alert>}
               {preview.preview.length > 0 && (
                 <Stack spacing={0.25}>
@@ -416,12 +542,16 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           )}
           {phase === "done" && (
             <>
-              <Alert severity={failedCount ? "warning" : "success"}>
+              <Alert severity={failedCount || unconfirmedCount ? "warning" : "success"}>
                 {importedCount} imported · {skippedCount} skipped · {failedCount} failed
               </Alert>
+              <Typography variant="body2">{assignedCount} assigned · {unassignedCount} unassigned · {unconfirmedCount} assignment unconfirmed</Typography>
+              {projectId && (unassignedCount > 0 || unconfirmedCount > 0) && (
+                <Alert severity="info">Close the active well to see the Unassigned recordings catalog.</Alert>
+              )}
               <Stack spacing={0.5} sx={{ maxHeight: 240, overflow: "auto" }}>
-                {results.map(result => (
-                  <Typography key={result.name} variant="caption">
+                {results.map((result, index) => (
+                  <Typography key={index} variant="caption">
                     {result.name}: {result.status} — {result.detail}
                   </Typography>
                 ))}
@@ -434,16 +564,16 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         {phase === "importing" ? (
           <Button onClick={() => { cancelRef.current = true; }}>Cancel remaining</Button>
         ) : (
-          <Button onClick={onClose}>{phase === "done" ? "Close" : "Cancel"}</Button>
+          <Button onClick={close}>{phase === "done" ? "Close" : "Cancel"}</Button>
         )}
         {phase === "confirm" && (
           <Button variant="contained" disabled={columnIndex === "" || !format || !!mappingError
-            || metadataRows.some(row => row.included && (!row.treatmentName.trim() || (!identity?.identity || !identityReady(row, wellName, expectedApi))))}
+            || !!error || !preview?.preview.length || invalidLabels || !importable.length}
             onClick={() => void importAll()}>
-            Import {files.length} {files.length === 1 ? "file" : "files"}
+            Import {importable.length} {importable.length === 1 ? "file" : "files"}
           </Button>
         )}
-        {phase === "done" && importedCount > 0 && onReviewWell && (
+        {phase === "done" && importedIntoActiveWell && onReviewWell && (
           <Button variant="contained" onClick={onReviewWell}>{domainText("Review in Well QA/QC")}</Button>
         )}
       </DialogActions>

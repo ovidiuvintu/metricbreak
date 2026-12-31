@@ -112,6 +112,52 @@ public sealed class UnassignedRecordingEndpointTests
     }
 
     [Fact]
+    public async Task ReviewedAssignmentToClosedWell_PersistsLabelsButDerivesIdentityFromCsv()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var root = Path.Combine(Path.GetTempPath(), "metricbreak-reviewed-assignment", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var alpha = await CreateClosedWell(client, Path.Combine(root, "Alpha"), "Alpha 1H", "0112345678");
+            var beta = await CreateClosedWell(client, Path.Combine(root, "Beta"), "Beta 2H", "0212345678");
+            var (recordingId, _) = await Import(client, "Well_Name,Beta 2H\nWell_API,02-123-45678\n\n");
+            var route = $"/api/recordings/{recordingId}/assign";
+            var labels = new { treatmentName = " Stage 17 reviewed ", stageNumber = " 17 ", expectedWellName = "Beta 2H", expectedApiUwi = "0212345678" };
+            // A client cannot use descriptive labels to bypass the source match.
+            using var wrong = await client.PostAsJsonAsync($"{route}/{alpha}", new { treatmentName = labels.treatmentName, stageNumber = labels.stageNumber });
+            Assert.Equal(HttpStatusCode.Conflict, wrong.StatusCode);
+            using var stale = await client.PostAsJsonAsync($"{route}/{beta}", new { treatmentName = "Stage 17", expectedWellName = "Beta 2H", expectedApiUwi = "9912345678" });
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            using var invalid = await client.PostAsJsonAsync($"{route}/{beta}", new { treatmentName = " " });
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            Assert.Equal(recordingId, Assert.Single(await List(client, "/api/recordings/unassigned")).RecordingId);
+
+            using var correct = await client.PostAsJsonAsync($"{route}/{beta}", labels);
+            Assert.Equal(HttpStatusCode.NoContent, correct.StatusCode);
+            using var retry = await client.PostAsJsonAsync($"{route}/{beta}", labels);
+            Assert.Equal(HttpStatusCode.NoContent, retry.StatusCode);
+            using var changed = await client.PostAsJsonAsync($"{route}/{beta}", new { treatmentName = "Other name" });
+            Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+            Assert.Empty(await List(client, "/api/recordings/unassigned"));
+            using var openedProjects = await client.GetFromJsonAsync<JsonDocument>("/api/projects/open");
+            Assert.Empty(openedProjects!.RootElement.EnumerateArray());
+            using var open = await client.PostAsJsonAsync("/api/projects/open", new { rootPath = Path.Combine(root, "Beta") });
+            open.EnsureSuccessStatusCode();
+            var saved = Assert.Single(await List(client, $"/api/projects/{beta}/recordings"));
+            var metadata = saved.TreatmentMetadata!;
+            Assert.Equal("Stage 17 reviewed", metadata.TreatmentName);
+            Assert.Equal("17", metadata.StageNumber);
+            Assert.Equal("Beta 2H", metadata.WellName);
+            Assert.Equal("0212345678", metadata.ApiUwi);
+            Assert.Equal("Beta 2H", metadata.DetectedWellName);
+            Assert.Equal("0212345678", metadata.DetectedApiUwi);
+            Assert.Equal("Verified", metadata.IdentityStatus);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task UnassignedList_ExcludesExistingProjectMembershipAndFailsClosedOnUnreadableManifest()
     {
         using var factory = new MetricBreakApiFactory();

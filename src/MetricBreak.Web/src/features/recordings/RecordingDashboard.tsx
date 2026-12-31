@@ -3019,7 +3019,7 @@ export function RecordingDashboard({
                   onAssignmentChanged={notifyProjectsChanged}
                   busy={loading || sampleRecordingBusy || wizardOpen}
                   onImport={() => requestCsvWizardRef.current(null, true)}
-                  onBulkImport={domain === "frac" && activeProjectId ? () => setBulkImportOpen(true) : undefined}
+                  onBulkImport={domain === "frac" ? () => setBulkImportOpen(true) : undefined}
                   onTrySample={() => void openSampleRecording()}
                   onOpened={(result) => void handleImportSuccess(result)}
                 />
@@ -3034,7 +3034,7 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
-      {domain === "frac" && activeProjectId && (
+      {domain === "frac" && (
         <BulkTreatmentImportDialog
           open={bulkImportOpen}
           projectId={activeProjectId}

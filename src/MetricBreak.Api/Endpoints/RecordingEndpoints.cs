@@ -62,14 +62,17 @@ internal static class RecordingEndpoints
 
         app.MapPost("/api/recordings/{recordingId:guid}/assign/{projectId:guid}",
             (Guid recordingId, Guid projectId, RecordingCatalogStore catalog,
-                ProjectWorkspaceStore projects, ProjectLocationSettings settings) =>
+                ProjectWorkspaceStore projects, ProjectLocationSettings settings, [FromBody] AssignRecordingRequest? request) =>
             {
+                if (request is not null && string.IsNullOrWhiteSpace(request.TreatmentName))
+                    return Results.BadRequest(new { Error = "Treatment name is required when providing treatment labels." });
                 if (!catalog.TryGet(recordingId, out var entry) || entry is null)
                     return Results.NotFound(new { Error = "Recording is not in the local catalog." });
                 try
                 {
                     return projects.TryAssignUnassignedRecording(settings.Get().Folder, projectId, Snapshot(entry),
-                        catalog.GetArchiveFilePath(entry), out var error)
+                        catalog.GetArchiveFilePath(entry), out var error, request?.TreatmentName, request?.StageNumber,
+                        request?.ExpectedWellName, request?.ExpectedApiUwi)
                         ? Results.NoContent()
                         : Results.Conflict(new { Code = error?.Code, Error = error?.Message });
                 }
@@ -79,6 +82,7 @@ internal static class RecordingEndpoints
                 }
             }).WithName("AssignUnassignedRecording").WithTags(_recordingTag)
               .Produces(StatusCodes.Status204NoContent)
+              .Produces(StatusCodes.Status400BadRequest)
               .Produces(StatusCodes.Status404NotFound)
               .Produces(StatusCodes.Status409Conflict);
 
@@ -493,3 +497,7 @@ public sealed record RegisterTreatmentRequest(string TreatmentName, string? Stag
 
 
 public sealed record WellAssignmentDestination(Guid ProjectId, string WellName, string? ApiUwi, string RootPath);
+
+// Only descriptive labels may be supplied; source/destination identity is resolved by the server.
+public sealed record AssignRecordingRequest(string TreatmentName, string? StageNumber = null,
+    string? ExpectedWellName = null, string? ExpectedApiUwi = null);
