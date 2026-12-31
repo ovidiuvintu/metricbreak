@@ -1,8 +1,9 @@
+import { colors } from "../../theme/tokens";
 import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import { AXIS_RANGE_MIN_SCALE, isNumericChartChannel, numericPlotValue } from "./chartAxisAssignment";
-import { EMPTY_Y_AXIS_RANGES, yAxisZoomKey, type YAxisRanges, type YAxisRange } from "./chartYAxisZoom";
+import { EMPTY_Y_AXIS_RANGES, yAxisZoomKey, type YAxisRanges, type YAxisRange, type YAxisPanLayout } from "./chartYAxisZoom";
 import { sequenceInZoomedViewport } from "./chartDataZoom";
 import { recordingSeriesPoints, formatGapDuration, type ChartSamplingGap } from "./chartSamplingGaps";
 import {
@@ -467,6 +468,7 @@ interface RecordingChartOptionInput {
   tooltipsEnabled?: boolean;
   samplingGaps?: ChartSamplingGap[];
   yAxisRanges?: YAxisRanges;
+  lockedYAxisLayout?: YAxisPanLayout;
 }
 
 export function buildRecordingChartOption({
@@ -474,7 +476,7 @@ export function buildRecordingChartOption({
   chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
   selectedTimelineEventSequence = null,
   plotPageStart, plotPageEnd, paletteMode, investigationBookmarks, timelineEvents,
-  stackedByUnit = false, samplingGaps = [], tooltipsEnabled = true, yAxisRanges = EMPTY_Y_AXIS_RANGES,
+  stackedByUnit = false, samplingGaps = [], tooltipsEnabled = true, yAxisRanges = EMPTY_Y_AXIS_RANGES, lockedYAxisLayout,
 }: RecordingChartOptionInput) {
   const pageStart = plotPageStart;
   const pageEnd = plotPageEnd;
@@ -617,16 +619,40 @@ export function buildRecordingChartOption({
     stackedByUnit ? "stacked" : index === 1 ? "right" : "left",
     builtSeries.filter(item => item.config.yAxisIndex === index).map(item => item.config.id),
   ));
+  // Blue hover badges are distinct from the ordinary axis ticks and orange
+  // replay marker. The crosshair lines themselves remain neutral.
+  const crosshairLabelStyle = {
+    show: true,
+    fontSize: 11,
+    fontWeight: 600,
+    color: paletteMode === "dark" ? colors.gray[900] : "#FFFFFF",
+    backgroundColor: paletteMode === "dark" ? colors.blue[400] : colors.blue[700],
+    borderRadius: 3,
+    padding: [2, 4],
+    margin: 3,
+  };
   const manualRange = (index: number) => {
     const key = axisZoomKeys[index];
     return key ? yAxisRanges[key] : undefined;
   };
 
-  const manualLabelWidth = (index: number) => {
+  // Reserve a label gutter even in auto-scale, rather than sizing the plot
+  // from each new set of ticks while the user pans. Keep normal labels in a
+  // compact 48px slot; expand only for unusually precise or large values.
+  const minYLabelWidth = 48;
+  const yLabelPadding = 8;
+  const stackedTitleSpace = 32;
+  const labelWidth = (label: string) => [...label].reduce(
+    (width, char) => width + (/[.,\s]/.test(char) ? 4 : 7), 0,
+  );
+  const yLabelWidth = (index: number) => {
     const range = manualRange(index);
-    if (!range) return 0;
-    return 8 * Math.max(formatZoomedNumericTick(range.min, range).length, formatZoomedNumericTick(range.max, range).length);
+    const manualWidth = range
+      ? Math.max(labelWidth(formatZoomedNumericTick(range.min, range)), labelWidth(formatZoomedNumericTick(range.max, range)))
+      : 0;
+    return Math.max(minYLabelWidth, manualWidth);
   };
+  const stackedLabelWidth = Math.max(minYLabelWidth, ...unitGroups.map((_, index) => yLabelWidth(index)));
   const makeYAxis = (
     index: number,
     style: ReturnType<typeof buildYAxisStyling>,
@@ -635,6 +661,13 @@ export function buildRecordingChartOption({
     axisName?: string,
   ) => {
     const range = manualRange(index);
+    const lockedGrid = lockedYAxisLayout?.[stackedByUnit ? index : 0];
+    // If a label outgrows its reserved space mid-drag, ellipsize it only
+    // until release; the next normal render expands the gutter as needed.
+    const lockedLabelWidth = lockedGrid
+      ? Math.max(1, position === "right" ? lockedGrid.right - yLabelPadding
+        : lockedGrid.left - (stackedByUnit ? stackedTitleSpace : yLabelPadding))
+      : undefined;
     const wholeUnits = range && range.max - range.min >= 1 &&
       Number.isInteger(range.min) && Number.isInteger(range.max);
     return {
@@ -654,7 +687,7 @@ export function buildRecordingChartOption({
         ? {
             nameLocation: "middle" as const,
             nameRotate: 90,
-            nameGap: Math.max(44, manualLabelWidth(index) + 12),
+            nameGap: (lockedGrid ? lockedGrid.left - stackedTitleSpace : stackedLabelWidth) + 10,
             nameTextStyle: { color: chartTheme.axisTextColor },
           }
         : {}),
@@ -677,6 +710,22 @@ export function buildRecordingChartOption({
         opacity: style.labelOpacity,
         formatter: range ? (value: number) => formatZoomedNumericTick(value, range) : formatNumericTick,
         margin: 6,
+        width: lockedLabelWidth,
+        overflow: lockedGrid ? "truncate" as const : undefined,
+      },
+      axisPointer: {
+        // Only populated axes get a value badge. Two overlay axes share a
+        // single horizontal line; the right pointer still shows its label.
+        show: axisZoomKeys[index] != null,
+        type: position === "right" && axisZoomKeys[0] ? "none" as const : "line" as const,
+        snap: false,
+        label: {
+          ...crosshairLabelStyle,
+          precision: "auto" as const,
+          formatter: range
+            ? (params: { value: number | string }) => formatZoomedNumericTick(Number(params.value), range)
+            : undefined,
+        },
       },
       splitLine: {
         show: position !== "right",
@@ -803,12 +852,17 @@ export function buildRecordingChartOption({
     ? [...chartSeries, eventScatter]
     : chartSeries;
 
+  const lockedOverlay = lockedYAxisLayout?.[0];
   const baseGrid = {
-    left: hasRightAxis ? 12 : 16,
-    right: hasRightAxis ? 16 : 12,
-    top: 42,
-    bottom: 30,
-    containLabel: true,
+    left: lockedOverlay?.left ?? yLabelWidth(0) + yLabelPadding,
+    right: lockedOverlay?.right ?? (hasRightAxis ? yLabelWidth(1) + yLabelPadding : 32),
+    top: lockedOverlay?.top ?? 42,
+    bottom: lockedOverlay?.bottom ?? 54,
+    // Keep the explicit gutters instead of shrinking the grid around tick
+    // text. ECharts may still protect exceptionally long labels at the
+    // canvas boundary, without reflowing for ordinary digit changes.
+    containLabel: false,
+    outerBoundsMode: lockedOverlay ? "none" as const : "auto" as const,
   };
   const baseXAxis = {
     type: "value" as const,
@@ -828,30 +882,32 @@ export function buildRecordingChartOption({
     },
     splitLine: { show: true, lineStyle: { color: chartTheme.gridLineColor } },
     axisPointer: {
-      // This is the navigation cursor, not a tooltip.
+      // Independent hover measurement, not the replay cursor or tooltip.
       show: true,
       snap: false,
       label: {
+        ...crosshairLabelStyle,
         formatter: (params: { value: number | string }) =>
           formatSequenceTick(Number(params.value)),
       },
-      lineStyle: { color: chartTheme.cursorColor, type: "dashed" as const },
     },
   };
-  // All stacked groups must share the same plot width. Reserve additional
-  // gutter space for precise manual ticks and keep rotated unit names clear.
-  const stackedLeft = Math.max(88, ...unitGroups.map((_, index) => manualLabelWidth(index) + 40));
+  // All stacked groups share a common reserved gutter, including the space
+  // for their rotated unit names. Normal tick changes cannot move the plots.
+  const stackedLeft = stackedLabelWidth + stackedTitleSpace;
   const stackedGrid = unitGroups.map((_, index) => {
     const groupCount = Math.max(unitGroups.length, 1);
     const topSpace = 19 / groupCount;
     const bottomSpace = 18 / groupCount;
     const gridStep = (100 - topSpace - bottomSpace) / groupCount;
+    const lockedGrid = lockedYAxisLayout?.[index];
     return {
-      left: stackedLeft,
-      right: 20,
-      top: `${topSpace + index * gridStep}%`,
-      height: `${gridStep - 4 / groupCount}%`,
+      left: lockedGrid?.left ?? stackedLeft,
+      right: lockedGrid?.right ?? 32,
+      top: lockedGrid?.top ?? `${topSpace + index * gridStep}%`,
+      height: lockedGrid?.height ?? `${gridStep - 4 / groupCount}%`,
       containLabel: false,
+      outerBoundsMode: lockedGrid ? "none" as const : "auto" as const,
     };
   });
   const stackedXAxis = unitGroups.map((_, index) => {
@@ -863,6 +919,9 @@ export function buildRecordingChartOption({
       nameGap: last ? 22 : 0,
       axisLabel: { ...baseXAxis.axisLabel, show: last },
       axisTick: { ...baseXAxis.axisTick, show: last },
+      // A shared sequence pointer spans every synchronized plot. Only the
+      // bottom subplot shows the sequence badge; Y pointers are not linked.
+      axisPointer: { ...baseXAxis.axisPointer, label: { ...baseXAxis.axisPointer.label, show: last } },
     };
   });
   const stackedYAxis = unitGroups.map((group, index) => {
@@ -884,6 +943,17 @@ export function buildRecordingChartOption({
     backgroundColor: chartTheme.backgroundColor,
     color: chartTheme.color,
     textStyle: chartTheme.textStyle,
+
+    axisPointer: {
+      // RecordingChart owns hover/leave/drag dispatch so pointer state
+      // cannot be tied to sample tooltips or mutate the replay position.
+      triggerOn: "none",
+      triggerTooltip: false,
+      triggerEmphasis: false,
+      animation: false,
+      link: stackedByUnit ? [{ xAxisIndex: "all" as const }] : [],
+      lineStyle: { color: chartTheme.axisTextColor, type: "dashed" as const, width: 1, opacity: 0.8 },
+    },
 
     // Event text is a latched panel. ECharts item tips flicker on these dots
     // because series lines and the hover panel steal the pointer.

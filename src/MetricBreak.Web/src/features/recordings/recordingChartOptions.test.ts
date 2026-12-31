@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { init, setPlatformAPI } from "echarts";
 import { createChartTheme } from "../../theme/chartTheme";
+import { colors } from "../../theme/tokens";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
-import { readYAxisWheelTarget, yAxisZoomKey, zoomYAxisRange, type YAxisRanges } from "./chartYAxisZoom";
+import { panYAxisRange, readYAxisPanLayout, readYAxisWheelTarget, yAxisZoomKey, zoomYAxisRange, type YAxisRanges, type YAxisPanLayout } from "./chartYAxisZoom";
 import { TIMELINE_EVENTS_SERIES_ID } from "./chartTimelineMarks";
 import { buildFirstSeriesMarkLine, buildRecordingChartOption, formatChannelSeriesLabel } from "./recordingChartOptions";
 import type { ChartSamplingGap } from "./chartSamplingGaps";
@@ -63,6 +64,94 @@ function buildOptionsForChannels(
 }
 
 describe("recording chart options", () => {
+  it.each(
+    (["light", "dark"] as const).flatMap(paletteMode =>
+      (["single", "dual", "right-only", "stacked"] as const).map(layout => ({ paletteMode, layout }))),
+  )(
+    "renders independent hover pointers from actual axis coordinates ($paletteMode, $layout)", ({ paletteMode, layout }) => {
+      setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+      const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 500 });
+      const channels = [
+        { channelId: "pressure", name: "Pressure", unit: "psi" },
+        { channelId: "rate", name: "Rate", unit: "bpm" },
+      ];
+      const selectedChannelIds = layout === "single" ? ["pressure"] : layout === "right-only" ? ["rate"] : ["pressure", "rate"];
+      const rightAxisSet = new Set(layout === "dual" || layout === "right-only" ? ["rate"] : []);
+      const stackedByUnit = layout === "stacked";
+      const key0 = yAxisZoomKey(stackedByUnit ? "stacked" : "left", ["pressure"])!;
+      const key1 = yAxisZoomKey(stackedByUnit ? "stacked" : "right", ["rate"])!;
+      const result = buildRecordingChartOption({
+        channels,
+        plotSamples: Array.from({ length: 20 }, (_, sequence) => ({
+          sequence, timestampNanoseconds: String(sequence),
+          channels: { pressure: 1000 + sequence * 100, rate: 10 + sequence },
+        })),
+        selectedChannelIds, rightAxisSet, hasRightAxis: rightAxisSet.size > 0,
+        chartTheme: createChartTheme(paletteMode), currentSequence: 7, showCursor: true, cursorHovered: false,
+        previewSequence: null, plotPageStart: 0, plotPageEnd: 20, paletteMode,
+        investigationBookmarks: [], timelineEvents: [],
+        tooltipsEnabled: false, stackedByUnit,
+        yAxisRanges: { [key0]: { min: 1000, max: 3000 }, [key1]: { min: 10, max: 30 } },
+      });
+      type Pointer = { show?: boolean; status?: string; value?: number; type?: string; label: { show: boolean } };
+      const pointers = (axis: "xAxis" | "yAxis") =>
+        (chart.getOption()[axis] as Array<{ axisPointer: Pointer }>).map(a => a.axisPointer);
+      try {
+        chart.setOption(result.option);
+        expect(chart.getOption().axisPointer).toMatchObject([{ triggerTooltip: false, triggerEmphasis: false }]);
+        chart.dispatchAction({ type: "dataZoom", dataZoomIndex: 0, start: 20, end: 80 });
+        const zoomBefore = chart.getOption().dataZoom;
+        const markersBefore = chart.getOption().series;
+        const xIndex = stackedByUnit ? 1 : 0;
+        const yIndex = stackedByUnit || layout === "right-only" ? 1 : 0;
+        const x = chart.convertToPixel({ xAxisIndex: xIndex }, 12) as number;
+        const y = chart.convertToPixel({ yAxisIndex: yIndex }, yIndex === 0 ? 1678 : 23) as number;
+        chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "mousemove", x, y });
+        const xp = pointers("xAxis"), yp = pointers("yAxis");
+        expect(xp.every(p => p.status === "show" && Math.abs(p.value! - 12) < 1e-8)).toBe(true);
+        expect(xp.map(p => p.label.show)).toEqual(stackedByUnit ? [false, true] : [true]);
+        const badgeStyle = {
+          color: paletteMode === "dark" ? colors.gray[900] : "#FFFFFF",
+          backgroundColor: paletteMode === "dark" ? colors.blue[400] : colors.blue[700],
+          fontWeight: 600,
+        };
+        for (const pointer of [...xp, ...yp].filter(p => p.status === "show" && p.label.show)) {
+          expect(pointer.label).toMatchObject(badgeStyle);
+        }
+        expect(chart.renderToSVGString().toLowerCase()).toContain(badgeStyle.backgroundColor.toLowerCase());
+        for (const [i, pointer] of yp.entries()) {
+          if ((stackedByUnit || layout === "right-only") && i === 0) {
+            expect(pointer.status).not.toBe("show");
+          } else {
+            expect(pointer.status).toBe("show");
+            expect(pointer.value).toBeCloseTo(chart.convertFromPixel({ yAxisIndex: i }, y) as number, 8);
+            expect(pointer.label.show).toBe(true);
+          }
+        }
+        if (layout === "dual") {
+          expect(yp.map(p => p.type)).toEqual(["line", "none"]);
+          // The right axis is label-only; its corresponding value is not
+          // copied from the left axis.
+          expect(yp[1].value).not.toBe(yp[0].value);
+          expect(chart.renderToSVGString()).toContain(">1,678<");
+          expect(chart.renderToSVGString()).toContain(">17<");
+        }
+        if (layout === "right-only") expect(yp[1].type).toBe("line");
+        if (layout === "stacked") {
+          // Move into the first subplot: the other Y pointer must disappear.
+          chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "mousemove",
+            x: chart.convertToPixel({ xAxisIndex: 0 }, 12),
+            y: chart.convertToPixel({ yAxisIndex: 0 }, 1678) });
+          expect(pointers("yAxis").map(p => p.status)).toEqual(["show", "hide"]);
+        }
+        expect(chart.getOption().dataZoom).toEqual(zoomBefore);
+        expect(chart.getOption().series).toEqual(markersBefore);
+        chart.dispatchAction({ type: "updateAxisPointer", currTrigger: "leave" });
+        expect([...pointers("xAxis"), ...pointers("yAxis")].some(p => p.status === "show")).toBe(false);
+      } finally { chart.dispose(); }
+    },
+  );
+
   it.each([false, true])("keeps X zoom and event markers while applying and clearing independent Y ranges (stacked: %s)", (stackedByUnit) => {
     setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
     const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 500 });
@@ -120,6 +209,16 @@ describe("recording chart options", () => {
       expect(zoomed.eventMarker?.y).toBeGreaterThan(range.min);
       expect(zoomed.eventMarker?.y).toBeLessThan(range.max);
       expect(chart.getOption().dataZoom).toMatchObject([{ start: 20, end: 80 }]);
+      // Regression: a translated fractional axis used to receive bounds
+      // such as 0.12000000000000001, triggering ECharts' scale assertion.
+      const secondKey = yAxisZoomKey(stackedByUnit ? "stacked" : "right", ["rate"])!;
+      const panned = panYAxisRange({ min: 0.1, max: 0.2 }, 40, 200)!;
+      expect(panned).toEqual({ min: 0.12, max: 0.22 });
+      apply(build({ [key]: range, [secondKey]: panned }));
+      expect(readAxes()[1]).toMatchObject(panned);
+      expect(readAxes()[0]).toMatchObject(range);
+      expect(chart.getOption().dataZoom).toMatchObject([{ start: 20, end: 80 }]);
+
       // React option replacement must restore automatic bounds, not keep
       // previously merged min/max values.
       apply(build());
@@ -130,6 +229,95 @@ describe("recording chart options", () => {
       expect(chart.getOption().dataZoom).toMatchObject([{ start: 20, end: 80 }]);
     } finally { chart.dispose(); }
   });
+
+  it.each(["single", "left", "right", "stacked"] as const)(
+    "keeps the plot frame and replay X position fixed across Y label digit boundaries (%s)", (layout) => {
+      setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+      const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 500 });
+      const channels = [
+        { channelId: "pressure", name: "Pressure", unit: "psi" },
+        { channelId: "rate", name: "Rate", unit: "bpm" },
+      ];
+      const selectedChannelIds = layout === "single" ? ["pressure"] : ["pressure", "rate"];
+      const rightAxisSet = new Set(layout === "single" ? [] : layout === "right" ? ["pressure"] : ["rate"]);
+      const key = yAxisZoomKey(layout === "single" ? "left" : layout, ["pressure"])!;
+      const targetIndex = layout === "right" ? 1 : 0;
+      const build = (range?: { min: number; max: number }, lockedYAxisLayout?: YAxisPanLayout) => buildRecordingChartOption({
+        channels, plotSamples: Array.from({ length: 20 }, (_, sequence) => ({
+          sequence, timestampNanoseconds: String(sequence),
+          channels: { pressure: 9700 + sequence * 5, rate: 10 + sequence },
+        })),
+        selectedChannelIds, rightAxisSet, hasRightAxis: rightAxisSet.size > 0,
+        chartTheme: createChartTheme("light"), currentSequence: 10, showCursor: true, cursorHovered: false,
+        previewSequence: null, plotPageStart: 0, plotPageEnd: 20, paletteMode: "light",
+        investigationBookmarks: [], timelineEvents: [], stackedByUnit: layout === "stacked",
+        yAxisRanges: range ? { [key]: range } : {}, lockedYAxisLayout,
+      });
+      const apply = (range?: { min: number; max: number }, lock?: YAxisPanLayout) => {
+        const result = build(range, lock);
+        chart.setOption(result.option, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+        return result;
+      };
+      // Measure rendered coordinates, not just the generated grid settings:
+      // ECharts' auto label containment can resize even an unchanged grid option.
+      const frame = () => {
+        const model = (chart as unknown as {
+          getModel: () => { getComponent: (type: string, index: number) => {
+            coordinateSystem: { getRect: () => { x: number; y: number; width: number; height: number } };
+          } };
+        }).getModel();
+        return Array.from({ length: layout === "stacked" ? 2 : 1 }, (_, index) => {
+          const { x, y, width, height } = model.getComponent("grid", index).coordinateSystem.getRect();
+          return { x, y, width, height, replayX: chart.convertToPixel({ xAxisIndex: index }, 10) };
+        });
+      };
+      try {
+        apply();
+        chart.dispatchAction({ type: "dataZoom", dataZoomIndex: 0, start: 20, end: 80 });
+        const autoFrame = frame();
+        // Reserve enough room for new digits without wasting chart space.
+        expect(autoFrame[0].x).toBe(layout === "stacked" ? 80 : 56);
+        expect(autoFrame[0].width).toBe(layout === "stacked" ? 688 : layout === "single" ? 712 : 688);
+        const lock = readYAxisPanLayout(chart, autoFrame.length)!;
+        expect(lock).toHaveLength(autoFrame.length);
+        for (const range of [
+          { min: 9399, max: 9999 },
+          { min: 9400, max: 10000 },
+          { min: 9401, max: 10001 },
+          { min: -9999, max: -9399 },
+          { min: -10000, max: -9400 },
+          { min: 99399, max: 99999 },
+          { min: 99400, max: 100000 },
+          { min: -100000, max: -99400 },
+          { min: 9999.95, max: 9999.99 },
+          { min: 9999.97, max: 10000.01 },
+          { min: 100000000.0001, max: 100000000.0002 },
+        ]) {
+          const { option } = apply(range, lock);
+          const axis = (Array.isArray(option.yAxis) ? option.yAxis : [option.yAxis])[targetIndex];
+          expect(axis.axisLabel.formatter(range.max)).toBe(range.max.toLocaleString(undefined, { maximumFractionDigits: 8 }));
+          expect(axis.axisLabel.width).toBe(48);
+          expect(axis.axisLabel.overflow).toBe("truncate");
+          expect(frame()).toEqual(autoFrame);
+          expect(chart.getOption().dataZoom).toMatchObject([{ start: 20, end: 80 }]);
+        }
+        // Typical integer labels fit the compact margins even after release.
+        for (const range of [{ min: 9399, max: 9999 }, { min: 9400, max: 10000 }]) {
+          apply(range);
+          expect(frame()).toEqual(autoFrame);
+        }
+        // An exceptionally long precise label can grow its gutter after
+        // release, and must no longer have any active-drag ellipsis.
+        apply({ min: 100000000.0001, max: 100000000.0002 });
+        expect(frame()[0].width).toBeLessThan(autoFrame[0].width);
+        const axes = chart.getOption().yAxis as Array<{ axisLabel: { width?: number; overflow?: string } }>;
+        expect(axes[targetIndex].axisLabel.width == null).toBe(true);
+        expect(axes[targetIndex].axisLabel.overflow).not.toBe("truncate");
+        apply();
+        expect(frame()).toEqual(autoFrame);
+      } finally { chart.dispose(); }
+    },
+  );
 
   it.each([false, true])("clears stale cursor and bookmark markers when the first plotted channel changes (stacked: %s)", (stackedByUnit) => {
     // Use real ECharts option merging, not just the generated option. Matched
@@ -324,7 +512,7 @@ describe("recording chart options", () => {
       axisLabel: { show?: boolean };
     }>;
     expect(grids.map((grid) => [grid.left, grid.right])).toEqual(
-      Array.from({ length: groupCount }, () => [88, 20]),
+      Array.from({ length: groupCount }, () => [80, 32]),
     );
     expect(xAxes.map((axis) => [axis.min, axis.max])).toEqual(
       Array.from({ length: groupCount }, () => [10, 11]),
