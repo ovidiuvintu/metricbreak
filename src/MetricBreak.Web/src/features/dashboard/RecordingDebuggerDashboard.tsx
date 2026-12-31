@@ -1,4 +1,4 @@
-import { useDomainText } from "../../presentation/DomainPresentationProvider";
+import { useDomainText, useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 import { useSessionHandoff } from "../recordings/useSessionHandoff";
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
@@ -607,6 +607,8 @@ function StartAnotherRecording({
     onOpenRecording?: (response: CreateSessionResponse) => void;
 }) {
   const domainText = useDomainText();
+    const { domain } = useDomainPresentation();
+    const unassignedOnly = domain === "frac" && !projectId;
     const beginHandoff = useSessionHandoff();
     const [items, setItems] = useState<RecordingCatalogItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -617,12 +619,13 @@ function StartAnotherRecording({
         let cancelled = false;
         setLoading(true);
         setError(null);
-        void (projectId ? recordingCatalogApi.list(projectId) : recordingCatalogApi.list())
+        void (projectId ? recordingCatalogApi.list(projectId) : unassignedOnly ? recordingCatalogApi.listUnassigned() : recordingCatalogApi.list())
             .then((response) => {
                 if (!cancelled) setItems(response.recordings);
             })
             .catch((err: unknown) => {
                 if (!cancelled) {
+                    setItems([]);
                     setError(err instanceof Error ? err.message : domainText("Unable to load recordings."));
                 }
             })
@@ -632,7 +635,7 @@ function StartAnotherRecording({
         return () => {
             cancelled = true;
         };
-    }, [currentRecordingId, projectId, domainText]);
+    }, [currentRecordingId, projectId, unassignedOnly, domainText]);
 
     const openItem = async (item: RecordingCatalogItem) => {
         if (!onOpenRecording || item.recordingId === currentRecordingId || openingId) return;

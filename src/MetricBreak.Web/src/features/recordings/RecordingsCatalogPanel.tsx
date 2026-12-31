@@ -7,6 +7,7 @@ import {
   Button,
   CircularProgress,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   Stack,
@@ -16,6 +17,7 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DriveFolderUploadIcon from "@mui/icons-material/DriveFolderUpload";
 
 import { recordingCatalogApi, type RecordingCatalogItem } from "./recordingCatalogApi";
+import { AssignUnassignedRecordingDialog } from "./AssignUnassignedRecordingDialog";
 import type { CreateSessionResponse } from "./recordingTypes";
 
 interface RecordingsCatalogPanelProps {
@@ -25,6 +27,8 @@ interface RecordingsCatalogPanelProps {
   onOpened: (response: CreateSessionResponse) => void;
   busy?: boolean;
   projectId?: string | null;
+  unassignedOnly?: boolean;
+  onAssignmentChanged?: () => void;
 }
 
 export function RecordingsCatalogPanel({
@@ -32,7 +36,7 @@ export function RecordingsCatalogPanel({
   onBulkImport,
   onTrySample,
   onOpened,
-  busy = false, projectId,
+  busy = false, projectId, unassignedOnly = false, onAssignmentChanged,
 }: RecordingsCatalogPanelProps) {
   const domainText = useDomainText();
   const beginHandoff = useSessionHandoff();
@@ -40,19 +44,21 @@ export function RecordingsCatalogPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [assignTarget, setAssignTarget] = useState<RecordingCatalogItem | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await (projectId ? recordingCatalogApi.list(projectId) : recordingCatalogApi.list());
+      const response = await (projectId ? recordingCatalogApi.list(projectId) : unassignedOnly ? recordingCatalogApi.listUnassigned() : recordingCatalogApi.list());
       setItems(response.recordings);
     } catch (err) {
+      setItems([]);
       setError(err instanceof Error ? err.message : domainText("Unable to load recordings."));
     } finally {
       setLoading(false);
     }
-  }, [projectId, domainText]);
+  }, [projectId, unassignedOnly, domainText]);
 
   useEffect(() => {
     void load();
@@ -74,8 +80,8 @@ export function RecordingsCatalogPanel({
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 640, p: 2 }}>
-      <Typography variant="h6">{domainText("Recordings")}</Typography>
-      <Typography variant="body2" color="text.secondary">{domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
+      <Typography variant="h6">{unassignedOnly ? "Unassigned recordings" : domainText("Recordings")}</Typography>
+      <Typography variant="body2" color="text.secondary">{unassignedOnly ? "Open a standalone recording or assign it to an existing well." : domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
         {onTrySample && (
@@ -99,20 +105,23 @@ export function RecordingsCatalogPanel({
         )}
       </Stack>
 
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && <Alert severity="error" action={<Button size="small" color="inherit" onClick={() => void load()}>Retry</Button>}>{error}</Alert>}
 
       {loading ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
           <CircularProgress size={28} />
         </Box>
-      ) : items.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">{domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
+      ) : error ? null : items.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">{unassignedOnly ? "No unassigned recordings." : domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
       ) : (
         <List disablePadding>
           {items.map((item) => (
+            <ListItem key={item.recordingId} disablePadding
+              secondaryAction={unassignedOnly ? <Button size="small" disabled={busy || openingId !== null}
+                aria-label={`Assign ${item.name} to well`} onClick={() => setAssignTarget(item)}>Assign to well</Button> : undefined}>
             <ListItemButton
-              key={item.recordingId}
               disabled={busy || openingId !== null}
+              sx={unassignedOnly ? { pr: 16 } : undefined}
               onClick={() => void handleOpen(item.recordingId)}
             >
               <ListItemText
@@ -123,9 +132,16 @@ export function RecordingsCatalogPanel({
                 <CircularProgress size={20} sx={{ ml: 1 }} />
               )}
             </ListItemButton>
+            </ListItem>
           ))}
         </List>
       )}
+      {assignTarget && <AssignUnassignedRecordingDialog key={assignTarget.recordingId} recording={assignTarget}
+        onClose={() => setAssignTarget(null)} onAssigned={() => {
+          setAssignTarget(null);
+          void load();
+          onAssignmentChanged?.();
+        }} />}
     </Stack>
   );
 }

@@ -16,6 +16,7 @@ public sealed class ProjectWorkspaceStore
 
     private readonly ConcurrentDictionary<Guid, string> _projectRoots = new();
     private readonly object _projectCreationGate = new();
+    private readonly object _recordingArchiveGate = new();
     private readonly object _knownProjectRootsGate = new();
 
     private readonly string _workspaceStatePath;
@@ -94,7 +95,7 @@ public sealed class ProjectWorkspaceStore
     /// Missing (removed or moved) roots are ignored; unreadable manifests fail the
     /// lookup so an incomplete catalog cannot be mistaken for a new well.
     /// </summary>
-    internal IReadOnlyList<WellIdentityCandidate> GetWellIdentityCandidates(string folder,
+    private IReadOnlyList<(string RootPath, ProjectManifest Manifest)> ReadKnownProjectManifests(string folder,
         CancellationToken cancellationToken = default)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -113,7 +114,7 @@ public sealed class ProjectWorkspaceStore
             }
         }
 
-        var candidates = new List<WellIdentityCandidate>();
+        var candidates = new List<(string RootPath, ProjectManifest Manifest)>();
         foreach (var root in roots.OrderBy(root => root, comparer))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -122,9 +123,117 @@ public sealed class ProjectWorkspaceStore
                 throw new InvalidDataException($"Unable to read project at {root}: {error?.Message}");
             if (manifest.ProjectId == Guid.Empty || string.IsNullOrWhiteSpace(manifest.ProjectName))
                 throw new InvalidDataException("A saved project has an invalid identity.");
-            candidates.Add(new(manifest.ProjectId, manifest.ProjectName, manifest.WellApiUwi, root));
+            candidates.Add((root, manifest));
         }
         return candidates;
+    }
+
+    internal IReadOnlyList<WellIdentityCandidate> GetWellIdentityCandidates(string folder,
+        CancellationToken cancellationToken = default) =>
+        ToWellCandidates(ReadKnownProjectManifests(folder, cancellationToken));
+
+    private static IReadOnlyList<WellIdentityCandidate> ToWellCandidates(
+        IReadOnlyList<(string RootPath, ProjectManifest Manifest)> manifests) =>
+        manifests.Select(project => new WellIdentityCandidate(project.Manifest.ProjectId,
+            project.Manifest.ProjectName, project.Manifest.WellApiUwi, project.RootPath)).ToArray();
+
+    internal IReadOnlySet<Guid> GetAssignedRecordingIds(string folder, CancellationToken cancellationToken = default)
+    {
+        lock (_recordingArchiveGate)
+            return ReadKnownProjectManifests(folder, cancellationToken)
+                .SelectMany(project => project.Manifest.Recordings)
+                .Select(item => item.RecordingId).ToHashSet();
+    }
+
+    // Explicit manual assignment is restricted to a unique known existing well.
+    // The source CSV and the global catalog entry remain unchanged.
+    internal bool TryAssignUnassignedRecording(string folder, Guid projectId, RecordingExportSnapshot recording,
+        string workspaceArchivePath, out ProjectStoreError? error, string? treatmentName = null, string? stageNumber = null,
+        string? expectedWellName = null, string? expectedApiUwi = null)
+    {
+        treatmentName = string.IsNullOrWhiteSpace(treatmentName) ? null : treatmentName.Trim();
+        stageNumber = string.IsNullOrWhiteSpace(stageNumber) ? null : stageNumber.Trim();
+        lock (_recordingArchiveGate)
+        {
+            var manifests = ReadKnownProjectManifests(folder);
+            var targets = manifests.Where(project => project.Manifest.ProjectId == projectId).ToArray();
+            if (targets.Length != 1)
+            {
+                error = new("WellDestinationUnavailable", "Select a unique existing well.");
+                return false;
+            }
+            var target = targets[0];
+            // A reviewed manual destination must still be the same well when
+            // committed, even for CSVs that supply no identity of their own.
+            if (expectedWellName is not null &&
+                (!string.Equals(expectedWellName, target.Manifest.ProjectName, StringComparison.Ordinal) ||
+                    !string.Equals(expectedApiUwi, target.Manifest.WellApiUwi, StringComparison.Ordinal)))
+            {
+                error = new("WellDestinationChanged", "The selected well identity changed after review. Review the destination again.");
+                return false;
+            }
+            var assigned = manifests.Where(project => project.Manifest.Recordings.Any(
+                item => item.RecordingId == recording.RecordingId)).ToArray();
+            if (assigned.Length > 0)
+            {
+                // A successful retry to the same well is harmless; never overwrite
+                // an existing recording or move it between wells through this route.
+                var existing = target.Manifest.Recordings.FirstOrDefault(item => item.RecordingId == recording.RecordingId);
+                if (assigned.Length == 1 && assigned[0].RootPath == target.RootPath
+                    && existing is not null
+                    && string.Equals(existing.SourceContentHash, recording.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+                    && existing.SourceSizeInBytes == recording.SourceSizeInBytes
+                    && TryResolveProjectStoragePath(target.RootPath, existing.RelativePath, "recordings", out var existingPath)
+                    && File.Exists(existingPath))
+                {
+                    using var stream = File.OpenRead(existingPath!);
+                    if (stream.Length != recording.SourceSizeInBytes ||
+                        !string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)),
+                            recording.SourceContentHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        error = new("RecordingIntegrityFailure", "The assigned recording archive does not match the source identity.");
+                        return false;
+                    }
+                    if (treatmentName is not null &&
+                        (existing.TreatmentMetadata?.TreatmentName != treatmentName ||
+                            existing.TreatmentMetadata?.StageNumber != stageNumber))
+                    {
+                        error = new("TreatmentAlreadyRegistered", "The recording is already assigned with different treatment labels.");
+                        return false;
+                    }
+                    error = null;
+                    return true;
+                }
+                error = new("RecordingAlreadyAssigned", "The recording is already assigned to a well. It cannot be reassigned here.");
+                return false;
+            }
+
+            var match = WellIdentityMatcher.Match(recording.Metadata, () => ToWellCandidates(manifests));
+            var suggested = match.SuggestedWell;
+            if (match.Status != "Unassigned" && (match.Status != "Matched" || suggested is null ||
+                suggested.ProjectId != projectId || suggested.RootPath != target.RootPath))
+            {
+                error = new("WellIdentityReviewRequired", "The CSV identity does not uniquely match the selected well. Review it before assigning.");
+                return false;
+            }
+
+            if (!WellIdentityValidator.TryNormalizeApi(target.Manifest.WellApiUwi, out var apiUwi))
+            {
+                error = new("InvalidWellApiUwi", "The selected well has an invalid API/UWI.");
+                return false;
+            }
+
+            var treatment = new TreatmentMetadataRecord(treatmentName ?? recording.RecordingName, stageNumber,
+                target.Manifest.ProjectName, apiUwi, match.Status == "Unassigned" ? "Manual" : "CsvHeader",
+                false, recording.SourceContentHash, recording.SourceSizeInBytes, DateTimeOffset.UtcNow,
+                match.DetectedWellName, match.NormalizedApiUwi);
+            // Keep a verified discovered well in the known roots even if the
+            // configured projects folder is changed later.
+            RememberProjectRoot(target.RootPath);
+            return TryEnsureRecordingArchiveCore(projectId, recording.RecordingId, recording.SourceContentHash,
+                recording.SourceSizeInBytes, recording.SourceName, workspaceArchivePath, out error,
+                recording, treatment, target.RootPath);
+        }
     }
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
@@ -1019,6 +1128,16 @@ public sealed class ProjectWorkspaceStore
         RecordingExportSnapshot? recording = null,
         TreatmentMetadataRecord? treatmentMetadata = null)
     {
+        lock (_recordingArchiveGate)
+            return TryEnsureRecordingArchiveCore(projectId, recordingId, sourceContentHash, sourceSizeInBytes,
+                sourceName, workspaceArchivePath, out error, recording, treatmentMetadata);
+    }
+
+    private bool TryEnsureRecordingArchiveCore(Guid projectId, Guid recordingId, string sourceContentHash,
+        long sourceSizeInBytes, string sourceName, string workspaceArchivePath, out ProjectStoreError? error,
+        RecordingExportSnapshot? recording, TreatmentMetadataRecord? treatmentMetadata,
+        string? verifiedRoot = null)
+    {
         error = null;
 
         if (treatmentMetadata is not null && (string.IsNullOrWhiteSpace(treatmentMetadata.TreatmentName)
@@ -1045,19 +1164,24 @@ public sealed class ProjectWorkspaceStore
             return false;
         }
 
-        if (!_projectRoots.TryGetValue(projectId, out var rootPath))
+        var rootPath = verifiedRoot;
+        if (rootPath is null)
         {
-            error = new ProjectStoreError(
-                "ProjectNotOpen",
-                "Project is not open in the current workspace.");
-            return false;
+            if (!_projectRoots.TryGetValue(projectId, out var openRoot))
+            {
+                error = new ProjectStoreError(
+                    "ProjectNotOpen",
+                    "Project is not open in the current workspace.");
+                return false;
+            }
+            rootPath = openRoot;
         }
 
         if (!TryLoadManifest(
                 rootPath,
                 out var manifest,
                 out error)
-            || manifest is null)
+            || manifest is null || manifest.ProjectId != projectId)
         {
             error ??= new ProjectStoreError(
                 "ManifestLoadFailed",
@@ -1080,6 +1204,12 @@ public sealed class ProjectWorkspaceStore
 
         var existing = manifest.Recordings
             .FirstOrDefault(item => item.RecordingId == recordingId);
+
+        if (verifiedRoot is not null && (existing is not null || File.Exists(destinationPath)))
+        {
+            error = new("RecordingIdentityMismatch", "An existing project recording or archive prevents safe assignment.");
+            return false;
+        }
 
         if (existing is not null
             && File.Exists(destinationPath)
@@ -1134,7 +1264,7 @@ public sealed class ProjectWorkspaceStore
                     }
                     stream.Flush(flushToDisk: true);
                 }
-                File.Move(temporaryPath, destinationPath, overwrite: true);
+                File.Move(temporaryPath, destinationPath, overwrite: verifiedRoot is null);
                 published = true;
             }
         }

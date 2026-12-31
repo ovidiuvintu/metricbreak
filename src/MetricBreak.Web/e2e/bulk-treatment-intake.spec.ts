@@ -13,14 +13,22 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   const create = await request.post("/api/projects", { data: { projectName: "Bulk intake well" } });
   expect(create.ok()).toBe(true);
   const { projectId } = await create.json();
+  const other = await request.post("/api/projects", { data: { projectName: "Other intake well" } });
+  expect(other.ok()).toBe(true);
+  const { projectId: otherId } = await other.json();
+  expect((await request.post(`/api/projects/${otherId}/close`)).ok()).toBe(true);
   expect((await request.post(`/api/projects/${projectId}/activate`)).ok()).toBe(true);
 
   const folder = testInfo.outputPath("treatments");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "Treatment01.csv"),
-    "Timestamp,Pressure\n2026-12-20T10:00:00Z,100\n2026-12-20T10:00:01Z,200\n2026-12-20T10:00:02Z,300\n");
+    "Well_Name,Bulk intake well\n\nTimestamp,Pressure\n2026-12-20T10:00:00Z,100\n2026-12-20T10:00:01Z,200\n2026-12-20T10:00:02Z,300\n");
   writeFileSync(join(folder, "Treatment09.csv"),
-    "Timestamp,Pressure\n2026-12-20T10:00:00Z,100\n2026-12-20T10:00:01Z,200\n2026-12-20T10:00:01Z,300\n2026-12-20T10:00:02Z,400\n");
+    "Well_Name,Bulk intake well\n\nTimestamp,Pressure\n2026-12-20T10:00:00Z,100\n2026-12-20T10:00:01Z,200\n2026-12-20T10:00:01Z,300\n2026-12-20T10:00:02Z,400\n");
+  writeFileSync(join(folder, "Treatment10.csv"),
+    "Well_Name,Other intake well\n\nTimestamp,Pressure\n2026-12-20T10:00:00Z,100\n2026-12-20T10:00:01Z,200\n");
+  writeFileSync(join(folder, "Treatment11.csv"),
+    "Timestamp,Pressure\n2026-12-20T10:00:00Z,110\n2026-12-20T10:00:01Z,220\n");
   writeFileSync(join(folder, "OtherLayout.csv"), "Time,Rate\n0,1\n1,2\n");
   writeFileSync(join(folder, "notes.txt"), "ignore me\n");
 
@@ -34,8 +42,18 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   await expect(dialog.getByText(/Confirm the mapping from Treatment01.csv/)).toBeVisible();
   await expect(dialog.getByText("1 non-CSV file was ignored.")).toBeVisible();
   await expect(dialog.getByText(/1 file does not share this header/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Import 3 files" }).click();
-  await expect(dialog.getByText("2 imported · 1 skipped · 0 failed")).toBeVisible({ timeout: 60_000 });
+  await expect(dialog.getByRole("table", { name: "CSV import review" })).toBeVisible();
+  await expect(dialog.getByText(/3 to existing wells · 1 unassigned/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 4 files" }).click();
+  await expect(dialog.getByText("4 imported · 1 skipped · 0 failed")).toBeVisible({ timeout: 60_000 });
+  await expect(dialog.getByText("3 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+  const standalone = await request.get("/api/recordings/unassigned");
+  expect(standalone.ok()).toBe(true);
+  expect((await standalone.json()).recordings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ sourceName: "Treatment11.csv" }),
+  ]));
+  const stillOpen = await request.get("/api/projects/open");
+  expect((await stillOpen.json()).map((well: { projectId: string }) => well.projectId)).toEqual([projectId]);
   await expect(dialog.getByText(/OtherLayout.csv: skipped/)).toBeVisible();
   await dialog.getByRole("button", { name: "Review in Well QA/QC" }).click();
   await expect(page.getByRole("heading", { name: "Well Treatment Matrix" })).toBeVisible();
@@ -47,4 +65,11 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   await expect(flagged.getByText("Review", { exact: true })).toBeVisible();
   await flagged.getByRole("button", { name: /duplicate timestamp groups/i }).click();
   await expect(page.getByText("Current sample: 2")).toBeVisible({ timeout: 30_000 });
+  const openOther = await request.post("/api/projects/open", { data: { rootPath: (await other.json()).rootPath } });
+  expect(openOther.ok()).toBe(true);
+  const otherRecordings = await request.get(`/api/projects/${otherId}/recordings`);
+  expect(otherRecordings.ok()).toBe(true);
+  expect((await otherRecordings.json()).recordings).toEqual([
+    expect.objectContaining({ sourceName: "Treatment10.csv" }),
+  ]);
 });
