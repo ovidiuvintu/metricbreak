@@ -61,7 +61,7 @@ describe("AssignUnassignedRecordingDialog", () => {
     await screen.findByText("2 recordings assigned.");
     expect(await screen.findByText("No remaining related unassigned recordings.")).toBeVisible();
     expect(create).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(changed).toHaveBeenCalledOnce();
   });
 
@@ -80,8 +80,8 @@ describe("AssignUnassignedRecordingDialog", () => {
     fireEvent.click(createButton);
     await screen.findByRole("checkbox", { name: /Stage 28/ });
     expect(create).toHaveBeenCalledWith("seed", { wellName: "Smith 12H", apiUwi: "0112345678", confirmed: true });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Close", exact: true })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Close" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(assign).not.toHaveBeenCalled();
     expect(changed).toHaveBeenCalledOnce();
   });

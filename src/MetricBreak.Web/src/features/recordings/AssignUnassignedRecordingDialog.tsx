@@ -198,7 +198,7 @@ export function AssignUnassignedRecordingDialog({ recording, onClose, onAssigned
               {busy && <LinearProgress />}
               {relatedLoaded && related.length === 0 && <Typography color="text.secondary">No remaining related unassigned recordings.</Typography>}
               {relatedLoaded && related.length > 0 && <>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Button size="small" disabled={busy} onClick={() => setChecked(new Set(related.map(item => item.recordingId)))}>Select all</Button>
                   <Button size="small" disabled={busy} onClick={() => setChecked(new Set())}>Clear selection</Button>
                   <Typography variant="caption">{checkedCount} selected</Typography>
