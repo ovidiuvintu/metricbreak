@@ -18,6 +18,7 @@ public sealed class IndexedCsvTelemetryResult
 
     public TimestampMapping? TimestampMapping { get; }
 
+    public IReadOnlyList<RecordingMetadataValue> Metadata { get; }
     public IReadOnlyList<string> ImportIssues { get; }
     public IReadOnlyList<CsvChannelMapping> ChannelMappings { get; }
 
@@ -28,7 +29,8 @@ public sealed class IndexedCsvTelemetryResult
         RecordingTimeline? timeline = null,
         TimestampMapping? timestampMapping = null,
         IReadOnlyList<string>? importIssues = null,
-        IReadOnlyList<CsvChannelMapping>? channelMappings = null)
+        IReadOnlyList<CsvChannelMapping>? channelMappings = null,
+        IReadOnlyList<RecordingMetadataValue>? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(channels);
         ArgumentNullException.ThrowIfNull(samples);
@@ -44,6 +46,7 @@ public sealed class IndexedCsvTelemetryResult
         Timeline = timeline ?? RecordingTimeline.Empty;
         TimestampMapping = timestampMapping;
         ImportIssues = importIssues ?? Array.Empty<string>();
+        Metadata = Array.AsReadOnly((metadata ?? []).ToArray());
         ChannelMappings = Array.AsReadOnly((channelMappings ?? []).ToArray());
     }
 }

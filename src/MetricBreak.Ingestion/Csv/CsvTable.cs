@@ -110,7 +110,7 @@ internal sealed class CsvTable
             sawRow = true;
             if (RecordingMetadata.ReadRow(row.Fields) is { } entry)
             {
-                metadata.Add(entry);
+                if (!string.IsNullOrWhiteSpace(entry.Value)) metadata.Add(entry);
                 if (++skipped > MaxPreambleRows) throw new FormatException(CsvImportMessages.NeedsHeaderAndChannel);
                 continue;
             }
