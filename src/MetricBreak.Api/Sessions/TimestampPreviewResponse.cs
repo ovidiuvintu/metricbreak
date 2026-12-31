@@ -1,4 +1,5 @@
 using MetricBreak.Api.CsvMappings;
+using MetricBreak.Api.Workspaces;
 
 namespace MetricBreak.Api.Sessions;
 
@@ -16,7 +17,8 @@ public sealed record TimestampPreviewResponse(
     CsvMappingProfile? SavedMapping = null,
     bool SavedMappingRejected = false,
     string? MappingWarning = null,
-    IReadOnlyList<MetricBreak.Ingestion.Csv.RecordingMetadataValue>? Metadata = null);
+    IReadOnlyList<MetricBreak.Ingestion.Csv.RecordingMetadataValue>? Metadata = null,
+    WellMatchResult? WellMatch = null);
 
 public sealed record TimestampColumnResponse(
     int Index,

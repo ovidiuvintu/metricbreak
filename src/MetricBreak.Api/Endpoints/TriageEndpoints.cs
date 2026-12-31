@@ -410,7 +410,8 @@ internal static class TriageEndpoints
                 imported.Recording.Name,
                 imported.Reader.SampleCount,
                 "Ready",
-                CsvImportWarnings.ForResponse(imported.ImportIssues)));
+                CsvImportWarnings.ForResponse(imported.ImportIssues),
+                imported.Metadata));
     }
 
     private static ImportedCsvRecording WithDisplayName(
@@ -437,7 +438,9 @@ internal static class TriageEndpoints
             imported.TimestampOrigin,
             imported.Timeline,
             imported.TimestampMapping,
-            imported.ImportIssues);
+            imported.ImportIssues,
+            imported.ChannelMappings,
+            imported.Metadata);
     }
 
     private static string DisplayPath(string? fileName)

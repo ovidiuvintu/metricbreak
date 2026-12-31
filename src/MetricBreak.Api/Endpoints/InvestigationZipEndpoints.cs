@@ -176,7 +176,7 @@ internal static class InvestigationZipEndpoints
                 new Recording(recordingId, original.RecordingName,
                     new RecordingSource(original.SourceName, parsed.Recording.Source.ContentHash, parsed.Recording.Source.SizeInBytes),
                     DateTimeOffset.UtcNow),
-                parsed.Channels, parsed.Reader, parsed.TimestampOrigin, parsed.Timeline, parsed.TimestampMapping, parsed.ImportIssues, parsed.ChannelMappings);
+                parsed.Channels, parsed.Reader, parsed.TimestampOrigin, parsed.Timeline, parsed.TimestampMapping, parsed.ImportIssues, parsed.ChannelMappings, parsed.Metadata);
             var now = DateTimeOffset.UtcNow;
             var copy = InvestigationDocumentNormalizer.Normalize(source) with
             {
@@ -186,6 +186,8 @@ internal static class InvestigationZipEndpoints
                 {
                     RecordingId = recordingId,
                     SourceContentHash = parsed.Recording.Source.ContentHash,
+                    // Source metadata comes from the verified CSV, never from the ZIP manifest.
+                    Metadata = parsed.Metadata,
                 },
                 Metadata = new InvestigationMetadataSnapshot(
                     source.Metadata?.Name ?? original.RecordingName, source.Metadata?.Description, projectId, now),

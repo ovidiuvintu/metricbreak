@@ -25,7 +25,9 @@ public sealed record RecordingExportSnapshot(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<MetricBreak.Domain.Calculations.CalculatedChannel>? CalculatedChannels = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<MetricBreak.Ingestion.Csv.CsvChannelMapping>? ChannelMappings = null);
+    IReadOnlyList<MetricBreak.Ingestion.Csv.CsvChannelMapping>? ChannelMappings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<MetricBreak.Ingestion.Csv.RecordingMetadataValue>? Metadata = null);
 
 /// <summary>
 /// The timestamp column and format used when this recording was imported.

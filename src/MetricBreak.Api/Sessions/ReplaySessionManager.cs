@@ -260,7 +260,8 @@ public sealed class ReplaySessionManager
                     CalculatedChannels: entry.Imported.CalculatedChannels.Count == 0
                         ? null : entry.Imported.CalculatedChannels,
                     ChannelMappings: entry.Imported.ChannelMappings.Count == 0
-                        ? null : entry.Imported.ChannelMappings),
+                        ? null : entry.Imported.ChannelMappings,
+                    Metadata: entry.Imported.Metadata),
                 Session: new SessionExportSnapshot(
                     SequenceNumber: snapshot.Position.SequenceNumber,
                     ExecutionState:

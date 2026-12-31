@@ -1,3 +1,4 @@
+import type { RecordingMetadataValue } from "../recordings/recordingTypes.js";
 import type { EngineeringDomain } from "../../presentation/domainPresentation.js";
 export interface InvestigationSummary {
     investigationId: string;
@@ -74,6 +75,7 @@ export interface OpenInvestigationResponse {
     sampleCount: number;
     sequenceNumber: number;
     status: string;
+    metadata?: RecordingMetadataValue[] | null;
 }
 
 export interface BookmarkAxisPinState {

@@ -1,3 +1,5 @@
+using MetricBreak.Ingestion.Csv;
+
 namespace MetricBreak.Api.Sessions;
 
 public sealed record CreateSessionResponse(
@@ -6,4 +8,5 @@ public sealed record CreateSessionResponse(
     string RecordingName,
     long SampleCount,
     string Status,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null,
+    IReadOnlyList<RecordingMetadataValue>? Metadata = null);

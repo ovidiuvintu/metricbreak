@@ -57,7 +57,8 @@ public sealed class CsvSessionImportService
                     imported.Recording.Name,
                     imported.Reader.SampleCount,
                     "Ready",
-                    CsvImportWarnings.ForResponse(imported.ImportIssues)));
+                    CsvImportWarnings.ForResponse(imported.ImportIssues),
+                    imported.Metadata));
             },
             cancellationToken);
     }

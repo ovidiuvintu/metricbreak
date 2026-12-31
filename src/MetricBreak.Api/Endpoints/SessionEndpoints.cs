@@ -5,6 +5,7 @@ using MetricBreak.Domain.Calculations;
 using MetricBreak.Api.Analysis;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
+using MetricBreak.Api.Workspaces;
 using MetricBreak.Domain.Analysis;
 using MetricBreak.Domain.Anomalies;
 using MetricBreak.Domain.Breakpoints;
@@ -268,6 +269,8 @@ internal static class SessionEndpoints
                 [FromForm] int? timestampColumn,
                 [FromForm] string? timestampFormat,
                 CsvSessionImportService importService,
+                ProjectWorkspaceStore projects,
+                ProjectLocationSettings settings,
                 CancellationToken cancellationToken) =>
             {
                 try
@@ -281,7 +284,11 @@ internal static class SessionEndpoints
                         mapping,
                         cancellationToken);
 
-                    return Results.Ok(preview);
+                    return Results.Ok(preview with
+                    {
+                        WellMatch = WellIdentityMatcher.Match(preview.Metadata,
+                            () => projects.GetWellIdentityCandidates(settings.Get().Folder, cancellationToken))
+                    });
                 }
                 catch (ArgumentException exception)
                 {

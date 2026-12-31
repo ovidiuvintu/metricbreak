@@ -5,7 +5,7 @@ public sealed record UpdateWellIdentityRequest(string? ApiUwi);
 
 internal static class WellIdentityValidator
 {
-    private static string NormalizeName(string? name) => string.Join(" ",
+    internal static string NormalizeName(string? name) => string.Join(" ",
         (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     internal static bool TryNormalizeApi(string? value, out string? normalized)

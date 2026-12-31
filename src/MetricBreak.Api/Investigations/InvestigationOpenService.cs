@@ -116,7 +116,8 @@ public sealed class InvestigationOpenService
             investigation.Metadata?.Name,
             snapshot.SampleCount,
             snapshot.Position.SequenceNumber,
-            snapshot.ExecutionState.Status.ToString());
+            snapshot.ExecutionState.Status.ToString(),
+            imported.Metadata);
 
         return true;
     }

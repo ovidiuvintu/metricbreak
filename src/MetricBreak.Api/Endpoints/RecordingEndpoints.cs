@@ -24,6 +24,18 @@ internal static class RecordingEndpoints
             .WithTags(_recordingTag)
             .Produces<RecordingListResponse>(StatusCodes.Status200OK);
 
+        app.MapGet("/api/recordings/{recordingId:guid}/well-match",
+            (Guid recordingId, RecordingCatalogStore catalog, ProjectWorkspaceStore projects,
+                ProjectLocationSettings settings, CancellationToken cancellationToken) =>
+            {
+                if (!catalog.TryGet(recordingId, out var entry) || entry is null)
+                    return Results.NotFound();
+                return Results.Ok(WellIdentityMatcher.Match(entry.Metadata,
+                    () => projects.GetWellIdentityCandidates(settings.Get().Folder, cancellationToken)));
+            }).WithName("MatchRecordingWell").WithTags(_recordingTag)
+            .Produces<WellMatchResult>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
         app.MapGet("/api/projects/{projectId:guid}/recordings",
             (Guid projectId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog) =>
             {
@@ -35,7 +47,7 @@ internal static class RecordingEndpoints
                     return new RecordingCatalogItemResponse(item.RecordingId,
                         snapshot?.RecordingName ?? Path.GetFileNameWithoutExtension(item.SourceName),
                         item.SourceName, item.SourceContentHash, item.SourceSizeInBytes,
-                        snapshot?.SampleCount ?? 0, item.ArchivedAtUtc, item.TreatmentMetadata);
+                        snapshot?.SampleCount ?? 0, item.ArchivedAtUtc, item.TreatmentMetadata, snapshot?.Metadata);
                 }).ToArray();
                 return Results.Ok(new RecordingListResponse(recordings));
             }).WithName("ListProjectRecordings").WithTags(_recordingTag);
@@ -221,7 +233,8 @@ internal static class RecordingEndpoints
                                 raw.Timeline,
                                 raw.TimestampMapping,
                                 raw.ImportIssues,
-                                raw.ChannelMappings)
+                                raw.ChannelMappings,
+                                raw.Metadata)
                             .WithCalculatedChannels(snapshot.CalculatedChannels);
 
                         var sessionId = manager.Create(imported);
@@ -234,7 +247,8 @@ internal static class RecordingEndpoints
                                 recording.Name,
                                 imported.Reader.SampleCount,
                                 "Ready",
-                                CsvImportWarnings.ForResponse(imported.ImportIssues)));
+                                CsvImportWarnings.ForResponse(imported.ImportIssues),
+                                imported.Metadata));
                     }
                     catch (RecordingIntegrityException exception)
                     {
@@ -314,7 +328,8 @@ internal static class RecordingEndpoints
                         imported.Recording.Name,
                         imported.Reader.SampleCount,
                         "Ready",
-                        CsvImportWarnings.ForResponse(imported.ImportIssues)));
+                        CsvImportWarnings.ForResponse(imported.ImportIssues),
+                        imported.Metadata));
             })
             .TrackBrowserSessionCreation()
             .WithName("OpenCatalogRecording")
@@ -374,7 +389,7 @@ internal static class RecordingEndpoints
         new(entry.SourceName, entry.SourceContentHash, entry.SourceSizeInBytes, entry.Name,
             entry.SampleCount, entry.RecordingId,
             entry.ReadTimestampMapping() is { } mapping ? new TimestampMappingSnapshot(mapping.ColumnIndex, mapping.Format.ToString()) : null,
-            entry.CalculatedChannels, entry.ChannelMappings);
+            entry.CalculatedChannels, entry.ChannelMappings, entry.Metadata);
 
     private static RecordingExportSnapshot? ResolveProjectSnapshot(Guid projectId, ProjectRecordingIndexItem item,
         ProjectWorkspaceStore projects, RecordingCatalogStore catalog)

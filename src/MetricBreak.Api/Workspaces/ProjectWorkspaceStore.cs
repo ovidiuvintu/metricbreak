@@ -89,6 +89,58 @@ public sealed class ProjectWorkspaceStore
         return projects.OrderBy(project => project.ProjectName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    /// <summary>
+    /// Read-only discovery across configured, open and previously known project roots.
+    /// Missing (removed or moved) roots are ignored; unreadable manifests fail the
+    /// lookup so an incomplete catalog cannot be mistaken for a new well.
+    /// </summary>
+    internal IReadOnlyList<WellIdentityCandidate> GetWellIdentityCandidates(string folder,
+        CancellationToken cancellationToken = default)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var roots = new HashSet<string>(comparer);
+        foreach (var root in LoadKnownProjectRoots().Concat(_projectRoots.Values))
+            roots.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
+
+        if (TryGetAttributes(folder, out var attributes))
+        {
+            if ((attributes & FileAttributes.Directory) == 0)
+                throw new IOException("The projects folder is not a directory.");
+            foreach (var root in Directory.EnumerateDirectories(folder))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                roots.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
+            }
+        }
+
+        var candidates = new List<WellIdentityCandidate>();
+        foreach (var root in roots.OrderBy(root => root, comparer))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!TryGetAttributes(GetManifestPath(root), out _)) continue;
+            if (!TryLoadManifest(root, out var manifest, out var error) || manifest is null)
+                throw new InvalidDataException($"Unable to read project at {root}: {error?.Message}");
+            if (manifest.ProjectId == Guid.Empty || string.IsNullOrWhiteSpace(manifest.ProjectName))
+                throw new InvalidDataException("A saved project has an invalid identity.");
+            candidates.Add(new(manifest.ProjectId, manifest.ProjectName, manifest.WellApiUwi, root));
+        }
+        return candidates;
+    }
+
+    private static bool TryGetAttributes(string path, out FileAttributes attributes)
+    {
+        try
+        {
+            attributes = File.GetAttributes(path);
+            return true;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            attributes = default;
+            return false;
+        }
+    }
+
     public IReadOnlyList<ProjectSummaryResponse> GetOpenProjects()
     {
         var projects = new List<ProjectSummaryResponse>();

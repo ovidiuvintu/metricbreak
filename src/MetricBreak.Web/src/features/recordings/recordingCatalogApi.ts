@@ -1,6 +1,6 @@
 import { apiRequest } from "../../shared/api/httpClient";
 import type { SampleRangeItem } from "./sampleTypes";
-import type { CreateSessionResponse } from "./recordingTypes";
+import type { CreateSessionResponse, RecordingMetadataValue, WellMatchResult } from "./recordingTypes";
 import type { CalculatedChannel } from "./calculatedChannels";
 import type { RecordingTimeline } from "./recordingTimelineTypes";
 
@@ -45,11 +45,16 @@ export interface RecordingCatalogItem {
   sampleCount: number;
   importedAtUtc: string;
   treatmentMetadata?: TreatmentMetadataRecord | null;
+  metadata?: RecordingMetadataValue[] | null;
 }
 
 export const recordingCatalogApi = {
   list(projectId?: string | null): Promise<{ recordings: RecordingCatalogItem[] }> {
     return apiRequest<{ recordings: RecordingCatalogItem[] }>(projectId ? `/api/projects/${encodeURIComponent(projectId)}/recordings` : "/api/recordings");
+  },
+
+  matchWell(recordingId: string): Promise<WellMatchResult> {
+    return apiRequest<WellMatchResult>(`/api/recordings/${encodeURIComponent(recordingId)}/well-match`);
   },
 
   attach(projectId: string, recordingId: string): Promise<void> {
