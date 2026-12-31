@@ -371,7 +371,14 @@ export function RecordingChart({
   };
   const [fullPageStart, setFullPageStart] = useState(0);
   const [stageWindow, setStageWindow] = useState<{ key: string; start: number } | null>(null);
-  const stageRange = stageView ? resolveStageRange(timelineStages, currentSequence, sampleCount) : null;
+  // A manually zoomed viewport owns its loaded page until explicitly reset.
+  const viewportLockRef = useRef(false);
+  const stageAnchorRef = useRef<{ sessionId: string; sequence: number | null }>({ sessionId, sequence: currentSequence });
+  if ((!viewportLockRef.current && Object.keys(yAxisRanges).length === 0) || stageAnchorRef.current.sessionId !== sessionId) {
+    viewportLockRef.current = false;
+    stageAnchorRef.current = { sessionId, sequence: currentSequence };
+  }
+  const stageRange = stageView ? resolveStageRange(timelineStages, stageAnchorRef.current.sequence, sampleCount) : null;
   const rangeStart = stageRange?.start ?? 0;
   const rangeEnd = stageRange?.end ?? sampleCount;
   const rangeLength = rangeEnd - rangeStart;
@@ -588,6 +595,7 @@ export function RecordingChart({
   };
 
   const handleResetZoom = () => {
+    viewportLockRef.current = false;
     // During Play, Fit page must return to the actual replay position if
     // manual paging has moved the chart away from it. Do not seek.
     if (playbackState === "playing" && !dragRef.current &&
@@ -933,6 +941,7 @@ export function RecordingChart({
     sampleCount > 0 &&
     currentSequence !== null &&
     !manualPageRef.current &&
+    !viewportLockRef.current && Object.keys(yAxisRanges).length === 0 &&
     dragRef.current === null &&
     pageStart % PAGE_SIZE !== 0 &&
     (currentSequence < pageStart || currentSequence >= pageEnd)
@@ -973,6 +982,8 @@ export function RecordingChart({
     } else if (sequenceChanged && !dragRef.current && previewSequence !== null) {
       setPreviewSequence(null);
     }
+
+    if (!sessionChanged && (viewportLockRef.current || Object.keys(yAxisRanges).length > 0)) return;
 
     // Starting playback explicitly resumes cursor-follow mode even if the
     // current sequence has not changed yet. Browsing while paused is separate.
@@ -1080,7 +1091,7 @@ export function RecordingChart({
   useEffect(() => {
     const turnedOff = slidingWindowRef.current && !slidingWindow;
     slidingWindowRef.current = slidingWindow;
-    if (!turnedOff || currentSequence === null || sampleCount <= 0) return;
+    if (viewportLockRef.current || !turnedOff || currentSequence === null || sampleCount <= 0) return;
     const aligned = pageForSequence(Math.max(rangeStart, Math.min(currentSequence, rangeEnd - 1)));
     if (aligned === pageStart) return;
     manualPageRef.current = false;
@@ -1878,6 +1889,14 @@ const publishEventTip = (next: TimelineEventHit | null) => {
       renderer.on("click", handleClick);
       renderer.on("mousemove", handleMove);
       renderer.on("globalout", handleLeave);
+      const rememberManualZoom = () => {
+        const { pageStart: ps, pageEnd: pe } = pageWindowRef.current;
+        const viewport = readSequenceViewport(chart, ps, pe);
+        if (viewport && (viewport.startPercent > 0.001 || viewport.endPercent < 99.999)) {
+          viewportLockRef.current = true;
+        }
+      };
+      chart.on("datazoom", rememberManualZoom);
       chart.on("datazoom", refreshCrosshair);
       listenerCleanupRef.current = () => {
         if (crosshairRef.current?.chart === chart) hideCrosshair();
@@ -1888,6 +1907,7 @@ const publishEventTip = (next: TimelineEventHit | null) => {
           renderer.off("click", handleClick);
           renderer.off("mousemove", handleMove);
           renderer.off("globalout", handleLeave);
+          chart.off("datazoom", rememberManualZoom);
           chart.off("datazoom", refreshCrosshair);
         }
       };
@@ -1970,6 +1990,7 @@ const publishEventTip = (next: TimelineEventHit | null) => {
           if (!enabled && currentSequence !== null) {
             setFullPageStart(pageStartForSequence(currentSequence, sampleCount));
           }
+          viewportLockRef.current = false;
           setStageView(enabled);
         }}
       />
