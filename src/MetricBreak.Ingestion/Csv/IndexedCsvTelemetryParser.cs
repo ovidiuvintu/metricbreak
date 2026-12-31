@@ -201,7 +201,8 @@ public sealed class IndexedCsvTelemetryParser
             timeline,
             applied,
             issues,
-            channelMappings);
+            channelMappings,
+            table.Metadata);
     }
 
     private static double ConvertNumeric(string raw, (double Scale, double Offset) conversion, string name)

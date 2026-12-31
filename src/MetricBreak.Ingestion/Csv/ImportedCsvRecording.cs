@@ -29,7 +29,8 @@ public sealed class ImportedCsvRecording
         RecordingTimeline? timeline = null,
         TimestampMapping? timestampMapping = null,
         IReadOnlyList<string>? importIssues = null,
-        IReadOnlyList<CsvChannelMapping>? channelMappings = null)
+        IReadOnlyList<CsvChannelMapping>? channelMappings = null,
+        IReadOnlyList<RecordingMetadataValue>? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(recording);
         ArgumentNullException.ThrowIfNull(channels);
@@ -52,9 +53,11 @@ public sealed class ImportedCsvRecording
         Timeline = timeline ?? RecordingTimeline.Empty;
         TimestampMapping = timestampMapping;
         ImportIssues = importIssues ?? Array.Empty<string>();
+        Metadata = Array.AsReadOnly((metadata ?? []).ToArray());
         ChannelMappings = Array.AsReadOnly((channelMappings ?? []).ToArray());
     }
 
+    public IReadOnlyList<RecordingMetadataValue> Metadata { get; }
     public IReadOnlyList<string> ImportIssues { get; }
     public IReadOnlyList<CsvChannelMapping> ChannelMappings { get; }
     public IReadOnlyList<ChannelDefinition> RecordedChannels => CalculatedChannels.Count == 0 ? Channels :
@@ -70,7 +73,7 @@ public sealed class ImportedCsvRecording
         var result = CalculatedChannelEngine.Apply(Reader, Channels, definitions,
             Timeline.Stages.Select(stage => stage.SampleSequence).ToArray(), cancellationToken);
         return new ImportedCsvRecording(Recording, result.Channels, result.Reader, TimestampOrigin,
-            Timeline, TimestampMapping, ImportIssues, ChannelMappings) { CalculatedChannels = result.Definitions };
+            Timeline, TimestampMapping, ImportIssues, ChannelMappings, Metadata) { CalculatedChannels = result.Definitions };
     }
 }
 

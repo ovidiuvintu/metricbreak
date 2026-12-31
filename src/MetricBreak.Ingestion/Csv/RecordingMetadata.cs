@@ -10,6 +10,7 @@ public static class RecordingMetadata
     {
         ["operator"] = "operator", ["asset"] = "asset", ["pad"] = "padName", ["padname"] = "padName",
         ["well"] = "wellName", ["wellname"] = "wellName", ["api"] = "apiUwi", ["apinumber"] = "apiUwi",
+        ["wellapi"] = "apiUwi", ["wellapinumber"] = "apiUwi",
         ["uwi"] = "apiUwi", ["apiuwi"] = "apiUwi", ["stagenumber"] = "stageNumber",
         ["fracstagenumber"] = "stageNumber", ["treatmentattempt"] = "attempt", ["attempt"] = "attempt",
         ["treatmentstart"] = "treatmentStart", ["datatype"] = "dataType", ["sampleinterval"] = "sampleInterval",
@@ -18,7 +19,7 @@ public static class RecordingMetadata
 
     internal static RecordingMetadataValue? ReadRow(IReadOnlyList<string> fields)
     {
-        if (fields.Count is < 1 or > 2 || fields.Any(TimestampColumnDetector.NamesATimestamp)) return null;
+        if (fields.Count is < 1 or > 2 || TimestampColumnDetector.NamesATimestamp(fields[0])) return null;
         var key = fields[0].Trim().TrimStart('#', '/').Trim();
         string value;
         if (fields.Count == 2) value = fields[1].Trim();
@@ -30,7 +31,7 @@ public static class RecordingMetadata
             key = key[..split];
         }
         key = new string(key.Where(char.IsLetterOrDigit).ToArray());
-        return value.Length > 0 && Keys.TryGetValue(key, out var field)
+        return Keys.TryGetValue(key, out var field)
             ? new(field, value, "csvHeader") : null;
     }
 

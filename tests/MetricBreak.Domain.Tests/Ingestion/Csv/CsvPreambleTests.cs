@@ -4,6 +4,34 @@ namespace MetricBreak.Domain.Tests.Ingestion.Csv;
 
 public sealed class CsvPreambleTests
 {
+    [Theory]
+    [InlineData("Well_Name,Smith 12H", "Well_API,01-123-45678", "Smith 12H", "01-123-45678")]
+    [InlineData("well name,", "WELL API,0012345678", null, "0012345678")]
+    [InlineData("Well_Name,Smith 12H", "Well_API,", "Smith 12H", null)]
+    [InlineData("Well_Name,", "Well_API,", null, null)]
+    public void WellMetadata_IsPreservedByPreviewAndImport(
+        string nameRow, string apiRow, string? name, string? api)
+    {
+        var csv = $"{nameRow}\n{apiRow}\n\nTimestamp,Pressure\n2026-11-08T10:00:00Z,8500\n";
+        var parsed = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+        var preview = CsvTimestampInspector.Inspect(new StringReader(csv));
+        Assert.Equal(name, parsed.Metadata.SingleOrDefault(item => item.Field == "wellName")?.Value);
+        Assert.Equal(api, parsed.Metadata.SingleOrDefault(item => item.Field == "apiUwi")?.Value);
+        Assert.Equal(parsed.Metadata.ToArray(), preview.Metadata.ToArray());
+        Assert.All(parsed.Metadata, item => Assert.Equal("csvHeader", item.Source));
+        Assert.Equal("Pressure", Assert.Single(parsed.Channels).Name);
+        Assert.Single(parsed.Samples);
+        Assert.Empty(parsed.ImportIssues);
+    }
+
+    [Fact]
+    public void ConflictingWellMetadata_IsRetainedForLaterReview()
+    {
+        const string csv = "Well_API,0012345678\nWell_API,0012345679\n\nTimestamp,Pressure\n2026-11-08T10:00:00Z,8500\n";
+        var parsed = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+        Assert.Equal(new[] { "0012345678", "0012345679" }, parsed.Metadata.Select(item => item.Value));
+    }
+
     [Fact]
     public void CommentsKeyValueAndUnits_BecomeChannelUnitsNotSampleZero()
     {
@@ -44,6 +72,7 @@ public sealed class CsvPreambleTests
 
         var parsed = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
 
+        Assert.Empty(parsed.Metadata);
         Assert.Null(parsed.Channels[0].Unit);
         Assert.Null(parsed.Channels[1].Unit);
         Assert.Equal(8500d, parsed.Samples[0].GetValue(parsed.Channels[0].Id));

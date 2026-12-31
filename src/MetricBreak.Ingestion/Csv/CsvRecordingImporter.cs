@@ -78,7 +78,7 @@ public sealed class CsvRecordingImporter
             parsed.TimestampOrigin,
             parsed.Timeline,
             parsed.TimestampMapping,
-            parsed.ImportIssues, parsed.ChannelMappings);
+            parsed.ImportIssues, parsed.ChannelMappings, parsed.Metadata);
     }
     private static string HashStream(Stream stream, CancellationToken cancellationToken)
     {
