@@ -24,6 +24,18 @@ internal static class RecordingEndpoints
             .WithTags(_recordingTag)
             .Produces<RecordingListResponse>(StatusCodes.Status200OK);
 
+        app.MapGet("/api/recordings/{recordingId:guid}/well-match",
+            (Guid recordingId, RecordingCatalogStore catalog, ProjectWorkspaceStore projects,
+                ProjectLocationSettings settings, CancellationToken cancellationToken) =>
+            {
+                if (!catalog.TryGet(recordingId, out var entry) || entry is null)
+                    return Results.NotFound();
+                return Results.Ok(WellIdentityMatcher.Match(entry.Metadata,
+                    () => projects.GetWellIdentityCandidates(settings.Get().Folder, cancellationToken)));
+            }).WithName("MatchRecordingWell").WithTags(_recordingTag)
+            .Produces<WellMatchResult>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
         app.MapGet("/api/projects/{projectId:guid}/recordings",
             (Guid projectId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog) =>
             {

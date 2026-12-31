@@ -15,3 +15,21 @@ export interface CreateSessionResponse {
   warnings?: string[] | null;
   metadata?: RecordingMetadataValue[] | null;
 }
+
+export interface WellMatchCandidate {
+  projectId: string;
+  wellName: string;
+  apiUwi: string | null;
+  rootPath: string;
+  matchesName: boolean;
+  matchesApi: boolean;
+}
+
+export interface WellMatchResult {
+  status: "Matched" | "ReviewRequired" | "Ambiguous" | "NoMatch" | "Unassigned" | "Unavailable";
+  detectedWellName: string | null;
+  normalizedApiUwi: string | null;
+  suggestedWell: WellMatchCandidate | null;
+  candidates: WellMatchCandidate[];
+  issues: { code: string; message: string }[];
+}
