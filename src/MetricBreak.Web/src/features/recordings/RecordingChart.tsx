@@ -50,6 +50,7 @@ import {
   viewportToFocusRange,
   type ChartSequenceRange,
 } from "./chartDataZoom";
+import { EMPTY_Y_AXIS_RANGES, readYAxisWheelTarget, zoomYAxisRange, type YAxisRanges } from "./chartYAxisZoom";
 import type {
   Breakpoint,
   CompositeBreakpoint,
@@ -320,6 +321,24 @@ export function RecordingChart({
 
   const [stageView, setStageView] = useState(false);
   const [stackedByUnit, setStackedByUnit] = useState(false);
+  // Absolute Y values survive replay and paging, but not a different recording
+  // or explicit channel/layout/axis-assignment change.
+  const yZoomScope = JSON.stringify([sessionId, stackedByUnit, [...selectedChannelIds].sort(),
+    stackedByUnit ? [] : [...effectiveRightIds].sort()]);
+  const [yZoom, setYZoom] = useState<{ scope: string; ranges: YAxisRanges }>({
+    scope: yZoomScope, ranges: EMPTY_Y_AXIS_RANGES,
+  });
+  if (yZoom.scope !== yZoomScope) {
+    setYZoom({ scope: yZoomScope, ranges: EMPTY_Y_AXIS_RANGES });
+  }
+  const yAxisRanges = yZoom.scope === yZoomScope ? yZoom.ranges : EMPTY_Y_AXIS_RANGES;
+  const yZoomContextRef = useRef({ scope: yZoomScope, keys: [] as (string | null)[], stackedByUnit, enabled: false });
+  const handleResetYZoom = () => {
+    setYZoom({ scope: yZoomScope, ranges: EMPTY_Y_AXIS_RANGES });
+    eventTipKeyRef.current = null;
+    eventTipPosRef.current = null;
+    setEventTip(null);
+  };
   const [fullPageStart, setFullPageStart] = useState(0);
   const [stageWindow, setStageWindow] = useState<{ key: string; start: number } | null>(null);
   const stageRange = stageView ? resolveStageRange(timelineStages, currentSequence, sampleCount) : null;
@@ -1145,7 +1164,7 @@ export function RecordingChart({
 
   const cursorVisualRef = useRef({ currentSequence, showCursor, cursorHovered, previewSequence });
   cursorVisualRef.current = { currentSequence, showCursor, cursorHovered, previewSequence };
-  const option = useMemo(() => {
+  const { option, axisZoomKeys } = useMemo(() => {
     const result = buildRecordingChartOption({
       channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
       chartTheme, ...cursorVisualRef.current,
@@ -1153,17 +1172,18 @@ export function RecordingChart({
       showCursor: cursorVisualRef.current.showCursor && !dragRef.current,
        selectedTimelineEventSequence,
       plotPageStart, plotPageEnd, paletteMode: theme.palette.mode,
-      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled: globalTooltipsEnabled,
+      investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps, tooltipsEnabled: globalTooltipsEnabled, yAxisRanges,
     });
     seriesColorByChannelIdRef.current = result.seriesColorByChannelId;
     eventMarkerRef.current = result.eventMarker;
-    return result.option;
+    return result;
   }, [
     channels, plotSamples, selectedChannelIds, rightAxisSet, hasRightAxis,
     chartTheme,
      plotPageStart, plotPageEnd, theme.palette.mode, investigationBookmarks, timelineEvents, stackedByUnit, samplingGaps,
-     selectedTimelineEventSequence, globalTooltipsEnabled,
+     selectedTimelineEventSequence, globalTooltipsEnabled, yAxisRanges,
   ]);
+  yZoomContextRef.current = { scope: yZoomScope, keys: axisZoomKeys, stackedByUnit, enabled: !loading && hasPlottedSeries };
   // ECharts' merged series array can have a different order than our option.
   // Use the same designated host for imperative wheel updates as the option and
   // useChartCursorSync, not the first series returned by getOption().
@@ -1518,6 +1538,28 @@ export function RecordingChart({
         const rect = chartDom.getBoundingClientRect();
         const localX = event.clientX - rect.left;
         const localY = event.clientY - rect.top;
+        if (event.deltaY === 0 || dragRef.current || boxZoomRef.current?.dragging) return;
+        const vertical = yZoomContextRef.current;
+        const yTarget = vertical.enabled
+          ? readYAxisWheelTarget(chart, vertical.keys, vertical.stackedByUnit, localX, localY, event.altKey)
+          : null;
+        if (yTarget) {
+          event.preventDefault();
+          event.stopPropagation();
+          const next = zoomYAxisRange(yTarget.range, yTarget.anchor, event.deltaY < 0 ? 0.85 : 1 / 0.85);
+          if (next) {
+            setYZoom(current => current.scope === vertical.scope
+              ? { ...current, ranges: { ...current.ranges, [yTarget.key]: next } }
+              : current);
+            eventTipKeyRef.current = null;
+            eventTipPosRef.current = null;
+            setEventTip(null);
+            setHover(null);
+          }
+          return;
+        }
+        // Alt is reserved for vertical zoom; don't fall through to X zoom.
+        if (event.altKey) return;
         const gridIndex = plotGridAt(chart, localX, localY);
         if (gridIndex === null) return;
 
@@ -1799,6 +1841,9 @@ const handleMove = (event: { offsetX: number; offsetY: number }) => {
         handleZoomIn={handleZoomIn}
         handleZoomToReplay={handleZoomToReplay}
         handleResetZoom={handleResetZoom}
+        handleResetYZoom={handleResetYZoom}
+        yZoomAvailable={hasPlottedSeries}
+        yZoomActive={axisZoomKeys.some(key => key !== null && !!yAxisRanges[key])}
         chartTooltipsEnabled={sampleTooltipsEnabled}
         chartTooltipsAvailable={globalTooltipsEnabled}
         onToggleChartTooltips={() => setChartTooltipsEnabled(enabled => !enabled)}

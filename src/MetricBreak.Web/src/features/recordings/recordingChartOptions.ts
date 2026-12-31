@@ -2,6 +2,7 @@ import type { ChannelMetadata } from "./channelMetadata";
 import type { SampleRangeItem } from "./sampleTypes";
 import type { InvestigationBookmark } from "../investigations/investigationTypes";
 import { AXIS_RANGE_MIN_SCALE, isNumericChartChannel, numericPlotValue } from "./chartAxisAssignment";
+import { EMPTY_Y_AXIS_RANGES, yAxisZoomKey, type YAxisRanges, type YAxisRange } from "./chartYAxisZoom";
 import { sequenceInZoomedViewport } from "./chartDataZoom";
 import { recordingSeriesPoints, formatGapDuration, type ChartSamplingGap } from "./chartSamplingGaps";
 import {
@@ -282,6 +283,21 @@ function formatNumericTick(value: number): string {
   return value.toLocaleString();
 }
 
+// Whole-unit zoom uses actual integer bounds and tick spacing. For sub-unit
+// zoom, format to the viewport's precision instead of exposing float noise.
+function formatZoomedNumericTick(value: number, range: YAxisRange): string {
+  if (!Number.isFinite(value)) return "";
+  const span = range.max - range.min;
+  if (span >= 1 && Number.isInteger(range.min) && Number.isInteger(range.max)) {
+    return value.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  }
+  const digits = Math.max(0, 2 - Math.floor(Math.log10(span)));
+  if (digits > 20 || Math.abs(value) >= 1e21) {
+    return Number(value.toPrecision(15)).toString();
+  }
+  return value.toLocaleString(undefined, { maximumFractionDigits: digits });
+}
+
 /** Round up to a readable axis ceiling (1.2K, 1.5K, 2K, 5K, 10K, 12K, …). */
 function niceCeilAxisMax(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return value;
@@ -450,6 +466,7 @@ interface RecordingChartOptionInput {
   stackedByUnit?: boolean;
   tooltipsEnabled?: boolean;
   samplingGaps?: ChartSamplingGap[];
+  yAxisRanges?: YAxisRanges;
 }
 
 export function buildRecordingChartOption({
@@ -457,7 +474,7 @@ export function buildRecordingChartOption({
   chartTheme, currentSequence, showCursor, cursorHovered, previewSequence,
   selectedTimelineEventSequence = null,
   plotPageStart, plotPageEnd, paletteMode, investigationBookmarks, timelineEvents,
-  stackedByUnit = false, samplingGaps = [], tooltipsEnabled = true,
+  stackedByUnit = false, samplingGaps = [], tooltipsEnabled = true, yAxisRanges = EMPTY_Y_AXIS_RANGES,
 }: RecordingChartOptionInput) {
   const pageStart = plotPageStart;
   const pageEnd = plotPageEnd;
@@ -594,53 +611,81 @@ export function buildRecordingChartOption({
     ? computeRightAxisMax(rightAxisExtent)
     : undefined;
 
+  const axisZoomKeys = Array.from({
+    length: stackedByUnit ? unitGroups.length : hasRightAxis ? 2 : 1,
+  }, (_, index) => yAxisZoomKey(
+    stackedByUnit ? "stacked" : index === 1 ? "right" : "left",
+    builtSeries.filter(item => item.config.yAxisIndex === index).map(item => item.config.id),
+  ));
+  const manualRange = (index: number) => {
+    const key = axisZoomKeys[index];
+    return key ? yAxisRanges[key] : undefined;
+  };
+
+  const manualLabelWidth = (index: number) => {
+    const range = manualRange(index);
+    if (!range) return 0;
+    return 8 * Math.max(formatZoomedNumericTick(range.min, range).length, formatZoomedNumericTick(range.max, range).length);
+  };
   const makeYAxis = (
+    index: number,
     style: ReturnType<typeof buildYAxisStyling>,
     position?: "right",
     axisMax?: number,
     axisName?: string,
-  ) => ({
-    type: "value" as const,
-    scale: true,
-    position,
-    show: position === "right" ? hasRightAxis : true,
-    ...(axisMax !== undefined ? { max: axisMax } : {}),
-    name: axisName ?? "",
-    ...(axisName !== undefined
-      ? {
-          nameLocation: "middle" as const,
-          nameRotate: 90,
-          nameGap: 44,
-          nameTextStyle: { color: chartTheme.axisTextColor },
-        }
-      : {}),
-    axisLine: {
-      show: true,
-      lineStyle: {
-        color: style.accentColor,
-        opacity: style.axisLineOpacity,
+  ) => {
+    const range = manualRange(index);
+    const wholeUnits = range && range.max - range.min >= 1 &&
+      Number.isInteger(range.min) && Number.isInteger(range.max);
+    return {
+      type: "value" as const,
+      scale: true,
+      position,
+      show: position === "right" ? hasRightAxis : true,
+      // Explicitly clear both bounds when returning to automatic scaling.
+      // replaceMerge still merges existing axis components.
+      min: range?.min,
+      max: range?.max ?? axisMax,
+      // Clear the interval floor on Fit Y or sub-unit zoom so fractional data
+      // continues to get appropriate tick spacing.
+      minInterval: wholeUnits ? 1 : undefined,
+      name: axisName ?? "",
+      ...(axisName !== undefined
+        ? {
+            nameLocation: "middle" as const,
+            nameRotate: 90,
+            nameGap: Math.max(44, manualLabelWidth(index) + 12),
+            nameTextStyle: { color: chartTheme.axisTextColor },
+          }
+        : {}),
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: style.accentColor,
+          opacity: style.axisLineOpacity,
+        },
       },
-    },
-    axisTick: {
-      lineStyle: {
-        color: style.accentColor,
-        opacity: style.axisLineOpacity,
+      axisTick: {
+        lineStyle: {
+          color: style.accentColor,
+          opacity: style.axisLineOpacity,
+        },
       },
-    },
-    axisLabel: {
-      show: true,
-      color: chartTheme.axisTextColor,
-      opacity: style.labelOpacity,
-      formatter: formatNumericTick,
-      margin: 6,
-    },
-    splitLine: {
-      show: position !== "right",
-      lineStyle: {
-        color: chartTheme.gridLineColor,
+      axisLabel: {
+        show: true,
+        color: chartTheme.axisTextColor,
+        opacity: style.labelOpacity,
+        formatter: range ? (value: number) => formatZoomedNumericTick(value, range) : formatNumericTick,
+        margin: 6,
       },
-    },
-  });
+      splitLine: {
+        show: position !== "right",
+        lineStyle: {
+          color: chartTheme.gridLineColor,
+        },
+      },
+    };
+  };
 
   const cursorSequence = showCursor ? previewSequence ?? currentSequence : null;
   // Viewport clipping for mark lines is applied after mount via dataZoom sync;
@@ -733,9 +778,14 @@ export function buildRecordingChartOption({
     pageStart,
     pageEnd,
   );
-  const markerY = primaryExtent
-    ? timelineEventMarkerY(primaryExtent.dataMin, primaryExtent.dataMax)
-    : null;
+  const markerRange = manualRange(primaryYAxisIndex);
+  // Events are time annotations, not measurements; keep them inside the
+  // visible Y range when a user zooms past their original data-derived height.
+  const markerY = markerRange
+    ? markerRange.min + (markerRange.max - markerRange.min) * 0.08
+    : primaryExtent
+      ? timelineEventMarkerY(primaryExtent.dataMin, primaryExtent.dataMax)
+      : null;
   const eventMarker =
     markerY === null
       ? null
@@ -788,13 +838,16 @@ export function buildRecordingChartOption({
       lineStyle: { color: chartTheme.cursorColor, type: "dashed" as const },
     },
   };
+  // All stacked groups must share the same plot width. Reserve additional
+  // gutter space for precise manual ticks and keep rotated unit names clear.
+  const stackedLeft = Math.max(88, ...unitGroups.map((_, index) => manualLabelWidth(index) + 40));
   const stackedGrid = unitGroups.map((_, index) => {
     const groupCount = Math.max(unitGroups.length, 1);
     const topSpace = 19 / groupCount;
     const bottomSpace = 18 / groupCount;
     const gridStep = (100 - topSpace - bottomSpace) / groupCount;
     return {
-      left: 88,
+      left: stackedLeft,
       right: 20,
       top: `${topSpace + index * gridStep}%`,
       height: `${gridStep - 4 / groupCount}%`,
@@ -817,7 +870,7 @@ export function buildRecordingChartOption({
       .filter((item) => item.config.yAxisIndex === index)
       .map((item) => item.meta);
     const style = buildYAxisStyling(groupMeta, chartTheme.axisTextColor);
-    return { ...makeYAxis(style, undefined, undefined, group.label), gridIndex: index };
+    return { ...makeYAxis(index, style, undefined, undefined, group.label), gridIndex: index };
   });
   const stackedSeries = allSeries.map((item) => {
     const axisIndex =
@@ -901,10 +954,10 @@ export function buildRecordingChartOption({
       ? stackedYAxis
       : hasRightAxis
         ? [
-            makeYAxis(leftAxisStyle),
-            makeYAxis(rightAxisStyle, "right", rightAxisMax),
+            makeYAxis(0, leftAxisStyle),
+            makeYAxis(1, rightAxisStyle, "right", rightAxisMax),
           ]
-        : makeYAxis(leftAxisStyle),
+        : makeYAxis(0, leftAxisStyle),
 
     dataZoom: [
       {
@@ -924,6 +977,7 @@ export function buildRecordingChartOption({
     option,
     seriesColorByChannelId,
     eventMarker,
+    axisZoomKeys,
     groupCount: stackedByUnit ? unitGroups.length : 1,
   };
 }

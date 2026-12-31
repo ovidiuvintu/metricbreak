@@ -31,6 +31,9 @@ interface RecordingChartToolbarProps {
   handleZoomIn: () => void;
   handleZoomToReplay: () => void;
   handleResetZoom: () => void;
+  handleResetYZoom: () => void;
+  yZoomAvailable: boolean;
+  yZoomActive: boolean;
   chartTooltipsEnabled: boolean;
   chartTooltipsAvailable: boolean;
   onToggleChartTooltips: () => void;
@@ -44,7 +47,7 @@ export function RecordingChartToolbar({
   sampleCount, currentSequence, currentTimestampNanoseconds, timestampOrigin,
   onCursorContextMenu, selectedChannelIds, hasRightAxis, axisPins, onClearAxisPins,
   onAxisPinChange, channels, samples, rightAxisSet, loading, handleZoomOut,
-  handleZoomIn, handleZoomToReplay, handleResetZoom,
+  handleZoomIn, handleZoomToReplay, handleResetZoom, handleResetYZoom, yZoomAvailable, yZoomActive,
   chartTooltipsEnabled, chartTooltipsAvailable, onToggleChartTooltips,
   stageView, onStageViewChange, stackedByUnit, onStackedByUnitChange,
 }: RecordingChartToolbarProps) {
@@ -167,6 +170,16 @@ export function RecordingChartToolbar({
           );
         })}
       </Menu>
+      <Button
+        size="small"
+        variant="outlined"
+        onClick={handleResetYZoom}
+        disabled={loading || !yZoomAvailable}
+        title="Scroll over Y-axis labels (or Alt+scroll over the plot) to zoom vertically. Fit Y restores automatic scaling."
+        sx={{ bgcolor: yZoomActive ? "action.selected" : "background.paper", flexShrink: 0, whiteSpace: "nowrap" }}
+      >
+        Fit Y
+      </Button>
       <Box component="span" sx={{ display: "inline-flex", flexShrink: 0 }}
         title={!chartTooltipsAvailable ? "Enable Show tooltips in Settings to use sample-value tooltips" : undefined}>
         <Button
