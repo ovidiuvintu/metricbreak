@@ -1,3 +1,5 @@
+using MetricBreak.Ingestion.Csv;
+
 namespace MetricBreak.Api.Investigations;
 
 public sealed record OpenInvestigationResponse(
@@ -8,4 +10,5 @@ public sealed record OpenInvestigationResponse(
     string? InvestigationName,
     long SampleCount,
     long SequenceNumber,
-    string Status);
+    string Status,
+    IReadOnlyList<RecordingMetadataValue>? Metadata = null);

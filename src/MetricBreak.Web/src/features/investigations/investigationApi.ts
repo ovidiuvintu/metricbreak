@@ -1,3 +1,4 @@
+import type { RecordingMetadataValue } from "../recordings/recordingTypes";
 import { readEngineeringDomain } from "../../presentation/domainPresentation";
 import type { EngineeringDomain } from "../../presentation/domainPresentation";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
@@ -100,6 +101,7 @@ export const investigationApi = {
             recordingId: string;
             recordingName: string;
             sampleCount: number;
+            metadata?: RecordingMetadataValue[] | null;
         };
         uiState?: {
             presentation?: EngineeringDomain | null;

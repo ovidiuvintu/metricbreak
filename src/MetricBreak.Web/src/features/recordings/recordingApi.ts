@@ -2,7 +2,7 @@
 import type { CsvChannelMapping } from "./channelMappings";
 import type { CsvMappingProfile } from "./csvMappingApi";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
-import type { CreateSessionResponse } from "./recordingTypes";
+import type { CreateSessionResponse, RecordingMetadataValue } from "./recordingTypes";
 import type { SessionState } from "./sessionTypes";
 import type { CalculatedChannel } from "./calculatedChannels";
 import type { ChannelMetadata } from "./channelMetadata";
@@ -22,6 +22,7 @@ export interface TimestampPreview {
   savedMapping?: CsvMappingProfile | null;
   savedMappingRejected?: boolean;
   mappingWarning?: string | null;
+  metadata?: RecordingMetadataValue[] | null;
 }
 
 export function isCsvFile(file: File): boolean {

@@ -450,7 +450,8 @@ internal static class InvestigationEndpoints
                             RecordingId: snapshot.RecordingId,
                             RecordingName: snapshot.RecordingName,
                             SampleCount: snapshot.SampleCount,
-                            Status: "Imported"));
+                            Status: "Imported",
+                            Metadata: imported.Metadata));
                 }
                 catch (ArgumentException exception)
                 {

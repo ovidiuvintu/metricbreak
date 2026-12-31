@@ -1,6 +1,6 @@
 import { apiRequest } from "../../shared/api/httpClient";
 import type { SampleRangeItem } from "./sampleTypes";
-import type { CreateSessionResponse } from "./recordingTypes";
+import type { CreateSessionResponse, RecordingMetadataValue } from "./recordingTypes";
 import type { CalculatedChannel } from "./calculatedChannels";
 import type { RecordingTimeline } from "./recordingTimelineTypes";
 
@@ -45,6 +45,7 @@ export interface RecordingCatalogItem {
   sampleCount: number;
   importedAtUtc: string;
   treatmentMetadata?: TreatmentMetadataRecord | null;
+  metadata?: RecordingMetadataValue[] | null;
 }
 
 export const recordingCatalogApi = {
