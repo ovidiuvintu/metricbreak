@@ -81,7 +81,7 @@ export function RecordingsCatalogPanel({
   return (
     <Stack spacing={2} sx={{ maxWidth: 640, p: 2 }}>
       <Typography variant="h6">{unassignedOnly ? "Unassigned recordings" : domainText("Recordings")}</Typography>
-      <Typography variant="body2" color="text.secondary">{unassignedOnly ? "Open a standalone recording or assign it to an existing well." : domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
+      <Typography variant="body2" color="text.secondary">{unassignedOnly ? "Open a standalone recording, assign it to an existing well, or create a well from detected CSV identity." : domainText("Imported recordings are stored locally. Try the sample for a guided recording, or import a CSV.")}</Typography>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
         {onTrySample && (

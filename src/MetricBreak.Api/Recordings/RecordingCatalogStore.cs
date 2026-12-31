@@ -28,9 +28,14 @@ public sealed class RecordingCatalogStore
             archiveDirectory ?? Path.Combine(root, "recordings"));
     }
 
-    public IReadOnlyList<RecordingCatalogItemResponse> List()
+    public IReadOnlyList<RecordingCatalogItemResponse> List() => ListCore(verified: false);
+
+    // Assignment reviews must not confuse a corrupt catalog with an empty one.
+    internal IReadOnlyList<RecordingCatalogItemResponse> ListVerified() => ListCore(verified: true);
+
+    private IReadOnlyList<RecordingCatalogItemResponse> ListCore(bool verified)
     {
-        var document = LoadCatalog();
+        var document = LoadCatalog(verified);
         return document.Recordings
             .OrderByDescending(item => item.ImportedAtUtc)
             .Select(ToResponse)
@@ -39,13 +44,18 @@ public sealed class RecordingCatalogStore
 
     public bool TryGet(
         Guid recordingId,
-        out RecordingCatalogEntry? entry)
+        out RecordingCatalogEntry? entry) => TryGetCore(recordingId, out entry, verified: false);
+
+    internal bool TryGetVerified(Guid recordingId, out RecordingCatalogEntry? entry) =>
+        TryGetCore(recordingId, out entry, verified: true);
+
+    private bool TryGetCore(Guid recordingId, out RecordingCatalogEntry? entry, bool verified)
     {
         entry = null;
         if (recordingId == Guid.Empty)
             return false;
 
-        var document = LoadCatalog();
+        var document = LoadCatalog(verified);
         entry = document.Recordings.FirstOrDefault(
             item => item.RecordingId == recordingId);
 
@@ -140,9 +150,9 @@ public sealed class RecordingCatalogStore
             entry.SampleCount,
             entry.ImportedAtUtc, Metadata: entry.Metadata);
 
-    private RecordingCatalogDocument LoadCatalog()
+    private RecordingCatalogDocument LoadCatalog(bool verified = false)
     {
-        if (!File.Exists(_catalogPath))
+        if (!verified && !File.Exists(_catalogPath))
             return new RecordingCatalogDocument(_catalogSchemaVersion, []);
 
         try
@@ -152,6 +162,11 @@ public sealed class RecordingCatalogStore
                 json,
                 _jsonOptions);
 
+            if (verified && (document is null || document.SchemaVersion != _catalogSchemaVersion ||
+                document.Recordings is null || document.Recordings.Any(item => item is null || item.RecordingId == Guid.Empty) ||
+                document.Recordings.Select(item => item.RecordingId).Distinct().Count() != document.Recordings.Count))
+                throw new InvalidDataException("Recording catalog could not be verified.");
+
             if (document is null)
                 return new RecordingCatalogDocument(_catalogSchemaVersion, []);
 
@@ -160,7 +175,11 @@ public sealed class RecordingCatalogStore
                 Recordings = document.Recordings ?? []
             };
         }
-        catch
+        catch (Exception exception) when (verified && (exception is FileNotFoundException or DirectoryNotFoundException))
+        {
+            return new RecordingCatalogDocument(_catalogSchemaVersion, []);
+        }
+        catch when (!verified)
         {
             return new RecordingCatalogDocument(_catalogSchemaVersion, []);
         }

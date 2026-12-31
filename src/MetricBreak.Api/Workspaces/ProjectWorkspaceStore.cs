@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using MetricBreak.Api.Investigations;
 using MetricBreak.Api.Persistence;
+using MetricBreak.Api.Recordings;
 namespace MetricBreak.Api.Workspaces;
 
 public sealed class ProjectWorkspaceStore
@@ -143,6 +144,151 @@ public sealed class ProjectWorkspaceStore
             return ReadKnownProjectManifests(folder, cancellationToken)
                 .SelectMany(project => project.Manifest.Recordings)
                 .Select(item => item.RecordingId).ToHashSet();
+    }
+
+    // Guided creation is intentionally separate from the generic project API.
+    // Only an unassigned source with a valid, currently unmatched CSV identity
+    // can seed a new well. User-supplied values may fill missing fields but
+    // cannot change the identity supplied by the CSV.
+    internal bool TryCreateWellFromRecording(string folder, RecordingExportSnapshot recording,
+        string workspaceArchivePath, string? wellName, string? apiUwi, bool confirmed,
+        out WellIdentityCandidate? created, out ProjectStoreError? error)
+    {
+        created = null;
+        error = null;
+        if (!confirmed)
+        {
+            error = new("WellConfirmationRequired", "Confirm the detected identity before creating a well.");
+            return false;
+        }
+
+        var name = WellIdentityValidator.NormalizeName(wellName);
+        if (!WellIdentityValidator.IsSafeFolderName(name))
+        {
+            error = new("InvalidProjectName", "Enter a well name that can be used as a folder name.");
+            return false;
+        }
+        if (!WellIdentityValidator.TryNormalizeApi(apiUwi, out var normalizedApi))
+        {
+            error = new("InvalidWellApiUwi", "API/UWI must contain 10 to 14 digits.");
+            return false;
+        }
+
+        // Serialize discovery, duplicate checks and publication with local
+        // project creation/identity updates and recording assignment.
+        lock (_projectCreationGate)
+        lock (_recordingArchiveGate)
+        {
+            var manifests = ReadKnownProjectManifests(folder);
+            if (manifests.Any(project => project.Manifest.Recordings.Any(item => item.RecordingId == recording.RecordingId)))
+            {
+                error = new("RecordingAlreadyAssigned", "The source recording is already assigned to a well.");
+                return false;
+            }
+
+            var candidates = ToWellCandidates(manifests);
+            var match = WellIdentityMatcher.Match(recording.Metadata, () => candidates);
+            if (match.Status != "NoMatch")
+            {
+                error = new("WellIdentityReviewRequired", "The source does not have a valid unmatched well identity. Refresh the well review.");
+                return false;
+            }
+
+            if ((match.DetectedWellName is not null &&
+                    !string.Equals(name, match.DetectedWellName, StringComparison.OrdinalIgnoreCase)) ||
+                (match.NormalizedApiUwi is not null && normalizedApi != match.NormalizedApiUwi))
+            {
+                error = new("WellIdentityMismatch", "Reviewed identity must preserve the detected CSV well name and API/UWI.");
+                return false;
+            }
+            // Keep the detected spelling when the source supplies a name.
+            name = match.DetectedWellName ?? name;
+            if (!WellIdentityValidator.IsSafeFolderName(name))
+            {
+                error = new("InvalidProjectName", "The detected well name cannot be used as a folder name.");
+                return false;
+            }
+
+            // The proposed name/API can include a manually supplied field, so
+            // independently reject any known well that shares either value.
+            foreach (var candidate in candidates)
+            {
+                if (!WellIdentityValidator.TryNormalizeApi(candidate.ApiUwi, out var existingApi))
+                    throw new InvalidDataException("A saved well has an invalid API/UWI.");
+                if (string.Equals(name, WellIdentityValidator.NormalizeName(candidate.WellName), StringComparison.OrdinalIgnoreCase)
+                    || (normalizedApi is not null && normalizedApi == existingApi))
+                {
+                    error = new("DuplicateWellIdentity", "An existing well has this name or API/UWI. Review it instead of creating another well.");
+                    return false;
+                }
+            }
+
+            // Do not create even an empty well from a missing or damaged source.
+            using (var stream = File.OpenRead(workspaceArchivePath))
+            {
+                if (stream.Length != recording.SourceSizeInBytes ||
+                    !string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)),
+                        recording.SourceContentHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = new("RecordingIntegrityFailure", "The source archive does not match the imported recording.");
+                    return false;
+                }
+            }
+
+            var rootPath = Path.Combine(folder, name);
+            // Never adopt a directory containing user files or a link. An
+            // empty managed skeleton is allowed for retry after a failed write.
+            if (TryGetAttributes(rootPath, out var attributes) &&
+                ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0 ||
+                    !IsEmptyProjectSkeleton(rootPath)))
+            {
+                error = new("ProjectAlreadyExists", "The proposed well folder already exists. Review the project folder before creating a well.");
+                return false;
+            }
+
+            if (!TryCreateProjectCore(name, rootPath, out var project, out error, normalizedApi, openProject: false) || project is null)
+                return false;
+            created = new(project.ProjectId, project.ProjectName, normalizedApi, project.RootPath);
+            return true;
+        }
+    }
+
+    // Advisory review of only the unassigned recordings that uniquely match
+    // this well. No identity-free or conflicting rows enter the batch review.
+    internal bool TryGetRelatedUnassignedRecordings(string folder, Guid projectId,
+        IReadOnlyList<RecordingCatalogItemResponse> recordings, CancellationToken cancellationToken,
+        out IReadOnlyList<RecordingCatalogItemResponse> related, out ProjectStoreError? error)
+    {
+        related = [];
+        error = null;
+        lock (_recordingArchiveGate)
+        {
+            var manifests = ReadKnownProjectManifests(folder, cancellationToken);
+            var targets = manifests.Where(project => project.Manifest.ProjectId == projectId).ToArray();
+            if (targets.Length != 1)
+            {
+                error = new("WellDestinationUnavailable", "Select a unique existing well.");
+                return false;
+            }
+            var target = targets[0];
+            var candidates = ToWellCandidates(manifests);
+            if (candidates.Any(well => !WellIdentityValidator.TryNormalizeApi(well.ApiUwi, out _)))
+                throw new InvalidDataException("A saved well has an invalid API/UWI.");
+            var assigned = manifests.SelectMany(project => project.Manifest.Recordings)
+                .Select(item => item.RecordingId).ToHashSet();
+            var matching = new List<RecordingCatalogItemResponse>();
+            foreach (var recording in recordings)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (assigned.Contains(recording.RecordingId)) continue;
+                var match = WellIdentityMatcher.Match(recording.Metadata, () => candidates);
+                if (match.Status == "Matched" && match.SuggestedWell is { } well &&
+                    well.ProjectId == projectId && well.RootPath == target.RootPath)
+                    matching.Add(recording);
+            }
+            related = matching;
+            return true;
+        }
     }
 
     // Explicit manual assignment is restricted to a unique known existing well.
@@ -637,6 +783,13 @@ public sealed class ProjectWorkspaceStore
 
     public bool TrySetWellApiUwi(Guid projectId, string? apiUwi, out ProjectStoreError? error)
     {
+        lock (_projectCreationGate)
+        lock (_recordingArchiveGate)
+            return TrySetWellApiUwiCore(projectId, apiUwi, out error);
+    }
+
+    private bool TrySetWellApiUwiCore(Guid projectId, string? apiUwi, out ProjectStoreError? error)
+    {
         if (!TryGetWellIdentity(projectId, out _, out error)) return false;
         var root = _projectRoots[projectId];
         if (!TryLoadManifest(root, out var manifest, out error) || manifest is null) return false;
@@ -786,6 +939,13 @@ public sealed class ProjectWorkspaceStore
         out ProjectSummaryResponse? project,
         out ProjectStoreError? error, string? apiUwi = null)
     {
+        lock (_projectCreationGate)
+            return TryCreateProjectCore(projectName, rootPath, out project, out error, apiUwi, openProject: true);
+    }
+
+    private bool TryCreateProjectCore(string projectName, string rootPath, out ProjectSummaryResponse? project,
+        out ProjectStoreError? error, string? apiUwi, bool openProject)
+    {
         project = null;
         error = null;
 
@@ -837,11 +997,16 @@ public sealed class ProjectWorkspaceStore
             Investigations: Array.Empty<ProjectInvestigationIndexItem>(),
             Recordings: Array.Empty<ProjectRecordingIndexItem>(), WellApiUwi: normalizedApi);
 
-        SaveManifest(fullRootPath, manifest);
-        RememberProjectRoot(fullRootPath);
-
-        _projectRoots[manifest.ProjectId] = fullRootPath;
-        PersistLastOpenedProject(fullRootPath);
+        // Remember a closed guided well before publication, so a successful
+        // creation is discoverable even after its configured folder changes.
+        if (!openProject) RememberProjectRoot(fullRootPath);
+        SaveManifest(fullRootPath, manifest, overwrite: false);
+        if (openProject)
+        {
+            RememberProjectRoot(fullRootPath);
+            _projectRoots[manifest.ProjectId] = fullRootPath;
+            PersistLastOpenedProject(fullRootPath);
+        }
 
         project = new ProjectSummaryResponse(
             manifest.ProjectId,
@@ -856,6 +1021,12 @@ public sealed class ProjectWorkspaceStore
         string rootPath,
         out ProjectSummaryResponse? project,
         out ProjectStoreError? error)
+    {
+        lock (_projectCreationGate)
+            return TryOpenProjectCore(rootPath, out project, out error);
+    }
+
+    private bool TryOpenProjectCore(string rootPath, out ProjectSummaryResponse? project, out ProjectStoreError? error)
     {
         project = null;
         error = null;
@@ -1642,11 +1813,12 @@ public sealed class ProjectWorkspaceStore
 
     private static void SaveManifest(
         string rootPath,
-        ProjectManifest manifest)
+        ProjectManifest manifest,
+        bool overwrite = true)
     {
         var manifestPath = GetManifestPath(rootPath);
         var json = JsonSerializer.Serialize(manifest, _jsonOptions);
-        AtomicJsonFile.Write(manifestPath, json);
+        AtomicJsonFile.Write(manifestPath, json, overwrite: overwrite);
     }
 
     private static string GetProjectDirectory(string rootPath)

@@ -31,7 +31,7 @@ internal static class RecordingEndpoints
                 try
                 {
                     var assigned = projects.GetAssignedRecordingIds(settings.Get().Folder, cancellationToken);
-                    return Results.Ok(new RecordingListResponse(catalog.List()
+                    return Results.Ok(new RecordingListResponse(catalog.ListVerified()
                         .Where(item => !assigned.Contains(item.RecordingId)).ToArray()));
                 }
                 catch (Exception exception) when (IsCatalogReadError(exception))
@@ -59,6 +59,52 @@ internal static class RecordingEndpoints
             }).WithName("ListWellAssignmentDestinations").WithTags(_recordingTag)
               .Produces<WellAssignmentDestination[]>(StatusCodes.Status200OK)
               .Produces(StatusCodes.Status409Conflict);
+
+        app.MapPost("/api/recordings/{recordingId:guid}/create-well",
+            (Guid recordingId, CreateWellFromRecordingRequest request, RecordingCatalogStore catalog,
+                ProjectWorkspaceStore projects, ProjectLocationSettings settings) =>
+            {
+                if (!request.Confirmed)
+                    return Results.BadRequest(new { Error = "Confirm the detected identity before creating a well." });
+                try
+                {
+                    if (!catalog.TryGetVerified(recordingId, out var entry) || entry is null)
+                        return Results.NotFound(new { Error = "Recording is not in the local catalog." });
+                    if (!projects.TryCreateWellFromRecording(settings.Get().Folder, Snapshot(entry),
+                            catalog.GetArchiveFilePath(entry), request.WellName, request.ApiUwi, request.Confirmed,
+                            out var well, out var error) || well is null)
+                        return Results.Conflict(new { Code = error?.Code, Error = error?.Message });
+                    return Results.Created($"/api/projects/{well.ProjectId}",
+                        new WellAssignmentDestination(well.ProjectId, well.WellName, well.ApiUwi, well.RootPath));
+                }
+                catch (Exception exception) when (IsCatalogReadError(exception))
+                {
+                    return Results.Conflict(new { Error = "Unable to safely create the well. Refresh the well review and check project storage." });
+                }
+            }).WithName("CreateWellFromRecording").WithTags(_recordingTag)
+            .Produces<WellAssignmentDestination>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
+        app.MapGet("/api/recordings/well-destinations/{projectId:guid}/related",
+            (Guid projectId, RecordingCatalogStore catalog, ProjectWorkspaceStore projects,
+                ProjectLocationSettings settings, CancellationToken cancellationToken) =>
+            {
+                try
+                {
+                    return projects.TryGetRelatedUnassignedRecordings(settings.Get().Folder, projectId,
+                        catalog.ListVerified(), cancellationToken, out var related, out var error)
+                        ? Results.Ok(new RecordingListResponse(related))
+                        : Results.Conflict(new { Code = error?.Code, Error = error?.Message });
+                }
+                catch (Exception exception) when (IsCatalogReadError(exception))
+                {
+                    return Results.Conflict(new { Error = "Unable to verify related recordings. Review local well storage." });
+                }
+            }).WithName("ListRelatedUnassignedRecordings").WithTags(_recordingTag)
+            .Produces<RecordingListResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status409Conflict);
 
         app.MapPost("/api/recordings/{recordingId:guid}/assign/{projectId:guid}",
             (Guid recordingId, Guid projectId, RecordingCatalogStore catalog,
@@ -501,3 +547,5 @@ public sealed record WellAssignmentDestination(Guid ProjectId, string WellName, 
 // Only descriptive labels may be supplied; source/destination identity is resolved by the server.
 public sealed record AssignRecordingRequest(string TreatmentName, string? StageNumber = null,
     string? ExpectedWellName = null, string? ExpectedApiUwi = null);
+
+public sealed record CreateWellFromRecordingRequest(string? WellName, string? ApiUwi, bool Confirmed);
