@@ -1,5 +1,6 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormHelperText, InputLabel, MenuItem, Select, Stack, TextField } from "@mui/material";
+import { Alert, Button, DialogActions, DialogContent, DialogTitle, FormControl, FormHelperText, InputLabel, MenuItem, Select, Stack, TextField } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import type { ProjectSummary } from "../projects/projectTypes";
 
 interface SaveInvestigationDialogProps {
@@ -32,7 +33,7 @@ export function SaveInvestigationDialog({
   const domainText = useDomainText();
   const title = updating ? "Save investigation" : "Save as investigation";
   return (
-    <Dialog open={open} onClose={onClose}>
+    <ModalDialog open={open} onClose={onClose}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent sx={{ pt: 1.5, minWidth: 360 }}>
         <Stack spacing={1.5} sx={{ mt: 0.5 }}>
@@ -72,6 +73,6 @@ export function SaveInvestigationDialog({
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" onClick={onSave} disabled={busy}>{busy ? "Saving..." : title}</Button>
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

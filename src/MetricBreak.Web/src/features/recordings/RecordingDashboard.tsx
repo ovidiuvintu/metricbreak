@@ -14,7 +14,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -23,6 +22,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
@@ -3184,7 +3184,7 @@ export function RecordingDashboard({
         onSave={() => { void handleSaveInvestigation(); }}
       />
 
-      <Dialog
+      <ModalDialog
         open={sessionNavDiscardOpen}
         onClose={() => {
           setSessionNavDiscardOpen(false);
@@ -3243,7 +3243,7 @@ export function RecordingDashboard({
             Discard and continue
           </Button>
         </DialogActions>
-      </Dialog>
+      </ModalDialog>
 
       <Snackbar
         open={bookmarkSnackOpen}

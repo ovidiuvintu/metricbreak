@@ -1,8 +1,9 @@
 import { useState } from "react";
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack,
+  Alert, Box, Button, DialogActions, DialogContent, DialogTitle, MenuItem, Stack,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import type { ChannelMappingRow, ConfirmedRuleChannel } from "./wellRuleChannelMapping";
 
 interface Props {
@@ -22,7 +23,7 @@ export function WellRuleChannelMappingDialog({ rows, recordingCount, onClose, on
   });
   const unresolved = rows.length - chosen.length;
 
-  return <Dialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby="well-rule-channel-mapping-title">
+  return <ModalDialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby="well-rule-channel-mapping-title">
     <DialogTitle id="well-rule-channel-mapping-title">Rule channel mappings</DialogTitle>
     <DialogContent dividers>
       <Stack spacing={2}>
@@ -75,5 +76,5 @@ export function WellRuleChannelMappingDialog({ rows, recordingCount, onClose, on
       <Button onClick={onClose}>Cancel</Button>
       <Button variant="contained" disabled={unresolved > 0} onClick={() => onConfirm(chosen)}>Confirm mappings</Button>
     </DialogActions>
-  </Dialog>;
+  </ModalDialog>;
 }

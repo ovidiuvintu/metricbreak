@@ -1,6 +1,7 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Stack, TextField, Typography } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { projectApi } from "./projectApi";
 import type { ProjectSummary } from "./projectTypes";
 
@@ -56,7 +57,7 @@ export function OpenProjectDialog({ open, onClose, onOpened, beforeChange }: Pro
   }
 
   return (
-    <Dialog open={open} onClose={() => !opening && onClose()} fullWidth maxWidth="sm">
+    <ModalDialog open={open} onClose={() => !opening && onClose()} fullWidth maxWidth="sm">
       <DialogTitle>{domainText("Open Existing Project")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -100,6 +101,6 @@ export function OpenProjectDialog({ open, onClose, onOpened, beforeChange }: Pro
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={onClose} disabled={opening}>Cancel</Button></DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

@@ -9,7 +9,6 @@ import {
   CardActions,
   CardContent,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -22,6 +21,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import AddIcon from "@mui/icons-material/Add";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -310,7 +310,7 @@ export function ProjectDashboard({
         }}>{domainText("Delete project…")}</MenuItem>
       </Menu>
 
-      <Dialog open={identityTarget !== null} onClose={() => { if (!identityBusy) setIdentityTarget(null); }} fullWidth maxWidth="sm">
+      <ModalDialog open={identityTarget !== null} onClose={() => { if (!identityBusy) setIdentityTarget(null); }} fullWidth maxWidth="sm">
         <DialogTitle>Edit well identity</DialogTitle>
         <DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
           <Typography>{identityTarget?.projectName}</Typography>
@@ -323,8 +323,8 @@ export function ProjectDashboard({
             try { await projectApi.setWellIdentity(identityTarget.projectId, identityApi); setIdentityTarget(null); }
             catch (e) { setIdentityError(String(e)); } finally { setIdentityBusy(false); }
           }}>Save</Button></DialogActions>
-      </Dialog>
-      <Dialog open={deleteTarget !== null} onClose={cancelDeletion} fullWidth maxWidth="sm">
+      </ModalDialog>
+      <ModalDialog open={deleteTarget !== null} onClose={cancelDeletion} fullWidth maxWidth="sm">
         <DialogTitle>{domainText("Delete project?")}</DialogTitle>
         <DialogContent>
           {deleteTarget && <>
@@ -352,7 +352,7 @@ export function ProjectDashboard({
             {deleteBusy ? "Deleting…" : domainText("Delete project")}
           </Button>
         </DialogActions>
-      </Dialog>
+      </ModalDialog>
 
       <CreateProjectDialog
         open={createOpen}

@@ -1,10 +1,11 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Checkbox, DialogActions, DialogContent, DialogTitle,
   FormControl, FormControlLabel, InputLabel, LinearProgress, MenuItem, Select,
   Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { ChannelMappingEditor } from "./ChannelMappingEditor";
 import { effectiveChannelMappings, mappingValidationError, type CsvChannelMapping } from "./channelMappings";
@@ -368,7 +369,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     !preview?.savedMapping && !preview?.mappingWarning && !preview?.note;
 
   return (
-    <Dialog open={open} onClose={phase === "importing" ? undefined : close} fullWidth maxWidth="lg"
+    <ModalDialog open={open} onClose={phase === "importing" ? undefined : close} fullWidth maxWidth="lg"
       aria-labelledby="bulk-import-title"
       slotProps={{ paper: { sx: { height: phase === "confirm" ? 760 : undefined, overflow: "hidden" } } }}>
       <DialogTitle id="bulk-import-title">{domainText("Import treatments")}</DialogTitle>
@@ -657,6 +658,6 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           <Button variant="contained" onClick={onReviewWell}>{domainText("Review in Well QA/QC")}</Button>
         )}
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

@@ -1,6 +1,7 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState } from "react";
-import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, CircularProgress, DialogActions, DialogContent, DialogTitle, Divider, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import AddIcon from "@mui/icons-material/Add";
 import { projectApi } from "./projectApi";
@@ -79,7 +80,7 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
   }
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <ModalDialog open={open} onClose={close} fullWidth maxWidth="sm">
       <DialogTitle>{domainText("Choose a project")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -125,6 +126,6 @@ export function ChooseProjectDialog({ open, onClose, onSelected }: Props) {
         </Stack>
       </DialogContent>
       <DialogActions><Tooltip describeChild title={domainText("Close without choosing a project.")}><span><Button onClick={close} disabled={busy}>Cancel</Button></span></Tooltip></DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

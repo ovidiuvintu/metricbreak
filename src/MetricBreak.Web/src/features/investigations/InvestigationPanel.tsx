@@ -4,7 +4,6 @@ import {
     Alert,
     Box,
     Button,
-    Dialog,
     DialogActions,
     DialogContent,
     DialogContentText,
@@ -18,6 +17,7 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import AddIcon from "@mui/icons-material/Add";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 
@@ -840,7 +840,7 @@ export function InvestigationPanel({
             />
             </>}
 
-            <Dialog
+            <ModalDialog
                 open={discardDialogOpen}
                 onClose={() => {
                     setDiscardDialogOpen(false);
@@ -900,9 +900,9 @@ export function InvestigationPanel({
                         Discard and continue
                     </Button>
                 </DialogActions>
-            </Dialog>
+            </ModalDialog>
 
-            <Dialog open={activeExportChoice !== null} onClose={() => setExportChoice(null)} aria-labelledby="investigation-export-title">
+            <ModalDialog open={activeExportChoice !== null} onClose={() => setExportChoice(null)} aria-labelledby="investigation-export-title">
                 <DialogTitle id="investigation-export-title">
                     {activeExportChoice?.format === "excel"
                         ? "Export Excel workbook"
@@ -935,9 +935,9 @@ export function InvestigationPanel({
                             </Button>
                         )}
                 </DialogActions>
-            </Dialog>
+            </ModalDialog>
 
-            <Dialog
+            <ModalDialog
                 open={pendingBookmarkDelete !== null && pendingBookmarkDelete.sessionId === sessionId &&
                     pendingBookmarkDelete.investigationId === investigationId}
                 onClose={() => setPendingBookmarkDelete(null)}
@@ -954,7 +954,7 @@ export function InvestigationPanel({
                         void handleDeleteBookmark(id);
                     }}>Delete bookmark</Button>
                 </DialogActions>
-            </Dialog>
+            </ModalDialog>
 
             <BookmarkEditorDialog
                 open={editorOpen && editorOwner === bookmarkOwner}

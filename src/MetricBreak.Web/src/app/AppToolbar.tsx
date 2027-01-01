@@ -6,7 +6,6 @@ import {
   Box,
   Breadcrumbs,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -21,6 +20,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { ModalDialog } from "../shared/ModalDialog";
 
 import MenuIcon from "@mui/icons-material/Menu";
 import { useTheme } from "@mui/material/styles";
@@ -223,7 +223,7 @@ export function AppToolbar({
         <MenuItem onClick={() => { setProjectMenuAnchor(null); setCreateOpen(true); }}>{domainText("New project…")}</MenuItem>
       </Menu>
 
-      <Dialog open={closeListOpen} onClose={() => { if (!closeBusy) { setCloseListOpen(false); setCloseTarget(null); setProjectError(null); } }} fullWidth maxWidth="sm">
+      <ModalDialog open={closeListOpen} onClose={() => { if (!closeBusy) { setCloseListOpen(false); setCloseTarget(null); setProjectError(null); } }} fullWidth maxWidth="sm">
         <DialogTitle>{closeTarget ? domainText("Close project?") : domainText("Close a project")}</DialogTitle>
         <DialogContent>
           {projectError && <Alert severity="error" sx={{ mb: 2 }}>{projectError}</Alert>}
@@ -245,7 +245,7 @@ export function AppToolbar({
           </Button>
           {closeTarget && <Button color="error" disabled={closeBusy} onClick={() => void closeProject()}>{closeBusy ? "Closing..." : domainText("Close project")}</Button>}
         </DialogActions>
-      </Dialog>
+      </ModalDialog>
 
       <OpenProjectDialog
         open={openOpen}

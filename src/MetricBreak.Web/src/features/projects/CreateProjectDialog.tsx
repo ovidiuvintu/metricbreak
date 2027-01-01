@@ -4,13 +4,13 @@ import { useState } from "react";
 import {
     Alert,
     Button,
-    Dialog,
     DialogActions,
     DialogContent,
     DialogTitle,
     Stack,
     TextField,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { projectApi } from "./projectApi";
 import type { ProjectSummary } from "./projectTypes";
 
@@ -69,7 +69,7 @@ export function CreateProjectDialog({
     }
 
     return (
-        <Dialog open= { open } onClose = { close } fullWidth maxWidth = "sm" >
+        <ModalDialog open= { open } onClose = { close } fullWidth maxWidth = "sm" >
             <DialogTitle>{domainText("Create Project ")}</DialogTitle>
                 < DialogContent >
                 <Stack spacing={ 2 } sx = {{ pt: 1 }
@@ -96,6 +96,6 @@ disabled = { busy }
 { busy? "Creating...": domainText("Create Project") }
     </Button>
     </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

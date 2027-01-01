@@ -1,9 +1,10 @@
 import { useDomainText } from "../presentation/DomainPresentationProvider";
 import { useState } from "react";
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent,
+  Alert, Box, Button, DialogActions, DialogContent,
   DialogContentText, DialogTitle, TextField,
 } from "@mui/material";
+import { ModalDialog } from "../shared/ModalDialog";
 import { apiRequest } from "../shared/api/httpClient";
 import { clearWorkspaceBrowserData } from "../workspace/workspaceStorage";
 import { SettingsCard } from "./SettingsCard";
@@ -55,7 +56,7 @@ export function WorkspaceResetPanel() {
           </Button>
         </Box>
       </SettingsCard>
-      <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
+      <ModalDialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Delete all workspace data?</DialogTitle>
         <DialogContent>
           <DialogContentText>{domainText("This permanently deletes every known project folder, including original CSVs and other files inside those folders, along with MetricBreak’s imported recording copies, saved Triage scans, saved CSV mappings, and browser data. It closes active recordings and discards their unsaved changes. This cannot be undone.")}</DialogContentText>
@@ -82,7 +83,7 @@ export function WorkspaceResetPanel() {
             {busy ? "Deleting…" : "Delete workspace data"}
           </Button>
         </DialogActions>
-      </Dialog>
+      </ModalDialog>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Autocomplete, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Button, Checkbox, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, Stack, TextField, Typography } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { recordingCatalogApi, type RecordingCatalogItem, type WellAssignmentDestination } from "./recordingCatalogApi";
 import type { WellMatchResult } from "./recordingTypes";
 
@@ -178,7 +179,7 @@ export function AssignUnassignedRecordingDialog({ recording, onClose, onAssigned
   }
 
   return (
-    <Dialog open onClose={busy ? undefined : close} fullWidth maxWidth="sm" aria-labelledby="assign-recording-title">
+    <ModalDialog open onClose={busy ? undefined : close} fullWidth maxWidth="sm" aria-labelledby="assign-recording-title">
       <DialogTitle id="assign-recording-title">{relatedTarget ? "Review related recordings" : "Assign recording to a well"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -284,6 +285,6 @@ export function AssignUnassignedRecordingDialog({ recording, onClose, onAssigned
           <Button variant="contained" onClick={() => void assign()} disabled={busy || loading || !selected}>{busy ? "Assigning…" : "Assign"}</Button>
         </>}
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

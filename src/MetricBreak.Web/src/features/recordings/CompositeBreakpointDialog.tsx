@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent,
+  Alert, Box, Button, DialogActions, DialogContent,
   DialogTitle, FormControl, IconButton, InputLabel, MenuItem,
   Select, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { BreakpointChannelOptionLabel } from "./BreakpointChannelOptionLabel";
 import { useTheme } from "@mui/material/styles";
 import { getSeriesColor } from "../../theme/chartTheme";
@@ -100,7 +101,7 @@ export function CompositeBreakpointDialog({
   };
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
+    <ModalDialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>Create composite breakpoint</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -196,6 +197,6 @@ export function CompositeBreakpointDialog({
           {busy ? "Creating..." : "Create breakpoint"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }
