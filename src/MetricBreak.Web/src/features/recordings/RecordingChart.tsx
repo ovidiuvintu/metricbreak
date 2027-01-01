@@ -360,6 +360,7 @@ export function RecordingChart({
     setYZoom({ scope: yZoomScope, ranges: EMPTY_Y_AXIS_RANGES });
   }
   const yAxisRanges = yZoom.scope === yZoomScope ? yZoom.ranges : EMPTY_Y_AXIS_RANGES;
+  const hasManualYAxisZoom = Object.keys(yAxisRanges).length > 0;
   const [panLayout, setPanLayout] = useState<{ scope: string; grids: YAxisPanLayout } | null>(null);
   const lockedYAxisLayout = panLayout?.scope === yZoomScope ? panLayout.grids : undefined;
   const yZoomContextRef = useRef({ scope: yZoomScope, keys: [] as (string | null)[], stackedByUnit, enabled: false });
@@ -375,7 +376,7 @@ export function RecordingChart({
   // A manually zoomed viewport owns its loaded page until explicitly reset.
   const viewportLockRef = useRef(false);
   const stageAnchorRef = useRef<{ sessionId: string; sequence: number | null }>({ sessionId, sequence: currentSequence });
-  if ((!viewportLockRef.current && Object.keys(yAxisRanges).length === 0) || stageAnchorRef.current.sessionId !== sessionId) {
+  if ((!viewportLockRef.current && !hasManualYAxisZoom) || stageAnchorRef.current.sessionId !== sessionId) {
     viewportLockRef.current = false;
     stageAnchorRef.current = { sessionId, sequence: currentSequence };
   }
@@ -942,7 +943,7 @@ export function RecordingChart({
     sampleCount > 0 &&
     currentSequence !== null &&
     !manualPageRef.current &&
-    !viewportLockRef.current && Object.keys(yAxisRanges).length === 0 &&
+    !viewportLockRef.current && !hasManualYAxisZoom &&
     dragRef.current === null &&
     pageStart % PAGE_SIZE !== 0 &&
     (currentSequence < pageStart || currentSequence >= pageEnd)
@@ -984,7 +985,7 @@ export function RecordingChart({
       setPreviewSequence(null);
     }
 
-    if (!sessionChanged && (viewportLockRef.current || Object.keys(yAxisRanges).length > 0)) return;
+    if (!sessionChanged && (viewportLockRef.current || hasManualYAxisZoom)) return;
 
     // Starting playback explicitly resumes cursor-follow mode even if the
     // current sequence has not changed yet. Browsing while paused is separate.
@@ -1086,7 +1087,7 @@ export function RecordingChart({
 
     pendingChartViewportRef.current = { kind: "reset" };
     setPageStart(aligned);
-  }, [sessionId, currentSequence, sampleCount, previewSequence, playbackState, pageStart, pageEnd, slidingWindow, stageKey, rangeStart, rangeLength, pageForSequence, setPageStart]);
+  }, [sessionId, currentSequence, sampleCount, previewSequence, playbackState, pageStart, pageEnd, slidingWindow, stageKey, rangeStart, rangeLength, pageForSequence, setPageStart, hasManualYAxisZoom]);
 
   const slidingWindowRef = useRef(slidingWindow);
   useEffect(() => {

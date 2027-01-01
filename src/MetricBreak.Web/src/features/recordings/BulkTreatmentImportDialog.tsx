@@ -1,5 +1,5 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControl, FormControlLabel, InputLabel, LinearProgress, MenuItem, Select,
@@ -112,6 +112,13 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const cancelRef = useRef(false);
   const folderInput = useRef<HTMLInputElement | null>(null);
 
+  // Invalidate the latest asynchronous request when the dialog closes.
+  // These refs hold request state, not a DOM node to capture at effect setup.
+  const invalidatePendingRequests = useCallback(() => {
+    ++requestRef.current;
+    cancelRef.current = true;
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     ++requestRef.current;
@@ -133,8 +140,8 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     setResults([]);
     setReviewRows([]);
     setCatalogWarning("");
-    return () => { ++requestRef.current; cancelRef.current = true; };
-  }, [open]);
+    return invalidatePendingRequests;
+  }, [open, invalidatePendingRequests]);
 
   const importable = reviewRows.filter(row => row.included && row.readable && row.headerMatches);
   const invalidLabels = importable.some(row => !!row.destination &&
