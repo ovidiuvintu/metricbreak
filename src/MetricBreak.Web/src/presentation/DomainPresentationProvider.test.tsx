@@ -34,6 +34,20 @@ describe("Engineering domain presentation", () => {
     expect(screen.getByText("Projects / Recordings / Stage")).toBeVisible();
   });
 
+  it.each([
+    ["Event or stage", "Treatment event or stage"],
+    ["Events and stages load with the recording.", "Treatment events and stages load with the treatment."],
+    ["No events or stages were imported with this recording.", "No treatment events or stages were imported with this treatment."],
+  ])("uses stage terminology for %s", (label, expected) => {
+    localStorage.setItem(DOMAIN_STORAGE_KEY, "frac");
+    function Label() {
+      const { text } = useDomainPresentation();
+      return <div>{text(label)}</div>;
+    }
+    render(<DomainPresentationProvider><Label /></DomainPresentationProvider>);
+    expect(screen.getByText(expected)).toBeVisible();
+  });
+
   it("creates a well using the unchanged project API and preserves the entered name", async () => {
     localStorage.setItem(DOMAIN_STORAGE_KEY, "frac");
     const create = vi.spyOn(projectApi, "createProject").mockResolvedValue({
