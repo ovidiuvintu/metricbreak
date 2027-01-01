@@ -8,7 +8,7 @@ MetricBreak defaults to **Hydraulic fracturing** presentation. Under **Settings 
 | Projects / Project | Wells / Well |
 | Recordings / Recording | Treatments / Treatment |
 | Investigations (navigation) | Stage investigations |
-| Stage (an interval marker inside a recording) | Treatment stage (some chart and report labels still use “phase”) |
+| Stage (an interval marker inside a recording) | Treatment stage |
 | Event | Treatment event |
 | Triage | Well Triage |
 | Triage rules | QA/QC rules |
@@ -16,7 +16,7 @@ MetricBreak defaults to **Hydraulic fracturing** presentation. Under **Settings 
 | Investigation | Investigation |
 | Bookmark | Bookmark |
 
-In frac operations a numbered stage often corresponds to an entire treatment; do not call its internal pad, proppant ramp or flush intervals additional frac stages. A treatment CSV can contain multiple numbered stages or partial treatment data. MetricBreak does not infer these identities from filenames or force one file per stage. Existing well and treatment names, original CSV fields, channel units, event/phase names, timestamps and user annotations remain unchanged.
+In frac operations a numbered stage often corresponds to an entire treatment; do not call its internal pad, proppant ramp or flush intervals additional frac stages. A treatment CSV can contain multiple numbered stages or partial treatment data. MetricBreak does not infer these identities from filenames or force one file per stage. Existing well and treatment names, original CSV fields, channel units, event/stage names, timestamps and user annotations remain unchanged.
 
 The setting is a browser-local presentation preference. Saved investigations carry an optional `uiState.presentation` value for report labels; reopening a saved investigation does not override your workspace preference. Old investigations and unknown presentation values produce general-telemetry reports. Save an investigation in the selected mode to generate reports with its terminology. The UI preference itself does not make an investigation dirty.
 

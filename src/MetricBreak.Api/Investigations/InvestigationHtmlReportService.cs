@@ -190,7 +190,7 @@ public sealed class InvestigationHtmlReportService(
             case TimelineBreakpoint.EventOperatorName:
                 return $"Event: {TextOr(value, "Any")}";
             case TimelineBreakpoint.StageOperatorName:
-                return $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment phase")}: {TextOr(value, "Any")}";
+                return $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment stage")}: {TextOr(value, "Any")}";
         }
 
         var mode = stateful?.Kind ?? StatefulConditionKind.None;
@@ -524,7 +524,7 @@ public sealed class InvestigationHtmlReportService(
             foreach (var entry in timeline.Events.OrderBy(entry => entry.SampleSequence))
                 Add(entry.SampleSequence, $"Event: {entry.Name}{TimelineTime(entry)}" + (string.IsNullOrWhiteSpace(entry.Description) ? "" : $" — {entry.Description}"));
             foreach (var entry in timeline.Stages.OrderBy(entry => entry.SampleSequence))
-                Add(entry.SampleSequence, $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment phase")}: {entry.Name}{TimelineTime(entry)}");
+                Add(entry.SampleSequence, $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment stage")}: {entry.Name}{TimelineTime(entry)}");
         }
         foreach (var bookmark in InvestigationBookmarkMutations.Sort(investigation.Bookmarks!))
             Add(bookmark.SampleSequence, $"Bookmark: {TextOr(bookmark.Title, $"Sample {bookmark.SampleSequence}")}");
@@ -567,7 +567,7 @@ public sealed class InvestigationHtmlReportService(
             Element(html, "p", "Evidence table limited to six channels; additional selected numeric channels remain available in the charts.");
         Element(html, "p", InvestigationPresentation.Text(investigation,
             "Source event and stage names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included.",
-            "Source event and treatment phase names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included."));
+            "Source event and treatment stage names are saved timeline annotations, not diagnoses inferred by MetricBreak. Only entries within the primary evidence window are included."));
     }
 
     private static void WriteSource(StringBuilder html, ExportedInvestigation investigation, long sampleCount)

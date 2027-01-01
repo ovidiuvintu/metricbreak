@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { DomainPresentationProvider } from "../../presentation/DomainPresentationProvider";
+import { DOMAIN_STORAGE_KEY } from "../../presentation/domainPresentation";
 import { RecordingChart } from "./RecordingChart";
 import { recordingApi } from "./recordingApi";
 
@@ -18,6 +20,10 @@ beforeAll(() => {
     observe() {}
     disconnect() {}
   });
+});
+
+afterEach(() => {
+  localStorage.removeItem(DOMAIN_STORAGE_KEY);
 });
 
 const stages = [
@@ -46,7 +52,8 @@ async function expectAxis(min: number, max: number) {
 }
 
 describe("recording chart stage view", () => {
-  it("switches views, pages within a stage, follows stage changes and handles no active stage", async () => {
+  it.each(["general", "frac"] as const)("switches views, pages within a stage, follows stage changes and handles no active stage (%s)", async (domain) => {
+    localStorage.setItem(DOMAIN_STORAGE_KEY, domain);
     vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
       sessionId, start, count, totalSamples: 16000,
       samples: Array.from({ length: count }, (_, index) => ({
@@ -56,7 +63,7 @@ describe("recording chart stage view", () => {
       })),
     }));
     const user = userEvent.setup();
-    const { rerender } = render(<RecordingChart {...props} />);
+    const { rerender } = render(<RecordingChart {...props} />, { wrapper: DomainPresentationProvider });
     await expectAxis(0, 4999);
     await user.click(screen.getByRole("button", { name: "View: Full treatment" }));
     expect(screen.getByRole("button", { name: "View: Current stage" })).toHaveAttribute("aria-pressed", "true");

@@ -756,6 +756,47 @@ public sealed class InvestigationBookmarkEndpointTests
         }
     }
 
+    [Theory]
+    [InlineData("general", "Stage", "stage")]
+    [InlineData("frac", "Treatment stage", "treatment stage")]
+    public async Task ExportHtml_UsesStageTerminologyAndPreservesSourceStageNames(
+        string presentation, string stageLabel, string stageNoun)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var (projectId, _) = await ExportInvestigationAsync(client, rootPath, _csvContent);
+            var csv = _csvContent + "\nTimestamp,Type,Name,Description\n" +
+                "2026-11-08T10:00:01Z,Stage,Pad phase,Operator label\n";
+            var sessionId = await CreateSessionAsync(client, csv);
+            Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
+            Assert.NotNull(investigation);
+            var rule = new BreakpointExportSnapshot(Guid.NewGuid(), "", TimelineBreakpoint.StageOperatorName,
+                0, true, Value: "Pad phase");
+            var store = factory.Services.GetRequiredService<ProjectWorkspaceStore>();
+            Assert.True(store.TrySaveInvestigation(projectId, investigation with
+            {
+                Breakpoints = [rule],
+                Session = investigation.Session with { BreakpointHit = new(2, rule.BreakpointId, null) },
+                UiState = new InvestigationUiStateSnapshot([], [], null, ["Pressure", "Rate"], Presentation: presentation),
+            }, out _, out var error), error?.Message);
+
+            using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html?projectId={projectId}");
+            response.EnsureSuccessStatusCode();
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains($"<p>{stageLabel}: Pad phase</p>", html);
+            Assert.Matches($"<td>[^<]*{stageLabel}: Pad phase[^<]*</td>", html);
+            Assert.Contains($"Source event and {stageNoun} names are saved timeline annotations", html);
+            Assert.DoesNotContain("Treatment phase:", html);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
     private static IReadOnlyList<string> ChartFormulas(
         SpreadsheetDocument package,
         string sheetName)
