@@ -1,140 +1,132 @@
-# MetricBreak v0.1.0-beta.14
+# MetricBreak v0.1.0-beta.15
 
-**Treatment Identity, Frac QA/QC and Archive Integrity**
+**Well QA/QC and Workflow Acceptance Beta**
 
-MetricBreak is an offline-first engineering debugger for recorded time-series
-telemetry, with a dedicated post-job hydraulic-fracturing QA/QC workflow.
-Debug your data. No code required.
+MetricBreak is an offline-first debugger for recorded engineering time-series
+data. This pre-release establishes a feature-frozen baseline for structured
+acceptance testing, with hydraulic fracturing as the first dedicated engineering
+workflow. It is intended for retrospective engineering evaluation, not
+production-qualified monitoring, automated control, or equipment diagnosis.
 
-## What's new in beta.14
+## Highlights
 
-- **Treatment identification review:** Edit the treatment name, optional frac
-  stage number, well name and API/UWI in the single-treatment wizard or
-  bulk-treatment import. Exclude files during bulk review. The CSV preview
-  recognizes supported metadata preambles and structured filenames; the
-  identity form currently uses its own filename suggestions, so review and
-  complete the fields rather than assuming all preview metadata was applied.
-- **Destination well identity:** Configure an optional well API/UWI.
-  The backend checks treatment identities against the destination well;
-  conflicts with detected or entered identity require explicit confirmation
-  and a reason. Configured-well API/UWI validation accepts 10–14 digits
-  after removing spaces and hyphens.
-- **Source traceability:** Treatment registration retains confirmed and
-  detected identities, source checksum and size, review time and override
-  reason. Inspect the identity status and details in Well QA/QC. These are
-  metadata-based checks, not regulatory verification.
-- **Frac QA/QC screening profile:** Select **Add hydraulic fracturing QA/QC
-  profile** in the well matrix's rules editor to append editable screening
-  rules for sustained pressure rise with non-increasing slurry rate,
-  pressure flatline during pumping, rapid rate reduction and missing
-  pressure/rate measurements. Review channel mappings and units
-  (`Treating_Pressure` in psi and `Slurry_Rate` in bbl/min) and adjust
-  thresholds before scanning. Default data-quality rules remain available.
-- **Treatment registration safeguards:** Stage, hash-check and publish a
-  treatment archive before updating the manifest. Caught archive and manifest
-  write failures use best-effort cleanup; registration retries with the same
-  recording ID and matching metadata are idempotent.
-- **Archive integrity:** Recording import/open paths that have a saved source
-  identity check expected SHA-256 and byte length; checksum mismatches can
-  raise explicit integrity errors rather than replay silently altered bytes.
-  The well QA/QC scanner also checks archived recording identity.
-- **Synthetic commercial workload harness:** Opt-in Windows benchmark for
-  1, 10, 40, 60 or 100 generated treatment CSVs. Collect import, scan,
-  replay, cancellation and sampled memory measurements, alongside
-  deterministic source checks and expected data-quality outcomes. See
-  [benchmark instructions](https://github.com/ovidiuvintu/metricbreak/blob/v0.1.0-beta.14/benchmarks/README.md).
-  This release does not claim a measured field-data performance target or
-  a speedup over Excel/Python.
+- **Well-centric intake:** Recognize supported well name and API/UWI fields in
+  CSV metadata, review advisory well matches and retain recordings with
+  unresolved identity as unassigned. Create a well explicitly from valid
+  unmatched CSV identity, then select related recordings for verified assignment
+  without reimporting them. Review identity conflicts rather than guessing.
+- **Bulk treatment review:** Separate timestamp, channel mapping and well
+  destination sections so mapping controls are discoverable without scrolling
+  through the entire import review. Compatible files can share one confirmed
+  mapping; mismatched schemas require separate review.
+- **Rule library:** Organize editable rules into Data quality, Hydraulic
+  fracturing, User-defined profiles and Demonstration profiles. Built-in
+  profiles append missing rules without replacing active rules. Save named
+  local snapshots of rule definitions, thresholds and enable/disable states;
+  loading a saved profile requires explicit replacement confirmation.
+  The Falcon 61H profile is intentionally synthetic training data, not field
+  operating limits.
+- **Well QA/QC:** Scan archived treatments using their saved mappings and
+  calculated channels. Use the collapsible, resizable rules pane, review
+  confirmed channel mappings, distinguish incomplete evaluation from no
+  findings and rescan after changing the rules.
+- **Finding-to-evidence navigation:** Open an individual match at its exact
+  recorded sample and page with the associated channel plotted when available.
+  Return to the matrix without losing completed in-memory results while the
+  well and archive identity are unchanged.
+- **Chart investigation:** Independently zoom and pan X/Y ranges, use crosshair
+  coordinate indicators, retain manually chosen viewports during replay, and
+  use explicit Fit page/Fit Y controls. Playback should not move a manually
+  selected viewport merely to follow the cursor; the cursor is visible when
+  its sample lies within the view. Double-click is no longer a fit-page
+  shortcut. Axis labels retain meaningful precision for small ranges.
+- **Usability and regression coverage:** Fixed-header scrolling in the
+  treatment catalog and Settings, clearer navigation and targeted
+  regression tests for chart and well-triage workflows. Updated documentation
+  describes the well-centered process and includes a reproducible screenshot
+  capture workflow using synthetic recordings.
 
-## Core capabilities
+## Acceptance-testing focus
 
-- Work with one active frac well at a time, or use the General telemetry
-  presentation with the underlying industry-neutral engine.
-- Import individual timestamped CSVs, or archive a batch of up to 100
-  compatible treatment files with one reviewed mapping. Reuse confirmed
-  timestamp formats, canonical channel names and real unit conversions.
-- Scan all archived treatments in the active well with the Well Treatment
-  Matrix; drill down from matched conditions to recorded samples.
-- Find statistical anomalies, inspect synchronized channels and set
-  conditional, composite and stateful breakpoints (including channels
-  not currently plotted).
-- Step forward or backward, replay recorded samples, inspect discontinuities
-  and compare compatible channels from two recordings using the existing
-  comparison workflow.
-- Define calculated channels and reusable import presets.
-- Save and reopen investigations, add bookmarks and notes, export HTML
-  engineering reports and Excel bookmark evidence, and share editable
-  investigation ZIPs with original CSVs.
-- Explore the guided built-in Pump Trip example. Advanced synthetic recordings
-  and presets remain available for manual import.
-- Run locally using the self-contained Windows package or Docker, without
-  uploading operational recordings to a cloud service.
+Use the checked-in fictional **Falcon 61H** treatment recordings 061–069 in
+`samples/well/` from the source repository/tag. They include one-second
+telemetry, well metadata, events, stages and intentionally planted deviations.
+These files are training fixtures, not actual well data; the Windows package
+includes the built-in guided pump-trip sample and does not promise to bundle
+the full Falcon recording set.
 
-## Try the well QA/QC workflow
+1. Start the packaged application in a separate test workspace. Verify
+   **Settings → About** shows this version and the expected commit identifier.
+2. Import multiple treatment CSVs, review well identity and channel mappings,
+   create/assign a well as appropriate, and verify sample and channel counts.
+3. Configure data-quality and frac QA/QC rules; save and load a profile.
+   For the Falcon files, select the demonstration profile and confirm channels.
+4. Scan the complete well. Compare matched and unmatched results with
+   independently specified expected signals; inspect not-applicable or failed
+   rules instead of treating them as clean.
+5. Open each selected finding, verify its exact cursor and channel, replay in
+   both directions, change zoom while playing and exercise breakpoints.
+6. Bookmark recorded evidence, save and reopen the investigation, verify
+   revision isolation and export HTML, Excel and editable investigation ZIPs.
+7. Restart the packaged application, verify source archive checksums and saved
+   data, and run long-session responsiveness and memory checks.
 
-1. Create or open a well in Hydraulic fracturing presentation and optionally
-   configure its API/UWI.
-2. Choose **Treatments → Import treatments**. Review the timestamp/channel
-   mapping and each treatment's identity; exclude unrelated files and confirm
-   only intentional identity overrides.
-3. Open **Well Triage → Well QA/QC**, review the default data-quality rules
-   and optionally append the frac screening profile. Choose **Scan well**.
-4. Inspect matched and unevaluated rules. Select an evidence location to open
-   replay, investigate the recorded conditions and save bookmarks.
-5. Export a saved investigation as an HTML report, Excel bookmark evidence
-   or an editable investigation ZIP.
+Release acceptance requires results from the actual distributed build:
+backend/frontend tests and repeated browser runs, a clean Windows offline
+launch, manual acceptance cases, and investigation of failures. A synthetic
+case validates software behavior, not physical diagnostic accuracy. No claim
+is made that the field-validation or release-acceptance checklist has passed.
 
-## Beta limitations and compatibility
+## Limitations and compatibility
 
-- Normal recording limits remain 32,400 samples and 100 channels, including
-  calculated channels. Bulk imports accept up to 100 files; calculated
-  channels still require single-file import. Manual file triage remains
-  limited to eight files.
-- Bulk intake uses one shared confirmed mapping. Files with incompatible
-  ordered headers or declared units are skipped. Header aliases and
-  engineering thresholds are illustrative, not certified vendor mappings
-  or validated equipment limits.
-- Identity suggestions and statuses depend on available metadata. Not all
-  parsed preamble or filename fields populate the import form.
-  Identical CSV content with different recording IDs can still be
-  registered independently. Full interrupted-import/orphan recovery and
-  concurrent-registration guarantees remain future work. Failed imports can
-  leave unreferenced catalog entries.
-- Well scan results remain in memory; switching wells or reloading discards
-  them. Persisted well-level audit exports, design-vs-actual scorecards,
-  enhanced visual treatment overlay and larger-recording support remain
-  planned.
-- Statistical anomaly suggestions and QA/QC matches are not diagnoses or
-  proof of equipment failure. Review actual data, process conditions, units
-  and discontinuities. Intended for post-event evaluation, not control.
-- Existing mapped investigations use schema v4. Do not downgrade a workspace
-  containing mapped recordings. Back up important recordings,
-  investigations, mappings and well manifests before upgrading.
-- Investigation ZIPs include the original source data and saved notes; they
-  are neither encrypted nor redacted.
-- Real-world recording validation, clean-Windows offline first launch,
-  and performance validation on the exact distributed build remain release
-  checks. README screenshots may show older terminology.
+- Recording import/replay supports up to 32,400 samples and 100 channels,
+  including calculated channels. Bulk import supports up to 100 compatible
+  CSVs; individual import is required to configure calculated channels.
+  Manual file triage supports eight files.
+- At most 20 enabled triage rules are applied per scan. Disabled drafts are
+  retained. Well scan results are in memory and are not consolidated well
+  audit reports; switching wells or reloading requires rescanning.
+- Saved user-defined rule profiles are local to the browser/application
+  origin, not included in a well folder or investigation ZIP. Exporting or
+  synchronizing custom rule profiles between devices is not implemented.
+- Channel aliases, inferred units, synthetic rule thresholds and statistical
+  anomaly scores require review. Some gap/continuity semantics, slow-ramp
+  detection, interrupted import recovery and independent field validation
+  remain pending; consult the README for details.
+- Well identity is based on available metadata, not regulatory verification.
+  Identical content can be separately registered under different recording IDs.
+- Original source recordings are preserved during normal analysis; destructive
+  workspace reset and deletion operations have explicit confirmation.
+  Back up and use a separate data/workspace directory for acceptance tests.
+  Do not downgrade a workspace containing newer mapped investigations.
+- Portable investigation ZIPs include complete source recordings and saved
+  notes; they are neither encrypted nor redacted. Share only as authorized.
+- Multiwell synchronization, field-validated fault diagnosis, persistent
+  consolidated QA/QC reports and live telemetry ingestion are future work.
 
-## Installation
+## Installation (Windows)
 
-1. Download `MetricBreak-0.1.0-beta.14-win-x64.zip` and the accompanying
-   `SHA256SUMS.txt` from GitHub Releases.
-2. Verify the downloaded archive's SHA-256, then extract the entire archive
-   into a local directory.
+1. Download `MetricBreak-0.1.0-beta.15-win-x64.zip` and `SHA256SUMS.txt`
+   from the matching GitHub pre-release (use the ARM64 archive instead if
+   that is the packaged runtime).
+2. Verify the archive SHA-256, then extract the entire ZIP into a separate
+   local directory. Stop any earlier MetricBreak instance safely first.
 3. Run `Launch.cmd`.
-4. Open a built-in example or import recordings into a well.
+4. Verify **Settings → About**; try the bundled sample, then import the
+   synthetic acceptance recordings from the source repository.
 
-No .NET SDK, Node.js, Docker or cloud account is required at runtime.
-Verify the product version and build identifier in **Settings → About**.
+The self-contained Windows package does not require .NET SDK, Node.js,
+Docker or internet access at runtime. Clean-machine offline launch remains
+a release validation task. Docker users can build the same version from the
+matching tag using the repository's documented workflow.
 
 ## Evaluation feedback
 
-Feedback from completions engineers and other engineering users is welcome,
-especially on well-wide triage, identity review, CSV compatibility,
-performance, usability and reproducible investigations. Include the version
-and build identifier, reproduction steps and sanitized or synthetic evidence.
-Do not share confidential operational data in public reports.
+Record the version and build identifier, environment, test case ID, expected
+and actual behavior, reproduction steps and synthetic/sanitized evidence.
+Do not include confidential operational records or customer information in
+public issue reports. Prioritize P0 data integrity, broken workflows and
+reproducibility defects over new features during this testing period.
 
 The Windows release packaging command appends the exact build identifier
-and runtime to the copy of these notes included in the downloadable archive.
+and runtime to its copy of these notes.

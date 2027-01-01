@@ -1,12 +1,15 @@
 # README screenshot gallery
 
-The included investigation-report-design.png is the approved illustrative report
-design, reconstructed from the bundled synthetic pump-trip recording. It is not
-a screenshot of the running exporter.
+The eight screenshots linked from the root README were produced by the
+current well-centered capture workflow using synthetic Falcon 61H treatment
+recordings. The older PNGs in this folder remain historical documentation.
+The opt-in capture below uses the **real application**, not a mocked API
+or a recreated interface.
 
-To regenerate the public README gallery with **real application screenshots**,
-run the opt-in Playwright capture workflow from a source checkout on Windows
-(with .NET 10, Git, Node.js 22 LTS and the frontend dependencies installed):
+## Regenerate the gallery
+
+Run from a source checkout on Windows with the .NET 10 SDK, Git and Node.js 22 LTS.
+After applying the current rule-library categories/user profiles changes:
 
 ```powershell
 cd src\MetricBreak.Web
@@ -15,42 +18,50 @@ npx playwright install chromium
 npm run e2e -- --config=playwright.screenshots.config.ts
 ```
 
-The screenshot configuration uses the existing E2E infrastructure: an isolated
-temporary data/workspace directory and separate API/web ports (5169/5273).
-It will not reuse your running Windows beta or access real project recordings.
-If either port is already in use, stop the conflicting test server first.
+The screenshot configuration uses the normal isolated E2E infrastructure
+(temporary data and workspace directories, ports 5169/5273), without reusing the
+running packaged beta or accessing your real recordings. Stop any conflicting
+test servers on these ports before running.
 
-The capture runs at 1920 × 1080 CSS pixels for application views, with a taller
-1280 × 1440 view of the generated offline HTML report. It exercises the actual
-application against bundled or in-memory synthetic CSV data:
+The capture uses nine checked-in three-hour synthetic recordings (061–069)
+of the fictional Falcon 61H well in `samples/well`. The dataset includes a normal reference and planted
+delivery, pressure/rate or additive abnormalities. It is a documentation fixture,
+not validated field data and not a substitute for the separate acceptance suite.
+The capture reviews channel mapping and well destinations, imports all nine
+recordings into the isolated well, and runs actual QA/QC against archived
+recordings, navigates to a matching channel and sample, configures a breakpoint,
+saves an investigation and requests the real HTML export.
 
-- well-treatment-matrix.png (lead image: scanned Stage Forensics well)
-- well-investigation-tree.png (active well, treatments and bookmark evidence)
-- replay-debugger.png
-- anomaly-detection.png
-- breakpoint-editor.png
-- triage.png
-- investigation-workspace.png
-- investigation-report.png
+Expected output (1920 × 1080 CSS pixels except the 1280 × 1440 report):
 
-All eight PNGs are staged first. The capture explicitly selects the hydraulic-fracturing
-presentation, even though the normal E2E test server uses general mode. The two
-well views use a fresh isolated sample well; the matrix runs the real configured
-missing-row and duplicate-timestamp rules, not simulated results. On success,
-the marked screenshot block in the root README is replaced with links to the captured images. No missing image
-links are inserted if a UI step fails; diagnostics stay in the Playwright output.
+| File | View |
+| --- | --- |
+| well-treatment-matrix.png | Lead image: actual results for nine synthetic treatments |
+| import-channel-mapping.png | Bulk import: visible channel mapping and review tabs |
+| rule-library.png | Four library categories, hydraulic-fracturing screening rules |
+| user-rule-profiles.png | Named local rule profile |
+| replay-debugger.png | Exact QA/QC evidence sample and affected channel |
+| breakpoint-editor.png | Stateful rate-of-change breakpoint |
+| well-investigation-tree.png | Active well, treatments and saved investigation |
+| investigation-report.png | Actual offline HTML report |
 
-Review the rendered PNGs before committing them. In particular, confirm the
-visible labels, selected channels, chart framing, absence of error notices,
-that all four matrix treatments were processed, and that no private data or
-local paths are shown.
+All eight images are staged in the temporary Playwright results folder. If a UI
+step fails, the public README gallery and existing PNGs are left untouched. Once
+every capture succeeds, the script copies the images into this directory and
+replaces only the marked screenshot gallery in the root README.
+
+Before committing, open the new PNGs and confirm they have current labels, no
+error notices, legible chart framing and correct synthetic sample context.
+Check that all nine treatments were processed, the expected finding opened its
+own sample/channel, and no private path or customer information appears.
 
 ```powershell
+cd ..\..
 git status --short
 git diff -- README.md
 ```
 
-If the capture fails because a UI label has changed, inspect the Playwright trace
-under test-results/readme-screenshots and update the matching locator in the
-capture test. The screenshot workflow is opt-in and is not part of the normal
-E2E suite.
+If a locator fails, inspect the trace and staged screenshots under
+`src/MetricBreak.Web/test-results/readme-screenshots`. Update the locator for the
+current UI, rerun, and review all images. The screenshot capture is opt-in and
+not part of the standard Playwright suite.
