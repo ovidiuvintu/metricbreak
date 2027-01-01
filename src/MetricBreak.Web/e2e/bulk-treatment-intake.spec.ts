@@ -1,6 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+async function verticalScrollOwners(dialog: Locator): Promise<(string | null)[]> {
+  return dialog.evaluate(element => [element, ...element.querySelectorAll("*")]
+    .filter(node => node.clientHeight > 0 && node.scrollHeight > node.clientHeight + 1 &&
+      /^(auto|scroll)$/.test(getComputedStyle(node).overflowY))
+    .map(node => node.getAttribute("aria-label")));
+}
 
 test("imports a treatment folder with one mapping and reviews a flagged file", async ({ page, request }, testInfo) => {
   test.setTimeout(120_000);
@@ -36,15 +43,52 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Well - Bulk intake well/ })).toBeVisible();
   await page.getByRole("button", { name: "Treatments", exact: true }).click();
-  await page.setViewportSize({ width: 1280, height: 650 });
+  // First verify a long, ordinary review in a roomy viewport: only the
+  // destination table scrolls; the dialog header, tabs and footer stay fixed.
+  await page.setViewportSize({ width: 1280, height: 850 });
   await page.getByRole("button", { name: "Bulk import treatments", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import treatments" });
+  const scrollFiles = testInfo.outputPath("scroll-treatments");
+  mkdirSync(scrollFiles, { recursive: true });
+  const longReviewFiles = Array.from({ length: 9 }, (_, index) => {
+    const file = join(scrollFiles, `TreatmentScroll${index + 1}.csv`);
+    writeFileSync(file, "Well_Name,Bulk intake well\n\nTimestamp,ScrollLayoutPressure\n2026-12-20T10:00:00Z,100\n2026-12-20T10:00:01Z,200\n");
+    return file;
+  });
+  await dialog.getByLabel("Select CSV files").setInputFiles(longReviewFiles);
+  const destinationScroll = dialog.getByRole("region", { name: "Treatment destinations" });
+  await expect(destinationScroll).toBeVisible();
+  await expect.poll(() => verticalScrollOwners(dialog)).toEqual(["Treatment destinations"]);
+  const fixed = [
+    dialog.getByRole("heading", { name: "Import treatments" }),
+    dialog.getByRole("tablist", { name: "Import review sections" }),
+    dialog.getByText(/Select up to 100 CSV files/),
+    dialog.getByRole("button", { name: "Import 9 files" }),
+  ];
+  const positions = await Promise.all(fixed.map(item => item.boundingBox()));
+  await destinationScroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => destinationScroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  const last = dialog.getByRole("checkbox", { name: "Include TreatmentScroll9.csv" });
+  await expect(last).toBeInViewport();
+  await expect(dialog.getByRole("columnheader", { name: "CSV file" })).toBeInViewport();
+  expect(await Promise.all(fixed.map(item => item.boundingBox()))).toEqual(positions);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // A short window plus import warnings uses a single inner review pane,
+  // keeping all the notices and rows accessible without a nested scrollbar.
+  await page.setViewportSize({ width: 1280, height: 650 });
+  await page.getByRole("button", { name: "Bulk import treatments", exact: true }).click();
   await dialog.getByLabel("Select folder").setInputFiles(folder);
   await expect(dialog.getByText(/Confirm the mapping from Treatment01.csv/)).toBeVisible();
   await expect(dialog.getByText("1 non-CSV file was ignored.")).toBeVisible();
   await expect(dialog.getByText(/1 file does not share this header/)).toBeVisible();
   await expect(dialog.getByRole("table", { name: "CSV import review" })).toBeVisible();
   await expect(dialog.getByText(/3 to existing wells · 1 unassigned/)).toBeVisible();
+  await expect.poll(() => verticalScrollOwners(dialog)).toEqual(["Import details"]);
+  const reviewPane = dialog.getByRole("region", { name: "Import details" });
+  await reviewPane.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(dialog.getByText(/3 to existing wells · 1 unassigned/)).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: "Import 4 files" })).toBeInViewport();
   const tabs = dialog.getByRole("tablist", { name: "Import review sections" });
   const channelTab = tabs.getByRole("tab", { name: /Channel mapping/ });
   await expect(channelTab).toBeInViewport();
@@ -52,6 +96,7 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   const channelPanel = dialog.getByRole("tabpanel", { name: /Channel mapping/ });
   await expect(channelPanel.getByRole("button", { name: /Map channel names and units/ })).toHaveAttribute("aria-expanded", "true");
   await expect(channelPanel.getByRole("button", { name: /Map channel names and units/ })).toBeInViewport();
+  expect((await verticalScrollOwners(dialog)).length).toBeLessThanOrEqual(1);
   await expect(tabs.getByRole("tab", { name: "Timestamp" })).toBeInViewport();
   await tabs.getByRole("tab", { name: "Timestamp" }).click();
   await expect(dialog.getByRole("combobox", { name: "Timestamp column" })).toBeVisible();
