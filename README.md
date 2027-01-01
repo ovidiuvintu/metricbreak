@@ -52,39 +52,51 @@ MetricBreak continues to store neutral project, recording, event and stage model
 <!-- metricbreak-screenshots:start -->
 ## See MetricBreak in action
 
-![MetricBreak replay debugger paused at a low slurry-rate breakpoint in the synthetic pump-trip recording](docs/screenshots/replay-debugger.png)
+![MetricBreak Well Treatment Matrix with nine synthetic three-hour treatments](docs/screenshots/well-treatment-matrix.png)
 
-Stop at the first matching sample and inspect synchronized channels.
+Scan archived treatments and navigate each matching rule to its recorded evidence.
 
-All screenshots use bundled or generated synthetic data.
+All screenshots use synthetic data and the real application; findings and demonstration thresholds are not validated field diagnoses.
 
-<details><summary><strong>Anomaly discovery</strong> — Scan a recording, inspect grouped findings and navigate to recorded evidence.</summary>
+<details><summary><strong>Treatment import</strong> — Review channel mapping, timestamps and well destinations before importing.</summary>
 
-![MetricBreak anomaly inspector showing detected episodes in synthetic fracturing telemetry](docs/screenshots/anomaly-detection.png)
+![Bulk treatment import with the Channel mapping tab selected](docs/screenshots/import-channel-mapping.png)
 
 </details>
 
-<details><summary><strong>Stateful breakpoints</strong> — Configure numeric conditions, rate of change, hold durations and frozen signals.</summary>
+<details><summary><strong>Rule library</strong> — Choose data quality, hydraulic fracturing, user-defined or demonstration profiles.</summary>
+
+![MetricBreak rule library showing the four categories](docs/screenshots/rule-library.png)
+
+</details>
+
+<details><summary><strong>Reusable rule profiles</strong> — Save a named copy of editable rules and reuse it in other wells.</summary>
+
+![A locally saved synthetic Falcon review rule profile](docs/screenshots/user-rule-profiles.png)
+
+</details>
+
+<details><summary><strong>Replay debugger</strong> — Open the exact sample and channel for a QA/QC finding.</summary>
+
+![Replay chart at a synthetic friction reducer interruption](docs/screenshots/replay-debugger.png)
+
+</details>
+
+<details><summary><strong>Stateful breakpoints</strong> — Configure a rate-of-change rule and its hold time.</summary>
 
 ![MetricBreak breakpoint editor showing a rate-of-change condition](docs/screenshots/breakpoint-editor.png)
 
 </details>
 
-<details><summary><strong>Multi-recording triage</strong> — Compare synthetic CSV recordings and identify which files match data-quality rules.</summary>
+<details><summary><strong>Stage investigations</strong> — Browse archived treatments and open saved investigation evidence.</summary>
 
-![MetricBreak triage cards showing recordings with and without matching data-quality rules](docs/screenshots/triage.png)
-
-</details>
-
-<details><summary><strong>Investigation workspace</strong> — Save the replay position and bookmark context for later review.</summary>
-
-![MetricBreak saved investigation and bookmark evidence](docs/screenshots/investigation-workspace.png)
+![Active well's treatment and investigation hierarchy](docs/screenshots/well-investigation-tree.png)
 
 </details>
 
-<details><summary><strong>Engineering investigation report</strong> — Share the saved evidence, chart context, notes and source identity as offline HTML or a printed PDF.</summary>
+<details><summary><strong>Investigation report</strong> — Read the actual saved HTML evidence offline or print it to PDF.</summary>
 
-![MetricBreak generated investigation report using the synthetic pump-trip recording](docs/screenshots/investigation-report.png)
+![Generated offline HTML report for the synthetic investigation](docs/screenshots/investigation-report.png)
 
 </details>
 
