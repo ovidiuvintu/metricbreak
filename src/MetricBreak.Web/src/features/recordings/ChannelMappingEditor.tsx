@@ -13,15 +13,16 @@ interface Props {
   onChange: (mappings: CsvChannelMapping[]) => void;
   error: string;
   disabled?: boolean;
+  defaultExpanded?: boolean;
 }
 
-export function ChannelMappingEditor({ columns, mappings, onChange, error, disabled = false }: Props) {
+export function ChannelMappingEditor({ columns, mappings, onChange, error, disabled = false, defaultExpanded }: Props) {
   const [template, setTemplate] = useState(fracChannelAliasTemplate);
   const [templateError, setTemplateError] = useState("");
   const [loadingTemplate, setLoadingTemplate] = useState(false);
   const templateRequest = useRef(0);
   const suggestions = suggestChannelMappings(columns, mappings, template);
-  const [expanded, setExpanded] = useState(mappings.length > 0);
+  const [expanded, setExpanded] = useState(defaultExpanded ?? (mappings.length > 0));
   async function loadTemplate(file: File) {
     const request = ++templateRequest.current;
     setLoadingTemplate(true);

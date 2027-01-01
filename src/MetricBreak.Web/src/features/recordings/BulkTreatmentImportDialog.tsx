@@ -1,9 +1,9 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
   FormControl, FormControlLabel, InputLabel, LinearProgress, MenuItem, Select,
-  Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+  Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { ChannelMappingEditor } from "./ChannelMappingEditor";
@@ -19,6 +19,7 @@ import {
 } from "./bulkTreatmentIntake";
 
 type Phase = "pick" | "reading" | "confirm" | "importing" | "done";
+type ReviewTab = "destinations" | "timestamp" | "channels";
 
 export interface BulkImportResult {
   name: string;
@@ -88,6 +89,8 @@ interface Props {
 export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onClose, onImported, onReviewWell }: Props) {
   const domainText = useDomainText();
   const [phase, setPhase] = useState<Phase>("pick");
+  const [reviewTab, setReviewTab] = useState<ReviewTab>("destinations");
+  const contentRef = useRef<HTMLDivElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [representative, setRepresentative] = useState<File | null>(null);
   const [matchCount, setMatchCount] = useState(0);
@@ -114,6 +117,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     ++requestRef.current;
     cancelRef.current = false;
     setPhase("pick");
+    setReviewTab("destinations");
     setFiles([]);
     setRepresentative(null);
     setMatchCount(0);
@@ -150,6 +154,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
       return;
     }
     setError("");
+    setReviewTab("destinations");
     setFiles(collected.csvFiles);
     setReviewRows([]);
     setCatalogWarning("");
@@ -337,6 +342,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     if (importedAny) onImported();
   }
 
+  const mappedCount = effectiveChannelMappings(channelMappings).length;
   const importedCount = results.filter(result => result.status === "imported").length;
   const skippedCount = results.filter(result => result.status === "skipped").length;
   const failedCount = results.filter(result => result.status === "failed").length;
@@ -348,9 +354,43 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
 
   return (
     <Dialog open={open} onClose={phase === "importing" ? undefined : close} fullWidth maxWidth="lg"
-      aria-labelledby="bulk-import-title">
+      aria-labelledby="bulk-import-title"
+      slotProps={{ paper: { sx: { height: phase === "confirm" ? 760 : undefined } } }}>
       <DialogTitle id="bulk-import-title">{domainText("Import treatments")}</DialogTitle>
-      <DialogContent>
+      {phase === "confirm" && preview && (
+        <Box sx={{ flexShrink: 0, borderBottom: 1, borderColor: "divider", px: 2 }}>
+          <Tabs
+            value={reviewTab}
+            onChange={(_, next: ReviewTab) => {
+              setReviewTab(next);
+              if (contentRef.current) contentRef.current.scrollTop = 0;
+            }}
+            aria-label="Import review sections"
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+          >
+            <Tab id="bulk-destinations-tab" aria-controls="bulk-destinations-panel" value="destinations" label="Well destinations" />
+            <Tab id="bulk-timestamp-tab" aria-controls="bulk-timestamp-panel" value="timestamp" label="Timestamp" />
+            <Tab id="bulk-channels-tab" aria-controls="bulk-channels-panel" value="channels"
+              label={`Channel mapping (optional)${mappedCount ? ` · ${mappedCount} mapped` : ""}`} />
+          </Tabs>
+        </Box>
+      )}
+      {phase === "confirm" && mappingError && reviewTab !== "channels" && (
+        <Alert severity="warning" sx={{ flexShrink: 0, mx: 3, mt: 1 }} action={
+          <Button color="inherit" size="small" onClick={() => {
+            setReviewTab("channels");
+            if (contentRef.current) contentRef.current.scrollTop = 0;
+          }}>Review mapping</Button>
+        }>{mappingError}</Alert>
+      )}
+      {phase === "confirm" && invalidLabels && reviewTab !== "destinations" && (
+        <Alert severity="warning" sx={{ flexShrink: 0, mx: 3, mt: 1 }}>
+          Review treatment names and well destinations before importing.
+        </Alert>
+      )}
+      <DialogContent ref={contentRef} sx={{ minHeight: 0 }}>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography variant="body2" color="text.secondary">
             Select up to 100 CSV files, review each well destination, and confirm one timestamp and channel mapping.
@@ -416,122 +456,134 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                 </Alert>
               )}
               {preview.mappingWarning && <Alert severity="warning">{preview.mappingWarning}</Alert>}
-              <Typography variant="subtitle2">Review well destinations</Typography>
-              <TableContainer sx={{ maxHeight: 400, border: 1, borderColor: "divider", borderRadius: 1 }}>
-                <Table size="small" stickyHeader aria-label="CSV import review">
-                  <TableHead><TableRow>
-                    <TableCell padding="checkbox">Import</TableCell>
-                    <TableCell>CSV file</TableCell>
-                    <TableCell>Detected well</TableCell>
-                    <TableCell>Detected API / UWI</TableCell>
-                    <TableCell>Identity status</TableCell>
-                    <TableCell>Destination</TableCell>
-                  </TableRow></TableHead>
-                  <TableBody>{reviewRows.map((row, index) => (
-                    <TableRow key={index}>
-                      <TableCell padding="checkbox">
-                        <Checkbox checked={row.included} slotProps={{ input: { "aria-label": `Include ${row.name}` } }}
-                          onChange={(_, included) => updateRow(index, { included })} />
-                      </TableCell>
-                      <TableCell sx={{ minWidth: 175, overflowWrap: "anywhere" }}>
-                        <Typography variant="body2">{row.name}</Typography>
-                        {row.included && row.destination && row.headerMatches && <>
-                          <TextField size="small" fullWidth label="Treatment name" value={row.treatmentName}
-                            onChange={event => updateRow(index, { treatmentName: event.target.value })} sx={{ mt: 1 }} />
-                          <TextField size="small" fullWidth label="Stage number" value={row.stageNumber}
-                            onChange={event => updateRow(index, { stageNumber: event.target.value })} sx={{ mt: 1 }} />
-                        </>}
-                      </TableCell>
-                      <TableCell sx={{ overflowWrap: "anywhere" }}>{row.detectedName}</TableCell>
-                      <TableCell sx={{ overflowWrap: "anywhere" }}>{row.detectedApi}</TableCell>
-                      <TableCell sx={{ minWidth: 150 }}>
-                        <Typography variant="body2" color={row.match?.status === "Matched" && row.headerMatches ? "success.main" : "text.primary"}>{matchLabel(row)}</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {row.readError || row.match?.issues.map(issue => issue.message).join(" ")}
-                          {row.headerMatches && row.match?.status === "Matched" && !row.destinations.length && " Matching destination unavailable."}
-                        </Typography>
-                      </TableCell>
-                      <TableCell sx={{ minWidth: 220 }}>
-                        {!row.included || !row.readable || !row.headerMatches ? "Not imported" :
-                          <TextField select fullWidth size="small" value={row.destination}
-                            label="Destination" slotProps={{ inputLabel: { shrink: true }, select: {
-                              displayEmpty: true,
-                              renderValue: value => {
-                                const well = row.destinations.find(item => item.projectId === value);
-                                return well ? destinationLabel(well) : "Unassigned (no well)";
-                              },
-                            } }}
-                            disabled={!row.destinations.length}
-                            onChange={event => updateRow(index, { destination: event.target.value })}>
-                            <MenuItem value="">Unassigned (no well)</MenuItem>
-                            {row.destinations.map(well => <MenuItem key={well.projectId} value={well.projectId}>
-                              <Stack><Typography variant="body2">{destinationLabel(well)}</Typography>
-                                <Typography variant="caption" color="text.secondary">{well.rootPath}</Typography></Stack>
-                            </MenuItem>)}
-                          </TextField>}
-                      </TableCell>
-                    </TableRow>
-                  ))}</TableBody>
-                </Table>
-              </TableContainer>
-              <Typography variant="body2" color="text.secondary">
-                {importable.filter(row => row.destination).length} to existing wells · {importable.filter(row => !row.destination).length} unassigned.
-                Missing identity may be assigned manually; conflicting identities must remain unassigned for review.
-              </Typography>
               {preview.note && <Alert severity="warning">{preview.note}</Alert>}
-              {preview.preview.length > 0 && (
-                <Stack spacing={0.25}>
-                  <Typography variant="caption" color="text.secondary">Normalized timestamp preview</Typography>
-                  {preview.preview.slice(0, 3).map(row => (
-                    <Typography key={row.sampleIndex} variant="caption">{row.raw} → {row.normalized}</Typography>
-                  ))}
-                </Stack>
-              )}
-              <FormControl size="small" fullWidth>
-                <InputLabel id="bulk-timestamp-column-label">Timestamp column</InputLabel>
-                <Select
-                  labelId="bulk-timestamp-column-label"
-                  label="Timestamp column"
-                  value={columnIndex}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    setColumnIndex(next);
-                    setChannelMappings([]);
-                    void refreshPreview(next, format);
-                  }}
-                >
-                  {preview.columns.map(column => <MenuItem key={column.index} value={column.index}>{column.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <FormControl size="small" fullWidth>
-                <InputLabel id="bulk-timestamp-format-label">Timestamp format</InputLabel>
-                <Select
-                  labelId="bulk-timestamp-format-label"
-                  label="Timestamp format"
-                  value={format}
-                  onChange={(event) => {
-                    setFormat(event.target.value);
-                    if (columnIndex !== "") void refreshPreview(columnIndex, event.target.value);
-                  }}
-                >
-                  {TIMESTAMP_FORMATS.map(item => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <ChannelMappingEditor
-                columns={preview.columns.filter(column => column.index !== columnIndex)}
-                mappings={channelMappings}
-                onChange={setChannelMappings}
-                error={mappingError}
-              />
-              <FormControlLabel
-                control={<Checkbox checked={saveMapping} onChange={(_, checked) => setSaveMapping(checked)} />}
-                label="Save CSV mapping for matching files"
-              />
-              {saveMapping && (
-                <TextField size="small" label="Mapping name" value={mappingName}
-                  onChange={(event) => setMappingName(event.target.value)}
-                  slotProps={{ htmlInput: { maxLength: 100 } }} />
-              )}
+              <Stack role="tabpanel" id="bulk-destinations-panel" aria-labelledby="bulk-destinations-tab"
+                hidden={reviewTab !== "destinations"} spacing={2}
+                sx={{ display: reviewTab === "destinations" ? "flex" : "none" }}>
+                <Typography variant="subtitle2">Review well destinations</Typography>
+                <TableContainer sx={{ maxHeight: 400, border: 1, borderColor: "divider", borderRadius: 1 }}>
+                  <Table size="small" stickyHeader aria-label="CSV import review">
+                    <TableHead><TableRow>
+                      <TableCell padding="checkbox">Import</TableCell>
+                      <TableCell>CSV file</TableCell>
+                      <TableCell>Detected well</TableCell>
+                      <TableCell>Detected API / UWI</TableCell>
+                      <TableCell>Identity status</TableCell>
+                      <TableCell>Destination</TableCell>
+                    </TableRow></TableHead>
+                    <TableBody>{reviewRows.map((row, index) => (
+                      <TableRow key={index}>
+                        <TableCell padding="checkbox">
+                          <Checkbox checked={row.included} slotProps={{ input: { "aria-label": `Include ${row.name}` } }}
+                            onChange={(_, included) => updateRow(index, { included })} />
+                        </TableCell>
+                        <TableCell sx={{ minWidth: 175, overflowWrap: "anywhere" }}>
+                          <Typography variant="body2">{row.name}</Typography>
+                          {row.included && row.destination && row.headerMatches && <>
+                            <TextField size="small" fullWidth label="Treatment name" value={row.treatmentName}
+                              onChange={event => updateRow(index, { treatmentName: event.target.value })} sx={{ mt: 1 }} />
+                            <TextField size="small" fullWidth label="Stage number" value={row.stageNumber}
+                              onChange={event => updateRow(index, { stageNumber: event.target.value })} sx={{ mt: 1 }} />
+                          </>}
+                        </TableCell>
+                        <TableCell sx={{ overflowWrap: "anywhere" }}>{row.detectedName}</TableCell>
+                        <TableCell sx={{ overflowWrap: "anywhere" }}>{row.detectedApi}</TableCell>
+                        <TableCell sx={{ minWidth: 150 }}>
+                          <Typography variant="body2" color={row.match?.status === "Matched" && row.headerMatches ? "success.main" : "text.primary"}>{matchLabel(row)}</Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {row.readError || row.match?.issues.map(issue => issue.message).join(" ")}
+                            {row.headerMatches && row.match?.status === "Matched" && !row.destinations.length && " Matching destination unavailable."}
+                          </Typography>
+                        </TableCell>
+                        <TableCell sx={{ minWidth: 220 }}>
+                          {!row.included || !row.readable || !row.headerMatches ? "Not imported" :
+                            <TextField select fullWidth size="small" value={row.destination}
+                              label="Destination" slotProps={{ inputLabel: { shrink: true }, select: {
+                                displayEmpty: true,
+                                renderValue: value => {
+                                  const well = row.destinations.find(item => item.projectId === value);
+                                  return well ? destinationLabel(well) : "Unassigned (no well)";
+                                },
+                              } }}
+                              disabled={!row.destinations.length}
+                              onChange={event => updateRow(index, { destination: event.target.value })}>
+                              <MenuItem value="">Unassigned (no well)</MenuItem>
+                              {row.destinations.map(well => <MenuItem key={well.projectId} value={well.projectId}>
+                                <Stack><Typography variant="body2">{destinationLabel(well)}</Typography>
+                                  <Typography variant="caption" color="text.secondary">{well.rootPath}</Typography></Stack>
+                              </MenuItem>)}
+                            </TextField>}
+                        </TableCell>
+                      </TableRow>
+                    ))}</TableBody>
+                  </Table>
+                </TableContainer>
+                <Typography variant="body2" color="text.secondary">
+                  {importable.filter(row => row.destination).length} to existing wells · {importable.filter(row => !row.destination).length} unassigned.
+                  Missing identity may be assigned manually; conflicting identities must remain unassigned for review.
+                </Typography>
+              </Stack>
+              <Stack role="tabpanel" id="bulk-timestamp-panel" aria-labelledby="bulk-timestamp-tab"
+                hidden={reviewTab !== "timestamp"} spacing={2}
+                sx={{ display: reviewTab === "timestamp" ? "flex" : "none" }}>
+                {preview.preview.length > 0 && (
+                  <Stack spacing={0.25}>
+                    <Typography variant="caption" color="text.secondary">Normalized timestamp preview</Typography>
+                    {preview.preview.slice(0, 3).map(row => (
+                      <Typography key={row.sampleIndex} variant="caption">{row.raw} → {row.normalized}</Typography>
+                    ))}
+                  </Stack>
+                )}
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="bulk-timestamp-column-label">Timestamp column</InputLabel>
+                  <Select
+                    labelId="bulk-timestamp-column-label"
+                    label="Timestamp column"
+                    value={columnIndex}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      setColumnIndex(next);
+                      setChannelMappings([]);
+                      void refreshPreview(next, format);
+                    }}
+                  >
+                    {preview.columns.map(column => <MenuItem key={column.index} value={column.index}>{column.name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="bulk-timestamp-format-label">Timestamp format</InputLabel>
+                  <Select
+                    labelId="bulk-timestamp-format-label"
+                    label="Timestamp format"
+                    value={format}
+                    onChange={(event) => {
+                      setFormat(event.target.value);
+                      if (columnIndex !== "") void refreshPreview(columnIndex, event.target.value);
+                    }}
+                  >
+                    {TIMESTAMP_FORMATS.map(item => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
+                  </Select>
+                </FormControl>
+              </Stack>
+              <Stack role="tabpanel" id="bulk-channels-panel" aria-labelledby="bulk-channels-tab"
+                hidden={reviewTab !== "channels"} spacing={2}
+                sx={{ display: reviewTab === "channels" ? "flex" : "none" }}>
+                <ChannelMappingEditor defaultExpanded
+                  columns={preview.columns.filter(column => column.index !== columnIndex)}
+                  mappings={channelMappings}
+                  onChange={setChannelMappings}
+                  error={mappingError}
+                />
+                <FormControlLabel
+                  control={<Checkbox checked={saveMapping} onChange={(_, checked) => setSaveMapping(checked)} />}
+                  label="Save CSV mapping for matching files"
+                />
+                {saveMapping && (
+                  <TextField size="small" label="Mapping name" value={mappingName}
+                    onChange={(event) => setMappingName(event.target.value)}
+                    slotProps={{ htmlInput: { maxLength: 100 } }} />
+                )}
+              </Stack>
             </>
           )}
           {phase === "importing" && (
