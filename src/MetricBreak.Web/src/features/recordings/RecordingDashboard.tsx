@@ -2689,9 +2689,11 @@ export function RecordingDashboard({
   const settingsView = (
     <Box
       sx={{
+        display: "flex",
+        flexDirection: "column",
         flex: 1,
         minHeight: 0,
-        overflowY: "auto",
+        overflow: "hidden",
       }}
     >
       <AppSettingsPanel

@@ -110,22 +110,22 @@ for (const mode of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { name: "Rate", exact: true })).toBeVisible();
   });
 
-  test(`settings header scrolls with the content in ${mode} mode`, async ({ page }) => {
+  test(`settings header stays fixed while content scrolls in ${mode} mode`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 550 });
     await page.addInitScript((theme) => localStorage.setItem("metricbreak-theme", theme), mode);
     await page.goto("/");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const header = page.getByRole("heading", { name: "Settings", exact: true });
-    const scrollContainer = header.locator("..").locator("..").locator("..");
+    const scrollContainer = page.getByRole("region", { name: "Settings content" });
     const initialTop = (await header.boundingBox())?.y;
     expect(initialTop).toBeDefined();
     const scrollInfo = await scrollContainer.evaluate((element) => ({ height: element.clientHeight, contentHeight: element.scrollHeight }));
     expect(scrollInfo.contentHeight).toBeGreaterThan(scrollInfo.height);
-    await header.hover();
+    await scrollContainer.hover();
     await page.mouse.wheel(0, 400);
     await expect.poll(async () => scrollContainer.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     const scrolledTop = (await header.boundingBox())?.y;
     expect(scrolledTop).toBeDefined();
-    expect(scrolledTop!).toBeLessThan(initialTop!);
+    expect(scrolledTop).toBe(initialTop);
   });
 }
