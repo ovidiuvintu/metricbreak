@@ -2,14 +2,14 @@
 
 **Scenario:** A test team has several CSV recordings from similar runs. You want to identify files that meet a pressure condition, investigate one match in detail, and return to the remaining files.
 
-**You need:** A running MetricBreak instance and two to eight CSV files. For the example rule, the files should contain a numeric channel with the same pressure-channel name. Choose a threshold that makes sense for the data and its units.
+**You need:** A running MetricBreak instance and two or more CSV files (up to 100 per batch, within the 512 MiB upload budget). For the example rule, the files should contain a numeric channel with the same pressure-channel name. Choose a threshold that makes sense for the data and its units.
 
 **Question:** Which recordings contain pressure above the chosen threshold, and what happened around the first match in one of them?
 
 ## 1. Scan the files
 
 1. Open **Triage** from the sidebar.
-2. Select **Choose CSV files**, choose your files, and wait for the scans and mini charts. The Rules controls appear when CSV files are loaded. You can add files with another selection, up to eight charts in total. Removing the last chart hides the controls again without deleting the saved rules or changing their switches.
+2. Select **Choose CSV files**, choose your files, and wait for the scans and mini charts. The Rules controls appear when CSV files are loaded. You can add files with another selection, up to 100 CSV files in the batch. Only eight charts are displayed at a time. Use **Previous** and **Next** to page through the batch, or **Result** to filter all scanned files. Matches appear first; the summary covers every loaded file. Removing the last chart hides the controls again without deleting the saved rules or changing their switches.
 3. With no rules configured, a scan lists metadata; do not interpret a gray outline as a successful test.
 
 ## 2. Add a rule

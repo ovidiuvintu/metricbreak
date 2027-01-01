@@ -8,8 +8,10 @@ import {
   Button,
   CircularProgress,
   IconButton,
+  MenuItem,
   Popover,
   Stack,
+  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -24,7 +26,7 @@ import { ApiError } from "../../shared/api/httpClient";
 import { triageApi, type TriageFile, type TriageRuleRequest, type TriageScan } from "./triageApi";
 import { TriageMiniChart } from "./TriageMiniChart";
 import { storeSessionUploads, uploadsFromSession } from "./triageSessionUploads";
-import { triageVerdict } from "./triageVerdict";
+import { triageVerdict, type TriageVerdict } from "./triageVerdict";
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import { loadRulesPinned, saveRulesPinned } from "./triagePreferences";
 import { loadTriageReviews, saveTriageReviews } from "./triageReviewStorage";
@@ -51,7 +53,9 @@ import {
 } from "./triageReview";
 import { fitUpload, uploadLimitWarning } from "./triageUploadLimit";
 
-const MAX_TRIAGE_CHARTS = 8;
+const MAX_TRIAGE_FILES = 100;
+const TRIAGE_PAGE_SIZE = 8;
+const verdictRank: Record<TriageVerdict, number> = { matched: 0, "not-evaluated": 1, "no-match": 2 };
 
 interface TriageCatalogPanelProps {
   showStageForensics?: boolean;
@@ -97,6 +101,9 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null);
   const [filters] = useState<TriageFilters>(restoredSession?.filters ?? defaultTriageFilters);
   const [sort] = useState<TriageSort>(restoredSession?.sort ?? "priority");
+  const [verdictFilter, setVerdictFilter] = useState<"all" | TriageVerdict>(restoredSession?.verdictFilter ?? "all");
+  const [pageIndex, setPageIndex] = useState(restoredSession?.pageIndex ?? 0);
+  const resultsScrollRef = useRef<HTMLDivElement>(null);
   const [lastScan, setLastScan] = useState<TriageScanReference | null>(restoredSession?.lastScan ?? null);
   const [uploadedFiles, setUploadedFilesState] = useState<Record<string, File>>(() => uploadsFromSession(projectId ?? null));
   const setUploadedFiles = (
@@ -151,11 +158,13 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       rules,
       filters,
       sort,
+      verdictFilter,
+      pageIndex,
       lastScan,
       removedFilePaths,
       rulesChangedSinceScan,
     }, projectId);
-  }, [folderPath, rules, filters, sort, lastScan, removedFilePaths, rulesChangedSinceScan, projectId]);
+  }, [folderPath, rules, filters, sort, verdictFilter, pageIndex, lastScan, removedFilePaths, rulesChangedSinceScan, projectId]);
 
   async function scanSampleRecordings() {
     setBusy(true);
@@ -203,12 +212,12 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
     for (const path of incoming.keys()) {
       if (!existingPaths.has(path)) addedCount += 1;
     }
-    if (existingFiles.length + addedCount > MAX_TRIAGE_CHARTS) {
-      const room = MAX_TRIAGE_CHARTS - existingFiles.length;
+    if (existingFiles.length + addedCount > MAX_TRIAGE_FILES) {
+      const room = MAX_TRIAGE_FILES - existingFiles.length;
       setWarning(null);
       setError(room <= 0
-        ? `${domainText("Triage already has ")}${MAX_TRIAGE_CHARTS} CSV files.`
-        : `${domainText("Triage holds ")}${MAX_TRIAGE_CHARTS} CSV files. ${room} more can be added.`);
+        ? `${domainText("Triage already has ")}${MAX_TRIAGE_FILES} CSV files.`
+        : `${domainText("Triage holds ")}${MAX_TRIAGE_FILES} CSV files. ${room} more can be added.`);
       return;
     }
 
@@ -237,6 +246,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
           ...scan,
           files: mergeFiles(scan.files, added.files),
         });
+        setPageIndex(0);
         setUploadedFiles((current) => ({
           ...current,
           ...Object.fromEntries(included.map((file) => [
@@ -297,6 +307,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       : next.files;
     if (!restored) {
       setRemovedFilePaths([]);
+      setPageIndex(0);
       setRulesChangedSinceScan(false);
     }
     if (restored && files.length === 0) {
@@ -452,6 +463,7 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       return next;
     });
     if (files.length === 0) {
+      setPageIndex(0);
       setScan(null);
       setRestoredFromLastScan(false);
       setLastScan(null);
@@ -460,22 +472,39 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       return;
     }
 
-    if (restoredFromLastScan) {
+    if (scan.manifestId) {
       setRemovedFilePaths((current) => current.includes(filePath) ? current : [...current, filePath]);
     }
+    const remainingVisible = files.filter(file => verdictFilter === "all" || triageVerdict(file).verdict === verdictFilter);
+    setPageIndex(current => Math.min(current, Math.max(0, Math.ceil(remainingVisible.length / TRIAGE_PAGE_SIZE) - 1)));
     setScan({ ...scan, files });
   }
 
-  const filesWithStale: TriageFile[] =
+  const filesWithStale: TriageFile[] = useMemo(() =>
     scan?.files.map((file) => ({
       ...file,
       isStale: staleByPath[file.filePath]?.isStale,
       staleReason: staleByPath[file.filePath]?.reason ?? null,
-    })) ?? [];
+    })) ?? [], [scan, staleByPath]);
 
-  const shown = filesWithStale;
+  const shown = useMemo(() => filesWithStale
+    .map(file => ({ file, verdict: triageVerdict(file).verdict }))
+    .filter(({ verdict }) => verdictFilter === "all" || verdict === verdictFilter)
+    .sort((left, right) => verdictRank[left.verdict] - verdictRank[right.verdict]
+      || (right.file.matchedRuleCount ?? 0) - (left.file.matchedRuleCount ?? 0)
+      || left.file.fileName.localeCompare(right.file.fileName, undefined, { numeric: true }))
+    .map(({ file }) => file), [filesWithStale, verdictFilter]);
+  const pageCount = Math.max(1, Math.ceil(shown.length / TRIAGE_PAGE_SIZE));
+  const currentPage = Math.min(pageIndex, pageCount - 1);
+  const pageStart = currentPage * TRIAGE_PAGE_SIZE;
+  const pageFiles = shown.slice(pageStart, pageStart + TRIAGE_PAGE_SIZE);
+
+  useEffect(() => {
+    if (resultsScrollRef.current) resultsScrollRef.current.scrollTop = 0;
+  }, [currentPage, verdictFilter]);
+
   const channelNames = useMemo(() => channelNamesFromScan(scan), [scan]);
-  const hasFiles = shown.length > 0;
+  const hasFiles = filesWithStale.length > 0;
   const rulesDisabled = busy || !hasFiles;
   const enabledCount = rules.filter(isRuleEnabled).length;
   const rulesLabel = enabledCount === rules.length
@@ -483,20 +512,20 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
     : `Rules: ${enabledCount}/${rules.length} enabled`;
   const needsLocalFiles = Boolean(scan?.folderPath) || Object.keys(uploadedFiles).length === 0;
   const counts = { matched: 0, "no-match": 0, "not-evaluated": 0 };
-  for (const file of shown) counts[triageVerdict(file).verdict] += 1;
+  for (const file of filesWithStale) counts[triageVerdict(file).verdict] += 1;
   const dataQuality = useMemo(() => {
-    const missingRows = shown.reduce((total, file) => total + (file.timestampQuality?.gapCount ?? 0), 0);
-    const duplicateRows = shown.reduce((total, file) => total + (file.timestampQuality?.duplicateGroupCount ?? 0), 0);
-    const missingValues = shown.reduce((total, file) => total + (file.missingData?.missingValueCount ?? 0), 0);
-    const invalidFiles = shown.filter((file) => file.importIssues.length > 0).length;
+    const missingRows = filesWithStale.reduce((total, file) => total + (file.timestampQuality?.gapCount ?? 0), 0);
+    const duplicateRows = filesWithStale.reduce((total, file) => total + (file.timestampQuality?.duplicateGroupCount ?? 0), 0);
+    const missingValues = filesWithStale.reduce((total, file) => total + (file.missingData?.missingValueCount ?? 0), 0);
+    const invalidFiles = filesWithStale.filter((file) => file.importIssues.length > 0).length;
     const missingChannels = new Set<string>();
-    for (const file of shown) {
+    for (const file of filesWithStale) {
       for (const channel of file.channels) {
         if (channel.missingCount > 0) missingChannels.add(channel.name);
       }
     }
     return { missingRows, duplicateRows, missingValues, invalidFiles, missingChannels: [...missingChannels].sort() };
-  }, [shown]);
+  }, [filesWithStale]);
 
   const rulesPanelContent = (
     <>
@@ -596,8 +625,10 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
       >
         <Typography variant="body2" sx={{ p: 2, maxWidth: 360 }}>
-          Choose up to eight CSV files, then add rules. Further selections add files. Red outlines indicate a match,
-          green means no rules matched, and gray means the file or a rule was not evaluated. Select a chart to open it in replay.
+          Choose up to {MAX_TRIAGE_FILES} CSV files, then add rules. Further selections add files within the batch limit.
+          All loaded files are scanned; charts are displayed eight per page. Filter by result to focus on matching files.
+          Red outlines indicate a match, green means no rules matched, and gray means the file or a rule was not evaluated.
+          Select a chart to open it in replay.
         </Typography>
       </Popover>
 
@@ -679,30 +710,62 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
               No CSV files were found.
             </Typography>
           ) : (
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-              {shown.length > MAX_TRIAGE_CHARTS && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                  Showing the first {MAX_TRIAGE_CHARTS} of {shown.length.toLocaleString()} files.
+            <>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", flexShrink: 0 }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Result"
+                  value={verdictFilter}
+                  onChange={event => {
+                    setVerdictFilter(event.target.value as "all" | TriageVerdict);
+                    setPageIndex(0);
+                  }}
+                  sx={{ minWidth: 170 }}
+                >
+                  <MenuItem value="all">All files</MenuItem>
+                  <MenuItem value="matched">Matched</MenuItem>
+                  <MenuItem value="not-evaluated">Not evaluated</MenuItem>
+                  <MenuItem value="no-match">No match</MenuItem>
+                </TextField>
+                <Typography variant="caption" color="text.secondary" role="status" sx={{ flex: 1 }}>
+                  {shown.length > 0
+                    ? `Showing ${pageStart + 1}–${pageStart + pageFiles.length} of ${shown.length} ${verdictFilter === "all" ? "files" : "filtered files"}`
+                    : "0 filtered files"}
                 </Typography>
-              )}
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
-                  gap: 1.5,
-                }}
-              >
-                {shown.slice(0, MAX_TRIAGE_CHARTS).map((file) => (
-                  <TriageMiniChart
-                    key={fileKey(file)}
-                    file={file}
-                    busy={busy || openingKey === file.filePath}
-                    onOpen={() => void openFile(file)}
-                    onRemove={() => removeFile(file.filePath)}
-                  />
-                ))}
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+                  <Button size="small" disabled={currentPage === 0} onClick={() => setPageIndex(currentPage - 1)}>
+                    Previous
+                  </Button>
+                  <Typography variant="body2">Page {currentPage + 1} of {pageCount}</Typography>
+                  <Button size="small" disabled={currentPage + 1 >= pageCount} onClick={() => setPageIndex(currentPage + 1)}>
+                    Next
+                  </Button>
+                </Stack>
+              </Stack>
+              <Box ref={resultsScrollRef} sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+                {shown.length === 0 && (
+                  <Typography variant="body2" color="text.secondary">No files match this filter.</Typography>
+                )}
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
+                    gap: 1.5,
+                  }}
+                >
+                  {pageFiles.map((file) => (
+                    <TriageMiniChart
+                      key={fileKey(file)}
+                      file={file}
+                      busy={busy || openingKey === file.filePath}
+                      onOpen={() => void openFile(file)}
+                      onRemove={() => removeFile(file.filePath)}
+                    />
+                  ))}
+                </Box>
               </Box>
-            </Box>
+            </>
           )}
         </Stack>
       ) : (
@@ -757,12 +820,12 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
         sx={{ px: 1.5, py: 0.25, borderTop: 1, borderColor: "divider", bgcolor: "primary.main", color: "primary.contrastText" }}
       >
         <Typography variant="caption" sx={{ flex: 1 }}>{busy ? "Working…" : "Ready"}</Typography>
-        {scan && shown.length > 0 && (
+        {scan && hasFiles && (
           <Typography variant="caption" aria-label="File status summary">
             {`Matched ${counts.matched} · No match ${counts["no-match"]} · Not evaluated ${counts["not-evaluated"]}`}
           </Typography>
         )}
-        <Typography variant="caption">{`${shown.length} ${shown.length === 1 ? "file" : "files"}`}</Typography>
+        <Typography variant="caption">{`${filesWithStale.length} ${filesWithStale.length === 1 ? "file" : "files"}`}</Typography>
       </Stack>
     </Stack>
   );

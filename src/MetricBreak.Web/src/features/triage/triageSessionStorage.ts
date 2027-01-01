@@ -1,4 +1,5 @@
 import type { TriageFilters, TriageSort } from "./triageReview";
+import type { TriageVerdict } from "./triageVerdict";
 import type { TriageRuleDraft } from "./triageRules";
 
 const STORAGE_KEY = "metricbreak-triage-session";
@@ -20,6 +21,8 @@ export interface TriageSessionState {
   lastScan: TriageScanReference | null;
   removedFilePaths: string[];
   rulesChangedSinceScan?: boolean;
+  verdictFilter?: "all" | TriageVerdict;
+  pageIndex?: number;
 }
 
 interface StoredTriageSessionState extends TriageSessionState {
@@ -42,6 +45,11 @@ export function loadTriageSessionState(projectId?: string | null): TriageSession
       filters: parsed.filters,
       sort: parsed.sort,
       lastScan: parsed.lastScan ?? null,
+      ...(parsed.verdictFilter === "all" || parsed.verdictFilter === "matched" ||
+        parsed.verdictFilter === "not-evaluated" || parsed.verdictFilter === "no-match"
+        ? { verdictFilter: parsed.verdictFilter } : {}),
+      ...(typeof parsed.pageIndex === "number" && Number.isSafeInteger(parsed.pageIndex) && parsed.pageIndex >= 0
+        ? { pageIndex: parsed.pageIndex } : {}),
       ...(typeof parsed.rulesChangedSinceScan === "boolean" ? { rulesChangedSinceScan: parsed.rulesChangedSinceScan } : {}),
       removedFilePaths: Array.isArray(parsed.removedFilePaths)
         ? parsed.removedFilePaths.filter((path): path is string => typeof path === "string")

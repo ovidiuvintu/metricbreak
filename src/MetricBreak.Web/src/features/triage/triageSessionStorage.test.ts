@@ -52,6 +52,17 @@ describe("triageSessionStorage", () => {
     expect(loaded).toEqual(sessionState);
   });
 
+  it("persists valid pagination and verdict filters while accepting older sessions", () => {
+    saveTriageSessionState({ ...sessionState, pageIndex: 12, verdictFilter: "matched" }, "well-a");
+    expect(loadTriageSessionState("well-a")).toEqual({ ...sessionState, pageIndex: 12, verdictFilter: "matched" });
+    saveTriageSessionState(sessionState, "well-b");
+    expect(loadTriageSessionState("well-b")?.pageIndex).toBeUndefined();
+    const key = "metricbreak-triage-session:well-a";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), pageIndex: -1, verdictFilter: "bad" }));
+    expect(loadTriageSessionState("well-a")?.pageIndex).toBeUndefined();
+    expect(loadTriageSessionState("well-a")?.verdictFilter).toBeUndefined();
+  });
+
   it("retains a disabled rule and its configuration across save and load", () => {
     const disabled = { ...sessionState.rules[0], enabled: false };
     saveTriageSessionState({ ...sessionState, rules: [disabled] }, "well-a");
