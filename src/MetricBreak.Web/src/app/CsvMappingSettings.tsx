@@ -1,9 +1,10 @@
 import { useDomainText } from "../presentation/DomainPresentationProvider";
 import { useState } from "react";
 import {
-  Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Button, DialogActions, DialogContent, DialogTitle,
   Stack, Typography,
 } from "@mui/material";
+import { ModalDialog } from "../shared/ModalDialog";
 import { csvMappingApi, type CsvMappingProfile } from "../features/recordings/csvMappingApi";
 import { SettingsCard } from "./SettingsCard";
 
@@ -47,7 +48,7 @@ export function CsvMappingSettings() {
   return (
     <SettingsCard title="CSV mappings" description="Reuse timestamp and channel settings for CSVs with matching headers and units.">
       <Button variant="outlined" onClick={() => void load()}>Manage CSV mappings</Button>
-      <Dialog open={open} onClose={() => { if (!busy) { setOpen(false); setPending(null); } }} fullWidth maxWidth="sm">
+      <ModalDialog open={open} onClose={() => { if (!busy) { setOpen(false); setPending(null); } }} fullWidth maxWidth="sm">
         <DialogTitle>Saved CSV mappings</DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
@@ -77,7 +78,7 @@ export function CsvMappingSettings() {
         <DialogActions>
           <Button disabled={busy} onClick={() => { setOpen(false); setPending(null); }}>Close</Button>
         </DialogActions>
-      </Dialog>
+      </ModalDialog>
     </SettingsCard>
   );
 }

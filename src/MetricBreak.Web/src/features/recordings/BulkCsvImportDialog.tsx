@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -19,6 +18,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import { csvMappingApi, type CsvMappingProfile } from "./csvMappingApi";
 import { recordingCatalogApi } from "./recordingCatalogApi";
@@ -143,7 +143,7 @@ export function BulkCsvImportDialog({ open, projectId, onClose, onImported }: Bu
   const importedCount = results.filter(result => result.status === "Imported").length;
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
+    <ModalDialog open={open} onClose={close} fullWidth maxWidth="sm">
       <DialogTitle>Bulk import treatments</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -232,6 +232,6 @@ export function BulkCsvImportDialog({ open, projectId, onClose, onImported }: Bu
           Import {files.length || ""} treatments
         </Button>
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

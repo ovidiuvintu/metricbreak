@@ -37,4 +37,17 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // Keep the backdrop-dismissal policy consistent in new application dialogs.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/shared/ModalDialog.tsx'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [
+          { name: '@mui/material', importNames: ['Dialog'], message: 'Use shared/ModalDialog instead.' },
+          { name: '@mui/material/Dialog', message: 'Use shared/ModalDialog instead.' },
+        ],
+      }],
+    },
+  },
 ])

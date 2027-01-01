@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
   Box,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -21,6 +20,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import { ModalDialog } from "../shared/ModalDialog";
 
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
@@ -219,7 +219,7 @@ export function AppSidebar({
         ))}
       </List>
 
-      <Dialog open={promptOpen} onClose={() => setPromptOpen(false)} fullWidth maxWidth="xs">
+      <ModalDialog open={promptOpen} onClose={() => setPromptOpen(false)} fullWidth maxWidth="xs">
         <DialogTitle>{domainText("Select a project")}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">{domainText("Create or open a project to organize recordings and investigations.")}</Typography>
@@ -229,7 +229,7 @@ export function AppSidebar({
           <Button onClick={() => { setPromptOpen(false); setOpenOpen(true); }}>Open</Button>
           <Button variant="contained" onClick={() => { setPromptOpen(false); setCreateOpen(true); }}>{domainText("New project")}</Button>
         </DialogActions>
-      </Dialog>
+      </ModalDialog>
       <OpenProjectDialog
         open={openOpen}
         onClose={() => setOpenOpen(false)}

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -16,6 +15,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { BreakpointChannelOptionLabel } from "./BreakpointChannelOptionLabel";
 import { useTheme } from "@mui/material/styles";
 
@@ -263,7 +263,7 @@ export function BreakpointDialog({
   };
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose}
+    <ModalDialog open={open} onClose={busy ? undefined : onClose}
       fullWidth maxWidth="sm">
       <DialogTitle>{draft?.breakpointId ? "Edit Breakpoint" : "Add Breakpoint"}</DialogTitle>
 
@@ -499,6 +499,6 @@ export function BreakpointDialog({
           {draft?.breakpointId ? "Save Breakpoint" : "Create Breakpoint"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

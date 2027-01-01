@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, DialogActions, DialogContent, DialogTitle, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { canAddLibraryRules, libraryChannelNotes, missingLibraryRules, ruleLibraryTitle, type BuiltInRuleCategory, type RuleLibraryProfile } from "./triageRuleLibrary";
 import type { TriageChannelSchema } from "./triageApi";
 import { isRuleEnabled, type TriageRuleDraft } from "./triageRules";
@@ -92,7 +93,7 @@ export function TriageRuleLibraryDialog({ open, onClose, onAdd, onRemove, onLoad
     }
   }
 
-  return <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" aria-labelledby={`${id}-title`}>
+  return <ModalDialog open={open} onClose={onClose} fullWidth maxWidth="md" aria-labelledby={`${id}-title`}>
     <DialogTitle id={`${id}-title`}>Rule library</DialogTitle>
     <Tabs value={active} onChange={(_, value: Category) => { setCategory(value); setPending(null); }}
       aria-label="Rule library categories" variant="scrollable" scrollButtons="auto" sx={{ px: 2, flexShrink: 0 }}>
@@ -197,5 +198,5 @@ export function TriageRuleLibraryDialog({ open, onClose, onAdd, onRemove, onLoad
       </Stack>
     </DialogContent>
     <DialogActions><Button onClick={onClose}>Done</Button></DialogActions>
-  </Dialog>;
+  </ModalDialog>;
 }

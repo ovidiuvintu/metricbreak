@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import {
     Button,
-    Dialog,
     DialogActions,
     DialogContent,
     DialogTitle,
     TextField,
     Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 
 interface BookmarkEditorDialogProps {
     open: boolean;
@@ -42,7 +42,7 @@ export function BookmarkEditorDialog({
     }, [open, initialTitle, initialAnnotation]);
 
     return (
-        <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+        <ModalDialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
             <DialogTitle>{title}</DialogTitle>
             <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
                 {sampleLabel && <Typography variant="body2">{sampleLabel}</Typography>}
@@ -76,6 +76,6 @@ export function BookmarkEditorDialog({
                     Save
                 </Button>
             </DialogActions>
-        </Dialog>
+        </ModalDialog>
     );
 }

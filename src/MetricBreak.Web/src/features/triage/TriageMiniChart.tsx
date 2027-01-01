@@ -1,6 +1,7 @@
 import { useState } from "react";
 import CloseIcon from "@mui/icons-material/Close";
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from "@mui/material";
+import { Box, Button, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { useTheme } from "@mui/material/styles";
 import ReactECharts from "echarts-for-react";
 
@@ -195,11 +196,11 @@ export function TriageMiniChart({
         Rule details
       </Button>
     )}
-    <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm" aria-labelledby="triage-rule-details-title">
+    <ModalDialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm" aria-labelledby="triage-rule-details-title">
       <DialogTitle id="triage-rule-details-title">{`Rule results: ${file.fileName}`}</DialogTitle>
       <DialogContent><RuleTooltip file={file} /></DialogContent>
       <DialogActions><Button onClick={() => setDetailsOpen(false)}>Close</Button></DialogActions>
-    </Dialog>
+    </ModalDialog>
     </Box>
   );
 }

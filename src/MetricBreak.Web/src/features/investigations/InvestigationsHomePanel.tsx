@@ -5,7 +5,6 @@ import {
     Box,
     Button,
     CircularProgress,
-    Dialog,
     DialogActions,
     DialogContent,
     DialogContentText,
@@ -18,6 +17,7 @@ import {
     Tooltip,
     Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 
@@ -175,7 +175,7 @@ export function InvestigationsHomePanel({
                 </List>
             )}
 
-            <Dialog open={deleteTarget !== null} onClose={() => !deleting && setDeleteTarget(null)}>
+            <ModalDialog open={deleteTarget !== null} onClose={() => !deleting && setDeleteTarget(null)}>
                 <DialogTitle>Delete investigation?</DialogTitle>
                 <DialogContent>
                     <DialogContentText>
@@ -192,7 +192,7 @@ export function InvestigationsHomePanel({
                         Delete
                     </Button>
                 </DialogActions>
-            </Dialog>
+            </ModalDialog>
         </Stack>
     );
 }

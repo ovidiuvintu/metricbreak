@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { Button, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import type { TreatmentMetadataRecord } from "./recordingCatalogApi";
 
 export function TreatmentIdentityIndicator({ metadata }: { metadata: TreatmentMetadataRecord }) {
@@ -10,7 +11,7 @@ export function TreatmentIdentityIndicator({ metadata }: { metadata: TreatmentMe
     status === "Unverified" ? "inherit" : "warning";
   return <>
     <Button size="small" color={color} onClick={() => setOpen(true)}>{label}</Button>
-    <Dialog open={open} onClose={() => setOpen(false)}>
+    <ModalDialog open={open} onClose={() => setOpen(false)}>
       <DialogTitle>Treatment identity — {label}</DialogTitle>
       <DialogContent>
         <Typography>Detected well: {metadata.detectedWellName || "Not detected"}</Typography>
@@ -22,6 +23,6 @@ export function TreatmentIdentityIndicator({ metadata }: { metadata: TreatmentMe
         <Typography>Reviewed: {metadata.confirmedAtUtc}</Typography>
       </DialogContent>
       <DialogActions><Button onClick={() => setOpen(false)}>Close</Button></DialogActions>
-    </Dialog>
+    </ModalDialog>
   </>;
 }

@@ -9,7 +9,6 @@ import {
   Checkbox,
   FormControlLabel,
   TextField,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -23,6 +22,7 @@ import {
   Stepper,
   Typography,
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import BugReportOutlinedIcon from "@mui/icons-material/BugReportOutlined";
 import PlayArrowOutlinedIcon from "@mui/icons-material/PlayArrowOutlined";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
@@ -403,7 +403,7 @@ export function CsvOpenWizard({
   const title = file ? file.name : "Open a CSV";
 
   return (
-    <Dialog
+    <ModalDialog
       open={open}
       onClose={(_, reason) => {
         if (reason === "backdropClick" || busy) return;
@@ -891,6 +891,6 @@ export function CsvOpenWizard({
           <Button variant="contained" disabled={breakpointBusy || finishing} onClick={() => setStep(2)}>Continue</Button>
         )}
       </DialogActions>
-    </Dialog>
+    </ModalDialog>
   );
 }

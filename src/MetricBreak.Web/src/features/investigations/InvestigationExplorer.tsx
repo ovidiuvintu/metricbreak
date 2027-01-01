@@ -1,12 +1,13 @@
 import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Alert, Box, Button, CircularProgress, Collapse, Dialog, DialogActions,
+  Alert, Box, Button, CircularProgress, Collapse, DialogActions,
   DialogContent,  DialogContentText, DialogTitle, IconButton, List, ListItemButton,
   ListItemText, Stack, TextField, Typography, MenuItem,
 
 
 } from "@mui/material";
+import { ModalDialog } from "../../shared/ModalDialog";
 import { InvestigationChannelCharts, type ChartSelection } from "./InvestigationChannelCharts";
 import { InvestigationChartView } from "./InvestigationChartView";
 import { InvestigationSourceView } from "./InvestigationSourceView";
@@ -635,7 +636,7 @@ export function InvestigationExplorer({
       </Box>
             <CreateProjectDialog open={createProjectOpen} onClose={() => setCreateProjectOpen(false)} beforeChange={beforeProjectChange} onCreated={onProjectOpened} />
             <OpenProjectDialog open={openProjectOpen} onClose={() => setOpenProjectOpen(false)} beforeChange={beforeProjectChange} onOpened={onProjectOpened} />
-            <Dialog open={shareTarget !== null} onClose={() => !actionBusy && setShareTarget(null)}>
+            <ModalDialog open={shareTarget !== null} onClose={() => !actionBusy && setShareTarget(null)}>
               <DialogTitle>Export investigation ZIP</DialogTitle>
               <DialogContent>
                 <DialogContentText>
@@ -648,8 +649,8 @@ export function InvestigationExplorer({
                   {actionBusy ? "Preparing ZIP…" : "Download ZIP"}
                 </Button>
               </DialogActions>
-            </Dialog>
-            <Dialog open={importOpen} onClose={() => !actionBusy && setImportOpen(false)}>
+            </ModalDialog>
+            <ModalDialog open={importOpen} onClose={() => !actionBusy && setImportOpen(false)}>
               <DialogTitle>Import investigation ZIP</DialogTitle>
               <DialogContent>
                 <Stack spacing={2} sx={{ pt: 1 }}>
@@ -674,15 +675,15 @@ export function InvestigationExplorer({
                   {actionBusy ? "Importing…" : "Import ZIP"}
                 </Button>
               </DialogActions>
-            </Dialog>
-            <Dialog open={deleteTarget !== null} onClose={() => !actionBusy && setDeleteTarget(null)}>
+            </ModalDialog>
+            <ModalDialog open={deleteTarget !== null} onClose={() => !actionBusy && setDeleteTarget(null)}>
               <DialogTitle>Delete investigation?</DialogTitle>
               <DialogContent>
                 <DialogContentText>{deleteTarget && <>Remove "{displayName(deleteTarget.item)}" from {deleteTarget.projectName}. This cannot be undone.</>}</DialogContentText>
                 {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
               </DialogContent>
               <DialogActions><Button disabled={actionBusy} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button color="error" disabled={busy || actionBusy} onClick={() => void deleteSelected()}>Delete</Button></DialogActions>
-            </Dialog>
+            </ModalDialog>
           </Box>
   );
 }

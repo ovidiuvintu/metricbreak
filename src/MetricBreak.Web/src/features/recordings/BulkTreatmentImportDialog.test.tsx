@@ -43,6 +43,38 @@ function mockImports() {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("BulkTreatmentImportDialog", () => {
+  it("ignores outside clicks before and after selecting files, preserving reviewed treatment edits", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
+    const { imported } = mockImports();
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<BulkTreatmentImportDialog open projectId="well-a" onClose={onClose} onImported={vi.fn()} />);
+    const dialog = screen.getByRole("dialog", { name: "Import treatments" });
+    const clickOutside = () => user.click(dialog.closest(".MuiDialog-container")!);
+    await clickOutside();
+    expect(onClose).not.toHaveBeenCalled();
+    await user.upload(screen.getByLabelText("Select CSV files"), first);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    const name = within(table).getByRole("textbox", { name: "Treatment name" });
+    await user.clear(name);
+    await user.type(name, "Reviewed treatment");
+    await clickOutside();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(name).toHaveValue("Reviewed treatment");
+    expect(dialog).toBeVisible();
+    expect(imported).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("still honors Escape while selecting files", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={onClose} onImported={vi.fn()} />);
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("confirms one mapping, assigns two matching files across wells, and skips a different header", async () => {
     vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async (file) => {
       if (file.name === "Other.csv") {
