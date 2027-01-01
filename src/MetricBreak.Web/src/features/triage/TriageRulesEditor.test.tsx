@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TriageRulesEditor } from "./TriageRulesEditor";
-import type { TriageRuleDraft } from "./triageRules";
+import { createDefaultTriageRules, type TriageRuleDraft } from "./triageRules";
+import { createRuleLibrary } from "./triageRuleLibrary";
 
 function missingRule(): TriageRuleDraft {
   return {
@@ -198,6 +199,75 @@ describe("TriageRulesEditor enable switches", () => {
 });
 
 describe("TriageRulesEditor library", () => {
+  it("adds, removes, and re-adds a single rule without closing the library", async () => {
+    const user = userEvent.setup();
+    const original = [missingRule()];
+    const onCommit = vi.fn();
+    const template = createRuleLibrary(false)[0].rules.find(rule => rule.id === "library-timestamp-gap")!;
+    function Harness() {
+      const [rules, setRules] = useState(original);
+      return <TriageRulesEditor rules={rules} onChange={setRules} onCommit={onCommit} />;
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    await user.click(screen.getByRole("button", { name: "Add Timestamp gap from Data quality" }));
+    expect(onCommit).toHaveBeenLastCalledWith([...original, template]);
+    await user.click(screen.getByRole("button", { name: "Remove Timestamp gap from Data quality" }));
+    expect(onCommit).toHaveBeenLastCalledWith(original);
+    expect(screen.getByRole("dialog", { name: "Rule library" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Add Timestamp gap from Data quality" }));
+    expect(onCommit).toHaveBeenLastCalledWith([...original, template]);
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText("Rules · 2/2 enabled")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    expect(screen.getByRole("button", { name: "Remove Timestamp gap from Data quality" })).toBeEnabled();
+  });
+
+  it("undoes only rules added by a profile, preserving shared defaults and unrelated rules", async () => {
+    const user = userEvent.setup();
+    const original = [{ ...createDefaultTriageRules()[0], sampleCount: "3", enabled: false }, missingRule()];
+    const onCommit = vi.fn();
+    function Harness() {
+      const [rules, setRules] = useState(original);
+      return <TriageRulesEditor rules={rules} onChange={setRules} onCommit={onCommit} includeFracProfiles />;
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    await user.click(screen.getByRole("tab", { name: "Demonstration profiles" }));
+    await user.click(screen.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" }));
+    const undo = screen.getByRole("button", { name: "Undo adding Falcon 61H — Demonstration QA/QC profile" });
+    expect(undo).toHaveTextContent("Undo add (11)");
+    // Remove one of the batch rules via a different category and re-add it
+    // explicitly. Undo must not remove this later, independent addition.
+    await user.click(screen.getByRole("tab", { name: "Data quality" }));
+    await user.click(screen.getByRole("button", { name: "Remove Frozen telemetry row from Data quality" }));
+    await user.click(screen.getByRole("button", { name: "Add Frozen telemetry row from Data quality" }));
+    const row = createRuleLibrary(false)[0].rules.find(rule => rule.id === "library-frozen-row-30s")!;
+    await user.click(screen.getByRole("tab", { name: "Demonstration profiles" }));
+    expect(screen.getByRole("button", { name: "Undo adding Falcon 61H — Demonstration QA/QC profile" })).toHaveTextContent("Undo add (10)");
+    await user.click(screen.getByRole("button", { name: "Undo adding Falcon 61H — Demonstration QA/QC profile" }));
+    expect(onCommit).toHaveBeenLastCalledWith([...original, row]);
+    expect(screen.queryByRole("button", { name: "Undo adding Falcon 61H — Demonstration QA/QC profile" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove Missing rows from Falcon 61H — Demonstration QA/QC" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText("Rules · 2/3 enabled")).toBeInTheDocument();
+  }, 15_000);
+
+  it("allows removing a library rule at the enabled-rule limit", async () => {
+    const user = userEvent.setup();
+    const original = [createDefaultTriageRules()[0], ...Array.from({ length: 19 }, (_, i) => ({ ...missingRule(), id: `custom-${i}` }))];
+    function Harness() {
+      const [rules, setRules] = useState(original);
+      return <TriageRulesEditor rules={rules} onChange={setRules} />;
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    expect(screen.getByRole("button", { name: "Add Timestamp gap from Data quality" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Remove Missing rows from Data quality" }));
+    expect(screen.getByRole("button", { name: "Add Timestamp gap from Data quality" })).toBeEnabled();
+  });
+
   it("adds the Falcon demo once, retains default switches, and resets an edited named rule", async () => {
     const user = userEvent.setup();
     function Harness() {

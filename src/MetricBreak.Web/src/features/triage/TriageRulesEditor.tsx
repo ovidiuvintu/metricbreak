@@ -77,6 +77,17 @@ export function TriageRulesEditor({
     onCommit?.(next);
   }
 
+  function removeRules(ids: readonly string[]) {
+    if (disabled) return;
+    const removed = new Set(ids);
+    const next = rules.filter(rule => !removed.has(rule.id));
+    if (next.length === rules.length) return;
+    if (expandedId && removed.has(expandedId)) setExpandedId(null);
+    if (revealRuleId.current && removed.has(revealRuleId.current)) revealRuleId.current = null;
+    onChange(next);
+    onCommit?.(next);
+  }
+
   function loadProfile(candidates: readonly TriageRuleDraft[]) {
     if (disabled) return;
     const next = structuredClone([...candidates]);
@@ -174,11 +185,7 @@ export function TriageRulesEditor({
                       size="small"
                       color="inherit"
                       disabled={disabled}
-                      onClick={() => {
-                        const next = rules.filter((item) => item.id !== rule.id);
-                        onChange(next);
-                        onCommit?.(next);
-                      }}
+                      onClick={() => removeRules([rule.id])}
                     >
                       Remove
                     </Button>
@@ -251,7 +258,7 @@ export function TriageRulesEditor({
         </Stack>
       </>}
       {libraryOpen && <TriageRuleLibraryDialog open onClose={() => setLibraryOpen(false)}
-        onAdd={addBuiltIn} onLoad={loadProfile} current={rules} profiles={profiles} channelNames={channelNames}
+        onAdd={addBuiltIn} onRemove={removeRules} onLoad={loadProfile} current={rules} profiles={profiles} channelNames={channelNames}
         observedChannels={observedChannels} disabled={disabled} />}
     </Stack>
   );
