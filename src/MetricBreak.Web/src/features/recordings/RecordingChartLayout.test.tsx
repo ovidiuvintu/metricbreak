@@ -49,6 +49,9 @@ describe("recording chart layout", () => {
     const { rerender } = render(chartView(0));
     const user = userEvent.setup();
     await screen.findByTestId("chart-option");
+    // Click seeks rather than fitting the viewport. Fit page remains explicit.
+    expect(screen.getByText(/Click seek · Box zoom X\+Y/)).toHaveTextContent("Alt+wheel Y");
+    expect(screen.getByRole("button", { name: /^Fit page$/ })).toBeEnabled();
     const readOption = () => JSON.parse(screen.getByTestId("chart-option").textContent ?? "{}");
     const dom = document.createElement("div");
     const dispatchAction = vi.fn();
