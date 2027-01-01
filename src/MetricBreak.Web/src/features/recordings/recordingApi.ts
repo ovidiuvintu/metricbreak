@@ -15,6 +15,8 @@ export interface TimestampPreview {
   suggestedFormat: string;
   ambiguous: boolean;
   appliedColumnIndex: number;
+  suggestedTimeColumnIndex?: number | null;
+  appliedTimeColumnIndex?: number | null;
   appliedFormat: string;
   timestampOrigin: "Unix" | "Elapsed" | null;
   preview: { sampleIndex: number; raw: string; normalized: string }[];
@@ -30,6 +32,16 @@ export function isCsvFile(file: File): boolean {
   const csvName = file.name.toLowerCase().endsWith(".csv");
   const csvType = file.type === "text/csv" || file.type === "application/vnd.ms-excel";
   return csvName || csvType;
+}
+
+export interface TimestampMapping {
+  columnIndex: number;
+  format: string;
+  timeColumnIndex?: number;
+}
+
+export function makeTimestampMapping(columnIndex: number, format: string, timeColumnIndex?: number | "" | null): TimestampMapping {
+  return { columnIndex, format, ...(typeof timeColumnIndex === "number" ? { timeColumnIndex } : {}) };
 }
 
 export const TIMESTAMP_FORMATS = [
@@ -50,7 +62,7 @@ export const TIMESTAMP_FORMATS = [
 async function postCsv(
   path: string,
   file: File,
-  mapping?: { columnIndex: number; format: string },
+  mapping?: TimestampMapping,
   calculations?: CalculatedChannel[],
   channelMappings?: CsvChannelMapping[],
 ): Promise<Response> {
@@ -59,6 +71,7 @@ async function postCsv(
   if (mapping) {
     formData.append("timestampColumn", String(mapping.columnIndex));
     formData.append("timestampFormat", mapping.format);
+    if (mapping.timeColumnIndex !== undefined) formData.append("timestampTimeColumn", String(mapping.timeColumnIndex));
   }
 
   if (calculations?.length) formData.append("calculatedChannels", JSON.stringify(calculations));
@@ -98,7 +111,7 @@ export const recordingApi = {
    */
   async importCsv(
     file: File,
-    mapping?: { columnIndex: number; format: string },
+    mapping?: TimestampMapping,
     calculations?: CalculatedChannel[],
     channelMappings?: CsvChannelMapping[],
   ): Promise<CreateSessionResponse> {
@@ -117,7 +130,7 @@ export const recordingApi = {
 
   async previewTimestamp(
     file: File,
-    mapping?: { columnIndex: number; format: string },
+    mapping?: TimestampMapping,
   ): Promise<TimestampPreview> {
     const response = await postCsv(
       "/api/sessions/timestamp-preview",

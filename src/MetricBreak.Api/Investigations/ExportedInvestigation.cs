@@ -35,7 +35,9 @@ public sealed record RecordingExportSnapshot(
 /// </summary>
 public sealed record TimestampMappingSnapshot(
     int ColumnIndex,
-    string Format);
+    string Format,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? TimeColumnIndex = null);
 
 public sealed record SessionExportSnapshot(
     long SequenceNumber,

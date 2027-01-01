@@ -29,6 +29,7 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 
 import { CalculatedChannelEditor } from "./CalculatedChannelEditor";
 import { describeCalculation, type CalculatedChannel } from "./calculatedChannels";
+import { SeparateTimeColumnSelect } from "./SeparateTimeColumnSelect";
 import { ChannelMappingEditor } from "./ChannelMappingEditor";
 import { effectiveChannelMappings, mappedChannelNames, mappingValidationError, type CsvChannelMapping } from "./channelMappings";
 import { csvMappingApi, type SaveCsvMappingRequest } from "./csvMappingApi";
@@ -38,6 +39,8 @@ import {
   isCsvFile,
   recordingApi,
   TIMESTAMP_FORMATS,
+  makeTimestampMapping,
+  type TimestampMapping,
   type TimestampPreview,
 } from "./recordingApi";
 import type { CreateSessionResponse } from "./recordingTypes";
@@ -116,6 +119,7 @@ export function CsvOpenWizard({
     || (match.status === "Matched" && match.suggestedWell?.projectId === treatmentWell?.projectId));
   const assignToActiveWell = Boolean(treatmentWell && !keepUnassigned && activeWellEligible);
   const [columnIndex, setColumnIndex] = useState<number | "">("");
+  const [timeColumnIndex, setTimeColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
   const [saveMapping, setSaveMapping] = useState(false);
   const [channelMappings, setChannelMappings] = useState<CsvChannelMapping[]>([]);
@@ -154,6 +158,7 @@ export function CsvOpenWizard({
       setStep(0);
       setPreview(null);
       setColumnIndex("");
+      setTimeColumnIndex("");
       setFormat("");
       setSaveMapping(false);
       setChannelMappings([]);
@@ -173,7 +178,7 @@ export function CsvOpenWizard({
 
   async function commitImport(
     selected: File,
-    mapping: { columnIndex: number; format: string },
+    mapping: TimestampMapping,
     request: number,
     definitions: CalculatedChannel[] = [],
     selectedPreset: ForensicsPreset | null = null,
@@ -294,9 +299,11 @@ export function CsvOpenWizard({
       setMetadata(draft);
       // The API has validated any matched local mapping against this file.
       setColumnIndex(nextPreview.appliedColumnIndex);
+      setTimeColumnIndex(nextPreview.appliedTimeColumnIndex ?? "");
       setFormat(nextPreview.appliedFormat);
       setSaveMapping(false);
-      setChannelMappings(!nextPreview.savedMappingRejected && nextPreview.savedMapping?.timestampColumnIndex === nextPreview.appliedColumnIndex
+      setChannelMappings(!nextPreview.savedMappingRejected && nextPreview.savedMapping?.timestampColumnIndex === nextPreview.appliedColumnIndex &&
+        (nextPreview.savedMapping?.timestampTimeColumnIndex ?? null) === (nextPreview.appliedTimeColumnIndex ?? null)
         ? nextPreview.savedMapping.channelMappings ?? [] : []);
       setMappingName(nextPreview.savedMapping?.name ?? selected.name.replace(/\.csv$/i, "").slice(0, 100));
 
@@ -307,10 +314,7 @@ export function CsvOpenWizard({
       if (detected && !treatmentWell && !confirm && !nextPreview.savedMapping && !nextPreview.mappingWarning) {
         await commitImport(
           selected,
-          {
-            columnIndex: nextPreview.suggestedColumnIndex,
-            format: nextPreview.suggestedFormat,
-          },
+          makeTimestampMapping(nextPreview.suggestedColumnIndex, nextPreview.suggestedFormat, nextPreview.suggestedTimeColumnIndex),
           request,
         );
         return;
@@ -324,7 +328,7 @@ export function CsvOpenWizard({
     }
   }
 
-  async function reloadPreview(mapping: { columnIndex: number; format: string }) {
+  async function reloadPreview(mapping: TimestampMapping) {
     if (!file) return;
     const request = requestRef.current;
     setPhase("reading");
@@ -351,7 +355,7 @@ export function CsvOpenWizard({
   }, [open, initialFile, launchId, confirmTimestamp]);
 
   const busy = phase === "reading" || phase === "importing" || finishing || presetLoading;
-  const mappingError = mappingValidationError(preview?.columns ?? [], columnIndex, channelMappings);
+  const mappingError = mappingValidationError(preview?.columns ?? [], columnIndex, channelMappings, timeColumnIndex);
   const imported = phase === "setup" || created !== null;
   const breakpointCount = breakpoints.length + compositeBreakpoints.length;
 
@@ -565,15 +569,15 @@ export function CsvOpenWizard({
             {preview.note && <Alert severity="warning">{preview.note}</Alert>}
             {!preview.ambiguous && !preview.note && (
               <Typography variant="body2" color="text.secondary">
-                Confirm the timestamp column, then continue to channel selection.
+                {timeColumnIndex === "" ? "Confirm the timestamp column, then continue to channel selection." : "Confirm the date and time columns, then continue to channel selection."}
               </Typography>
             )}
 
             <FormControl size="small" fullWidth disabled={busy}>
-              <InputLabel id="wizard-timestamp-column-label">Timestamp column</InputLabel>
+              <InputLabel id="wizard-timestamp-column-label">{timeColumnIndex === "" ? "Timestamp column" : "Date column"}</InputLabel>
               <Select
                 labelId="wizard-timestamp-column-label"
-                label="Timestamp column"
+                label={timeColumnIndex === "" ? "Timestamp column" : "Date column"}
                 value={columnIndex}
                 onChange={(event) => {
                   const next = Number(event.target.value);
@@ -582,10 +586,10 @@ export function CsvOpenWizard({
                   setCalculations([]);
                   setPreset(null);
                   setPresetError("");
-                  if (format) void reloadPreview({ columnIndex: next, format });
+                  if (format) void reloadPreview(makeTimestampMapping(next, format, timeColumnIndex));
                 }}
               >
-                {preview.columns.map((column) => (
+                {preview.columns.filter(column => column.index !== timeColumnIndex).map((column) => (
                   <MenuItem key={column.index} value={column.index}>
                     {column.name}
                   </MenuItem>
@@ -593,6 +597,22 @@ export function CsvOpenWizard({
               </Select>
             </FormControl>
 
+            <SeparateTimeColumnSelect id="wizard-time-column-label" columns={preview.columns}
+              dateColumn={columnIndex} timeColumn={timeColumnIndex} disabled={busy}
+              onChange={next => {
+                setTimeColumnIndex(next);
+                setChannelMappings([]);
+                setCalculations([]);
+                setPreset(null);
+                setPresetError("");
+                setError("");
+                if (format && (next === "" || format.startsWith("Calendar")))
+                  void reloadPreview(makeTimestampMapping(columnIndex, format, next));
+                else {
+                  setFormat("");
+                  setPreview(previous => previous ? { ...previous, preview: [] } : previous);
+                }
+              }} />
             <FormControl size="small" fullWidth disabled={busy}>
               <InputLabel id="wizard-timestamp-format-label">Timestamp format</InputLabel>
               <Select
@@ -602,10 +622,10 @@ export function CsvOpenWizard({
                 onChange={(event) => {
                   const next = event.target.value;
                   setFormat(next);
-                  void reloadPreview({ columnIndex, format: next });
+                  void reloadPreview(makeTimestampMapping(columnIndex, next, timeColumnIndex));
                 }}
               >
-                {TIMESTAMP_FORMATS.map((item) => (
+                {TIMESTAMP_FORMATS.filter(item => timeColumnIndex === "" || item.value.startsWith("Calendar")).map((item) => (
                   <MenuItem key={item.value} value={item.value}>
                     {item.label}
                   </MenuItem>
@@ -615,12 +635,12 @@ export function CsvOpenWizard({
 
             {(format.startsWith("Calendar") || format.startsWith("ExcelSerial")) && (
               <Typography variant="caption" color="text.secondary">
-                Timestamps without an offset are interpreted as UTC. For Excel serial dates, confirm the workbook's date system.
+                Timestamps without an offset are interpreted as UTC.{format.startsWith("ExcelSerial") && " Confirm the workbook's date system."}
               </Typography>
             )}
 
-            <ChannelMappingEditor key={`mapping-${file?.name}-${columnIndex}`}
-              columns={preview.columns.filter(column => column.index !== columnIndex)}
+            <ChannelMappingEditor key={`mapping-${file?.name}-${columnIndex}-${timeColumnIndex}`}
+              columns={preview.columns.filter(column => column.index !== columnIndex && column.index !== timeColumnIndex)}
               mappings={channelMappings}
               error={mappingError} disabled={busy}
               onChange={next => {
@@ -661,7 +681,7 @@ export function CsvOpenWizard({
                       try {
                         if (selected.size > 32768) throw new Error("Preset exceeds the 32 KB limit.");
                         const loaded = parseForensicsPreset(await selected.text(),
-                          mappedChannelNames(preview.columns, columnIndex, channelMappings));
+                          mappedChannelNames(preview.columns, columnIndex, channelMappings, timeColumnIndex));
                         if (!stillCurrent(request)) return;
                         setPreset(loaded);
                         setCalculations(loaded.calculatedChannels);
@@ -705,8 +725,8 @@ export function CsvOpenWizard({
                 ))}
               </Stack>
             ) : <CalculatedChannelEditor
-              key={`${file?.name}-${columnIndex}`}
-              columns={mappedChannelNames(preview.columns, columnIndex, channelMappings)}
+              key={`${file?.name}-${columnIndex}-${timeColumnIndex}`}
+              columns={mappedChannelNames(preview.columns, columnIndex, channelMappings, timeColumnIndex)}
               definitions={calculations}
               onChange={(next) => { setCalculations(next); setError(""); }}
             />}
@@ -872,9 +892,10 @@ export function CsvOpenWizard({
                 columns: preview.columns.map(column => ({ name: column.name, unit: column.unit ?? null })),
                 timestampColumnIndex: columnIndex,
                 timestampFormat: format,
+                ...(timeColumnIndex !== "" ? { timestampTimeColumnIndex: timeColumnIndex } : {}),
                 ...(mapped.length ? { channelMappings: mapped } : {}),
               } : undefined;
-              void commitImport(file, { columnIndex, format }, requestRef.current, calculations, preset, mappingToSave, mapped);
+              void commitImport(file, makeTimestampMapping(columnIndex, format, timeColumnIndex), requestRef.current, calculations, preset, mappingToSave, mapped);
             }}
           >
             Continue

@@ -76,6 +76,13 @@ public static class CsvTimestampInspector
                 $"Timestamp column index {applied.ColumnIndex} is outside the CSV header.");
         }
 
+        if (applied.TimeColumnIndex is int time &&
+            (time < 0 || time >= table.Headers.Count || time == applied.ColumnIndex ||
+             table.Headers.Count < 3 || !TimestampMapping.SupportsSeparateTime(applied.Format)))
+        {
+            throw new FormatException("Separate date and time columns must be distinct, valid columns with a calendar date format and at least one telemetry channel.");
+        }
+
         if (mapping is null && detection.Ambiguous &&
             (TimestampParser.IsCalendarFormat(detection.Format) ||
              TimestampParser.IsExcelFormat(detection.Format)))
@@ -129,7 +136,7 @@ public static class CsvTimestampInspector
             mapping.Format,
             ambiguous: true,
             columns,
-            note);
+            note, mapping.TimeColumnIndex);
     }
 
     private static string? RecoveryNote(
@@ -145,7 +152,7 @@ public static class CsvTimestampInspector
         var skipped = 0;
         for (var row = 0; row < table.Rows.Count; row++)
         {
-            var raw = table.Rows[row][applied.ColumnIndex];
+            var raw = applied.Raw(table.Rows[row]);
             if (TimestampParser.TryParse(raw, applied.Format, out _, out _))
                 continue;
 

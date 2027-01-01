@@ -40,7 +40,7 @@ public sealed class IndexedCsvTelemetryParser
 
         var applied = inspection.Applied;
         if (TimestampParser.TryParse(
-                table.Headers[applied.ColumnIndex],
+                applied.Raw(table.Headers),
                 applied.Format,
                 out _,
                 out _))
@@ -49,7 +49,7 @@ public sealed class IndexedCsvTelemetryParser
         }
 
         var channelIndexes = Enumerable.Range(0, table.Headers.Count)
-            .Where(index => index != applied.ColumnIndex)
+            .Where(index => !applied.IsClockColumn(index))
             .ToArray();
 
         if (channelIndexes.Length == 0)
@@ -58,7 +58,10 @@ public sealed class IndexedCsvTelemetryParser
                 "CSV must contain a timestamp column and at least one telemetry channel.");
         }
 
-        CsvChannelMappings.Validate(table.Headers, table.Units, applied.ColumnIndex, channelMappings);
+        if (_enforceRecordingLimits && channelIndexes.Length > RecordingLimits.MaximumChannels)
+            throw new FormatException($"{RecordingLimits.Description} This CSV has too many channels.");
+
+        CsvChannelMappings.Validate(table.Headers, table.Units, applied.ColumnIndex, channelMappings, applied.TimeColumnIndex);
         var mappingsBySource = (channelMappings ?? []).ToDictionary(item => item.SourceName, StringComparer.Ordinal);
         var mappings = channelIndexes.Select(index => mappingsBySource.GetValueOrDefault(table.Headers[index])).ToArray();
         var conversions = mappings.Select(item => item is null ? (Scale: 1d, Offset: 0d) : CsvChannelMappings.ConversionFor(item)).ToArray();
@@ -77,7 +80,7 @@ public sealed class IndexedCsvTelemetryParser
             cancellationToken.ThrowIfCancellationRequested();
             var row = table.Rows[rowIndex];
             if (!TimestampParser.TryParse(
-                    row[applied.ColumnIndex],
+                    applied.Raw(row),
                     applied.Format,
                     out var timestamp,
                     out var failure))

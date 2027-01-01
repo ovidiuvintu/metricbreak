@@ -18,7 +18,9 @@ public sealed record TimestampPreviewResponse(
     bool SavedMappingRejected = false,
     string? MappingWarning = null,
     IReadOnlyList<MetricBreak.Ingestion.Csv.RecordingMetadataValue>? Metadata = null,
-    WellMatchResult? WellMatch = null);
+    WellMatchResult? WellMatch = null,
+    int? SuggestedTimeColumnIndex = null,
+    int? AppliedTimeColumnIndex = null);
 
 public sealed record TimestampColumnResponse(
     int Index,

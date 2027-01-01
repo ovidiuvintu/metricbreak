@@ -323,7 +323,7 @@ internal static class RecordingEndpoints
                                     Error = "Invalid archived timestamp mapping."
                                 });
 
-                            mapping = new TimestampMapping(saved.ColumnIndex, format);
+                            mapping = new TimestampMapping(saved.ColumnIndex, format, saved.TimeColumnIndex);
                         }
 
                         var raw = importer.Import(
@@ -527,7 +527,7 @@ internal static class RecordingEndpoints
         {
             if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format) || !Enum.IsDefined(format))
                 throw new ArgumentException("Invalid archived timestamp mapping.");
-            mapping = new TimestampMapping(saved.ColumnIndex, format);
+            mapping = new TimestampMapping(saved.ColumnIndex, format, saved.TimeColumnIndex);
         }
         var imported = importer.Import(path, mapping, recordingId: recordingId,
             cancellationToken: cancellationToken, channelMappings: snapshot.ChannelMappings,
@@ -541,7 +541,7 @@ internal static class RecordingEndpoints
     private static RecordingExportSnapshot Snapshot(RecordingCatalogStore.RecordingCatalogEntry entry) =>
         new(entry.SourceName, entry.SourceContentHash, entry.SourceSizeInBytes, entry.Name,
             entry.SampleCount, entry.RecordingId,
-            entry.ReadTimestampMapping() is { } mapping ? new TimestampMappingSnapshot(mapping.ColumnIndex, mapping.Format.ToString()) : null,
+            entry.ReadTimestampMapping() is { } mapping ? new TimestampMappingSnapshot(mapping.ColumnIndex, mapping.Format.ToString(), mapping.TimeColumnIndex) : null,
             entry.CalculatedChannels, entry.ChannelMappings, entry.Metadata);
 
     private static RecordingExportSnapshot? ResolveProjectSnapshot(Guid projectId, ProjectRecordingIndexItem item,

@@ -51,7 +51,8 @@ public sealed class InvestigationExportData(
             (entry.CalculatedChannels ?? []).SequenceEqual(recording.CalculatedChannels ?? []) &&
             (recording.TimestampMapping is null ||
                 (entry.TimestampColumnIndex == recording.TimestampMapping.ColumnIndex &&
-                 entry.TimestampFormat == recording.TimestampMapping.Format));
+                 entry.TimestampFormat == recording.TimestampMapping.Format &&
+                 entry.TimestampTimeColumnIndex == recording.TimestampMapping.TimeColumnIndex));
 
         if (recordingId != Guid.Empty &&
             catalog.TryGet(recordingId, out var byId) &&

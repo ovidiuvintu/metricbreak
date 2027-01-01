@@ -1,0 +1,15 @@
+Well Name,MetricBreak Synthetic Falcon 61H
+Well API,42-999-00061
+Treatment Name,Split timestamp rollover
+
+Date,Time,Treating_Pressure_psi,Slurry_Rate_bpm
+,UTC,psi,bpm
+5/14/2026,23:59:58.123456789,8500,75
+5/14/2026,23:59:59.123456789,8510,75.1
+5/15/2026,00:00:00.123456789,8520,75.2
+5/15/2026,00:00:01.123456789,8530,75.3
+
+
+Date,Time,Type,Name,Description
+5/14/2026,23:59:59.123456789,Event,Midnight approaching,Second sample
+5/15/2026,00:00:00.123456789,Stage,Pad,Third sample

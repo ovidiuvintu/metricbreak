@@ -21,7 +21,8 @@ public sealed class TimestampDetection
         TimestampFormat format,
         bool ambiguous,
         IReadOnlyList<TimestampColumnCandidate> columns,
-        string? note)
+        string? note,
+        int? timeColumnIndex = null)
     {
         if (columnIndex < 0)
         {
@@ -35,6 +36,7 @@ public sealed class TimestampDetection
         ArgumentNullException.ThrowIfNull(columns);
 
         ColumnIndex = columnIndex;
+        TimeColumnIndex = timeColumnIndex;
         ColumnName = columnName;
         Format = format;
         Origin = format == TimestampFormat.RelativeElapsedSeconds
@@ -46,6 +48,8 @@ public sealed class TimestampDetection
     }
 
     public int ColumnIndex { get; }
+
+    public int? TimeColumnIndex { get; }
 
     public string ColumnName { get; }
 
@@ -59,5 +63,5 @@ public sealed class TimestampDetection
 
     public string? Note { get; }
 
-    public TimestampMapping Mapping => new(ColumnIndex, Format);
+    public TimestampMapping Mapping => new(ColumnIndex, Format, TimeColumnIndex);
 }

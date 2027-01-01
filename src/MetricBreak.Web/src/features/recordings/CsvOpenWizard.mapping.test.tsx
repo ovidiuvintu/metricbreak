@@ -38,6 +38,43 @@ function showWizard(confirmTimestamp: boolean, initialFile = file, treatmentWell
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("Reusable CSV mapping in the import wizard", () => {
+  it("lets the user select separate time and date order and saves both columns", async () => {
+    const raw = new File(["Log day,Clock,Pressure\n05/06/2026,09:05:00,10\n"], "split.csv", { type: "text/csv" });
+    const columns = [{ index: 0, name: "Log day", unit: null }, { index: 1, name: "Clock", unit: null },
+      { index: 2, name: "Pressure", unit: null }];
+    const unresolved: TimestampPreview = {
+      ...preview, columns, suggestedFormat: "", appliedFormat: "", ambiguous: true, timestampOrigin: null, preview: [],
+      note: "Choose the timestamp column and format.",
+    };
+    const chosen: TimestampPreview = {
+      ...unresolved, appliedFormat: "CalendarDayFirst", appliedTimeColumnIndex: 1, timestampOrigin: "Unix",
+      preview: [{ sampleIndex: 0, raw: "05/06/2026 09:05:00", normalized: "2026-06-05T09:05:00Z" }],
+    };
+    const inspect = vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValueOnce(unresolved).mockResolvedValue(chosen);
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const save = vi.spyOn(csvMappingApi, "save").mockResolvedValue({
+      ...saved, timestampFormat: "CalendarDayFirst", timestampTimeColumnIndex: 1,
+    });
+    const user = userEvent.setup();
+    showWizard(true, raw);
+    await user.click(await screen.findByRole("combobox", { name: "Time column (optional)" }));
+    await user.click(screen.getByRole("option", { name: "Clock" }));
+    expect(screen.getByRole("combobox", { name: "Date column" })).toHaveTextContent("Log day");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Timestamp format" }));
+    expect(screen.queryByRole("option", { name: "Unix epoch seconds" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /Day-first date/ }));
+    const mapping = { columnIndex: 0, format: "CalendarDayFirst", timeColumnIndex: 1 };
+    await waitFor(() => expect(inspect).toHaveBeenLastCalledWith(raw, mapping));
+    expect(await screen.findByText(/2026-06-05T09:05:00Z/)).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: "Save CSV mapping for matching files" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(raw, mapping, []));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      timestampColumnIndex: 0, timestampTimeColumnIndex: 1, timestampFormat: "CalendarDayFirst",
+    })));
+  }, 15_000);
+
   it("requires explicit date order before importing ambiguous dates", async () => {
     const raw = new File(["Timestamp,Pressure\n05/06/2026 09:05:00,10\n"], "ambiguous.csv", { type: "text/csv" });
     const unresolved: TimestampPreview = {

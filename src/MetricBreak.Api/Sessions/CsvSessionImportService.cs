@@ -123,7 +123,9 @@ public sealed class CsvSessionImportService
                         row.Normalized))
                     .ToArray(),
                 inspection.Note, saved, inspection.SavedMappingRejected, mappingWarning,
-                inspection.Metadata.Concat(RecordingMetadata.FromFilename(file.FileName)).ToArray()));
+                inspection.Metadata.Concat(RecordingMetadata.FromFilename(file.FileName)).ToArray(),
+                SuggestedTimeColumnIndex: detection.TimeColumnIndex,
+                AppliedTimeColumnIndex: applied.TimeColumnIndex));
         }, cancellationToken);
     }
 

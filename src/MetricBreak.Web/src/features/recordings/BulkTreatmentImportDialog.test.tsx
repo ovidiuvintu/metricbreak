@@ -58,6 +58,36 @@ function mockImports() {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("BulkTreatmentImportDialog", () => {
+  it("confirms detected separate date and time columns for bulk imports", async () => {
+    const raw = new File(["Date,Time,Pressure\n05/06/2026,09:05:00,100\n"], "split.csv", { type: "text/csv" });
+    const unresolved: TimestampPreview = {
+      ...matching, columns: [{ index: 0, name: "Date", unit: null }, { index: 1, name: "Time", unit: null },
+        { index: 2, name: "Pressure", unit: "psi" }],
+      appliedTimeColumnIndex: 1, suggestedTimeColumnIndex: 1, suggestedFormat: "", appliedFormat: "",
+      timestampOrigin: null, ambiguous: true, preview: [], note: "Choose date order.", wellMatch: unidentified,
+    };
+    const chosen: TimestampPreview = {
+      ...unresolved, appliedFormat: "CalendarMonthFirst", timestampOrigin: "Unix",
+      preview: [{ sampleIndex: 0, raw: "05/06/2026 09:05:00", normalized: "2026-05-06T09:05:00Z" }],
+    };
+    const inspect = vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValueOnce(unresolved).mockResolvedValue(chosen);
+    const { imported } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), raw);
+    expect(await screen.findByRole("combobox", { name: "Date column" })).toHaveTextContent("Date");
+    expect(screen.getByRole("combobox", { name: "Time column (optional)" })).toHaveTextContent("Time");
+    expect(screen.getByRole("button", { name: "Import 1 file" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Timestamp format" }));
+    await user.click(screen.getByRole("option", { name: /Month-first date/ }));
+    expect(await screen.findByText(/2026-05-06T09:05:00Z/)).toBeVisible();
+    const mapping = { columnIndex: 0, format: "CalendarMonthFirst", timeColumnIndex: 1 };
+    expect(inspect).toHaveBeenLastCalledWith(raw, mapping);
+    await user.click(screen.getByRole("button", { name: "Import 1 file" }));
+    expect(await screen.findByText("1 imported · 0 skipped · 0 failed")).toBeVisible();
+    expect(imported).toHaveBeenCalledWith(raw, mapping);
+  }, 15_000);
+
   it("opens the timestamp tab when an Excel serial date system needs confirmation", async () => {
     const raw = new File(["Timestamp,Pressure\n46156.5,100\n"], "excel.csv", { type: "text/csv" });
     const unresolved: TimestampPreview = {

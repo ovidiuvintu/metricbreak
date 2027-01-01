@@ -7,7 +7,7 @@ internal static class TimestampMappingSnapshots
     public static TimestampMappingSnapshot? From(TimestampMapping? mapping) =>
         mapping is null
             ? null
-            : new TimestampMappingSnapshot(mapping.ColumnIndex, mapping.Format.ToString());
+            : new TimestampMappingSnapshot(mapping.ColumnIndex, mapping.Format.ToString(), mapping.TimeColumnIndex);
 
     public static TimestampMapping? ToMapping(TimestampMappingSnapshot? snapshot)
     {
@@ -23,6 +23,6 @@ internal static class TimestampMappingSnapshots
             return null;
         }
 
-        return new TimestampMapping(snapshot.ColumnIndex, format);
+        return new TimestampMapping(snapshot.ColumnIndex, format, snapshot.TimeColumnIndex);
     }
 }

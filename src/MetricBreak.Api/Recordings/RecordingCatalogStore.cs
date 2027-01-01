@@ -121,7 +121,7 @@ public sealed class RecordingCatalogStore
             timestampMapping?.Format.ToString(),
             imported.CalculatedChannels.Count == 0 ? null : imported.CalculatedChannels,
             imported.ChannelMappings.Count == 0 ? null : imported.ChannelMappings,
-            imported.Metadata));
+            imported.Metadata, timestampMapping?.TimeColumnIndex));
 
         SaveCatalog(new RecordingCatalogDocument(_catalogSchemaVersion, entries));
     }
@@ -208,7 +208,8 @@ public sealed class RecordingCatalogStore
         string? TimestampFormat = null,
         IReadOnlyList<CalculatedChannel>? CalculatedChannels = null,
         IReadOnlyList<CsvChannelMapping>? ChannelMappings = null,
-        IReadOnlyList<RecordingMetadataValue>? Metadata = null)
+        IReadOnlyList<RecordingMetadataValue>? Metadata = null,
+        int? TimestampTimeColumnIndex = null)
     {
         public TimestampMapping? ReadTimestampMapping()
         {
@@ -224,7 +225,7 @@ public sealed class RecordingCatalogStore
                 return null;
             }
 
-            return new TimestampMapping(column, format);
+            return new TimestampMapping(column, format, TimestampTimeColumnIndex);
         }
     }
 }

@@ -9,10 +9,11 @@ import { ModalDialog } from "../../shared/ModalDialog";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { BulkNewWellDialog } from "./BulkNewWellDialog";
 import { groupNewWells, type WellIdentity } from "./bulkWellCreation";
+import { SeparateTimeColumnSelect } from "./SeparateTimeColumnSelect";
 import { ChannelMappingEditor } from "./ChannelMappingEditor";
 import { effectiveChannelMappings, mappingValidationError, type CsvChannelMapping } from "./channelMappings";
 import { csvMappingApi } from "./csvMappingApi";
-import { recordingApi, TIMESTAMP_FORMATS, type TimestampPreview } from "./recordingApi";
+import { recordingApi, TIMESTAMP_FORMATS, makeTimestampMapping, type TimestampPreview } from "./recordingApi";
 import { recordingCatalogApi, type WellAssignmentDestination } from "./recordingCatalogApi";
 import type { WellMatchResult } from "./recordingTypes";
 import { releaseReplaySession } from "./sessionLifecycle";
@@ -120,6 +121,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const [skippedPick, setSkippedPick] = useState<string[]>([]);
   const [preview, setPreview] = useState<TimestampPreview | null>(null);
   const [columnIndex, setColumnIndex] = useState<number | "">("");
+  const [timeColumnIndex, setTimeColumnIndex] = useState<number | "">("");
   const [format, setFormat] = useState("");
   const [channelMappings, setChannelMappings] = useState<CsvChannelMapping[]>([]);
   const [saveMapping, setSaveMapping] = useState(false);
@@ -158,6 +160,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     setSkippedPick([]);
     setPreview(null);
     setColumnIndex("");
+    setTimeColumnIndex("");
     setFormat("");
     setChannelMappings([]);
     setSaveMapping(false);
@@ -204,7 +207,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   }
 
   const mappingError = preview && columnIndex !== ""
-    ? mappingValidationError(preview.columns, columnIndex, channelMappings) : "";
+    ? mappingValidationError(preview.columns, columnIndex, channelMappings, timeColumnIndex) : "";
 
   async function chooseFiles(list: FileList | null) {
     if (!list) return;
@@ -287,6 +290,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
       setPreview(chosen.preview);
       const saved = chosen.preview.savedMapping && !chosen.preview.savedMappingRejected ? chosen.preview.savedMapping : null;
       setColumnIndex(saved?.timestampColumnIndex ?? chosen.preview.appliedColumnIndex);
+      setTimeColumnIndex(saved?.timestampTimeColumnIndex ?? chosen.preview.appliedTimeColumnIndex ?? "");
       setFormat(saved?.timestampFormat ?? chosen.preview.appliedFormat);
       if (!saved && !chosen.preview.appliedFormat) setReviewTab("timestamp");
       setChannelMappings(saved?.channelMappings ? [...saved.channelMappings] : []);
@@ -299,21 +303,23 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     }
   }
 
-  async function refreshPreview(nextColumn: number, nextFormat: string) {
+  async function refreshPreview(nextColumn: number, nextFormat: string, nextTime: number | "") {
     if (!representative) return;
     const request = ++requestRef.current;
     setError("");
     setPhase("reading");
     try {
-      const next = await recordingApi.previewTimestamp(representative, { columnIndex: nextColumn, format: nextFormat });
+      const next = await recordingApi.previewTimestamp(representative, makeTimestampMapping(nextColumn, nextFormat, nextTime));
       if (request !== requestRef.current) return;
       setPreview(next);
       setColumnIndex(next.appliedColumnIndex);
+      setTimeColumnIndex(next.appliedTimeColumnIndex ?? "");
       setFormat(next.appliedFormat);
       setPhase("confirm");
     } catch (failure) {
       if (request !== requestRef.current) return;
       setError(failure instanceof Error ? failure.message : "Unable to preview timestamps.");
+      setPreview(previous => previous ? { ...previous, preview: [] } : previous);
       setPhase("confirm");
     }
   }
@@ -324,7 +330,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     cancelRef.current = false;
     setPhase("importing");
     setError("");
-    const confirmed = { columnIndex, format };
+    const confirmed = makeTimestampMapping(columnIndex, format, timeColumnIndex);
     const mappings = effectiveChannelMappings(channelMappings);
     const nextResults: BulkImportResult[] = [];
     // Cache the outcome of the first creation attempt per confirmed identity.
@@ -427,6 +433,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           columns: preview.columns.map(column => ({ name: column.name, unit: column.unit ?? null })),
           timestampColumnIndex: confirmed.columnIndex,
           timestampFormat: confirmed.format,
+          ...(confirmed.timeColumnIndex !== undefined ? { timestampTimeColumnIndex: confirmed.timeColumnIndex } : {}),
           channelMappings: mappings.length ? mappings : null,
         });
       } catch (failure) {
@@ -686,21 +693,34 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                   </Stack>
                 )}
                 <FormControl size="small" fullWidth>
-                  <InputLabel id="bulk-timestamp-column-label">Timestamp column</InputLabel>
+                  <InputLabel id="bulk-timestamp-column-label">{timeColumnIndex === "" ? "Timestamp column" : "Date column"}</InputLabel>
                   <Select
                     labelId="bulk-timestamp-column-label"
-                    label="Timestamp column"
+                    label={timeColumnIndex === "" ? "Timestamp column" : "Date column"}
                     value={columnIndex}
                     onChange={(event) => {
                       const next = Number(event.target.value);
                       setColumnIndex(next);
                       setChannelMappings([]);
-                      if (format) void refreshPreview(next, format);
+                      if (format) void refreshPreview(next, format, timeColumnIndex);
                     }}
                   >
-                    {preview.columns.map(column => <MenuItem key={column.index} value={column.index}>{column.name}</MenuItem>)}
+                    {preview.columns.filter(column => column.index !== timeColumnIndex).map(column => <MenuItem key={column.index} value={column.index}>{column.name}</MenuItem>)}
                   </Select>
                 </FormControl>
+                <SeparateTimeColumnSelect id="bulk-time-column-label" columns={preview.columns}
+                  dateColumn={columnIndex} timeColumn={timeColumnIndex}
+                  onChange={next => {
+                    setTimeColumnIndex(next);
+                    setChannelMappings([]);
+                    setError("");
+                    if (columnIndex !== "" && format && (next === "" || format.startsWith("Calendar")))
+                      void refreshPreview(columnIndex, format, next);
+                    else {
+                      setFormat("");
+                      setPreview(previous => previous ? { ...previous, preview: [] } : previous);
+                    }
+                  }} />
                 <FormControl size="small" fullWidth>
                   <InputLabel id="bulk-timestamp-format-label">Timestamp format</InputLabel>
                   <Select
@@ -709,10 +729,10 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                     value={format}
                     onChange={(event) => {
                       setFormat(event.target.value);
-                      if (columnIndex !== "") void refreshPreview(columnIndex, event.target.value);
+                      if (columnIndex !== "") void refreshPreview(columnIndex, event.target.value, timeColumnIndex);
                     }}
                   >
-                    {TIMESTAMP_FORMATS.map(item => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
+                    {TIMESTAMP_FORMATS.filter(item => timeColumnIndex === "" || item.value.startsWith("Calendar")).map(item => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
                   </Select>
                 </FormControl>
                 {(format.startsWith("Calendar") || format.startsWith("ExcelSerial")) && (
@@ -725,7 +745,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                 hidden={reviewTab !== "channels"} spacing={2}
                 sx={{ display: reviewTab === "channels" ? "flex" : "none" }}>
                 <ChannelMappingEditor defaultExpanded
-                  columns={preview.columns.filter(column => column.index !== columnIndex)}
+                  columns={preview.columns.filter(column => column.index !== columnIndex && column.index !== timeColumnIndex)}
                   mappings={channelMappings}
                   onChange={setChannelMappings}
                   error={mappingError}

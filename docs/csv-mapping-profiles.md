@@ -53,7 +53,23 @@ Calendar formats accept optional seconds, up to nine fractional second digits, 2
 - Modern numeric timestamps in a timestamp-named column may be offered as Excel serial dates, but the 1900/1904 system must be explicitly confirmed unless a header explicitly identifies it (e.g. `ExcelSerial1900`). Otherwise choose the correct numeric format manually. An explicitly named elapsed-seconds or epoch column retains its existing meaning.
 - Excel serials are decimal days since the respective base date, converted and rounded to the nearest representable nanosecond. The fictional 1900-02-29 (serial 60 through just before 61), negative serials, and timestamps outside the signed 64-bit nanosecond range are invalid.
 - Review the normalized preview before saving a reusable profile. A saved profile or bulk-import mapping assumes a consistent date order and date system across files with matching headers. If a logger changes its clock representation, update the mapping or import separately.
-- Date-only, time-only, separate Date + Time columns, local time zone selection and native .xlsx workbooks remain outside this increment.
+- Single date-only or time-only columns, local time zone selection, split numeric Excel serial/fractional-day cells and native .xlsx workbooks remain outside this increment.
+
+### Separate date and time columns
+
+When the header names separate calendar dates and clock times (e.g. `Date,Time,Pressure` or `LogDate,LogTime,Pressure`), MetricBreak can detect the pair from the first 50 samples. Select **Time column (optional)** to configure other header names manually; the primary selection becomes **Date column**. Choose one of the calendar date formats. Date and time may appear in either order and need not be adjacent. Both are excluded from telemetry and channel mappings.
+
+For example:
+
+```csv
+Date,Time,Pressure
+5/14/2026,23:59:59.123456789,8500
+5/15/2026,00:00:00.123456789,8501
+```
+
+This yields two UTC timestamps exactly one second apart, including the midnight boundary. Missing or malformed date/time cells are reported as skipped rows, not filled or invented. If the date does not advance at midnight, MetricBreak preserves the recorded clock regression; it does not guess a rollover. Use the normalized preview to confirm date order; AM/PM, fractional seconds and explicit numeric offsets are supported. Both columns and the format are stored in mapping profiles and recording/investigation snapshots. For annotations after the telemetry block, use either `Timestamp,Type,Name,Description` with a combined timestamp in the same calendar family, or `Date,Time,Type,Name,Description`.
+
+Bulk imports apply the confirmed pair and date order to every selected file with matching headers. Arbitrary column labels, competing clocks or ambiguous month/day order require explicit confirmation. Existing one-column timestamp mappings require no migration. See `tests/fixtures/timestamp-compatibility/split-*.csv` for examples.
 
 Try the small acceptance CSVs in `tests/fixtures/timestamp-compatibility/`.
 
