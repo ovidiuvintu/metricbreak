@@ -8,7 +8,7 @@ using Xdr = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 
 namespace MetricBreak.Api.Investigations;
 
-internal sealed record BookmarkChartSeries(string Name, int Column, bool RightAxis);
+internal sealed record BookmarkChartSeries(string Name, int Column, bool RightAxis, string? Unit = null);
 
 internal sealed record BookmarkChartRequest(
     string SheetName,
@@ -137,9 +137,9 @@ internal static class BookmarkWorkbookCharts
             plot.Append(ScatterChart(chart, right, xAxisId: 1U, yAxisId: 4U, ref nextIndex));
 
         plot.Append(HorizontalAxis(1U, 2U, chart.FirstSequence, chart.LastSequence));
-        plot.Append(ValueAxis(2U, 1U, right: false));
+        plot.Append(ValueAxis(2U, 1U, right: false, AxisTitle(left)));
         if (right.Length > 0)
-            plot.Append(ValueAxis(4U, 1U, right: true));
+            plot.Append(ValueAxis(4U, 1U, right: true, AxisTitle(right)));
 
         var chartElement = new C.Chart();
         chartElement.Append(Title(chart.Title));
@@ -172,7 +172,7 @@ internal static class BookmarkWorkbookCharts
             var ser = new C.ScatterChartSeries(
                 new C.Index { Val = index },
                 new C.Order { Val = index },
-                new C.SeriesText(new C.NumericValue(item.Name)),
+                new C.SeriesText(new C.NumericValue(WorkbookText.XmlSafe(item.Name))),
                 new C.Marker(new C.Symbol { Val = C.MarkerStyleValues.None }));
             if (point >= 0)
             {
@@ -253,7 +253,14 @@ internal static class BookmarkWorkbookCharts
         return nice * magnitude;
     }
 
-    private static C.ValueAxis ValueAxis(uint id, uint crosses, bool right)
+    private static string AxisTitle(IReadOnlyList<BookmarkChartSeries> series)
+    {
+        var units = series.Select(item => string.IsNullOrWhiteSpace(item.Unit) ? "Unit not declared" : item.Unit!)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return units.Length == 1 ? units[0] : "Multiple units (see legend)";
+    }
+
+    private static C.ValueAxis ValueAxis(uint id, uint crosses, bool right, string title)
     {
         var axis = new C.ValueAxis(
             new C.AxisId { Val = id },
@@ -263,6 +270,7 @@ internal static class BookmarkWorkbookCharts
         if (!right)
             axis.Append(new C.MajorGridlines());
 
+        axis.Append(Title(title));
         axis.Append(
             new C.MajorTickMark { Val = C.TickMarkValues.Outside },
             new C.MinorTickMark { Val = C.TickMarkValues.None },
@@ -277,7 +285,7 @@ internal static class BookmarkWorkbookCharts
     {
         var run = new A.Run();
         run.Append(new A.RunProperties { Language = "en-US" });
-        run.Append(new A.Text(text));
+        run.Append(new A.Text(WorkbookText.XmlSafe(text)));
 
         var paragraph = new A.Paragraph();
         paragraph.Append(new A.ParagraphProperties(new A.DefaultRunProperties()));

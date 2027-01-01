@@ -380,7 +380,7 @@ An investigation saves the context needed to resume your analysis; a bookmark po
 
 | Export | What it provides |
 | --- | --- |
-| Excel | One worksheet per bookmark, with sample/time, notes, channel values, matching chart selections and saved evidence window; falls back to a short context window if needed |
+| Excel | **Audit Summary** first tab with recording identity, verdict, measured KPIs and findings ledger; internal links to a detail worksheet per saved breakpoint hit or bookmark, including exact samples and editable charts. Breakpoint-only exports are supported. |
 | HTML report | Printable, standalone executive QA/QC scorecard, treatment KPIs (frac presentation), linked findings ledger, saved hit/replay evidence, charts, key samples, bookmarks, notes and source traceability |
 | JSON | Selected saved investigation revision in a versioned document |
 | ZIP | Self-contained, editable copy of a saved investigation and its original CSV |
@@ -388,6 +388,8 @@ An investigation saves the context needed to resume your analysis; a bookmark po
 **Share an investigation:** save your work, then open **Stage investigations / Investigations** and choose **Export ZIP** for the active saved investigation (or **Export selected ZIP** on a saved preview). The ZIP contains `investigation.json` and the complete, unmodified `recording.csv`. It includes the last saved revision only; it does not include unsaved edits, other project recordings, revision history, or unbookmarked anomaly suggestions.
 
 To receive a ZIP from another engineer, choose **Import investigation ZIP**, select the file and destination (the active well in the frac workspace, or an available project or **No project / No well** when permitted), then open the imported copy in the investigation tree. No access to the sender’s project or recording path is required. Each import creates new investigation and recording identities; existing investigations are not overwritten. The importer validates the document schema, bounded archive contents, sample count, original CSV SHA-256 and restore compatibility. Both upload and expanded CSV are limited to 512 MiB and the JSON document to 16 MiB; ordinary recording sample/channel limits still apply. Older saved chart layouts that lack channel names must be reopened and saved in the current app before sharing. ZIP files contain the full recording and saved notes, not encrypted or redacted data. Share only as authorized. If a storage write fails after validation, an unreferenced recording may remain in the local catalog; existing investigations are not overwritten.
+
+The Excel scorecard uses the same measurement and verdict rules as the HTML report. Missing or inconclusive measurements remain unavailable, and a bookmark alone is an observation, not an operational exception. Detail sheets retain the saved channel selections; hit evidence also includes the saved rule channels, and a viewport that excludes a bookmark falls back to nearby samples so the marker remains visible.
 
 JSON, HTML and Excel remain evidence exports that do not bundle the original CSV. Keep workspace backups in addition to any exports.
 

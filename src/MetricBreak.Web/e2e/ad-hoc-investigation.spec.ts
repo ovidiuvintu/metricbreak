@@ -122,6 +122,46 @@ test("saves breakpoints, bookmarks, notes, replay position and selected channels
   await expect(page.getByText("Bookmarks (1)", { exact: true })).toBeVisible();
 });
 
+test("exports a saved breakpoint hit to Excel without requiring a bookmark", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openPressureWithoutProject(page);
+  await page.getByRole("button", { name: "Find next hit" }).click();
+  await expect(page.getByText("Current sample: 10")).toBeVisible();
+  const save = await openSaveDialog(page, "Save as investigation");
+  await save.getByRole("textbox", { name: "Investigation name" }).fill("Hit-only audit");
+  const exported = page.waitForResponse(response =>
+    response.request().method() === "POST" && /\/api\/sessions\/[^/]+\/export$/.test(new URL(response.url()).pathname));
+  await save.getByRole("button", { name: "Save as investigation", exact: true }).click();
+  const response = await exported;
+  expect(response.ok()).toBe(true);
+  const { investigationId } = await response.json() as { investigationId: string };
+  const saved = await page.request.get(`/api/investigations/${investigationId}`);
+  const document = await saved.json() as { session: { breakpointHit: { sequenceNumber: number } }; bookmarks: unknown[] };
+  expect(document.session.breakpointHit.sequenceNumber).toBe(10);
+  expect(document.bookmarks).toHaveLength(0);
+  await expect(page.getByText("Saved investigation Hit-only audit.")).toBeVisible();
+  await page.getByRole("button", { name: "Investigations", exact: true }).click();
+  const group = page.getByRole("region", { name: "No project", exact: true });
+  const toggle = group.getByRole("button", { name: /^No project \(/ });
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  const row = group.getByRole("button", { name: /^Hit-only audit/ }).locator("xpath=ancestor::li[1]");
+  const expand = row.getByRole("button", { name: /^(Expand|Collapse) investigation$/ });
+  if (await expand.getAttribute("aria-expanded") === "false") await expand.click();
+  await row.getByRole("button", { name: "Bookmarks", exact: true }).click();
+  const excel = page.getByRole("button", { name: "Excel", exact: true });
+  await expect(excel).toBeEnabled();
+  const download = page.waitForEvent("download");
+  await excel.click();
+  const dialog = page.getByRole("dialog", { name: "Export Excel workbook" });
+  const choice = await Promise.race([
+    download.then(() => false),
+    dialog.waitFor({ state: "visible" }).then(() => true),
+  ]);
+  if (choice)
+    await dialog.getByRole("button", { name: "Export last saved revision" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.xlsx$/i);
+});
+
 test("hidden breakpoint channels stay hidden in both directions and in saved investigations", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");

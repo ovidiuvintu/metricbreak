@@ -99,6 +99,7 @@ interface InvestigationPanelProps {
     }) => Promise<string | void>;
     onDiscardUnsaved?: () => void;
     linkedProjectId?: string | null;
+    savedRevision?: number;
 }
 
 export function InvestigationPanel({
@@ -133,6 +134,7 @@ export function InvestigationPanel({
     onPersistInvestigation,
     onDiscardUnsaved,
     linkedProjectId = null,
+    savedRevision = 0,
 }: InvestigationPanelProps) {
   const domainText = useDomainText();
     const { context, setActiveInvestigation } = useWorkspace();
@@ -143,6 +145,8 @@ export function InvestigationPanel({
     const [investigationDescription, setInvestigationDescription] = useState("");
     const [investigations, setInvestigations] = useState<InvestigationSummary[]>([]);
     const [investigationId, setInvestigationId] = useState("");
+    const [savedEvidence, setSavedEvidence] = useState<{ investigationId: string; projectId: string; hit: InvestigationHit | null } | null>(null);
+    const evidenceLoad = useRef(0);
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
     const [loading, setLoading] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -284,8 +288,10 @@ export function InvestigationPanel({
     }, [view, projectId, recordingName, investigationId, isolateDraft]);
 
     const loadBookmarks = useCallback(async () => {
+        const generation = ++evidenceLoad.current;
         if (!investigationId) {
             setBookmarks([]);
+            setSavedEvidence(null);
             return;
         }
 
@@ -293,15 +299,19 @@ export function InvestigationPanel({
         setError(null);
 
         try {
-            const response = await investigationApi.listBookmarks(
-                investigationId,
-                projectId || null,
-            );
+            const [response, document] = await Promise.all([
+                investigationApi.listBookmarks(investigationId, projectId || null),
+                investigationApi.getInvestigation(investigationId, projectId || null),
+            ]);
+            if (generation !== evidenceLoad.current) return;
             setBookmarks(response.bookmarks);
+            setSavedEvidence({ investigationId, projectId, hit: document.session.breakpointHit ?? null });
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to load bookmarks.");
+            if (generation !== evidenceLoad.current) return;
+            setSavedEvidence(null);
+            setError(err instanceof Error ? err.message : "Unable to load saved investigation evidence.");
         } finally {
-            setLoading(false);
+            if (generation === evidenceLoad.current) setLoading(false);
         }
     }, [investigationId, projectId]);
 
@@ -343,9 +353,11 @@ export function InvestigationPanel({
         void loadInvestigations();
     }, [loadInvestigations]);
 
+    const invalidateEvidenceLoad = useCallback(() => { evidenceLoad.current++; }, []);
     useEffect(() => {
         void loadBookmarks();
-    }, [loadBookmarks]);
+        return invalidateEvidenceLoad;
+    }, [loadBookmarks, savedRevision, invalidateEvidenceLoad]);
 
     useEffect(() => {
         if (!recordingName || !investigationId) return;
@@ -576,8 +588,14 @@ export function InvestigationPanel({
     const bookmarksAreUnsaved = Boolean(
         pendingBookmarks && hasPendingBookmarkChanges(pendingBookmarks),
     );
-    const canExportCurrentWorkbook = Boolean(sessionId) && visibleBookmarks.length > 0;
-    const canExportSavedWorkbook = Boolean(investigationId) && bookmarks.length > 0;
+    const canExportCurrentWorkbook = Boolean(sessionId) && (visibleBookmarks.length > 0 || Boolean(breakpointHit));
+    const evidenceIsCurrent = savedEvidence?.investigationId === investigationId && savedEvidence.projectId === projectId;
+    const savedHit = evidenceIsCurrent ? savedEvidence.hit : null;
+    const canExportSavedWorkbook = Boolean(investigationId) && evidenceIsCurrent && (bookmarks.length > 0 || Boolean(savedHit));
+    const hitChanged = Boolean(breakpointHit) && (!savedHit ||
+        savedHit.sequenceNumber !== breakpointHit?.sequenceNumber ||
+        savedHit.breakpointId !== breakpointHit?.breakpointId ||
+        savedHit.label !== breakpointHit?.label);
     const canExportWorkbook = canExportCurrentWorkbook || canExportSavedWorkbook;
     const canExportHtml = Boolean(sessionId || investigationId);
     const canExportJson = Boolean(sessionId || investigationId);
@@ -608,7 +626,7 @@ export function InvestigationPanel({
     };
 
     const requestExport = (format: ExportFormat) => {
-        if (exportNeedsSave) {
+        if (exportNeedsSave || (format === "excel" && canExportCurrentWorkbook && (!canExportSavedWorkbook || hitChanged))) {
             setExportChoice({ format, sessionId, investigationId });
         } else {
             void exportInvestigation(format, false);
@@ -619,7 +637,7 @@ export function InvestigationPanel({
         <Stack spacing={1} sx={{ width: "100%", minWidth: 0, p: 1 }}>
             {view === "bookmarks" && <Typography variant="subtitle2">Bookmarks</Typography>}
 
-            <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>{domainText("Bookmark samples from the chart or a breakpoint hit. Excel charts each bookmark. HTML report downloads printable engineering evidence, charts, and notes (open it in your browser to print or save as PDF); JSON downloads the saved investigation document. Save without a project, or choose a project when this investigation should live with that project's recordings.")}</Alert>
+            <Alert severity="info" sx={{ py: 0.25, "& .MuiAlert-message": { fontSize: "0.75rem" } }}>{domainText("Bookmark samples from the chart or a breakpoint hit. Excel includes an audit summary and charts for saved breakpoint hits and bookmarks. HTML report downloads printable engineering evidence, charts, and notes (open it in your browser to print or save as PDF); JSON downloads the saved investigation document. Save without a project, or choose a project when this investigation should live with that project's recordings.")}</Alert>
 
             {setupHint && (
                 <Alert severity="warning" sx={{ py: 0.25 }}>
@@ -761,7 +779,7 @@ export function InvestigationPanel({
                     <Typography variant="subtitle2">
                         Bookmarks ({visibleBookmarks.length})
                     </Typography>
-                    <Tooltip title={canExportWorkbook ? "Download an Excel workbook with one sheet per bookmark." : "Bookmark a sample before exporting."}>
+                    <Tooltip title={canExportWorkbook ? "Download an Excel audit workbook with saved hit and bookmark evidence." : "Save a breakpoint hit or bookmark a sample before exporting."}>
                         <span>
                             <Button
                                 size="small"
@@ -917,7 +935,7 @@ export function InvestigationPanel({
                             : "Save this investigation to create a revision for the export."}
                     </DialogContentText>
                     {activeExportChoice?.format === "excel" && !canExportCurrentWorkbook && (
-                        <DialogContentText>The current draft has no bookmarks to export.</DialogContentText>
+                        <DialogContentText>The current draft has no breakpoint hit or bookmarks to export.</DialogContentText>
                     )}
                 </DialogContent>
                 <DialogActions>

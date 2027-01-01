@@ -342,6 +342,28 @@ describe("investigation explorer", () => {
     expect(screen.queryByRole("button", { name: "Job" })).not.toBeInTheDocument();
   });
 
+  it.each([true, false])("enables saved Excel export only when a hit or bookmark exists (hit=%s)", async (hasHit) => {
+    const user = userEvent.setup();
+    vi.mocked(investigationApi.listBookmarks).mockResolvedValue({ bookmarks: [] });
+    vi.mocked(investigationApi.getInvestigation).mockResolvedValue({
+      schemaVersion: 1, investigationId: "p1", metadata: { description: "Flow dropped" },
+      session: { sequenceNumber: 12, breakpointHit: hasHit ? { sequenceNumber: 10, label: "Pump interruption" } : null },
+    });
+    renderExplorer();
+    const project = await screen.findByRole("region", { name: "Pump tests" });
+    await user.click(within(project).getByRole("button", { name: /^Pump tests / }));
+    await user.click(within(project).getByRole("button", { name: /Flow review/ }));
+    await screen.findByText("Flow dropped");
+    const excel = screen.getByRole("button", { name: "Excel" });
+    if (hasHit) {
+      expect(excel).toBeEnabled();
+      await user.click(excel);
+      expect(investigationApi.downloadBookmarkWorkbook).toHaveBeenCalledWith("p1", "p");
+    } else {
+      expect(excel).toBeDisabled();
+    }
+  });
+
   it("confirms that a ZIP includes the original CSV and exports the selected saved investigation", async () => {
     const user = userEvent.setup();
     renderExplorer({ hasSession: false });

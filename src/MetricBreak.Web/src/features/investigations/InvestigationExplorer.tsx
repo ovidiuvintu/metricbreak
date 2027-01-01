@@ -32,7 +32,7 @@ import type { InvestigationBookmark, InvestigationSummary } from "./investigatio
 
 type Selection = { projectId: string; projectName: string; item: InvestigationSummary };
 type Group = { projectId: string; name: string; items: InvestigationSummary[]; recordings?: RecordingCatalogItem[]; error: string | null; warning: string | null };
-type Detail = { description: string; sequence: number; bookmarks: InvestigationBookmark[]; breakpoints: SavedInvestigationBreakpoint[] };
+type Detail = { description: string; sequence: number; hasBreakpointHit: boolean; bookmarks: InvestigationBookmark[]; breakpoints: SavedInvestigationBreakpoint[] };
 
 interface InvestigationExplorerProps {
   children: ReactNode | ((view: "analysis" | "bookmarks") => ReactNode);
@@ -223,6 +223,7 @@ export function InvestigationExplorer({
       if (current) setDetail({
         description: document.metadata?.description?.trim() ?? "",
         sequence: document.session.sequenceNumber,
+        hasBreakpointHit: Boolean(document.session.breakpointHit),
         bookmarks: result.bookmarks,
         breakpoints: document.breakpoints ?? [],
       });
@@ -616,7 +617,7 @@ export function InvestigationExplorer({
               Export selected ZIP
             </Button>
             <Button disabled={busy || actionBusy} title="Download engineering report; print or save as PDF in your browser" onClick={() => void download("html")}>HTML report</Button>
-            <Button disabled={busy || actionBusy || !detail?.bookmarks.length} onClick={() => void download("excel")}>Excel</Button>
+            <Button disabled={busy || actionBusy || !(detail && (detail.bookmarks.length > 0 || detail.hasBreakpointHit))} onClick={() => void download("excel")}>Excel</Button>
             <Button color="error" disabled={busy || actionBusy || Boolean(isActive)} onClick={() => { setDeleteError(null); setDeleteTarget(selection); }}>Delete investigation</Button>
           </Stack>
           {detailError && <Alert severity="error">{detailError}</Alert>}
