@@ -46,8 +46,11 @@ test("well QA/QC scans more than eight archived treatments and opens the duplica
   const rulesToggle = page.getByRole("button", { name: /^QA\/QC rules/ });
   await rulesToggle.click();
   await page.getByRole("button", { name: "Rule library" }).click();
+  await page.getByRole("tab", { name: "Demonstration profiles" }).click();
   await page.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" }).click();
+  await page.getByRole("tab", { name: "Hydraulic fracturing" }).click();
   await page.getByRole("button", { name: "Add Hydraulic fracturing QA/QC profile" }).click();
+  await page.getByRole("tab", { name: "Data quality" }).click();
   await page.getByRole("button", { name: "Add Timestamp gap from Data quality" }).click();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(rulesToggle).toHaveText("QA/QC rules (18/18 enabled)");
@@ -118,6 +121,7 @@ test("well QA/QC confirms recorded aliases before scanning generic frac rules", 
   await page.getByRole("button", { name: "Well Triage", exact: true }).click();
   await page.getByRole("button", { name: /^QA\/QC rules/ }).click();
   await page.getByRole("button", { name: "Rule library" }).click();
+  await page.getByRole("tab", { name: "Hydraulic fracturing" }).click();
   await page.getByRole("button", { name: "Add Hydraulic fracturing QA/QC profile" }).click();
   await page.getByRole("button", { name: "Done" }).click();
 
@@ -178,6 +182,7 @@ test("opens individual late-treatment findings on the exact plotted cursor and c
   await page.getByRole("button", { name: "Well Triage", exact: true }).click();
   await page.getByRole("button", { name: /^QA\/QC rules/ }).click();
   await page.getByRole("button", { name: "Rule library" }).click();
+  await page.getByRole("tab", { name: "Demonstration profiles" }).click();
   await page.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" }).click();
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Scan well", exact: true }).click();

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TriageRulesEditor } from "./TriageRulesEditor";
 import type { TriageRuleDraft } from "./triageRules";
@@ -208,6 +208,7 @@ describe("TriageRulesEditor library", () => {
     }
     render(<Harness />);
     await user.click(screen.getByRole("button", { name: "Rule library" }));
+    await user.click(screen.getByRole("tab", { name: "Demonstration profiles" }));
     const add = screen.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" });
     await user.click(add);
     expect(add).toBeDisabled();
@@ -222,4 +223,57 @@ describe("TriageRulesEditor library", () => {
     await user.click(screen.getByRole("button", { name: "Reset to built-in settings" }));
     expect(name).toHaveValue("Pump interruption");
   }, 15_000);
+});
+
+describe("TriageRulesEditor user-defined profiles", () => {
+  afterEach(() => localStorage.removeItem("metricbreak-user-rule-profiles"));
+
+  it("separates field and training categories, saving and loading exact rules only after confirmation", async () => {
+    const user = userEvent.setup();
+    const original = [missingRule(), { ...frozenRule(), enabled: false }];
+    const sourceChange = vi.fn();
+    const source = render(<TriageRulesEditor rules={original} onChange={sourceChange} includeFracProfiles />);
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+      "Data quality", "Hydraulic fracturing", "User-defined profiles", "Demonstration profiles",
+    ]);
+    expect(screen.queryByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Hydraulic fracturing" }));
+    expect(screen.getByRole("button", { name: "Add Hydraulic fracturing QA/QC profile" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Demonstration profiles" }));
+    expect(screen.getByText(/Synthetic training and regression profiles only/)).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "User-defined profiles" }));
+    await user.type(screen.getByRole("textbox", { name: "Profile name" }), "Operator A");
+    await user.click(screen.getByRole("button", { name: "Save current rules" }));
+    expect(screen.getByText("Saved Operator A.")).toBeVisible();
+    expect(sourceChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    source.unmount();
+
+    // A different well/editor can reuse the local snapshot without changing it.
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    render(<TriageRulesEditor rules={[]} onChange={onChange} onCommit={onCommit} />);
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Data quality", "User-defined profiles"]);
+    await user.click(screen.getByRole("tab", { name: "User-defined profiles" }));
+    const load = screen.getByRole("button", { name: "Load Operator A profile" });
+    await user.click(load);
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(load);
+    await user.click(screen.getByRole("button", { name: "Replace rules" }));
+    expect(onChange).toHaveBeenCalledWith(original);
+    expect(onCommit).toHaveBeenCalledWith(original);
+    expect(onChange.mock.calls[0][0]).not.toBe(original);
+
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    await user.click(screen.getByRole("tab", { name: "User-defined profiles" }));
+    await user.click(screen.getByRole("button", { name: "Delete Operator A profile" }));
+    expect(screen.getByRole("button", { name: "Load Operator A profile" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
+    expect(screen.getByText("No user-defined profiles saved.")).toBeVisible();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  }, 20_000);
 });

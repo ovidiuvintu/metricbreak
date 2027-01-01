@@ -2,7 +2,10 @@ import { createFracQaQcProfile } from "./fracQaQcProfile";
 import { createDefaultTriageRules, createRuleDraft, isRuleEnabled, type TriageRuleDraft } from "./triageRules";
 import type { TriageChannelSchema } from "./triageApi";
 
+export type BuiltInRuleCategory = "data-quality" | "hydraulic-fracturing" | "demonstration";
+
 export interface RuleLibraryProfile {
+  category: BuiltInRuleCategory;
   id: string;
   title: string;
   description: string;
@@ -42,7 +45,7 @@ export function createFalconDemoProfile(): TriageRuleDraft[] {
 
 export function createRuleLibrary(includeFracProfiles: boolean): RuleLibraryProfile[] {
   const profiles: RuleLibraryProfile[] = [{
-    id: "data-quality", title: "Data quality",
+    id: "data-quality", category: "data-quality", title: "Data quality",
     description: "Industry-independent recording integrity checks. Select a channel for the disabled channel-specific templates before enabling them.",
     rules: [
       ...createDefaultTriageRules(),
@@ -54,12 +57,12 @@ export function createRuleLibrary(includeFracProfiles: boolean): RuleLibraryProf
   }];
   if (includeFracProfiles) profiles.push(
     {
-      id: "frac-qaqc", title: "Hydraulic fracturing QA/QC",
+      id: "frac-qaqc", category: "hydraulic-fracturing", title: "Hydraulic fracturing QA/QC",
       description: "Illustrative screening rules requiring confirmed canonical pressure/rate names and units. Review before scanning; ordinary operational transitions may match.",
       rules: createFracQaQcProfile(),
     },
     {
-      id: "falcon-demo", title: "Falcon 61H — Demonstration QA/QC",
+      id: "falcon-demo", category: "demonstration", title: "Falcon 61H — Demonstration QA/QC",
       description: "Twelve rules tuned to synthetic Falcon 61H treatments 061–069 (including data quality). Training and regression testing only, not field limits.",
       rules: createFalconDemoProfile(),
     },

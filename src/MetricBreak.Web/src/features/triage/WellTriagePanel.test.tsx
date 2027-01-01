@@ -162,6 +162,7 @@ describe("WellTriagePanel", () => {
     render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: /QA\/QC rules/ }));
     fireEvent.click(screen.getByRole("button", { name: "Rule library" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Demonstration profiles" }));
     fireEvent.click(screen.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("button", { name: "QA/QC rules (12/12 enabled)" })).toBeInTheDocument();

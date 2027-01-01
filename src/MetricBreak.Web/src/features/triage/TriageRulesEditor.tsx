@@ -77,6 +77,15 @@ export function TriageRulesEditor({
     onCommit?.(next);
   }
 
+  function loadProfile(candidates: readonly TriageRuleDraft[]) {
+    if (disabled) return;
+    const next = structuredClone([...candidates]);
+    setExpandedId(null);
+    revealRuleId.current = null;
+    onChange(next);
+    onCommit?.(next);
+  }
+
   function update(id: string, patch: Partial<TriageRuleDraft>, commit = false) {
     const next = rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule));
     onChange(next);
@@ -242,7 +251,7 @@ export function TriageRulesEditor({
         </Stack>
       </>}
       {libraryOpen && <TriageRuleLibraryDialog open onClose={() => setLibraryOpen(false)}
-        onAdd={addBuiltIn} current={rules} profiles={profiles} channelNames={channelNames}
+        onAdd={addBuiltIn} onLoad={loadProfile} current={rules} profiles={profiles} channelNames={channelNames}
         observedChannels={observedChannels} disabled={disabled} />}
     </Stack>
   );
