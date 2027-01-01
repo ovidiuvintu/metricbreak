@@ -848,27 +848,6 @@ export function RecordingChart({
     finishPlotPointer(event, true);
   };
 
-  const handlePlotDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.shiftKey) return;
-    const chart = chartRef.current?.getEchartsInstance();
-    if (!chart || chart.isDisposed()) return;
-
-    const plot = plotAreaRef.current;
-    if (!plot) return;
-
-    const rect = plot.getBoundingClientRect();
-    const localX = event.clientX - rect.left;
-    const localY = event.clientY - rect.top;
-    if (plotGridAt(chart, localX, localY) === null) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    suppressClickRef.current = true;
-    boxZoomRef.current = null;
-    hideZoomSelection();
-    handleResetZoom();
-  };
-
   const listenerCleanupRef = useRef<(() => void) | null>(null);
 
   // Keep the latest callback and sample range accessible
@@ -2087,7 +2066,6 @@ const publishEventTip = (next: TimelineEventHit | null) => {
               },
             }}
             onContextMenu={handlePlotContextMenu}
-            onDoubleClick={handlePlotDoubleClick}
             onPointerDown={handlePlotPointerDown}
             onPointerMove={handlePlotPointerMove}
             onPointerUp={handlePlotPointerUp}
@@ -2620,7 +2598,7 @@ const publishEventTip = (next: TimelineEventHit | null) => {
             {visibleInvestigationBookmarkCount > 0
               ? ` · ${visibleInvestigationBookmarkCount} bookmark${visibleInvestigationBookmarkCount === 1 ? "" : "s"} (dashed violet — click to seek)`
               : ""}
-            {" · Click seek · Box zoom X+Y · Shift+pan · Wheel X+Y · Shift+wheel X · Alt+wheel Y · Dbl-click fit page"}
+            {" · Click seek · Box zoom X+Y · Shift+pan · Wheel X+Y · Shift+wheel X · Alt+wheel Y"}
           </Typography>
           {pageCount > 1 && (
             <ButtonGroup size="small" variant="outlined" aria-label="Chart page navigation" sx={{ flexShrink: 0 }}>
