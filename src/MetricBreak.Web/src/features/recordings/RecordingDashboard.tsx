@@ -3046,10 +3046,12 @@ export function RecordingDashboard({
                   onTrySample={() => void openSampleRecording()}
                   onOpened={(result) => void handleImportSuccess(result)}
                 >
-                  <InvestigationsResumeList
-                    busy={loading}
-                    onOpen={handleOpenInvestigation}
-                  />
+                  {(guard, disabled) => (
+                    <InvestigationsResumeList
+                      busy={disabled}
+                      onOpen={(investigationId, projectId) => guard(() => handleOpenInvestigation(investigationId, projectId))}
+                    />
+                  )}
                 </RecordingsCatalogPanel>
               </Box>
             )

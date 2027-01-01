@@ -56,6 +56,11 @@ export interface WellAssignmentDestination {
 }
 
 export const recordingCatalogApi = {
+  // A lightweight check, without loading or changing the recording catalog.
+  async checkConnection(): Promise<void> {
+    await apiRequest<unknown>("/api/about", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+  },
+
   list(projectId?: string | null): Promise<{ recordings: RecordingCatalogItem[] }> {
     return apiRequest<{ recordings: RecordingCatalogItem[] }>(projectId ? `/api/projects/${encodeURIComponent(projectId)}/recordings` : "/api/recordings");
   },
