@@ -60,16 +60,16 @@ export function timelineEventsOnPage(
   );
 }
 
-/** Places event dots slightly above the bottom of the visible value range. */
+/** Place event dots inside the telemetry extent; annotations must not
+ * introduce artificial measurement extrema in ECharts' automatic scale.
+ * The caller supplies the visible range instead when an axis is manually
+ * zoomed or has the all-zero display fallback. */
 export function timelineEventMarkerY(dataMin: number, dataMax: number): number {
-  if (!Number.isFinite(dataMin) || !Number.isFinite(dataMax)) return 0;
-  const span = Math.max(
-    dataMax - dataMin,
-    Math.abs(dataMax) * 0.02,
-    Math.abs(dataMin) * 0.02,
-    1e-9,
-  );
-  return dataMin + span * 0.08;
+  if (!Number.isFinite(dataMin) || !Number.isFinite(dataMax) || dataMax < dataMin) return 0;
+  if (dataMin === dataMax) return dataMin;
+  const span = dataMax - dataMin;
+  const marker = Number.isFinite(span) ? dataMin + span * 0.08 : dataMin * 0.92 + dataMax * 0.08;
+  return Math.max(dataMin, Math.min(dataMax, marker));
 }
 
 export type TimelineEventScatterPoint = {

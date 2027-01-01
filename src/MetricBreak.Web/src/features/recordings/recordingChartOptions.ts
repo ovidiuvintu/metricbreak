@@ -266,22 +266,33 @@ function formatSequenceTick(value: number): string {
   return Math.round(value).toLocaleString();
 }
 
-function formatNumericTick(value: number): string {
+function formatNumericTick(value: number, extent?: YAxisRange): string {
+  if (!Number.isFinite(value)) return "";
+  if (value === 0) return "0";
   const absolute = Math.abs(value);
-
-  if (absolute >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(1)}G`;
+  const rawSpan = extent ? extent.max - extent.min : undefined;
+  // When all nonzero measurements are identical, ECharts expands the
+  // automatic range around their magnitude.
+  const span = rawSpan === 0 && extent ? Math.abs(extent.min) : rawSpan;
+  const magnitude = absolute >= 1_000_000_000 ? { scale: 1_000_000_000, suffix: "G" }
+    : absolute >= 1_000_000 ? { scale: 1_000_000, suffix: "M" }
+    : absolute >= 1_000 ? { scale: 1_000, suffix: "K" }
+    : undefined;
+  // Compact suffixes are helpful on a broad axis, but lose distinct ticks on
+  // tightly grouped data (e.g. 10,000.01 and 10,000.02 would both be 10.0K).
+  if (magnitude && (span === undefined || span >= magnitude.scale)) {
+    return `${(value / magnitude.scale).toFixed(1)}${magnitude.suffix}`;
   }
 
-  if (absolute >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1)}M`;
+  // Default toLocaleString rounds to three decimal places. Preserve small
+  // real sensor values, including scales set by ECharts' automatic ticks.
+  const digits = Math.max(3,
+    span !== undefined && span > 0 && Number.isFinite(span) ? 2 - Math.floor(Math.log10(span)) : 0,
+    1 - Math.floor(Math.log10(absolute)));
+  if (digits > 12 || absolute < 1e-6 || absolute >= 1e21) {
+    return Number(value.toPrecision(15)).toString();
   }
-
-  if (absolute >= 1_000) {
-    return `${(value / 1_000).toFixed(1)}K`;
-  }
-
-  return value.toLocaleString();
+  return value.toLocaleString(undefined, { maximumFractionDigits: digits });
 }
 
 // Whole-unit zoom uses actual integer bounds and tick spacing. For sub-unit
@@ -308,7 +319,7 @@ function niceCeilAxisMax(value: number): number {
   const niceMantissas = [1, 1.1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12];
 
   for (const mantissa of niceMantissas) {
-    if (mantissa * base >= value - 1e-9) return mantissa * base;
+    if (mantissa * base >= value - value * 1e-12) return mantissa * base;
   }
 
   return 10 * base;
@@ -606,15 +617,15 @@ export function buildRecordingChartOption({
     hasRightAxis ? getAxisTemperatureAccent(paletteMode, "warm") : undefined,
   );
 
-  const rightAxisExtent = hasRightAxis
-    ? computeSeriesAxisExtent(builtSeries, 1)
-    : null;
+  const axisCount = stackedByUnit ? unitGroups.length : hasRightAxis ? 2 : 1;
+  const axisExtents = Array.from({ length: axisCount }, (_, index) => computeSeriesAxisExtent(builtSeries, index));
+  const rightAxisExtent = hasRightAxis ? axisExtents[1] : null;
   const rightAxisMax = rightAxisExtent
     ? computeRightAxisMax(rightAxisExtent)
     : undefined;
 
   const axisZoomKeys = Array.from({
-    length: stackedByUnit ? unitGroups.length : hasRightAxis ? 2 : 1,
+    length: axisCount,
   }, (_, index) => yAxisZoomKey(
     stackedByUnit ? "stacked" : index === 1 ? "right" : "left",
     builtSeries.filter(item => item.config.yAxisIndex === index).map(item => item.config.id),
@@ -636,6 +647,22 @@ export function buildRecordingChartOption({
     return key ? yAxisRanges[key] : undefined;
   };
 
+  // ECharts naturally uses 0–1 for an all-zero value series. A timeline
+  // scatter dot at 8e-11 otherwise changes that to a microscopic range.
+  // Only set this display fallback when every finite plotted sample is zero;
+  // nonzero small measurements and explicit user zoom keep their own ranges.
+  const zeroRange = (index: number): YAxisRange | undefined => {
+    const extent = axisExtents[index];
+    return extent?.dataMin === 0 && extent.dataMax === 0 ? { min: 0, max: 1 } : undefined;
+  };
+  const autoLabelRange = (index: number): YAxisRange | undefined => {
+    const extent = axisExtents[index];
+    return zeroRange(index) ?? (extent ? {
+      min: extent.dataMin,
+      max: !stackedByUnit && hasRightAxis && index === 1 ? rightAxisMax ?? extent.dataMax : extent.dataMax,
+    } : undefined);
+  };
+
   // Reserve a label gutter even in auto-scale, rather than sizing the plot
   // from each new set of ticks while the user pans. Keep normal labels in a
   // compact 48px slot; expand only for unusually precise or large values.
@@ -647,10 +674,13 @@ export function buildRecordingChartOption({
   );
   const yLabelWidth = (index: number) => {
     const range = manualRange(index);
-    const manualWidth = range
+    const auto = autoLabelRange(index);
+    const width = range
       ? Math.max(labelWidth(formatZoomedNumericTick(range.min, range)), labelWidth(formatZoomedNumericTick(range.max, range)))
-      : 0;
-    return Math.max(minYLabelWidth, manualWidth);
+      : auto
+        ? Math.max(labelWidth(formatNumericTick(auto.min, auto)), labelWidth(formatNumericTick(auto.max, auto)))
+        : 0;
+    return Math.max(minYLabelWidth, width);
   };
   const stackedLabelWidth = Math.max(minYLabelWidth, ...unitGroups.map((_, index) => yLabelWidth(index)));
   const makeYAxis = (
@@ -661,6 +691,8 @@ export function buildRecordingChartOption({
     axisName?: string,
   ) => {
     const range = manualRange(index);
+    const zero = zeroRange(index);
+    const auto = autoLabelRange(index);
     const lockedGrid = lockedYAxisLayout?.[stackedByUnit ? index : 0];
     // If a label outgrows its reserved space mid-drag, ellipsize it only
     // until release; the next normal render expands the gutter as needed.
@@ -675,10 +707,10 @@ export function buildRecordingChartOption({
       scale: true,
       position,
       show: position === "right" ? hasRightAxis : true,
-      // Explicitly clear both bounds when returning to automatic scaling.
-      // replaceMerge still merges existing axis components.
-      min: range?.min,
-      max: range?.max ?? axisMax,
+      // Clear manual bounds when returning to automatic scaling, except
+      // for the zero-only display range. replaceMerge still merges axes.
+      min: range?.min ?? zero?.min,
+      max: range?.max ?? zero?.max ?? axisMax,
       // Clear the interval floor on Fit Y or sub-unit zoom so fractional data
       // continues to get appropriate tick spacing.
       minInterval: wholeUnits ? 1 : undefined,
@@ -708,7 +740,7 @@ export function buildRecordingChartOption({
         show: true,
         color: chartTheme.axisTextColor,
         opacity: style.labelOpacity,
-        formatter: range ? (value: number) => formatZoomedNumericTick(value, range) : formatNumericTick,
+        formatter: range ? (value: number) => formatZoomedNumericTick(value, range) : (value: number) => formatNumericTick(value, auto),
         margin: 6,
         width: lockedLabelWidth,
         overflow: lockedGrid ? "truncate" as const : undefined,
@@ -818,16 +850,13 @@ export function buildRecordingChartOption({
 
   const primaryYAxisIndex: 0 | 1 =
     builtSeries.some((item) => item.meta.yAxisIndex === 0) ? 0 : 1;
-  const primaryExtent = computeSeriesAxisExtent(
-    builtSeries,
-    primaryYAxisIndex,
-  );
+  const primaryExtent = axisExtents[primaryYAxisIndex];
   const pageEvents = timelineEventsOnPage(
     timelineEvents,
     pageStart,
     pageEnd,
   );
-  const markerRange = manualRange(primaryYAxisIndex);
+  const markerRange = manualRange(primaryYAxisIndex) ?? zeroRange(primaryYAxisIndex);
   // Events are time annotations, not measurements; keep them inside the
   // visible Y range when a user zooms past their original data-derived height.
   const markerY = markerRange

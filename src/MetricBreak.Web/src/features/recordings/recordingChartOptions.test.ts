@@ -152,6 +152,120 @@ describe("recording chart options", () => {
     },
   );
 
+  it.each(["single", "dual-left", "dual-right", "right-only", "stacked"] as const)(
+    "uses readable automatic ticks for zero telemetry with an end marker (%s)", (layout) => {
+      setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+      const chart = init(null, null, { renderer: "svg", ssr: true, width: 900, height: 500 });
+      const channels = [
+        { channelId: "rate", name: "Slurry_Rate_bpm", unit: "bbl/min" },
+        { channelId: "pressure", name: "Treating_Pressure_psi", unit: "psi" },
+        { channelId: "wellhead", name: "Wellhead_Pressure_psi", unit: "psi" },
+      ];
+      const selectedChannelIds = layout === "single" || layout === "right-only"
+        ? ["rate"] : ["rate", "pressure", "wellhead"];
+      const rightAxisSet = new Set(layout === "dual-left" ? ["pressure", "wellhead"] :
+        layout === "dual-right" || layout === "right-only" ? ["rate"] : []);
+      const stackedByUnit = layout === "stacked";
+      const axisIndex = rightAxisSet.has("rate") ? 1 : 0;
+      const key = yAxisZoomKey(stackedByUnit ? "stacked" : axisIndex === 1 ? "right" : "left", ["rate"])!;
+      const build = (rate: number[], yAxisRanges: YAxisRanges = {}, event = true) => buildRecordingChartOption({
+        channels,
+        plotSamples: Array.from({ length: 800 }, (_, index) => ({
+          sequence: 10000 + index, timestampNanoseconds: String(index),
+          channels: { rate: rate[index % rate.length], pressure: 3158 - index * 0.16, wellhead: 3132 - index * 0.14 },
+        })),
+        selectedChannelIds, rightAxisSet, hasRightAxis: rightAxisSet.size > 0,
+        chartTheme: createChartTheme("dark"), currentSequence: 9578, showCursor: true, cursorHovered: false,
+        previewSequence: null, plotPageStart: 10000, plotPageEnd: 10800, paletteMode: "dark",
+        investigationBookmarks: [], timelineEvents: event ? [{ sampleSequence: 10799, name: "Recording end", description: null }] : [],
+        stackedByUnit, yAxisRanges,
+      });
+      const apply = (result: ReturnType<typeof build>) => {
+        chart.setOption(result.option, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+        return result;
+      };
+      const renderedAxis = () => (chart as unknown as {
+        getModel(): { getComponent(type: string, index: number): { axis: {
+          scale: { getExtent(): [number, number] };
+          getViewLabels(): { formattedLabel: string; tick: { value: number } }[];
+        } } };
+      }).getModel().getComponent("yAxis", axisIndex).axis;
+      try {
+        const initial = apply(build([0]));
+        expect(renderedAxis().scale.getExtent()).toEqual([0, 1]);
+        const labels = renderedAxis().getViewLabels().map(label => label.formattedLabel);
+        expect(labels).toEqual(["0", "0.2", "0.4", "0.6", "0.8", "1"]);
+        expect(initial.option.series).toContainEqual(expect.objectContaining({
+          id: "rate", data: Array.from({ length: 800 }, (_, index) => [10000 + index, 0]),
+        }));
+        if (initial.eventMarker?.yAxisIndex === axisIndex) {
+          expect(initial.eventMarker.y).toBeCloseTo(0.08);
+        }
+
+        // The zero axis uses the same fallback without an event annotation.
+        apply(build([0], {}, false));
+        expect(renderedAxis().scale.getExtent()).toEqual([0, 1]);
+        chart.dispatchAction({ type: "dataZoom", dataZoomIndex: 0, start: 10, end: 90 });
+        const range = { min: -0.25, max: 0.25 };
+        const zoomed = apply(build([0], { [key]: range }));
+        expect(renderedAxis().scale.getExtent()).toEqual([-0.25, 0.25]);
+        expect(new Set(renderedAxis().getViewLabels().map(label => label.formattedLabel)).size).toBeGreaterThan(3);
+        if (zoomed.eventMarker?.yAxisIndex === axisIndex) {
+          expect(zoomed.eventMarker.y).toBeCloseTo(-0.21);
+        }
+        expect(chart.getOption().dataZoom).toMatchObject([{ start: 10, end: 90 }]);
+
+        // Fit Y clears the manual bounds; a later nonzero page also clears
+        // the zero-only fallback instead of inheriting 0–1 via option merging.
+        apply(build([0]));
+        expect(renderedAxis().scale.getExtent()).toEqual([0, 1]);
+        apply(build([0, 2e-11, 4e-11, 8e-11]));
+        const [min, max] = renderedAxis().scale.getExtent();
+        expect(min).toBeLessThanOrEqual(0);
+        expect(max).toBeGreaterThanOrEqual(8e-11);
+        expect(max).toBeLessThan(1e-7);
+        const tiny = renderedAxis().getViewLabels();
+        expect(tiny.length).toBeGreaterThan(2);
+        expect(new Set(tiny.map(label => label.formattedLabel)).size).toBe(tiny.length);
+        expect(tiny.every(label => label.tick.value === 0 || label.formattedLabel !== "0")).toBe(true);
+      } finally { chart.dispose(); }
+    },
+  );
+
+  it.each([
+    [0.0001, 0.00010002],
+    [10000.01, 10000.02],
+    [10000, 10000],
+    [1e-12, 2e-12],
+    [1e-12, 1e-12],
+  ])("does not round away automatically scaled narrow measurements (%s to %s)", (min, max) => {
+    setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
+    const chart = init(null, null, { renderer: "svg", ssr: true, width: 900, height: 500 });
+    try {
+      const build = (event: boolean) => buildRecordingChartOption({
+        channels: [{ channelId: "signal", name: "Signal", unit: null }],
+        plotSamples: [{ sequence: 0, timestampNanoseconds: "0", channels: { signal: min } },
+          { sequence: 1, timestampNanoseconds: "1", channels: { signal: max } }],
+        selectedChannelIds: ["signal"], rightAxisSet: new Set(), hasRightAxis: false,
+        chartTheme: createChartTheme("dark"), currentSequence: 0, showCursor: false, cursorHovered: false,
+        previewSequence: null, plotPageStart: 0, plotPageEnd: 2, paletteMode: "dark",
+        investigationBookmarks: [], timelineEvents: event ? [{ sampleSequence: 1, name: "End", description: null }] : [],
+      });
+      const axis = () => (chart as unknown as { getModel(): { getComponent(type: string, index: number):
+        { axis: { scale: { getExtent(): [number, number] }; getViewLabels(): { formattedLabel: string }[] } } } }).getModel().getComponent("yAxis", 0).axis;
+      chart.setOption(build(false).option);
+      const previous = axis().scale.getExtent();
+      const withEvent = build(true);
+      chart.setOption(withEvent.option, { replaceMerge: ["series", "yAxis", "xAxis", "grid"] });
+      expect(axis().scale.getExtent()).toEqual(previous);
+      expect(withEvent.eventMarker!.y).toBeGreaterThanOrEqual(min);
+      expect(withEvent.eventMarker!.y).toBeLessThanOrEqual(max);
+      const labels = axis().getViewLabels().map(label => label.formattedLabel);
+      expect(labels.length).toBeGreaterThan(2);
+      expect(new Set(labels).size).toBe(labels.length);
+    } finally { chart.dispose(); }
+  });
+
   it.each([false, true])("keeps X zoom and event markers while applying and clearing independent Y ranges (stacked: %s)", (stackedByUnit) => {
     setPlatformAPI({ measureText: text => ({ width: text.length * 7 }) });
     const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 500 });
