@@ -75,7 +75,7 @@ interface Props {
   projectId: string;
   cache: WellTriageCache | null;
   onCache: (value: WellTriageCache | null) => void;
-  onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
+  onOpened: (response: CreateSessionResponse, initialSequence: number | null, initialChannelName?: string) => void;
   onBulkImport?: () => void;
 }
 
@@ -251,14 +251,26 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
     }
   };
 
-  const open = async (recording: RecordingCatalogItem, sequence: number | null) => {
+  // Result indexes address the enabled rules as submitted, not all drafts.
+  // The scan's confirmed alias must be used rather than parsing display text.
+  const findingChannelName = (ruleIndex: number): string | undefined => {
+    if (!("rules" in parsed)) return undefined;
+    const rule = parsed.rules[ruleIndex];
+    if (!rule?.channelName) return undefined;
+    const requested = rule.channelName;
+    if (!["Condition", "MissingData", "FrozenChannel"].includes(rule.kind)) return requested;
+    return channelMappings.find(mapping =>
+      mapping.requested.trim().toLowerCase() === requested.trim().toLowerCase())?.channel.name ?? requested;
+  };
+
+  const open = async (recording: RecordingCatalogItem, sequence: number | null, channelName?: string) => {
     if (scanRef.current || opening) return;
     setOpening(recording.recordingId);
     setError(null);
     const accept = handoff();
     try {
       const response = await recordingCatalogApi.open(recording.recordingId, projectId);
-      accept(response, result => onOpened(result, sequence));
+      accept(response, result => channelName ? onOpened(result, sequence, channelName) : onOpened(result, sequence));
     } catch (err) {
       if (mounted.current) setError(message(err));
     } finally {
@@ -405,11 +417,13 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
                 {row?.error || result?.error}
                 {matched.map(finding => <Box key={finding.ruleIndex}>
                   <Button size="small" disabled={busy || staleRules} sx={{ textTransform: "none", textAlign: "left", justifyContent: "flex-start" }}
-                    onClick={() => void open(recording, finding.firstSampleSequence ?? 0)}>
+                    onClick={() => void open(recording, finding.firstSampleSequence ?? 0, findingChannelName(finding.ruleIndex))}>
                     {finding.name || finding.summary} · {finding.matchCount.toLocaleString()} {finding.matchCount === 1 ? "match" : "matches"}
                   </Button>
                   {finding.name && finding.name !== finding.summary && <Typography sx={{ display: "block" }} variant="caption" color="text.secondary">{finding.summary}</Typography>}
-                  {finding.firstSampleSequence !== null && <Typography sx={{ display: "block" }} variant="caption" color="text.secondary">First sample {finding.firstSampleSequence.toLocaleString()}</Typography>}
+                  {finding.firstSampleSequence !== null
+                    ? <Typography sx={{ display: "block" }} variant="caption" color="text.secondary">First sample {finding.firstSampleSequence.toLocaleString()}</Typography>
+                    : <Typography sx={{ display: "block" }} variant="caption" color="text.secondary">Recording-wide finding — opens at start</Typography>}
                 </Box>)}
                 {skipped.map(finding => <Typography key={finding.ruleIndex} sx={{ display: "block" }} variant="caption" color="text.secondary">
                   {ruleDisplayLabel(finding)}: {finding.detail || "Not evaluated"}

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
 import { WellTriagePanel, type WellTriageCache } from "./WellTriagePanel";
 import { triageApi, type TriageChannelSchema, type TriageFile } from "./triageApi";
-import { createDefaultTriageRules } from "./triageRules";
+import { createDefaultTriageRules, createRuleDraft } from "./triageRules";
+import { saveChannelMappings } from "./wellRuleChannelMapping";
 import { createFracQaQcProfile } from "./fracQaQcProfile";
 
 const falconChannels: TriageChannelSchema[] = [
@@ -72,6 +73,39 @@ describe("WellTriagePanel", () => {
     await screen.findByText("40/40 processed");
     expect(scan).toHaveBeenCalledTimes(40);
   }, 30_000);
+
+  it("opens each individual match with its own sequence and confirmed channel alias", async () => {
+    const archived = { ...treatments[0], sampleCount: 10800 };
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: [archived] });
+    vi.spyOn(recordingCatalogApi, "open").mockResolvedValue({
+      sessionId: "replay", recordingId: archived.recordingId, recordingName: archived.name, sampleCount: 10800, status: "Ready",
+    });
+    const channelMappings = [{ requested: "Friction_Reducer", channel: { name: "Friction_Reducer_gpt", unit: "gpt", valueType: "Numeric" } }];
+    saveChannelMappings("well-a", channelMappings);
+    const rules = [
+      { ...createDefaultTriageRules()[0], enabled: false },
+      { ...createRuleDraft(), name: "Friction reducer", channelName: "Friction_Reducer", threshold: "1" },
+      { ...createRuleDraft(), name: "Dry additive", channelName: "Dry_Gel_Additive_lb_min", threshold: "5" },
+    ];
+    const file = { ...result(0), sampleCount: 10800, matchedRuleCount: 2, ruleResults: [
+      { ruleIndex: 0, name: "Friction reducer", summary: "Friction_Reducer_gpt > 1", status: "Matched", matchCount: 1,
+        firstSampleSequence: 5949, firstTimestamp: null, detail: null },
+      { ruleIndex: 1, name: "Dry additive", summary: "Dry_Gel_Additive_lb_min > 5", status: "Matched", matchCount: 1,
+        firstSampleSequence: 10001, firstTimestamp: null, detail: null },
+    ] };
+    const cache: WellTriageCache = {
+      projectId: "well-a", catalogKey: JSON.stringify([[archived.recordingId, archived.sourceContentHash, archived.sourceSizeInBytes]]),
+      rules, channelMappings, rows: [{ recordingId: archived.recordingId, file }], scannedAt: "2026-12-31T15:00:00Z",
+    };
+    const onOpened = vi.fn();
+    render(<WellTriagePanel projectId="well-a" cache={cache} onCache={vi.fn()} onOpened={onOpened} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Friction reducer · 1 match" }));
+    await waitFor(() => expect(onOpened).toHaveBeenNthCalledWith(1, expect.objectContaining({ recordingId: archived.recordingId }), 5949, "Friction_Reducer_gpt"));
+    const second = screen.getByRole("button", { name: "Dry additive · 1 match" });
+    await waitFor(() => expect(second).toBeEnabled());
+    fireEvent.click(second);
+    await waitFor(() => expect(onOpened).toHaveBeenNthCalledWith(2, expect.objectContaining({ recordingId: archived.recordingId }), 10001, "Dry_Gel_Additive_lb_min"));
+  });
 
   it("scans only enabled rules, marks old results stale, and retains disabled rules in the scan cache", async () => {
     vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 1) });

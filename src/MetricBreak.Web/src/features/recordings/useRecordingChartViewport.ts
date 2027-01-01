@@ -31,6 +31,13 @@ export function useRecordingChartViewport() {
     setRestoreChartViewportRequestId((value) => value + 1);
   }, []);
 
+  const resetViewport = useCallback(() => {
+    setViewportFocusSequence(null);
+    setViewportFocusRange(null);
+    setRestoreChartViewport(null);
+    retainedChartViewportRef.current = null;
+  }, []);
+
   const registerChartViewportReader = useCallback(
     (reader: ChartViewportReader | null) => {
       if (!reader) {
@@ -44,7 +51,7 @@ export function useRecordingChartViewport() {
 
   return {
     viewportFocusRequestId, viewportFocusSequence, viewportFocusRange, restoreChartViewportRequestId,
-    restoreChartViewport, focusViewport, restoreViewport, readViewport,
+    restoreChartViewport, focusViewport, restoreViewport, resetViewport, readViewport,
     retainViewport, registerChartViewportReader,
   };
 }

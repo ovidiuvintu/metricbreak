@@ -369,7 +369,8 @@ export function RecordingChart({
     eventTipPosRef.current = null;
     setEventTip(null);
   };
-  const [fullPageStart, setFullPageStart] = useState(0);
+  const [fullPageStart, setFullPageStart] = useState(() =>
+    pageStartForSequence(currentSequence ?? 0, sampleCount));
   const [stageWindow, setStageWindow] = useState<{ key: string; start: number } | null>(null);
   // A manually zoomed viewport owns its loaded page until explicitly reset.
   const viewportLockRef = useRef(false);

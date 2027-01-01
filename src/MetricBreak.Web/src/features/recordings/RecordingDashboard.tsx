@@ -132,6 +132,7 @@ type SessionNavigationAction =
       result: CreateSessionResponse;
       destination?: "dashboard" | "recordings";
       initialSequence?: number | null;
+      initialChannelName?: string;
       fromTriage?: boolean;
     };
 
@@ -242,8 +243,9 @@ export function RecordingDashboard({
   const [loading, setLoading] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [playbackState, setPlaybackState] = useState<PlaybackState>("stopped");
-  // The chart cursor stays hidden until the user starts replay on this file.
+  // The cursor is shown on replay actions or explicit evidence navigation.
   const [replayCursorVisible, setReplayCursorVisible] = useState(false);
+  const [chartNavigationEpoch, setChartNavigationEpoch] = useState(0);
   const [playbackBusy, setPlaybackBusy] = useState(false);
   const playbackEpochRef = useRef(0);
   const playbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,7 +326,7 @@ export function RecordingDashboard({
   const [bookmarkSnackMessage, setBookmarkSnackMessage] = useState("");
   const {
     viewportFocusRequestId, viewportFocusSequence, viewportFocusRange, restoreChartViewportRequestId,
-    restoreChartViewport, focusViewport, restoreViewport, readViewport,
+    restoreChartViewport, focusViewport, restoreViewport, resetViewport, readViewport,
     retainViewport, registerChartViewportReader,
   } = useRecordingChartViewport();
 
@@ -603,7 +605,7 @@ export function RecordingDashboard({
 
   const loadRecording = async (
     sessionId: string,
-    options?: { selectChannels?: "default" | "none"; resumeCursor?: boolean; initialSequence?: number | null; version?: number; sourceProjectId?: string | null; destinationProjectId?: string | null },
+    options?: { selectChannels?: "default" | "none"; resumeCursor?: boolean; initialSequence?: number | null; initialChannelName?: string; version?: number; sourceProjectId?: string | null; destinationProjectId?: string | null },
   ): Promise<ChannelMetadata[] | null> => {
     const version = options?.version ?? ++loadVersionRef.current;
     const sourceProjectId = options?.sourceProjectId === undefined ? activeProjectId : options.sourceProjectId;
@@ -641,7 +643,8 @@ export function RecordingDashboard({
 
       // Prepare the replacement (including initial cursor) before publishing
       // it. A failed seek must not discard the still-usable old recording.
-      if (!isSameSession) {
+      const explicitSequence = options?.initialSequence != null;
+      if (!isSameSession || explicitSequence) {
         const resumeSequence = options?.initialSequence ??
           (options?.resumeCursor !== false ? getResumeSequence(loadedSession.recordingId) : null);
         if (options?.initialSequence != null && (!Number.isSafeInteger(options.initialSequence)
@@ -655,7 +658,9 @@ export function RecordingDashboard({
         }
         if (!isCurrent()) return null;
         if (loadedSession.sessionId !== sessionId) throw new Error("Unexpected replay session identity.");
-        setReplayCursorVisible(false);
+        if (explicitSequence && loadedSession.currentSample.sequence !== options?.initialSequence)
+          throw new Error("Unable to seek to the requested evidence sample.");
+        setReplayCursorVisible(explicitSequence);
       }
 
       activeSessionIdRef.current = loadedSession.sessionId;
@@ -689,19 +694,24 @@ export function RecordingDashboard({
       setCompositeBreakpoints(loadedBreakpoints.compositeBreakpoints ?? []);
       setBreakpointHitsRefreshKey((value) => value + 1);
 
+      const evidenceName = options?.initialChannelName?.trim().toLowerCase();
+      const evidenceId = evidenceName
+        ? loadedChannels.find(channel => channel.name.trim().toLowerCase() === evidenceName)?.channelId
+        : undefined;
       setSelectedChannelIds((current) => {
+        const includeEvidence = (ids: string[]) => evidenceId && !ids.includes(evidenceId) ? [...ids, evidenceId] : ids;
         if (!isSameSession) {
           if (options?.selectChannels === "none") return [];
-          return loadedChannels
+          return includeEvidence(loadedChannels
             .slice(0, 3)
-            .map((channel) => channel.channelId);
+            .map((channel) => channel.channelId));
         }
 
         const availableIds = new Set(
           loadedChannels.map((channel) => channel.channelId),
         );
 
-        return current.filter((id) => availableIds.has(id));
+        return includeEvidence(current.filter((id) => availableIds.has(id)));
       });
 
       if (!isSameSession) {
@@ -756,13 +766,14 @@ export function RecordingDashboard({
   const executeImportSuccess = async (
     result: CreateSessionResponse,
     destination: "dashboard" | "recordings" = "dashboard",
-    options?: { initialSequence?: number | null },
+    options?: { initialSequence?: number | null; initialChannelName?: string },
   ) => {
     setImportSuccess(null);
 
     const loaded = await loadRecording(result.sessionId, {
       resumeCursor: options?.initialSequence == null,
       initialSequence: options?.initialSequence,
+      initialChannelName: options?.initialChannelName,
       sourceProjectId: currentProjectIdRef.current,
     });
 
@@ -772,6 +783,14 @@ export function RecordingDashboard({
       // an ad hoc import into an implicit project save.
       if (currentProjectIdRef.current) setAutoSaveProjectImport(result.sessionId);
       setImportSuccess(domainText("Recording imported successfully."));
+      if (options?.initialSequence != null) {
+        // Evidence navigation owns its viewport, not the previous recording's
+        // zoom, stage, manual page or saved investigation restore request.
+        resetViewport();
+        setChartNavigationEpoch(value => value + 1);
+        setInspectorTab(0);
+        setReplayCursorVisible(true);
+      }
       setShowWellCatalog(false);
       onSelectSection(destination);
     }
@@ -786,7 +805,7 @@ export function RecordingDashboard({
     await executeImportSuccess(
       action.result,
       action.destination ?? "dashboard",
-      { initialSequence: action.initialSequence ?? null },
+      { initialSequence: action.initialSequence ?? null, initialChannelName: action.initialChannelName },
     );
   };
 
@@ -815,12 +834,14 @@ export function RecordingDashboard({
   const handleTriageOpen = (
     result: CreateSessionResponse,
     initialSequence: number | null,
+    initialChannelName?: string,
   ) => {
     requestSessionNavigation({
       kind: "import",
       result,
       destination: "recordings",
       initialSequence,
+      initialChannelName,
       fromTriage: true,
     });
   };
@@ -2262,6 +2283,7 @@ export function RecordingDashboard({
           }}
         >
           <RecordingChart
+            key={chartNavigationEpoch}
             sessionId={session.sessionId}
             sampleCount={session.sampleCount}
             channels={channels}
