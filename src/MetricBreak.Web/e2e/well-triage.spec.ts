@@ -183,11 +183,12 @@ test("opens individual late-treatment findings on the exact plotted cursor and c
   await page.getByRole("button", { name: "Scan well", exact: true }).click();
   await expect(page.getByText("1/1 processed", { exact: true })).toBeVisible({ timeout: 90_000 });
 
+  const matrix = page.getByRole("table", { name: "Well treatment QA/QC results" });
   for (const { finding, channel, pageText, minimum } of [
     { finding: "Friction reducer underdelivery", channel: "Friction_Reducer_gpt", pageText: "Samples 5,001–10,000", minimum: 5000 },
     { finding: "Dry additive interruption", channel: "Dry_Gel_Additive_lb_min", pageText: "Samples 10,001–10,800", minimum: 10000 },
   ]) {
-    const link = page.getByRole("button", { name: new RegExp(finding) });
+    const link = matrix.getByRole("button", { name: new RegExp(finding) });
     await expect(link).toBeVisible();
     const text = await link.locator("..").getByText(/^First sample /).innerText();
     const sequence = Number(text.replace("First sample ", "").replaceAll(",", ""));
