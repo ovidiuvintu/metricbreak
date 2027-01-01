@@ -79,6 +79,20 @@ function matchLabel(row: ReviewRow): string {
   }
 }
 
+// No valid choice should look like a broken dropdown. Explain why the
+// recording will stay unassigned without weakening identity validation.
+function unavailableDestinationReason(row: ReviewRow, catalogUnavailable: boolean): string {
+  if (catalogUnavailable) return "Well catalog unavailable. Retry after checking well storage.";
+  switch (row.match?.status) {
+    case "Matched": return "Matching well could not be verified. Check for missing or duplicate wells, then reopen import.";
+    case "Unassigned": return "No unique existing wells available. Create a well first or import unassigned.";
+    case "NoMatch": return "No matching well. Import unassigned, then use Assign to well to create a well from the detected identity.";
+    case "Ambiguous": return "Resolve duplicate well identities before assigning.";
+    case "ReviewRequired": return "Review the CSV well name and API/UWI against the well identity before assigning.";
+    default: return "Well identity could not be verified. Review the CSV and well storage before assigning.";
+  }
+}
+
 function destinationLabel(well: WellAssignmentDestination): string {
   return well.apiUwi ? `${well.wellName} · ${well.apiUwi}` : well.wellName;
 }
@@ -521,11 +535,21 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                           <Typography variant="body2" color={row.match?.status === "Matched" && row.headerMatches ? "success.main" : "text.primary"}>{matchLabel(row)}</Typography>
                           <Typography variant="caption" color="text.secondary">
                             {row.readError || row.match?.issues.map(issue => issue.message).join(" ")}
-                            {row.headerMatches && row.match?.status === "Matched" && !row.destinations.length && " Matching destination unavailable."}
                           </Typography>
                         </TableCell>
                         <TableCell sx={{ minWidth: 220 }}>
                           {!row.included || !row.readable || !row.headerMatches ? "Not imported" :
+                            !row.destinations.length ? (
+                              <Stack spacing={0.25}>
+                                <Typography variant="body2">Unassigned (no well)</Typography>
+                                {row.match?.suggestedWell && <Typography variant="caption" color="text.secondary">
+                                  Catalog well: {destinationLabel(row.match.suggestedWell)}
+                                </Typography>}
+                                <Typography variant="caption" color="text.secondary">
+                                  {unavailableDestinationReason(row, !!catalogWarning)}
+                                </Typography>
+                              </Stack>
+                            ) :
                             <TextField select fullWidth size="small" value={row.destination}
                               label="Destination" slotProps={{ inputLabel: { shrink: true }, select: {
                                 displayEmpty: true,
@@ -534,7 +558,6 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                                   return well ? destinationLabel(well) : "Unassigned (no well)";
                                 },
                               } }}
-                              disabled={!row.destinations.length}
                               onChange={event => updateRow(index, { destination: event.target.value })}>
                               <MenuItem value="">Unassigned (no well)</MenuItem>
                               {row.destinations.map(well => <MenuItem key={well.projectId} value={well.projectId}>

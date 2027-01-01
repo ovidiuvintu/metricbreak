@@ -196,6 +196,50 @@ describe("BulkTreatmentImportDialog", () => {
     expect(close).toHaveBeenCalledTimes(4);
   }, 20_000);
 
+  it("allows a verified match to be kept unassigned or restored to the matching well", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
+    const { assign } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId="well-a" onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), first);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    const destination = within(table).getByRole("combobox", { name: "Destination" });
+    expect(destination).not.toHaveAttribute("aria-disabled", "true");
+    expect(destination).toHaveTextContent("Alpha 1H");
+    await user.click(destination);
+    expect(screen.queryByRole("option", { name: /Beta 2H/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "Unassigned (no well)" }));
+    expect(destination).toHaveTextContent("Unassigned (no well)");
+    await user.click(destination);
+    await user.click(screen.getByRole("option", { name: /Alpha 1H/ }));
+    expect(destination).toHaveTextContent("Alpha 1H");
+    await user.click(screen.getByRole("button", { name: "Import 1 file" }));
+    expect(await screen.findByText("1 assigned · 0 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(assign).toHaveBeenCalledWith("id-Treatment01.csv", "well-a", expect.anything());
+  });
+
+  it.each([
+    ["NoMatch", "No matching well. Import unassigned, then use Assign to well"],
+    ["Ambiguous", "Resolve duplicate well identities before assigning."],
+    ["ReviewRequired", "Review the CSV well name and API/UWI against the well identity before assigning."],
+    ["Unavailable", "Well identity could not be verified."],
+  ] as const)("explains unavailable destinations for %s rather than showing a disabled selector", async (status, explanation) => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({
+      ...matching, wellMatch: { ...unidentified, status, detectedWellName: "Existing CSV well" },
+    });
+    const { assign } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId="well-a" onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), first);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    expect(within(table).queryByRole("combobox", { name: "Destination" })).not.toBeInTheDocument();
+    expect(within(table).getByText("Unassigned (no well)")).toBeVisible();
+    expect(within(table).getByText(explanation, { exact: false })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Import 1 file" }));
+    expect(await screen.findByText("0 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it("allows explicit no-identity assignment and preserves a successfully imported recording when assignment is rejected", async () => {
     vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: unidentified });
     const { imported, assign, close } = mockImports();
@@ -231,11 +275,43 @@ describe("BulkTreatmentImportDialog", () => {
     await user.upload(screen.getByLabelText("Select CSV files"), first);
     expect(await screen.findByText(/The local well catalog is unavailable/)).toBeVisible();
     expect(screen.getByText(/0 to existing wells · 1 unassigned/)).toBeVisible();
+    expect(screen.getByText("Well catalog unavailable. Retry after checking well storage.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Import 1 file" }));
     expect(await screen.findByText("0 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
     expect(imported).toHaveBeenCalledOnce();
     expect(assign).not.toHaveBeenCalled();
   }, 20_000);
+
+  it("explains when no existing wells are available for a CSV without identity", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: unidentified });
+    const { assign } = mockImports();
+    vi.mocked(recordingCatalogApi.listWellDestinations).mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), first);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    expect(within(table).getByText("No unique existing wells available. Create a well first or import unassigned.")).toBeVisible();
+    expect(within(table).queryByRole("combobox", { name: "Destination" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Import 1 file" }));
+    expect(await screen.findByText("0 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a matched well when its catalog ID is duplicated", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
+    const { assign } = mockImports();
+    vi.mocked(recordingCatalogApi.listWellDestinations).mockResolvedValue([alpha, { ...alpha, rootPath: "C:/wells/Alpha-copy" }]);
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId="well-a" onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), first);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    expect(within(table).getByText(/Catalog well: Alpha 1H/)).toBeVisible();
+    expect(within(table).getByText(/Matching well could not be verified/)).toBeVisible();
+    expect(within(table).queryByRole("combobox", { name: "Destination" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Import 1 file" }));
+    expect(await screen.findByText("0 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(assign).not.toHaveBeenCalled();
+  });
 
   it("reports an empty selection without importing", async () => {
     const imported = vi.spyOn(recordingApi, "importCsv");
