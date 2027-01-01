@@ -815,5 +815,6 @@ public static class CsvTriageRuleEvaluator
     private readonly record struct HitCount(
         long Count,
         long? FirstSequence,
-        long? FirstNanoseconds);
+        long? FirstNanoseconds,
+        CsvTriageNumericRange? Range = null);
 }

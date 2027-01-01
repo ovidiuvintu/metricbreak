@@ -115,6 +115,8 @@ public sealed class ProjectRecordingTriageEndpointTests
             using var extraFile = new ByteArrayContent(Encoding.UTF8.GetBytes("time,Pressure\n0,10\n1,11\n"));
             extraFile.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
             extraForm.Add(extraFile, "file", "unscanned-treatment.csv");
+            extraForm.Add(new StringContent("0"), "timestampColumn");
+            extraForm.Add(new StringContent("RelativeElapsedSeconds"), "timestampFormat");
             using var extraImport = await client.PostAsync("/api/sessions", extraForm);
             extraImport.EnsureSuccessStatusCode();
             using var extraDoc = JsonDocument.Parse(await extraImport.Content.ReadAsStringAsync());
