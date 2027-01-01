@@ -16,6 +16,21 @@ The next CSV with the same ordered column names and declared units receives the 
 
 To change a mapping, edit it in the wizard and check **Update saved CSV mapping** before continuing. Editing channel mappings clears configured calculations and presets in that import so they can be reconfigured against the new names. To remove a saved mapping, go to **Settings → CSV mappings → Manage CSV mappings → Remove**. Removing or changing a profile never modifies a previously imported recording or saved investigation. Workspace reset also deletes the local mapping library.
 
+## Field CSV compatibility
+
+CSV preview, replay import, manual triage and archived-well scanning share the indexed ingestion parser.
+
+- A bounded, quote-aware probe of the first 256 Ki characters recognizes commas, semicolons and tabs, preferring candidates with a valid header and consistent sample rows. Excel's explicit first-line separator directive is also accepted. Use one separator throughout metadata, samples and the optional annotation section.
+- Leading and trailing header whitespace is removed. Repeated names receive numbered suffixes (for example, `Pump Rate (2)`), without colliding with real names, including case variants. Review the resulting channel names before saving or reusing a mapping.
+- The optional units row immediately after the header accepts bracketed units, parenthesized units and recognized bare tokens such as `UTC,psi,bpm,ppg,gpm,lb,%`. A numeric/timestamp sample is not consumed as a unit row. Recognized oilfield symbols are preserved verbatim; recognition does **not** imply that a conversion is defined.
+- Extra **empty** fields at a row's end are ignored. When a row has a timestamp and at least one remaining CSV field, omitted trailing cells are retained as missing measurements; this assumes the omitted delimiters belonged at the end. Surplus nonempty fields and one-field data rows remain invalid. In-file blank lines are ignored; the recognized annotation header following a blank separator ends the sample block.
+- Empty optional channels are retained as numeric channels with no measurements and a warning. They are not filled with zeros.
+- Header literals such as `5 1/2" Casing` are accepted with a warning. Properly quoted fields continue to support escaped quotes and embedded newlines; malformed quotes within data values remain errors.
+- Existing missing-value tokens remain supported. Common PLC quality words (`bad`, `error`, `err`, `timeout`, `i/o timeout`, `offline`, `comm fail`, `---`, `?`, `undef`) are missing on a confirmed numeric channel, but may be meaningful values on a categorical channel. Numeric sentinels include `-999` (including `-999.0`), `-999.25` and `-9999`. **Review imports if your data contains a legitimate reading of -999**: the default missing-value policy treats it as missing. Custom importer-level numeric sentinel sets can override the defaults; the import UI does not yet expose this option.
+- Rows normalized in these ways produce import warnings; raw source bytes are never edited. Reopening a recording with a newer parser may yield a different interpretation of previously malformed rows or newly recognized missing-data values. Confirm saved sample positions and mappings when the warning set changes.
+
+This change does not yet support comma-decimal numeric values, mixed separators, native Excel workbooks, or new date/time formats. Timestamp format and timezone improvements are a separate increment. The fixed conversion families below are unchanged.
+
 ## Unit conversion
 
 Supported fixed conversions:
@@ -87,7 +102,7 @@ The canonical name is also an implicit alias. Use `targetUnit: null` to preserve
 ## Subsequent deliveries
 
 1. Validate additional aliases and separate vendor templates against authorized real exports, rather than asserting support for unverified formats.
-2. Add reusable mappings in batch triage and profile-file import/export; expand delimiter/locale, time-zone and metadata support based on actual files.
+2. Add reusable mappings in batch triage and profile-file import/export; expand numeric locale, time-zone and metadata support based on actual files.
 3. Keep investigation profiles separate: calculated channels, breakpoints, presentation settings and analysis rules are not tied to vendor file syntax.
 
 No product version or release notes are changed by this development increment.

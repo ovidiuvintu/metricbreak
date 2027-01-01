@@ -82,11 +82,14 @@ public sealed class IndexedCsvTypedTelemetryTests
     }
 
     [Fact]
-    public void EntirelyEmptyChannel_IsRejected()
+    public void EntirelyEmptyChannel_IsRetainedWithWarning()
     {
         const string csv = "Timestamp,Pressure\n2026-11-15T10:00:00Z,\n";
-        Assert.Throws<FormatException>(() =>
-            new IndexedCsvTelemetryParser().Parse(new StringReader(csv)));
+        var result = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
+        var channel = Assert.Single(result.Channels);
+        Assert.Equal(ChannelValueType.Numeric, channel.ValueType);
+        Assert.Null(Assert.Single(result.Samples).GetTypedValue(channel.Id));
+        Assert.Contains(result.ImportIssues, issue => issue.Contains("empty numeric channel", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -162,7 +165,7 @@ public sealed class IndexedCsvTypedTelemetryTests
     }
 
     [Fact]
-    public void ShortRecord_IsSkippedAndTheRestIsImported()
+    public void ShortRecord_PreservesTimestampAndPadsTrailingCell()
     {
         const string csv = """
             Timestamp,Pressure,Rate
@@ -173,11 +176,13 @@ public sealed class IndexedCsvTypedTelemetryTests
 
         var result = new IndexedCsvTelemetryParser().Parse(new StringReader(csv));
 
-        Assert.Equal(2, result.Samples.Count);
-        Assert.Equal(14d, result.Samples[1].GetValue(result.Channels[0].Id));
+        Assert.Equal(3, result.Samples.Count);
+        Assert.Equal(13d, result.Samples[1].GetValue(result.Channels[0].Id));
+        Assert.Null(result.Samples[1].GetTypedValue(result.Channels[1].Id));
+        Assert.Equal(14d, result.Samples[2].GetValue(result.Channels[0].Id));
         Assert.Contains(
             result.ImportIssues,
-            issue => issue.Contains("1 row skipped because it did not match the header.", StringComparison.Ordinal));
+            issue => issue.Contains("missing trailing fields", StringComparison.Ordinal));
     }
 
     [Fact]

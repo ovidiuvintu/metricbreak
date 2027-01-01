@@ -6,7 +6,8 @@ namespace MetricBreak.Ingestion.Csv;
 /// Cells stored as a missing measurement. Blank cells, text tokens, and
 /// non-finite numbers are missing on every channel. Numeric sentinels are
 /// missing only after a channel is inferred as numeric, so they do not turn
-/// that channel into text.
+/// that channel into text. Ambiguous quality words are numeric-only as well,
+/// so a genuine categorical state such as Offline is preserved.
 /// </summary>
 public sealed class CsvMissingValues
 {
@@ -26,16 +27,26 @@ public sealed class CsvMissingValues
         "#div/0!",
     ];
 
+    // These may also be legitimate states on categorical channels. Treat them
+    // as missing only after other observations establish a numeric channel.
+    public static IReadOnlyList<string> DefaultNumericQualityTokens { get; } =
+    [
+        "bad", "error", "err", "timeout", "i/o timeout", "offline",
+        "comm fail", "---", "?", "undef",
+    ];
+
     public static IReadOnlyList<double> DefaultNumericSentinels { get; } =
     [
         -999.25,
         -9999,
+        -999,
     ];
 
     public static CsvMissingValues Default { get; } = new();
 
     private readonly HashSet<string> _textTokens;
     private readonly HashSet<double> _numericSentinels;
+    private readonly HashSet<string> _numericQualityTokens;
 
     public CsvMissingValues(
         IEnumerable<string>? textTokens = null,
@@ -49,6 +60,10 @@ public sealed class CsvMissingValues
 
             _textTokens.Add(token.Trim());
         }
+
+        _numericQualityTokens = new HashSet<string>(
+            textTokens is null ? DefaultNumericQualityTokens : Array.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
 
         _numericSentinels = [];
         foreach (var sentinel in numericSentinels ?? DefaultNumericSentinels)
@@ -94,8 +109,11 @@ public sealed class CsvMissingValues
             && _numericSentinels.Contains(number);
     }
 
+    internal bool IsNumericQualityToken(string value) =>
+        _numericQualityTokens.Contains(value.Trim());
+
     public bool IsReportedMissing(string value, bool numericChannel) =>
-        IsTextToken(value) || (numericChannel && IsNumericSentinel(value));
+        IsTextToken(value) || (numericChannel && (IsNumericSentinel(value) || IsNumericQualityToken(value)));
 
     private bool IsTextToken(string value)
     {

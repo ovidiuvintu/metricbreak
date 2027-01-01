@@ -47,6 +47,35 @@ public sealed class MalformedCsvEndpointTests
     }
 
     [Fact]
+    public async Task FieldExport_PreviewAndImportUseTheSameRecoveredHeader()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        const string csv = "Well_Name;Falcon 61H\n\n Timestamp ;Pressure;Rate;Rate\n" +
+            "UTC;psi;bpm;bpm\n" +
+            "2026-11-08T10:00:00Z;8500;50;51;\n\n" +
+            "2026-11-08T10:00:01Z;BAD;52\n";
+
+        using var previewResponse = await client.PostAsync("/api/sessions/timestamp-preview", Csv(csv));
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        using var preview = JsonDocument.Parse(await previewResponse.Content.ReadAsStringAsync());
+        var columns = preview.RootElement.GetProperty("columns").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Timestamp", "Pressure", "Rate", "Rate (2)" },
+            columns.Select(column => column.GetProperty("name").GetString()));
+        Assert.Equal("bpm", columns[2].GetProperty("unit").GetString());
+        Assert.Contains("duplicate column name", preview.RootElement.GetProperty("note").GetString(), StringComparison.Ordinal);
+
+        using var response = await client.PostAsync("/api/sessions", Csv(csv));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var created = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(2, created.RootElement.GetProperty("sampleCount").GetInt32());
+        var warnings = created.RootElement.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()).ToArray();
+        Assert.Contains(warnings, warning => warning!.Contains("duplicate column name", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning!.Contains("missing trailing fields", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning!.Contains("BAD", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task BrokenQuote_NamesTheCell()
     {
         using var factory = new MetricBreakApiFactory();

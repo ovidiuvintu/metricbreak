@@ -121,11 +121,15 @@ public sealed class IndexedCsvTelemetryParser
 
             if (measured.Length == 0)
             {
-                throw new FormatException(
-                    $"Cannot infer type for empty channel '{names[column]}'.");
+                // A disconnected/optional channel must not prevent inspection of
+                // the other channels. Keep its index and its missing values.
+                types[column] = ChannelValueType.Numeric;
+                AddIssue(issues, ref omittedIssues,
+                    $"Channel '{names[column]}' has no measurements. It was retained as an empty numeric channel.");
             }
-
-            if (measured.All(IsFiniteNumeric))
+            else if ((measured.Any(IsFiniteNumeric) ||
+                      CsvChannelMappings.IsMeasurementUnit(UnitFor(table, channelIndexes[column]))) &&
+                measured.All(value => IsFiniteNumeric(value) || _missing.IsNumericQualityToken(value)))
                 types[column] = ChannelValueType.Numeric;
             else if (measured.All(IsBoolean))
                 types[column] = ChannelValueType.Boolean;
@@ -166,7 +170,7 @@ public sealed class IndexedCsvTelemetryParser
                     continue;
 
                 if (types[column] == ChannelValueType.Numeric &&
-                    _missing.IsNumericSentinel(raw))
+                    (_missing.IsNumericSentinel(raw) || _missing.IsNumericQualityToken(raw)))
                 {
                     continue;
                 }
@@ -186,10 +190,7 @@ public sealed class IndexedCsvTelemetryParser
                 samples.Count, row.Timestamp, channelIndex, values));
         }
 
-        var timeline = CsvAnnotationSectionReader.TryRead(
-            reader,
-            applied.Format,
-            samples);
+        var timeline = table.ReadTimeline(applied.Format, samples, cancellationToken);
 
         if (omittedIssues > 0)
             issues.Add($"{omittedIssues} more CSV problems were found.");

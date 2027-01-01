@@ -10,7 +10,7 @@ public static class CsvImportMessages
         "This CSV needs a header row with a timestamp and at least one channel.";
 
     public const string BlankHeaderNames =
-        "Column names must be filled in and unique. The first row should name the timestamp and each channel.";
+        "Column names must be filled in. The header row should name the timestamp and each channel.";
 
     public const string MissingHeader =
         "This CSV has no header row. The first row should name the timestamp and each channel.";

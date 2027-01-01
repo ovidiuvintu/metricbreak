@@ -43,7 +43,8 @@ public static class CsvTimestampInspector
             // actual format unselected in the response; do not invent timestamps.
             var placeholder = new TimestampMapping(0, TimestampFormat.Iso8601);
             return new TimestampInspection(SyntheticDetection(table, placeholder, exception.Message),
-                placeholder, [], "Choose the timestamp column and format. " + exception.Message)
+                placeholder, [], string.Join(" ", new[] { "Choose the timestamp column and format. " + exception.Message }
+                    .Concat(table.Issues)))
             {
                 Units = table.Units,
                 Metadata = table.Metadata,
