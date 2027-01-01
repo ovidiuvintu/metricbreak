@@ -38,6 +38,31 @@ function showWizard(confirmTimestamp: boolean, initialFile = file, treatmentWell
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("Reusable CSV mapping in the import wizard", () => {
+  it("requires explicit date order before importing ambiguous dates", async () => {
+    const raw = new File(["Timestamp,Pressure\n05/06/2026 09:05:00,10\n"], "ambiguous.csv", { type: "text/csv" });
+    const unresolved: TimestampPreview = {
+      ...preview, suggestedFormat: "", appliedFormat: "", ambiguous: true, timestampOrigin: null,
+      preview: [], note: "Choose the timestamp format explicitly.",
+    };
+    const chosen: TimestampPreview = {
+      ...unresolved, appliedFormat: "CalendarDayFirst", timestampOrigin: "Unix",
+      preview: [{ sampleIndex: 0, raw: "05/06/2026 09:05:00", normalized: "2026-06-05T09:05:00Z" }],
+    };
+    const inspect = vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValueOnce(unresolved).mockResolvedValue(chosen);
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const user = userEvent.setup();
+    showWizard(false, raw);
+    const format = await screen.findByRole("combobox", { name: "Timestamp format" });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(imported).not.toHaveBeenCalled();
+    await user.click(format);
+    await user.click(screen.getByRole("option", { name: /Day-first date/ }));
+    await waitFor(() => expect(inspect).toHaveBeenLastCalledWith(raw, { columnIndex: 0, format: "CalendarDayFirst" }));
+    expect(await screen.findByText("2026-06-05T09:05:00Z", { exact: false })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(raw, { columnIndex: 0, format: "CalendarDayFirst" }, []));
+  }, 15_000);
+
   it("prefills a matched mapping and requires review even with quick import", async () => {
     vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...preview, savedMapping: saved });
     const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);

@@ -58,6 +58,33 @@ function mockImports() {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("BulkTreatmentImportDialog", () => {
+  it("opens the timestamp tab when an Excel serial date system needs confirmation", async () => {
+    const raw = new File(["Timestamp,Pressure\n46156.5,100\n"], "excel.csv", { type: "text/csv" });
+    const unresolved: TimestampPreview = {
+      ...matching, suggestedFormat: "", appliedFormat: "", timestampOrigin: null, ambiguous: true, preview: [],
+      note: "Confirm the Excel date system.", wellMatch: unidentified,
+    };
+    const chosen: TimestampPreview = {
+      ...unresolved, appliedFormat: "ExcelSerial1900", timestampOrigin: "Unix",
+      preview: [{ sampleIndex: 0, raw: "46156.5", normalized: "2026-05-14T12:00:00Z" }],
+    };
+    const inspect = vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValueOnce(unresolved).mockResolvedValue(chosen);
+    const { imported } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), raw);
+    const format = await screen.findByRole("combobox", { name: "Timestamp format" });
+    expect(screen.getByRole("tab", { name: "Timestamp" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Import 1 file" })).toBeDisabled();
+    await user.click(format);
+    await user.click(screen.getByRole("option", { name: "Excel serial date (1900 system)" }));
+    expect(await screen.findByText(/46156.5 → 2026-05-14T12:00:00Z/)).toBeVisible();
+    expect(inspect).toHaveBeenLastCalledWith(raw, { columnIndex: 0, format: "ExcelSerial1900" });
+    await user.click(screen.getByRole("button", { name: "Import 1 file" }));
+    expect(await screen.findByText(/1 imported/)).toBeVisible();
+    expect(imported).toHaveBeenCalledWith(raw, { columnIndex: 0, format: "ExcelSerial1900" });
+  }, 15_000);
+
   it("ignores outside clicks before and after selecting files, preserving reviewed treatment edits", async () => {
     vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
     const { imported } = mockImports();

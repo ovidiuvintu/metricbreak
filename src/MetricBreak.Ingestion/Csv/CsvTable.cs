@@ -414,7 +414,9 @@ internal sealed class CsvTable
                 continue;
 
             populated++;
-            if (TimestampParser.TryParse(text, TimestampFormat.Iso8601, out _, out _))
+            if (TimestampParser.TryParse(text, TimestampFormat.Iso8601, out _, out _) ||
+                (text.Contains(':') && TimestampFormatList.Calendar.Any(format =>
+                    TimestampParser.TryParse(text, format, out _, out _))))
                 return true;
 
             if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&

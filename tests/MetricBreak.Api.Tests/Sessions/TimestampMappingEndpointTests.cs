@@ -126,6 +126,51 @@ public sealed class TimestampMappingEndpointTests
         Assert.Contains("UTF-8", body, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("05/06/2026 09:05:00", "CalendarMonthFirst", "2026-05-06T09:05:00Z")]
+    [InlineData("05/06/2026 09:05:00", "CalendarDayFirst", "2026-06-05T09:05:00Z")]
+    [InlineData("46156.5", "ExcelSerial1900", "2026-05-14T12:00:00Z")]
+    public async Task AmbiguousCalendarAndExcel_RequireSelectionAndHonorThePreview(
+        string raw, string format, string normalized)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var csv = $"Timestamp,Pressure\n{raw},10\n{raw},11\n";
+
+        using var previewResponse = await client.PostAsync("/api/sessions/timestamp-preview", Csv(csv));
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        using var preview = await JsonDocument.ParseAsync(await previewResponse.Content.ReadAsStreamAsync());
+        Assert.True(preview.RootElement.GetProperty("ambiguous").GetBoolean());
+        Assert.Equal("", preview.RootElement.GetProperty("appliedFormat").GetString());
+        Assert.Equal(0, preview.RootElement.GetProperty("preview").GetArrayLength());
+
+        using var rejected = await client.PostAsync("/api/sessions", Csv(csv));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+        using var chosen = Csv(csv);
+        chosen.Add(new StringContent("0"), "timestampColumn");
+        chosen.Add(new StringContent(format), "timestampFormat");
+        using var chosenResponse = await client.PostAsync("/api/sessions/timestamp-preview", chosen);
+        Assert.Equal(HttpStatusCode.OK, chosenResponse.StatusCode);
+        using var confirmed = await JsonDocument.ParseAsync(await chosenResponse.Content.ReadAsStreamAsync());
+        Assert.Equal(format, confirmed.RootElement.GetProperty("appliedFormat").GetString());
+        Assert.Equal(normalized, confirmed.RootElement.GetProperty("preview")[0].GetProperty("normalized").GetString());
+
+        using var importContent = Csv(csv);
+        importContent.Add(new StringContent("0"), "timestampColumn");
+        importContent.Add(new StringContent(format), "timestampFormat");
+        using var imported = await client.PostAsync("/api/sessions", importContent);
+        Assert.Equal(HttpStatusCode.Created, imported.StatusCode);
+        using var created = await JsonDocument.ParseAsync(await imported.Content.ReadAsStreamAsync());
+        var sessionId = created.RootElement.GetProperty("sessionId").GetString();
+        using var state = await client.GetAsync($"/api/sessions/{sessionId}");
+        using var json = await JsonDocument.ParseAsync(await state.Content.ReadAsStreamAsync());
+        Assert.Equal("Unix", json.RootElement.GetProperty("timestampOrigin").GetString());
+        var expected = DateTimeOffset.Parse(normalized, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(expected.ToUnixTimeMilliseconds() * 1_000_000L,
+            json.RootElement.GetProperty("currentSample").GetProperty("timestampNanoseconds").GetInt64());
+    }
+
     private static MultipartFormDataContent Csv(string csv)
     {
         var content = new MultipartFormDataContent();
