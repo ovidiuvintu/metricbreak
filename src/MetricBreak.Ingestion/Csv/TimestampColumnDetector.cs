@@ -8,7 +8,7 @@ namespace MetricBreak.Ingestion.Csv;
 /// </summary>
 public static class TimestampColumnDetector
 {
-    public const int SampleRowCount = 32;
+    public const int SampleRowCount = 50;
 
     public const int PreviewRowCount = 5;
 
@@ -63,7 +63,7 @@ public static class TimestampColumnDetector
 
             var hint = HeaderHint(name);
             var nameScore = NameScore(name);
-            if (!TryChooseFormat(cells, hint, out var format, out var formatAmbiguous, out var rejection))
+            if (!TryChooseFormat(cells, hint, nameScore >= 40, out var format, out var formatAmbiguous, out var rejection))
             {
                 if (nameScore >= 100 && rejectedNote is null)
                     rejectedNote = rejection;
@@ -71,7 +71,7 @@ public static class TimestampColumnDetector
             }
 
             var score = nameScore;
-            if (format == TimestampFormat.Iso8601)
+            if (format == TimestampFormat.Iso8601 || TimestampParser.IsCalendarFormat(format))
                 score += 80;
             else if (format != TimestampFormat.RelativeElapsedSeconds)
                 score += 60;
@@ -115,7 +115,13 @@ public static class TimestampColumnDetector
             best.Format,
             best.FormatAmbiguous || columnAmbiguous || rejectedNote is not null,
             columns,
-            rejectedNote);
+            rejectedNote ?? (best.FormatAmbiguous
+                ? TimestampParser.IsCalendarFormat(best.Format)
+                    ? "The sampled dates admit more than one interpretation. Choose the timestamp format explicitly."
+                    : TimestampParser.IsExcelFormat(best.Format)
+                        ? "Numeric timestamps may be Excel serial dates. Confirm the 1900 or 1904 date system, or choose another numeric format."
+                        : null
+                : null));
     }
 
     public static IReadOnlyList<TimestampPreviewRow> BuildPreview(
@@ -182,6 +188,17 @@ public static class TimestampColumnDetector
                 continue;
             }
 
+            // A different recognizable calendar representation is not a corrupt
+            // sample. Reject a conflicting date order instead of dropping it.
+            if (TimestampParser.IsCalendarFormat(mapping.Format) &&
+                TimestampFormatList.Calendar.Any(candidate =>
+                    candidate != mapping.Format && TimestampParser.TryParse(raw, candidate, out _, out _)))
+            {
+                throw new FormatException(
+                    "Timestamp values do not share the selected calendar format or date order. " +
+                    "Review timestamp mapping. No rows were imported.");
+            }
+
             failed++;
             if (onlyFailure is null)
                 onlyFailure = failure;
@@ -204,6 +221,7 @@ public static class TimestampColumnDetector
     private static bool TryChooseFormat(
         IReadOnlyList<string> cells,
         TimestampFormat? hint,
+        bool timestampNamed,
         out TimestampFormat format,
         out bool ambiguous,
         out string rejection)
@@ -216,6 +234,16 @@ public static class TimestampColumnDetector
         {
             format = TimestampFormat.Iso8601;
             ambiguous = hint is not null && hint != TimestampFormat.Iso8601;
+            return true;
+        }
+
+        var calendar = TimestampFormatList.Calendar
+            .Where(candidate => All(cells, candidate))
+            .ToArray();
+        if (calendar.Length > 0)
+        {
+            format = calendar[0];
+            ambiguous = calendar.Length > 1 || (hint is not null && hint != format);
             return true;
         }
 
@@ -244,6 +272,30 @@ public static class TimestampColumnDetector
             format = TimestampFormat.Iso8601;
             ambiguous = hint is not null && hint != TimestampFormat.Iso8601;
             return true;
+        }
+
+        // Keep a single date order even when individual sample rows are damaged.
+        var partialCalendar = TimestampFormatList.Calendar
+            .Where(candidate => TryAcceptConsistent(cells, candidate))
+            .ToArray();
+        if (partialCalendar.Length > 0)
+        {
+            format = partialCalendar[0];
+            ambiguous = partialCalendar.Length > 1 || (hint is not null && hint != format);
+            return true;
+        }
+
+        // Do not reinterpret elapsed/epoch columns or ordinary numeric telemetry as
+        // spreadsheet dates. A serial cannot identify its workbook's date system.
+        if (timestampNamed && hint is null)
+        {
+            foreach (var candidate in TimestampFormatList.Excel)
+            {
+                if (!AllInWindow(cells, candidate)) continue;
+                format = candidate;
+                ambiguous = true;
+                return true;
+            }
         }
 
         var partialEpoch = _epochFormats
@@ -369,6 +421,7 @@ public static class TimestampColumnDetector
             {
                 if (format is not TimestampFormat.Iso8601
                     and not TimestampFormat.RelativeElapsedSeconds
+                    && !TimestampParser.IsCalendarFormat(format)
                     && !InWindow(timestamp))
                 {
                     return false;
@@ -488,6 +541,12 @@ public static class TimestampColumnDetector
             ["createdat"] = null,
             ["eventtime"] = null,
             ["loggedat"] = null,
+            ["exceldate"] = null,
+            ["excelserial"] = null,
+            ["excelserial1900"] = TimestampFormat.ExcelSerial1900,
+            ["excel1900"] = TimestampFormat.ExcelSerial1900,
+            ["excelserial1904"] = TimestampFormat.ExcelSerial1904,
+            ["excel1904"] = TimestampFormat.ExcelSerial1904,
             ["elapsed"] = TimestampFormat.RelativeElapsedSeconds,
             ["relative"] = TimestampFormat.RelativeElapsedSeconds,
             ["offset"] = TimestampFormat.RelativeElapsedSeconds,
@@ -528,6 +587,20 @@ public static class TimestampColumnDetector
 
 internal static class TimestampFormatList
 {
+    public static readonly TimestampFormat[] Calendar =
+    [
+        TimestampFormat.CalendarYearFirst,
+        TimestampFormat.CalendarMonthFirst,
+        TimestampFormat.CalendarDayFirst,
+        TimestampFormat.CalendarNamedMonth
+    ];
+
+    public static readonly TimestampFormat[] Excel =
+    [
+        TimestampFormat.ExcelSerial1900,
+        TimestampFormat.ExcelSerial1904
+    ];
+
     public static readonly TimestampFormat[] All =
     [
         TimestampFormat.Iso8601,
@@ -535,6 +608,8 @@ internal static class TimestampFormatList
         TimestampFormat.UnixEpochMilliseconds,
         TimestampFormat.UnixEpochMicroseconds,
         TimestampFormat.UnixEpochNanoseconds,
-        TimestampFormat.RelativeElapsedSeconds
+        TimestampFormat.RelativeElapsedSeconds,
+        .. Calendar,
+        .. Excel
     ];
 }

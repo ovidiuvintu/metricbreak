@@ -10,5 +10,12 @@ public enum TimestampFormat
     UnixEpochMilliseconds,
     UnixEpochMicroseconds,
     UnixEpochNanoseconds,
-    RelativeElapsedSeconds
+    RelativeElapsedSeconds,
+    // Append new values; persisted enum values of existing formats stay stable.
+    CalendarYearFirst,
+    CalendarMonthFirst,
+    CalendarDayFirst,
+    CalendarNamedMonth,
+    ExcelSerial1900,
+    ExcelSerial1904
 }

@@ -1,0 +1,5 @@
+Timestamp,Treating_Pressure_psi,Slurry_Rate_bpm
+UTC,psi,bpm
+05/06/2026 09:05:00,8500,75
+05/06/2026 09:05:01,8505,75.1
+05/06/2026 09:05:02,8510,75.2

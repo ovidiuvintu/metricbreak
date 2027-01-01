@@ -34,6 +34,12 @@ export function isCsvFile(file: File): boolean {
 
 export const TIMESTAMP_FORMATS = [
   { value: "Iso8601", label: "ISO-8601" },
+  { value: "CalendarYearFirst", label: "Year-first date/time (YYYY-MM-DD)" },
+  { value: "CalendarMonthFirst", label: "Month-first date/time (MM/DD/YYYY)" },
+  { value: "CalendarDayFirst", label: "Day-first date/time (DD/MM/YYYY)" },
+  { value: "CalendarNamedMonth", label: "Named month date/time (DD-MMM-YYYY)" },
+  { value: "ExcelSerial1900", label: "Excel serial date (1900 system)" },
+  { value: "ExcelSerial1904", label: "Excel serial date (1904 system)" },
   { value: "UnixEpochSeconds", label: "Unix epoch seconds" },
   { value: "UnixEpochMilliseconds", label: "Unix epoch milliseconds" },
   { value: "UnixEpochMicroseconds", label: "Unix epoch microseconds" },

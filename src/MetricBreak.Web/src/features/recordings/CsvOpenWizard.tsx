@@ -613,6 +613,12 @@ export function CsvOpenWizard({
               </Select>
             </FormControl>
 
+            {(format.startsWith("Calendar") || format.startsWith("ExcelSerial")) && (
+              <Typography variant="caption" color="text.secondary">
+                Timestamps without an offset are interpreted as UTC. For Excel serial dates, confirm the workbook's date system.
+              </Typography>
+            )}
+
             <ChannelMappingEditor key={`mapping-${file?.name}-${columnIndex}`}
               columns={preview.columns.filter(column => column.index !== columnIndex)}
               mappings={channelMappings}

@@ -76,6 +76,20 @@ public static class CsvTimestampInspector
                 $"Timestamp column index {applied.ColumnIndex} is outside the CSV header.");
         }
 
+        if (mapping is null && detection.Ambiguous &&
+            (TimestampParser.IsCalendarFormat(detection.Format) ||
+             TimestampParser.IsExcelFormat(detection.Format)))
+        {
+            return new TimestampInspection(detection, applied, [],
+                string.Join(" ", new[] { detection.Note ?? "Choose the timestamp column and format." }
+                    .Concat(table.Issues)))
+            {
+                Units = table.Units,
+                Metadata = table.Metadata,
+                NeedsManualMapping = true
+            };
+        }
+
         TimestampColumnDetector.Validate(table.Rows, applied);
 
         return new TimestampInspection(
@@ -85,7 +99,10 @@ public static class CsvTimestampInspector
                 table.Rows,
                 applied,
                 recordNumbers: table.RecordNumbers),
-            RecoveryNote(table, applied, detection.Note)) { Units = table.Units, Metadata = table.Metadata };
+            RecoveryNote(table, applied, mapping is not null && detection.Ambiguous &&
+                (TimestampParser.IsCalendarFormat(detection.Format) || TimestampParser.IsExcelFormat(detection.Format))
+                ? "Using the selected timestamp format; review the normalized preview."
+                : detection.Note)) { Units = table.Units, Metadata = table.Metadata };
     }
 
     private static TimestampDetection SyntheticDetection(

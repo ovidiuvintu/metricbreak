@@ -29,7 +29,33 @@ CSV preview, replay import, manual triage and archived-well scanning share the i
 - Existing missing-value tokens remain supported. Common PLC quality words (`bad`, `error`, `err`, `timeout`, `i/o timeout`, `offline`, `comm fail`, `---`, `?`, `undef`) are missing on a confirmed numeric channel, but may be meaningful values on a categorical channel. Numeric sentinels include `-999` (including `-999.0`), `-999.25` and `-9999`. **Review imports if your data contains a legitimate reading of -999**: the default missing-value policy treats it as missing. Custom importer-level numeric sentinel sets can override the defaults; the import UI does not yet expose this option.
 - Rows normalized in these ways produce import warnings; raw source bytes are never edited. Reopening a recording with a newer parser may yield a different interpretation of previously malformed rows or newly recognized missing-data values. Confirm saved sample positions and mappings when the warning set changes.
 
-This change does not yet support comma-decimal numeric values, mixed separators, native Excel workbooks, or new date/time formats. Timestamp format and timezone improvements are a separate increment. The fixed conversion families below are unchanged.
+Mixed separators, comma-decimal numeric values and native Excel workbooks are not supported. The fixed conversion families below are unchanged.
+
+## Timestamp formats
+
+The import wizard previews normalized UTC instants (or elapsed seconds), then applies **one selected timestamp format to the entire recording**, including its event and stage timestamps.
+
+| Timestamp format | Example |
+| --- | --- |
+| ISO-8601 | `2026-05-14T14:22:05.123456789Z` |
+| Year-first calendar | `2026/05/14 14:22:05`, `2026-05-14 14:22` |
+| Month-first calendar | `5/14/2026 2:22:05.500 PM` |
+| Day-first calendar | `14/5/2026 14:22:05`, `14.05.2026 14:22` |
+| Named-month calendar (English) | `14-May-2026 14:22:05` |
+| Excel serial date (1900 system) | `46156.5` → 2026-05-14 12:00 UTC |
+| Excel serial date (1904 system) | `44694.5` → 2026-05-14 12:00 UTC |
+| Unix epoch | Seconds, milliseconds, microseconds or nanoseconds |
+| Relative elapsed seconds | `0`, `0.25`, `1.5` |
+
+Calendar formats accept optional seconds, up to nine fractional second digits, 24-hour or AM/PM time and explicit numeric UTC offsets. Numeric dates accept slash, dash or dot separators. Two-digit years use a fixed pivot (00–29 → 2000–2029, 30–99 → 1930–1999). Unzoned dates and Excel serial values are interpreted as UTC wall-clock, **not** as the computer's local time. A local rig clock requires prior conversion or an explicit offset; named timezone and DST interpretation are not yet supported.
+
+- Detection examines up to the first 50 data rows. If both month-first and day-first fit, no calendar interpretation is applied or previewed until a format is chosen. A conflicting recognizable calendar date later in the file rejects the selected calendar mapping rather than silently dropping that sample.
+- Modern numeric timestamps in a timestamp-named column may be offered as Excel serial dates, but the 1900/1904 system must be explicitly confirmed unless a header explicitly identifies it (e.g. `ExcelSerial1900`). Otherwise choose the correct numeric format manually. An explicitly named elapsed-seconds or epoch column retains its existing meaning.
+- Excel serials are decimal days since the respective base date, converted and rounded to the nearest representable nanosecond. The fictional 1900-02-29 (serial 60 through just before 61), negative serials, and timestamps outside the signed 64-bit nanosecond range are invalid.
+- Review the normalized preview before saving a reusable profile. A saved profile or bulk-import mapping assumes a consistent date order and date system across files with matching headers. If a logger changes its clock representation, update the mapping or import separately.
+- Date-only, time-only, separate Date + Time columns, local time zone selection and native .xlsx workbooks remain outside this increment.
+
+Try the small acceptance CSVs in `tests/fixtures/timestamp-compatibility/`.
 
 ## Unit conversion
 

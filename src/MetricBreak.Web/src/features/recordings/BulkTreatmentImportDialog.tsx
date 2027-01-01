@@ -288,6 +288,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
       const saved = chosen.preview.savedMapping && !chosen.preview.savedMappingRejected ? chosen.preview.savedMapping : null;
       setColumnIndex(saved?.timestampColumnIndex ?? chosen.preview.appliedColumnIndex);
       setFormat(saved?.timestampFormat ?? chosen.preview.appliedFormat);
+      if (!saved && !chosen.preview.appliedFormat) setReviewTab("timestamp");
       setChannelMappings(saved?.channelMappings ? [...saved.channelMappings] : []);
       setMappingName(saved?.name ?? "");
       setPhase("confirm");
@@ -694,7 +695,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                       const next = Number(event.target.value);
                       setColumnIndex(next);
                       setChannelMappings([]);
-                      void refreshPreview(next, format);
+                      if (format) void refreshPreview(next, format);
                     }}
                   >
                     {preview.columns.map(column => <MenuItem key={column.index} value={column.index}>{column.name}</MenuItem>)}
@@ -714,6 +715,11 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                     {TIMESTAMP_FORMATS.map(item => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
                   </Select>
                 </FormControl>
+                {(format.startsWith("Calendar") || format.startsWith("ExcelSerial")) && (
+                  <Typography variant="caption" color="text.secondary">
+                    Timestamps without an offset are interpreted as UTC. All files must use the selected date order or Excel date system.
+                  </Typography>
+                )}
               </Stack>
               <Stack role="tabpanel" id="bulk-channels-panel" aria-labelledby="bulk-channels-tab"
                 hidden={reviewTab !== "channels"} spacing={2}
