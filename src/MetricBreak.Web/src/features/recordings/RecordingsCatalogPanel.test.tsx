@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { recordingCatalogApi } from "./recordingCatalogApi";
@@ -20,6 +20,25 @@ describe("RecordingsCatalogPanel", () => {
     expect(screen.getByRole("button", { name: "Bulk import treatments" })).toBeDisabled();
     view.rerender(<RecordingsCatalogPanel {...props} onBulkImport={undefined} />);
     expect(screen.queryByRole("button", { name: "Bulk import treatments" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the title and actions outside the scrollable catalog content", async () => {
+    vi.spyOn(recordingCatalogApi, "listUnassigned").mockResolvedValue({ recordings: [
+      { recordingId: "first", name: "Treatment 1", sourceName: "1.csv",
+        sourceContentHash: "hash", sourceSizeInBytes: 10, sampleCount: 10800, importedAtUtc: "2026-12-30T00:00:00Z" },
+    ] });
+    render(<RecordingsCatalogPanel unassignedOnly onImport={vi.fn()} onOpened={vi.fn()}
+      onTrySample={vi.fn()} onBulkImport={vi.fn()}>
+      <span>Recent investigations</span>
+    </RecordingsCatalogPanel>);
+
+    const content = screen.getByRole("region", { name: "Recording catalog content" });
+    expect(await within(content).findByText("Treatment 1")).toBeVisible();
+    expect(within(content).getByText("Recent investigations")).toBeVisible();
+    expect(content).not.toContainElement(screen.getByRole("heading", { name: "Unassigned recordings" }));
+    for (const name of ["Try the sample", "Import recording", "Bulk import treatments"]) {
+      expect(content).not.toContainElement(screen.getByRole("button", { name }));
+    }
   });
 
   it("lists only unassigned recordings and assigns a matched recording without reimporting", async () => {

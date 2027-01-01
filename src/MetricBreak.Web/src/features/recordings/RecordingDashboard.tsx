@@ -3005,10 +3005,9 @@ export function RecordingDashboard({
                 sx={{
                   flex: 1,
                   minHeight: 0,
-                  overflowY: "auto",
+                  overflow: "hidden",
                   display: "flex",
                   flexDirection: "column",
-                  gap: 3,
                   p: 1,
                 }}
               >
@@ -3022,11 +3021,12 @@ export function RecordingDashboard({
                   onBulkImport={domain === "frac" ? () => setBulkImportOpen(true) : undefined}
                   onTrySample={() => void openSampleRecording()}
                   onOpened={(result) => void handleImportSuccess(result)}
-                />
-                <InvestigationsResumeList
-                  busy={loading}
-                  onOpen={handleOpenInvestigation}
-                />
+                >
+                  <InvestigationsResumeList
+                    busy={loading}
+                    onOpen={handleOpenInvestigation}
+                  />
+                </RecordingsCatalogPanel>
               </Box>
             )
           )           : section === "projects" ? projectsView
