@@ -62,6 +62,7 @@ describe("BulkTreatmentImportDialog", () => {
     await user.upload(screen.getByLabelText("Select CSV files"), [first, second, mismatch]);
     expect(await screen.findByText(/Confirm the mapping from Treatment01.csv/)).toBeVisible();
     expect(screen.getByText(/1 file does not share this header/)).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: /Channel mapping/ }));
     await user.click(screen.getByRole("checkbox", { name: "Save CSV mapping for matching files" }));
     await user.type(screen.getByRole("textbox", { name: "Mapping name" }), "Logger");
     await user.click(screen.getByRole("button", { name: "Import 2 files" }));
@@ -77,6 +78,56 @@ describe("BulkTreatmentImportDialog", () => {
     expect(close).toHaveBeenCalledTimes(2);
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "Logger", timestampFormat: "Iso8601" }));
     expect(onImported).toHaveBeenCalledOnce();
+  }, 20_000);
+
+  it("exposes channel mapping in the tab bar and keeps review edits and validation when switching tabs", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
+    const { imported, assign } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId="well-a" onClose={vi.fn()} onImported={vi.fn()} />);
+
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    const tabs = screen.getByRole("tablist", { name: "Import review sections" });
+    const destinationTab = within(tabs).getByRole("tab", { name: "Well destinations" });
+    const timestampTab = within(tabs).getByRole("tab", { name: "Timestamp" });
+    const channelTab = within(tabs).getByRole("tab", { name: /Channel mapping \(optional\)/ });
+    expect(destinationTab).toHaveAttribute("aria-selected", "true");
+    expect(channelTab).toBeVisible();
+    const row = within(table).getByText(first.name, { exact: true }).closest("tr")!;
+    const treatmentName = within(row).getByRole("textbox", { name: "Treatment name" });
+    await user.clear(treatmentName);
+    await user.type(treatmentName, "Reviewed treatment");
+
+    await user.click(channelTab);
+    const panel = screen.getByRole("tabpanel", { name: /Channel mapping/ });
+    expect(within(panel).getByRole("button", { name: /Map channel names and units/ })).toHaveAttribute("aria-expanded", "true");
+    await user.click(within(panel).getByRole("combobox", { name: "Source channel" }));
+    await user.click(await screen.findByRole("option", { name: "Pressure" }));
+    await user.click(within(panel).getByRole("button", { name: "Add mapping" }));
+    const name = within(panel).getByRole("textbox", { name: "Canonical name for Pressure" });
+    await user.clear(name);
+    expect(screen.getByRole("button", { name: "Import 2 files" })).toBeDisabled();
+
+    await user.click(timestampTab);
+    expect(screen.getByRole("combobox", { name: "Timestamp column" })).toHaveTextContent("Timestamp");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid canonical name for every mapped channel.");
+    expect(screen.getByRole("button", { name: "Import 2 files" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Review mapping" }));
+    await user.type(screen.getByRole("textbox", { name: "Canonical name for Pressure" }), "Treating_Pressure");
+    expect(channelTab).toHaveTextContent("1 mapped");
+
+    await user.click(destinationTab);
+    expect(treatmentName).toBeVisible();
+    expect(treatmentName).toHaveValue("Reviewed treatment");
+    await user.click(channelTab);
+    expect(screen.getByRole("textbox", { name: "Canonical name for Pressure" })).toHaveValue("Treating_Pressure");
+
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("2 imported · 0 skipped · 0 failed")).toBeVisible();
+    expect(imported).toHaveBeenCalledWith(first, { columnIndex: 0, format: "Iso8601" }, undefined,
+      [{ sourceName: "Pressure", sourceUnit: "psi", name: "Treating_Pressure", unit: "psi", assumedSourceUnit: null }]);
+    expect(assign).toHaveBeenCalledWith("id-Treatment01.csv", "well-a", expect.objectContaining({ treatmentName: "Reviewed treatment" }));
   }, 20_000);
 
   it("shows detected CSV identity and retains unidentified, conflicting and unmatched recordings without a well", async () => {

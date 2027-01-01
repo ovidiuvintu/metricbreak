@@ -36,6 +36,7 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Well - Bulk intake well/ })).toBeVisible();
   await page.getByRole("button", { name: "Treatments", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 650 });
   await page.getByRole("button", { name: "Bulk import treatments", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import treatments" });
   await dialog.getByLabel("Select folder").setInputFiles(folder);
@@ -44,6 +45,18 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   await expect(dialog.getByText(/1 file does not share this header/)).toBeVisible();
   await expect(dialog.getByRole("table", { name: "CSV import review" })).toBeVisible();
   await expect(dialog.getByText(/3 to existing wells · 1 unassigned/)).toBeVisible();
+  const tabs = dialog.getByRole("tablist", { name: "Import review sections" });
+  const channelTab = tabs.getByRole("tab", { name: /Channel mapping/ });
+  await expect(channelTab).toBeInViewport();
+  await channelTab.click();
+  const channelPanel = dialog.getByRole("tabpanel", { name: /Channel mapping/ });
+  await expect(channelPanel.getByRole("button", { name: /Map channel names and units/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(channelPanel.getByRole("button", { name: /Map channel names and units/ })).toBeInViewport();
+  await expect(tabs.getByRole("tab", { name: "Timestamp" })).toBeInViewport();
+  await tabs.getByRole("tab", { name: "Timestamp" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Timestamp column" })).toBeVisible();
+  await tabs.getByRole("tab", { name: "Well destinations" }).click();
+  await expect(dialog.getByRole("table", { name: "CSV import review" })).toBeVisible();
   await dialog.getByRole("button", { name: "Import 4 files" }).click();
   await expect(dialog.getByText("4 imported · 1 skipped · 0 failed")).toBeVisible({ timeout: 60_000 });
   await expect(dialog.getByText("3 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
@@ -56,6 +69,7 @@ test("imports a treatment folder with one mapping and reviews a flagged file", a
   expect((await stillOpen.json()).map((well: { projectId: string }) => well.projectId)).toEqual([projectId]);
   await expect(dialog.getByText(/OtherLayout.csv: skipped/)).toBeVisible();
   await dialog.getByRole("button", { name: "Review in Well QA/QC" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByRole("heading", { name: "Well Treatment Matrix" })).toBeVisible();
   await expect(page.getByText("2 treatments", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Scan well", exact: true }).click();
