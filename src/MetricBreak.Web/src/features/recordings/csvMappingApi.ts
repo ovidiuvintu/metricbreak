@@ -11,6 +11,7 @@ export interface SaveCsvMappingRequest {
   columns: CsvMappingColumn[];
   timestampColumnIndex: number;
   timestampFormat: string;
+  timestampTimeColumnIndex?: number | null;
   channelMappings?: CsvChannelMapping[] | null;
 }
 

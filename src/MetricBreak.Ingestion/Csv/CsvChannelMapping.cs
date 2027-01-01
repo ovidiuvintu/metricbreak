@@ -58,7 +58,7 @@ public static class CsvChannelMappings
 
     /// <summary>Validate the full final channel namespace and exact source signature.</summary>
     public static void Validate(IReadOnlyList<string> headers, IReadOnlyList<string?> units,
-        int timestampColumnIndex, IReadOnlyList<CsvChannelMapping>? mappings)
+        int timestampColumnIndex, IReadOnlyList<CsvChannelMapping>? mappings, int? timeColumnIndex = null)
     {
         if (mappings is null || mappings.Count == 0) return;
         if (headers.Count != units.Count || timestampColumnIndex < 0 || timestampColumnIndex >= headers.Count ||
@@ -67,7 +67,7 @@ public static class CsvChannelMappings
 
         var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < headers.Count; i++)
-            if (i != timestampColumnIndex) indexes.Add(headers[i], i);
+            if (i != timestampColumnIndex && i != timeColumnIndex) indexes.Add(headers[i], i);
 
         var bySource = new Dictionary<string, CsvChannelMapping>(StringComparer.Ordinal);
         foreach (var mapping in mappings)

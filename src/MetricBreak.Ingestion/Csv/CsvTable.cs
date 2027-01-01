@@ -58,7 +58,7 @@ internal sealed class CsvTable
         NormalizeHeader(header.Fields, issues);
         if (header.LiteralQuoteColumn != 0)
             issues.Add("The CSV header contains an unquoted literal double quote; it was retained in the column name.");
-        if (enforceRecordingLimits && header.Fields.Count > RecordingLimits.MaximumChannels + 1)
+        if (enforceRecordingLimits && header.Fields.Count > RecordingLimits.MaximumChannels + 2)
             throw new FormatException($"{RecordingLimits.Description} This CSV has too many channels.");
 
         var units = new string?[header.Fields.Count];
@@ -224,6 +224,8 @@ internal sealed class CsvTable
             catch (FormatException) { continue; }
 
             var score = HasTimestampName(header.Fields) ? 20 : 0;
+            var dateIndex = header.Fields.FindIndex(TimestampColumnDetector.IsDateColumnName);
+            var timeIndex = header.Fields.FindIndex(TimestampColumnDetector.IsTimeColumnName);
             var rowsWithClock = 0;
             var aligned = 0;
             try
@@ -237,7 +239,10 @@ internal sealed class CsvTable
                     if (fields.Count != header.Fields.Count) continue;
                     if (TryReadUnits(fields, new string?[fields.Count])) continue;
                     aligned++;
-                    if (LooksLikeSample(fields)) rowsWithClock++;
+                    if (LooksLikeSample(fields) || (dateIndex >= 0 && timeIndex >= 0 &&
+                        TimestampFormatList.Calendar.Any(format => TimestampParser.TryParse(
+                            TimestampMapping.Combine(fields[dateIndex], fields[timeIndex]), format, out _, out _))))
+                        rowsWithClock++;
                 }
             }
             catch (FormatException)

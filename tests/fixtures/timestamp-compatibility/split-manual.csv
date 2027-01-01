@@ -1,0 +1,8 @@
+Clock,Treating_Pressure_psi,RecordedDay,Slurry_Rate_bpm
+09:05:00 -05:00,8500,14-May-2026,75
+09:05:01 -05:00,8505,14-May-2026,75.1
+09:05:02 -05:00,8510,14-May-2026,75.2
+
+
+Timestamp,Type,Name,Description
+14-May-2026 09:05:01 -05:00,Event,Test event,Second sample

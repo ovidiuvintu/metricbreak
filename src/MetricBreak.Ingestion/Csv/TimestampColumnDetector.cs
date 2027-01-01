@@ -88,6 +88,19 @@ public static class TimestampColumnDetector
                 score));
         }
 
+        var split = DetectSeparateColumns(headers, rows, sampleCount,
+            scored.Any(x => x.Score >= 140 &&
+                (x.Format == TimestampFormat.Iso8601 || TimestampParser.IsCalendarFormat(x.Format))));
+        if (split is not null)
+            return split;
+
+        // Do not silently reinterpret a broken Date/Time pair as elapsed
+        // seconds or an unrelated large numeric channel.
+        if (headers.Any(IsDateColumnName) && headers.Any(IsTimeColumnName) &&
+            !scored.Any(x => x.Score >= 140 &&
+                (x.Format == TimestampFormat.Iso8601 || TimestampParser.IsCalendarFormat(x.Format))))
+            throw new FormatException("Separate date and time columns require a consistent calendar date and clock time. Choose both columns and the date format.");
+
         if (scored.Count == 0)
         {
             throw new FormatException(
@@ -124,6 +137,43 @@ public static class TimestampColumnDetector
                 : null));
     }
 
+    private static TimestampDetection? DetectSeparateColumns(
+        IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<string>> rows,
+        int count, bool hasFullTimestamp)
+    {
+        if (headers.Count < 3) return null;
+        var dates = Enumerable.Range(0, headers.Count).Where(i => IsDateColumnName(headers[i])).ToArray();
+        var times = Enumerable.Range(0, headers.Count).Where(i => IsTimeColumnName(headers[i])).ToArray();
+        var candidates = new List<(int Date, int Time, TimestampFormat Format)>();
+        foreach (var date in dates)
+        foreach (var time in times)
+        {
+            if (date == time) continue;
+            var cells = rows.Take(count).Select(row => TimestampMapping.Combine(Cell(row, date), Cell(row, time))).ToArray();
+            foreach (var format in TimestampFormatList.Calendar)
+            {
+                if (TryAcceptConsistent(cells, format))
+                    candidates.Add((date, time, format));
+            }
+        }
+
+        if (candidates.Count == 0) return null;
+        var selected = candidates[0];
+        var ambiguous = candidates.Count > 1 || hasFullTimestamp;
+        return new TimestampDetection(selected.Date, headers[selected.Date], selected.Format, ambiguous,
+            headers.Select((name, i) => new TimestampColumnCandidate(i, name,
+                i == selected.Date ? [selected.Format] : [])).ToArray(),
+            ambiguous
+                ? "More than one date/time interpretation fits the file. Choose the date and time columns and calendar format explicitly."
+                : null, selected.Time);
+    }
+
+    internal static bool IsDateColumnName(string name) => Normalize(name) is
+        "date" or "logdate" or "recordingdate" or "sampledate" or "localdate" or "utcdate" or "eventdate";
+
+    internal static bool IsTimeColumnName(string name) => Normalize(name) is
+        "time" or "logtime" or "recordingtime" or "sampletime" or "localtime" or "utctime" or "eventtime" or "timeofday" or "clocktime";
+
     public static IReadOnlyList<TimestampPreviewRow> BuildPreview(
         IReadOnlyList<IReadOnlyList<string>> rows,
         TimestampMapping mapping,
@@ -140,7 +190,7 @@ public static class TimestampColumnDetector
         FormatException? firstFailure = null;
         for (var row = 0; row < rows.Count && preview.Count < count; row++)
         {
-            var raw = Cell(rows[row], mapping.ColumnIndex);
+            var raw = mapping.Raw(rows[row]);
             var recordNumber = RecordNumber(recordNumbers, row);
             if (!TimestampParser.TryParse(
                     raw,
@@ -181,7 +231,7 @@ public static class TimestampColumnDetector
         var mixedFailures = false;
         for (var row = 0; row < rows.Count; row++)
         {
-            var raw = Cell(rows[row], mapping.ColumnIndex);
+            var raw = mapping.Raw(rows[row]);
             if (TimestampParser.TryParse(raw, mapping.Format, out _, out var failure))
             {
                 parsed++;

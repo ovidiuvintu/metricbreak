@@ -182,6 +182,7 @@ internal static class SessionEndpoints
             async (
                 IFormFile file,
                 [FromForm] int? timestampColumn,
+                [FromForm] int? timestampTimeColumn,
                 [FromForm] string? timestampFormat,
                 [FromForm] string? calculatedChannels,
                 [FromForm] string? channelMappings,
@@ -192,7 +193,7 @@ internal static class SessionEndpoints
                 {
                     var mapping = TimestampMappingReader.Read(
                         timestampColumn,
-                        timestampFormat);
+                        timestampFormat, timestampTimeColumn);
 
                     IReadOnlyList<CalculatedChannel>? definitions = null;
                     if (!string.IsNullOrWhiteSpace(calculatedChannels))
@@ -267,6 +268,7 @@ internal static class SessionEndpoints
             async (
                 IFormFile file,
                 [FromForm] int? timestampColumn,
+                [FromForm] int? timestampTimeColumn,
                 [FromForm] string? timestampFormat,
                 CsvSessionImportService importService,
                 ProjectWorkspaceStore projects,
@@ -277,7 +279,7 @@ internal static class SessionEndpoints
                 {
                     var mapping = TimestampMappingReader.Read(
                         timestampColumn,
-                        timestampFormat);
+                        timestampFormat, timestampTimeColumn);
 
                     var preview = await importService.PreviewAsync(
                         file,

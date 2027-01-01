@@ -60,7 +60,7 @@ export function CsvMappingSettings() {
                 <Stack sx={{ minWidth: 0 }}>
                   <Typography sx={{ overflowWrap: "anywhere" }}>{profile.name}</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                    {profile.columns[profile.timestampColumnIndex]?.name} · {profile.timestampFormat} · {profile.columns.length} columns · {profile.channelMappings?.length ?? 0} mapped
+                    {profile.columns[profile.timestampColumnIndex]?.name}{profile.timestampTimeColumnIndex != null && ` + ${profile.columns[profile.timestampTimeColumnIndex]?.name}`} · {profile.timestampFormat} · {profile.columns.length} columns · {profile.channelMappings?.length ?? 0} mapped
                   </Typography>
                 </Stack>
                 <Button color="error" variant="outlined" disabled={busy || pending !== null}

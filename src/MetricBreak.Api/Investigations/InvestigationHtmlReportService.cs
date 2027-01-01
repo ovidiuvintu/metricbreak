@@ -584,7 +584,9 @@ public sealed class InvestigationHtmlReportService(
         Row("Saved export time", investigation.ExportedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         Row("Recording ID (saved)", recording.RecordingId.ToString());
         if (recording.TimestampMapping is { } mapping)
-            Row("Timestamp mapping", $"Column {mapping.ColumnIndex} · {mapping.Format}");
+            Row("Timestamp mapping", mapping.TimeColumnIndex is int time
+                ? $"Date column {mapping.ColumnIndex} + time column {time} · {mapping.Format}"
+                : $"Column {mapping.ColumnIndex} · {mapping.Format}");
         foreach (var channel in recording.ChannelMappings ?? [])
             Row("CSV channel mapping", $"{channel.SourceName} [{channel.SourceUnit ?? (channel.AssumedSourceUnit is { } assumed ? assumed + " (confirmed)" : "no unit")}] → {channel.Name} [{channel.Unit ?? "no unit"}]");
         html.Append("</dl></section>");

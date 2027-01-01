@@ -29,6 +29,8 @@ internal static class CsvAnnotationSectionReader
 
             var recordNumber = events.Count + stages.Count + 2;
             var timestampText = FieldAt(fields, columns.TimestampIndex);
+            if (columns.TimeIndex >= 0)
+                timestampText = TimestampMapping.Combine(timestampText, FieldAt(fields, columns.TimeIndex));
             if (string.IsNullOrWhiteSpace(timestampText))
                 continue;
 
@@ -85,7 +87,20 @@ internal static class CsvAnnotationSectionReader
         if (header.Count < 2)
             return false;
 
-        var timestamp = FindColumn(header, "timestamp", "time");
+        var timestamp = FindColumn(header, "timestamp");
+        var time = -1;
+        if (timestamp < 0)
+        {
+            var date = FindColumn(header, "date");
+            var clock = FindColumn(header, "time");
+            if (date >= 0 && clock >= 0)
+            {
+                timestamp = date;
+                time = clock;
+            }
+            else
+                timestamp = clock;
+        }
         var type = FindColumn(header, "type", "kind");
         var name = FindColumn(header, "name", "label", "title");
 
@@ -99,7 +114,7 @@ internal static class CsvAnnotationSectionReader
             "note",
             "comment");
 
-        columns = new AnnotationColumns(timestamp, type, name, description);
+        columns = new AnnotationColumns(timestamp, type, name, description, time);
         return true;
     }
 
@@ -147,5 +162,6 @@ internal static class CsvAnnotationSectionReader
         int TimestampIndex,
         int TypeIndex,
         int NameIndex,
-        int DescriptionIndex);
+        int DescriptionIndex,
+        int TimeIndex);
 }

@@ -95,6 +95,7 @@ export function BulkCsvImportDialog({ open, projectId, onClose, onImported }: Bu
         const preview = await recordingApi.previewTimestamp(file, {
           columnIndex: selectedProfile.timestampColumnIndex,
           format: selectedProfile.timestampFormat,
+          ...(selectedProfile.timestampTimeColumnIndex != null ? { timeColumnIndex: selectedProfile.timestampTimeColumnIndex } : {}),
         });
         if (preview.savedMapping?.id !== selectedProfile.id) {
           nextResults.push({
@@ -105,7 +106,8 @@ export function BulkCsvImportDialog({ open, projectId, onClose, onImported }: Bu
         } else {
           const imported = await recordingApi.importCsv(
             file,
-            { columnIndex: selectedProfile.timestampColumnIndex, format: selectedProfile.timestampFormat },
+            { columnIndex: selectedProfile.timestampColumnIndex, format: selectedProfile.timestampFormat,
+              ...(selectedProfile.timestampTimeColumnIndex != null ? { timeColumnIndex: selectedProfile.timestampTimeColumnIndex } : {}) },
             [],
             selectedProfile.channelMappings ?? [],
           );

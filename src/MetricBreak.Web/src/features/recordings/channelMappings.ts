@@ -24,15 +24,17 @@ export function effectiveChannelMappings(mappings: CsvChannelMapping[]): CsvChan
 }
 
 export function mappedChannelNames(columns: MappingColumn[], timestampIndex: number | "",
-  mappings: CsvChannelMapping[]): string[] {
-  return columns.filter(column => column.index !== timestampIndex)
+  mappings: CsvChannelMapping[], timeColumnIndex: number | "" = ""): string[] {
+  return columns.filter(column => column.index !== timestampIndex && column.index !== timeColumnIndex)
     .map(column => mappings.find(mapping => mapping.sourceName === column.name)?.name.trim() ?? column.name);
 }
 
 export function mappingValidationError(columns: MappingColumn[], timestampIndex: number | "",
-  mappings: CsvChannelMapping[]): string {
+  mappings: CsvChannelMapping[], timeColumnIndex: number | "" = ""): string {
   if (mappings.length === 0) return "";
-  const names = mappedChannelNames(columns, timestampIndex, mappings);
+  const names = mappedChannelNames(columns, timestampIndex, mappings, timeColumnIndex);
+  if (mappings.some(mapping => !columns.some(column => column.index !== timestampIndex && column.index !== timeColumnIndex && column.name === mapping.sourceName)))
+    return "Timestamp columns cannot be mapped as telemetry channels.";
   if (names.some(name => !name || name.length > 256)) return "Enter a valid canonical name for every mapped channel.";
   if (new Set(names.map(name => name.toLowerCase())).size !== names.length)
     return "Canonical channel names must be unique.";
