@@ -590,6 +590,15 @@ public sealed class InvestigationBookmarkEndpointTests
 
             var html = await response.Content.ReadAsStringAsync();
             Assert.Contains("<h1>Pump trip investigation</h1>", html);
+            Assert.Contains("Executive QA/QC scorecard", html);
+            Assert.Contains("EXCEPTION FLAGGED", html);
+            Assert.Contains("REVIEW REQUIRED", html);
+            Assert.Contains("Findings summary", html);
+            Assert.Contains("href=\"#primary-evidence\"", html);
+            Assert.Contains("href=\"#bookmark-", html);
+            Assert.Contains("1 saved hit", html);
+            Assert.Contains("1 bookmark", html);
+            Assert.True(html.IndexOf("Findings summary", StringComparison.Ordinal) < html.IndexOf("<svg", StringComparison.Ordinal));
             Assert.Contains("<h2>Breakpoint hit</h2>", html);
             Assert.Contains("Pressure &gt; 9000", html);
             Assert.Contains("Saved breakpoint definition unavailable.", html);
@@ -654,6 +663,7 @@ public sealed class InvestigationBookmarkEndpointTests
         Assert.Contains("Pressure &gt; 9000", html);
         Assert.Contains("Minimum hold: 2.5 seconds", html);
         Assert.Contains("Minimum hold samples: 4", html);
+        Assert.Contains("Measured exception duration</p><strong>Not established</strong>", html);
         Assert.DoesNotContain("Unrelated", html);
 
         if (logic is not null)
@@ -690,9 +700,107 @@ public sealed class InvestigationBookmarkEndpointTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("<h2>Replay position</h2>", html);
+        Assert.Contains("NO SAVED EXCEPTIONS FLAGGED", html);
+        Assert.Contains("not a pass or proof of compliance", html);
+        Assert.Contains("No breakpoint hit or bookmark was saved", html);
+        Assert.DoesNotContain("Peak treating pressure", html);
         Assert.Contains("Sample 0", html);
         Assert.Contains("<svg", html);
         Assert.DoesNotContain("<h2>Breakpoint hit</h2>", html);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
+    [Fact]
+    public async Task ExportHtml_ExecutiveTreatmentScorecardUsesWholeRecordingAndSavedEvidence()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var (projectId, _) = await ExportInvestigationAsync(client, rootPath, _csvContent);
+            var epoch = DateTimeOffset.Parse("2026-11-08T10:00:00Z");
+            var rows = Enumerable.Range(0, 401).Select(i =>
+                $"{epoch.AddSeconds(i):O},{(i == 400 ? 9800 : 8100)},{(i is >= 10 and < 20 ? 40 : 82)},{100 + i * 2},{500 + i * 3},{2000 + i * 100}");
+            var csv = "Well Name,Falcon 61H\nAPI,42-999-00061\n\n" +
+                "Timestamp,Treating_Pressure_psi,Slurry_Rate_bpm,Cumulative_Clean_Volume_bbl,Cumulative_Slurry_Volume_bbl,Cumulative_Proppant_lb\n" +
+                ",[psi],[bbl/min],[bbl],[bbl],[lb]\n" + string.Join("\n", rows);
+            var sessionId = await CreateSessionAsync(client, csv);
+            Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
+            Assert.NotNull(investigation);
+            var rule = new BreakpointExportSnapshot(Guid.NewGuid(), "Slurry_Rate_bpm", "LessThan", 50, true);
+            var bookmarkId = Guid.NewGuid();
+            var bookmark = new InvestigationBookmarkSnapshot(bookmarkId, 300,
+                TelemetryTimestamp.FromDateTimeOffset(epoch.AddSeconds(300)).UnixNanoseconds,
+                "Check <vendor>", "Review delivery records.", epoch, epoch);
+            var store = factory.Services.GetRequiredService<ProjectWorkspaceStore>();
+            Assert.True(store.TrySaveInvestigation(projectId, investigation with
+            {
+                Breakpoints = [rule],
+                Bookmarks = [bookmark],
+                Session = investigation.Session with { BreakpointHit = new(10, rule.BreakpointId, "Pump interruption") },
+                UiState = new InvestigationUiStateSnapshot([], [], null, ["Treating_Pressure_psi", "Slurry_Rate_bpm"], Presentation: "frac"),
+            }, out _, out var error), error?.Message);
+
+            using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/report.html?projectId={projectId}");
+            response.EnsureSuccessStatusCode();
+            var html = await response.Content.ReadAsStringAsync();
+            var summary = html[..html.IndexOf("<section id=\"primary-evidence\">", StringComparison.Ordinal)];
+            Assert.Contains("EXCEPTION FLAGGED", summary);
+            Assert.Contains("Falcon 61H", summary);
+            Assert.Contains("42-999-00061", summary);
+            Assert.Contains("Peak treating pressure</p><strong>9800 psi</strong>", summary);
+            Assert.Contains("Peak slurry rate</p><strong>82 bbl/min</strong>", summary);
+            Assert.Contains("Recorded clean fluid volume</p><strong>800 bbl</strong>", summary);
+            Assert.Contains("Recorded slurry volume</p><strong>1200 bbl</strong>", summary);
+            Assert.Contains("Recorded proppant mass</p><strong>40000 lb</strong>", summary);
+            Assert.Contains("Treatment recorded span</p><strong>400 s</strong>", summary);
+            Assert.Contains("Measured exception duration</p><strong>10 s</strong>", summary);
+            Assert.Contains("Total saved findings</p><strong>2</strong>", summary);
+            Assert.Contains("Minimum 40 bbl/min", summary);
+            Assert.Contains("#10", summary);
+            Assert.Contains("#300", summary);
+            Assert.Contains("Check &lt;vendor&gt;", summary);
+            Assert.Contains("Review delivery records.", summary);
+            Assert.Contains($"href=\"#bookmark-{bookmarkId:N}\"", summary);
+            Assert.Contains($"id=\"bookmark-{bookmarkId:N}\"", html);
+            Assert.DoesNotContain("<svg", summary);
+            Assert.Contains("<svg", html);
+            Assert.Contains("break-before:page", html);
+            Assert.Contains("not a pass or proof of compliance", summary);
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
+    [Fact]
+    public async Task ExportHtml_BookmarkOnlyIsObservationNotAnException()
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var (projectId, investigationId) = await ExportInvestigationAsync(client, rootPath, _csvContent);
+            using var created = await client.PostAsJsonAsync(
+                $"/api/investigations/{investigationId}/bookmarks?projectId={projectId}",
+                new { sampleSequence = 0, timestampNanoseconds = TelemetryTimestamp.FromDateTimeOffset(DateTimeOffset.Parse("2026-11-08T10:00:00Z")).UnixNanoseconds,
+                    title = "Operator observation", annotation = "Please verify." });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var response = await client.GetAsync($"/api/investigations/{investigationId}/report.html?projectId={projectId}");
+            response.EnsureSuccessStatusCode();
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("OBSERVATIONS LOGGED", html);
+            Assert.Contains("Total saved findings</p><strong>1</strong>", html);
+            Assert.Contains("Operator observation", html);
+            Assert.DoesNotContain("EXCEPTION FLAGGED", html);
+            Assert.Contains("not a pass or proof of compliance", html);
         }
         finally
         {

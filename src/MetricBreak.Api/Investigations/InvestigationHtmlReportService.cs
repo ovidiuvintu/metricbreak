@@ -56,6 +56,21 @@ public sealed class InvestigationHtmlReportService(
             .metric{border:1px solid var(--line);border-radius:5px;padding:.7rem .8rem;overflow-wrap:anywhere}
             .metric strong{display:block;font-size:1.5rem;line-height:1.2;font-variant-numeric:tabular-nums}
             .metric small{display:block;margin-top:.3rem}
+            .audit-scorecard{border:1px solid var(--line);padding:1rem;border-radius:5px}
+            .audit-verdict{font-weight:700;letter-spacing:.02em;padding:.65rem .8rem;border-left:4px solid #64748b;background:#f1f5f9;margin:.5rem 0}
+            .audit-verdict.exception{border-color:#a6631b;background:#fff4e0;color:#783e05}
+            .audit-verdict.observation{border-color:#176382;background:#eaf5fa;color:#134f65}
+            .audit-scorecard .metric{padding:.55rem .65rem}
+            .audit-scorecard .metric strong{font-size:1.05rem;line-height:1.3}
+            .audit-scorecard .metric small{font-size:.78rem}
+            .audit-scorecard .metric .metric-label{font-weight:700;color:var(--muted);font-size:.78rem;margin:0 0 .25rem}
+            .audit-scorecard .metrics{gap:.45rem;margin:.7rem 0}
+            .audit-identity{font-size:.84rem;margin:.5rem 0}
+            .audit-ledger a{color:#086b78;text-decoration:underline}
+            .audit-ledger td{font-size:.8rem}
+            .audit-ledger td:first-child{width:1%}
+            .audit-ledger td:nth-child(2){width:21%}
+            .audit-ledger td:nth-child(4){white-space:normal}
             .rule{padding:.8rem 1rem;background:#f2f6f8;border:1px solid var(--line);border-radius:5px}
             .rule p:last-child{margin-bottom:0}
             figure{margin:.7rem 0 1rem;border:1px solid var(--line);padding:.6rem;border-radius:5px;break-inside:avoid}
@@ -75,8 +90,12 @@ public sealed class InvestigationHtmlReportService(
             @page{size:auto;margin:12mm}
             @media print{html{background:white}body{font-size:11pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
             main{margin:0;padding:0;max-width:none;box-shadow:none}h1,h2,h3{break-after:avoid}
-            tr,.metrics,.finding,.rule{break-inside:avoid}thead{display:table-header-group}.table-scroll{overflow:visible}}
-            @media(max-width:640px){main{margin:0;padding:1rem}.metrics{grid-template-columns:1fr}
+            tr,.metrics,.finding,.rule,.audit-verdict,.metric{break-inside:avoid}thead{display:table-header-group}.table-scroll{overflow:visible}
+            .audit-scorecard{padding:0;border:0}.audit-scorecard .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+            .audit-scorecard .metric strong{font-size:10pt}.audit-scorecard .metric small,.audit-scorecard .metric .metric-label{font-size:8pt}
+            .audit-ledger td,.audit-ledger th{font-size:8pt}.audit-ledger th{padding:.35rem .25rem}.audit-ledger td{padding:.35rem .25rem}
+            #primary-evidence{break-before:page}}
+            @media screen and (max-width:640px){main{margin:0;padding:1rem}.metrics{grid-template-columns:1fr}
             dl{grid-template-columns:1fr}.brand{gap:.5rem}}
             </style></head><body><main><header>
             <div class="brand"><strong>Metric<span>Break</span></strong><span class="meta">
@@ -87,7 +106,9 @@ public sealed class InvestigationHtmlReportService(
             """);
         Element(html, "h1", title);
         Element(html, "p", $"{InvestigationPresentation.Text(investigation, "Recording", "Treatment")}: {investigation.Recording.RecordingName} · {sampleCount.ToString("N0", CultureInfo.InvariantCulture)} samples");
-        html.Append("</header>");
+        html.Append("""<div class="meta">""");
+        html.Append(WebUtility.HtmlEncode($"Source: {investigation.Recording.SourceName} · Saved investigation: {investigation.ExportedAtUtc.ToUniversalTime():O}"));
+        html.Append("</div></header>");
 
         var bookmarks = InvestigationBookmarkMutations.Sort(investigation.Bookmarks!);
         var hit = investigation.Session.BreakpointHit;
@@ -100,7 +121,24 @@ public sealed class InvestigationHtmlReportService(
         var rule = hit?.BreakpointId is Guid id
             ? investigation.Breakpoints.FirstOrDefault(breakpoint => breakpoint.BreakpointId == id)
             : null;
-        html.Append("<section>");
+        if (!TryReadEvidence(recordingId, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true,
+                out var primaryWindow, out error) || primaryWindow is null)
+            return false;
+        if (!samples.TryGetForAudit(recordingId, out var recording, out var auditError) ||
+            recording is null || recording.Reader.SampleCount != sampleCount)
+        {
+            error = new ProjectStoreError("SampleReadFailed", auditError ?? "The archived recording sample count does not match the investigation.");
+            return false;
+        }
+
+        var episode = InvestigationReportEpisode.Measure(rule, primaryWindow, focus);
+        var primaryTitle = hit is null ? null : TextOr(hit.Label, rule is null ? "Saved breakpoint hit" :
+            rule.Conditions is { Count: > 0 } ? $"Composite {rule.Operator.ToUpperInvariant()} breakpoint" :
+            DescribeCondition(rule.ChannelName, rule.Operator, rule.Threshold, rule.Value, rule.Stateful, investigation));
+        var summary = InvestigationAuditSummary.Build(investigation, recording, episode, primaryTitle);
+        WriteExecutiveSummary(html, investigation, summary);
+
+        html.Append("<section id=\"primary-evidence\">");
         Element(html, "h2", hit is null ? "Replay position" : "Breakpoint hit");
         if (hit is not null)
         {
@@ -112,10 +150,9 @@ public sealed class InvestigationHtmlReportService(
             html.Append("</div>");
         }
 
-        if (!TryWriteEvidence(html, investigation, recordingId, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true, rule, out error))
-            return false;
+        WriteEvidence(html, investigation, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true, primaryWindow, episode);
 
-        html.Append("</section><section><h2>Investigation notes</h2><p class=\"note\">");
+        html.Append("</section><section id=\"investigation-notes\"><h2>Investigation notes</h2><p class=\"note\">");
         html.Append(WebUtility.HtmlEncode(TextOr(investigation.Metadata?.Description, "No investigation notes were saved.")));
         html.Append("</p></section>");
         if (bookmarks.Count > 0)
@@ -123,7 +160,7 @@ public sealed class InvestigationHtmlReportService(
             html.Append("<section><h2>Bookmarks</h2>");
             foreach (var bookmark in bookmarks)
             {
-                html.Append("<article>");
+                html.Append($"""<article id="bookmark-{bookmark.BookmarkId:N}">""");
                 Element(html, "h3", TextOr(bookmark.Title, $"Sample {bookmark.SampleSequence}"));
                 Element(html, "p", $"Sample {bookmark.SampleSequence} · {FormatTime(bookmark.TimestampNanoseconds)}");
                 if (!string.IsNullOrWhiteSpace(bookmark.Annotation))
@@ -131,9 +168,15 @@ public sealed class InvestigationHtmlReportService(
                     html.Append("<p class=\"note\">").Append(WebUtility.HtmlEncode(bookmark.Annotation)).Append("</p>");
                 }
 
-                if (bookmark.BookmarkId != focusBookmark?.BookmarkId &&
-                    !TryWriteEvidence(html, investigation, recordingId, sampleCount, bookmark.SampleSequence, bookmark.Chart, includeSampleSummary: false, null, out error))
-                    return false;
+                if (bookmark.BookmarkId == focusBookmark?.BookmarkId)
+                    html.Append("""<p><a href="#primary-evidence">View the shared primary evidence window</a></p>""");
+                else
+                {
+                    if (!TryReadEvidence(recordingId, sampleCount, bookmark.SampleSequence, bookmark.Chart, includeSampleSummary: false,
+                            out var bookmarkWindow, out error) || bookmarkWindow is null)
+                        return false;
+                    WriteEvidence(html, investigation, sampleCount, bookmark.SampleSequence, bookmark.Chart, includeSampleSummary: false, bookmarkWindow, null);
+                }
 
                 html.Append("</article>");
             }
@@ -147,6 +190,65 @@ public sealed class InvestigationHtmlReportService(
         html.Append("<footer>Retain the original recording and investigation JSON for reproducible replay. Recorded observations and statistical findings are evidence, not automatic root-cause diagnoses. To share a PDF, use your browser’s Print → Save as PDF.</footer></main></body></html>");
         file = new InvestigationHtmlReportFile(Encoding.UTF8.GetBytes(html.ToString()), $"{ExportFileStem(investigation)}.html");
         return true;
+    }
+
+    private static void WriteExecutiveSummary(
+        StringBuilder html, ExportedInvestigation investigation, InvestigationAuditSummary summary)
+    {
+        html.Append("""<section class="audit-scorecard" aria-labelledby="audit-heading"><h2 id="audit-heading">Executive QA/QC scorecard</h2>""");
+        var verdictClass = summary.HasHit ? "exception" : summary.Findings.Count > 0 ? "observation" : "neutral";
+        html.Append($"""<div class="audit-verdict {verdictClass}">""")
+            .Append(WebUtility.HtmlEncode(summary.Verdict)).Append("</div>");
+        Element(html, "p", InvestigationPresentation.Text(investigation,
+            "Scope: saved investigation only. No full-recording QA/QC or anomaly scan is performed by this export. Absence of a saved exception is not a pass or proof of compliance.",
+            "Scope: saved investigation only. No full-treatment QA/QC or anomaly scan is performed by this export. Absence of a saved exception is not a pass or proof of compliance."));
+        if (summary.Identity.Count > 0)
+        {
+            html.Append("""<dl class="audit-identity">""");
+            foreach (var identity in summary.Identity)
+            {
+                Element(html, "dt", identity.Label);
+                Element(html, "dd", identity.Value);
+            }
+            html.Append("</dl>");
+        }
+        html.Append("""<div class="metrics">""");
+        foreach (var metric in summary.Metrics)
+        {
+            html.Append("""<div class="metric"><p class="metric-label">""")
+                .Append(WebUtility.HtmlEncode(metric.Label)).Append("</p>");
+            Element(html, "strong", metric.Value);
+            Element(html, "small", metric.Detail);
+            html.Append("</div>");
+        }
+        html.Append("</div><h3>Findings summary</h3>");
+        if (summary.Findings.Count == 0)
+            Element(html, "p", "No breakpoint hit or bookmark was saved in this investigation.");
+        else
+        {
+            html.Append("""
+                <div class="table-scroll"><table class="audit-ledger"><thead><tr>
+                <th>Type</th><th>Sample / time</th><th>Rule or observation</th><th>Duration</th><th>Observed extreme</th><th>Engineer notes</th>
+                </tr></thead><tbody>
+                """);
+            foreach (var finding in summary.Findings)
+            {
+                html.Append("<tr>");
+                Element(html, "td", finding.Type);
+                Element(html, "td", $"#{finding.Sequence} · {finding.Timestamp}");
+                html.Append("<td><a href=\"#").Append(WebUtility.HtmlEncode(finding.EvidenceAnchor)).Append("\">")
+                    .Append(WebUtility.HtmlEncode(finding.Title)).Append("</a></td>");
+                Element(html, "td", finding.Duration);
+                Element(html, "td", finding.Extreme);
+                // The detailed evidence retains the entire note. Keep the ledger concise.
+                var note = TextOr(finding.Notes, "—");
+                Element(html, "td", note.Length > 180 ? note[..180] + "… (see details)" : note);
+                html.Append("</tr>");
+            }
+            html.Append("</tbody></table></div>");
+            Element(html, "p", "Ledger rows count saved observations, not distinct incidents. Bookmark notes are not automatic rule matches. Only a supported, fully bounded matching interval has a measured duration.");
+        }
+        html.Append("</section>");
     }
 
     private static void WriteBreakpointDefinition(StringBuilder html, BreakpointExportSnapshot? rule, ExportedInvestigation investigation)
@@ -222,17 +324,16 @@ public sealed class InvestigationHtmlReportService(
         return settings.Count == 0 ? description : $"{description} ({string.Join(" · ", settings)})";
     }
 
-    private bool TryWriteEvidence(
-        StringBuilder html,
-        ExportedInvestigation investigation,
+    private bool TryReadEvidence(
         Guid recordingId,
         long sampleCount,
         long sequence,
         BookmarkChartSnapshot? chart,
         bool includeSampleSummary,
-        BreakpointExportSnapshot? rule,
+        out RecordingSampleWindowResponse? window,
         out ProjectStoreError? error)
     {
+        window = null;
         if (!TryResolveWindow(sequence, chart, sampleCount, out var start, out var count))
         {
             error = new ProjectStoreError("SampleReadFailed", "Unable to read the investigation samples.");
@@ -247,15 +348,28 @@ public sealed class InvestigationHtmlReportService(
             count = (int)Math.Min(sampleCount - start, sampleCount <= 250 ? sampleCount : sequence - start + 121);
         }
 
-        if (!samples.TryRead(recordingId, start, count, out var window, out _, out _) ||
+        if (!samples.TryRead(recordingId, start, count, out window, out _, out _) ||
             window is null || window.Samples.Count == 0)
         {
             error = new ProjectStoreError("SampleReadFailed", "Unable to read the investigation samples.");
             return false;
         }
 
+        error = null;
+        return true;
+    }
+
+    private static void WriteEvidence(
+        StringBuilder html,
+        ExportedInvestigation investigation,
+        long sampleCount,
+        long sequence,
+        BookmarkChartSnapshot? chart,
+        bool includeSampleSummary,
+        RecordingSampleWindowResponse window,
+        InvestigationReportEpisode? episode)
+    {
         var focus = window.Samples.FirstOrDefault(sample => sample.Sequence == sequence);
-        var episode = InvestigationReportEpisode.Measure(rule, window, sequence);
         if (includeSampleSummary)
         {
             html.Append("<div class=\"finding\"><h3>Finding</h3>");
@@ -329,9 +443,6 @@ public sealed class InvestigationHtmlReportService(
 
         if (includeSampleSummary)
             WriteKeySamples(html, investigation, window, columns, sequence, episode);
-
-        error = null;
-        return true;
     }
 
     private static void Metric(StringBuilder html, string value, string label)
