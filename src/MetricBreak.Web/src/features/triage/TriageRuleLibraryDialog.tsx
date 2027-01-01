@@ -9,6 +9,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onAdd: (rules: readonly TriageRuleDraft[]) => void;
+  onRemove: (ids: readonly string[]) => void;
   onLoad: (rules: readonly TriageRuleDraft[]) => void;
   current: TriageRuleDraft[];
   profiles: RuleLibraryProfile[];
@@ -35,7 +36,10 @@ function readSavedProfiles(): { profiles: UserRuleProfile[]; error: string | nul
   }
 }
 
-export function TriageRuleLibraryDialog({ open, onClose, onAdd, onLoad, current, profiles, channelNames, observedChannels, disabled }: Props) {
+export function TriageRuleLibraryDialog({ open, onClose, onAdd, onRemove, onLoad, current, profiles, channelNames, observedChannels, disabled }: Props) {
+  // Track only rules introduced by a bulk add in this dialog, never rules
+  // that were already present or added individually.
+  const [profileAdditions, setProfileAdditions] = useState<Record<string, string[]>>({});
   const [category, setCategory] = useState<Category>("data-quality");
   const [saved, setSaved] = useState(readSavedProfiles);
   const [name, setName] = useState("");
@@ -44,6 +48,25 @@ export function TriageRuleLibraryDialog({ open, onClose, onAdd, onLoad, current,
   const id = useId();
   const availableCategories = categories.filter(item => item.id === "user-defined" || profiles.some(profile => profile.category === item.id));
   const active = availableCategories.some(item => item.id === category) ? category : "data-quality";
+
+  function addProfile(profile: RuleLibraryProfile) {
+    if (disabled || !canAddLibraryRules(current, profile.rules)) return;
+    const addedIds = missingLibraryRules(current, profile.rules).map(rule => rule.id);
+    onAdd(profile.rules);
+    setProfileAdditions(previous => ({
+      ...previous,
+      [profile.id]: [...new Set([...(previous[profile.id] ?? []), ...addedIds])],
+    }));
+  }
+
+  function remove(ids: readonly string[]) {
+    if (disabled) return;
+    onRemove(ids);
+    const removed = new Set(ids);
+    setProfileAdditions(previous => Object.fromEntries(
+      Object.entries(previous).map(([profileId, added]) => [profileId, added.filter(id => !removed.has(id))]),
+    ));
+  }
 
   function saveProfile() {
     try {
@@ -125,19 +148,26 @@ export function TriageRuleLibraryDialog({ open, onClose, onAdd, onLoad, current,
           </Box>)}
         </> : <>
           <Typography variant="body2" color="text.secondary">
-            Add editable screening rules without replacing your current rules. At most 20 enabled rules can be scanned.
+            Add or remove editable screening rules. Adding a removed rule restores its built-in settings. At most 20 enabled rules can be scanned.
             Confirm channel mappings and required units before scanning. Findings are evidence, not diagnoses.
           </Typography>
           {active === "demonstration" && <Alert severity="warning">Synthetic training and regression profiles only. Do not use these thresholds as field limits.</Alert>}
           {profiles.filter(profile => profile.category === active).map(profile => {
             const missing = missingLibraryRules(current, profile.rules);
+            const undoIds = (profileAdditions[profile.id] ?? []).filter(id => current.some(rule => rule.id === id));
             return <Box key={profile.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{profile.title}</Typography>
-                <Button size="small" variant="outlined" aria-label={`Add ${profile.title} profile`}
-                  disabled={disabled || !canAddLibraryRules(current, profile.rules)} onClick={() => onAdd(profile.rules)}>
-                  {missing.length ? `Add profile (${missing.length})` : "Added"}
-                </Button>
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {undoIds.length > 0 && <Button size="small" color="inherit"
+                    aria-label={`Undo adding ${profile.title} profile`} disabled={disabled} onClick={() => remove(undoIds)}>
+                    Undo add ({undoIds.length})
+                  </Button>}
+                  <Button size="small" variant="outlined" aria-label={`Add ${profile.title} profile`}
+                    disabled={disabled || !canAddLibraryRules(current, profile.rules)} onClick={() => addProfile(profile)}>
+                    {missing.length ? `Add profile (${missing.length})` : "Added"}
+                  </Button>
+                </Stack>
               </Stack>
               <Typography variant="body2" color="text.secondary">{profile.description}</Typography>
               <Stack sx={{ mt: 1 }} spacing={0.5}>
@@ -152,9 +182,11 @@ export function TriageRuleLibraryDialog({ open, onClose, onAdd, onLoad, current,
                         <Typography key={i} variant="caption" color="text.secondary" sx={{ display: "block", overflowWrap: "anywhere" }}>{note}</Typography>)}
                       {rule.enabled === false && <Typography variant="caption" color="text.secondary">Added off — choose a channel before enabling.</Typography>}
                     </Box>
-                    <Button size="small" aria-label={`Add ${title} from ${profile.title}`}
-                      disabled={disabled || !canAddLibraryRules(current, [rule])} onClick={() => onAdd([rule])}>
-                      {added ? "Added" : "Add"}
+                    <Button size="small" color={added ? "inherit" : "primary"}
+                      aria-label={`${added ? "Remove" : "Add"} ${title} from ${profile.title}`}
+                      disabled={disabled || (!added && !canAddLibraryRules(current, [rule]))}
+                      onClick={() => added ? remove([rule.id]) : onAdd([rule])}>
+                      {added ? "Remove" : "Add"}
                     </Button>
                   </Stack>;
                 })}
