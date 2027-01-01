@@ -21,6 +21,11 @@ import {
 type Phase = "pick" | "reading" | "confirm" | "importing" | "done";
 type ReviewTab = "destinations" | "timestamp" | "channels";
 
+// The destination table can own scrolling only when there is room for the
+// fixed summary and labels. Small viewports (or extra notices) use one
+// scrollable review pane instead, never a second nested scroll container.
+const roomyReview = "@media (min-height: 700px) and (min-width: 900px)";
+
 export interface BulkImportResult {
   name: string;
   status: "imported" | "skipped" | "failed";
@@ -358,11 +363,14 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const unconfirmedCount = results.filter(result => result.destination === "unconfirmed").length;
   const importedIntoActiveWell = !!projectId && results.some(result => result.projectId === projectId);
   const close = () => { ++requestRef.current; onClose(); };
+  const pinDestinationSummary = phase === "confirm" && reviewTab === "destinations" &&
+    !error && !catalogWarning && skippedPick.length === 0 && matchCount === files.length &&
+    !preview?.savedMapping && !preview?.mappingWarning && !preview?.note;
 
   return (
     <Dialog open={open} onClose={phase === "importing" ? undefined : close} fullWidth maxWidth="lg"
       aria-labelledby="bulk-import-title"
-      slotProps={{ paper: { sx: { height: phase === "confirm" ? 760 : undefined } } }}>
+      slotProps={{ paper: { sx: { height: phase === "confirm" ? 760 : undefined, overflow: "hidden" } } }}>
       <DialogTitle id="bulk-import-title">{domainText("Import treatments")}</DialogTitle>
       {phase === "confirm" && preview && (
         <Box sx={{ flexShrink: 0, borderBottom: 1, borderColor: "divider", px: 2 }}>
@@ -397,8 +405,13 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           Review treatment names and well destinations before importing.
         </Alert>
       )}
-      <DialogContent ref={contentRef} sx={{ minHeight: 0 }}>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+      <DialogContent sx={{ minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <Stack ref={contentRef} role="region" aria-label="Import details" tabIndex={0}
+          spacing={2} useFlexGap sx={{
+            mt: 1, flex: "1 1 auto", minHeight: 0, overflow: "auto",
+            "& > :not(#bulk-destinations-panel)": { flexShrink: 0 },
+            ...(pinDestinationSummary && { [roomyReview]: { overflow: "hidden" } }),
+          }}>
           <Typography variant="body2" color="text.secondary">
             Select up to 100 CSV files, review each well destination, and confirm one timestamp and channel mapping.
             Files with different headers are skipped. No wells are created automatically. Calculated channels use single-file import.
@@ -465,10 +478,18 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
               {preview.mappingWarning && <Alert severity="warning">{preview.mappingWarning}</Alert>}
               {preview.note && <Alert severity="warning">{preview.note}</Alert>}
               <Stack role="tabpanel" id="bulk-destinations-panel" aria-labelledby="bulk-destinations-tab"
-                hidden={reviewTab !== "destinations"} spacing={2}
-                sx={{ display: reviewTab === "destinations" ? "flex" : "none" }}>
+                hidden={reviewTab !== "destinations"} spacing={2} useFlexGap
+                sx={{
+                  display: reviewTab === "destinations" ? "flex" : "none", flexShrink: 0,
+                  "& > :not(.MuiTableContainer-root)": { flexShrink: 0 },
+                  ...(pinDestinationSummary && { [roomyReview]: { flex: "1 1 0", minHeight: 0 } }),
+                }}>
                 <Typography variant="subtitle2">Review well destinations</Typography>
-                <TableContainer sx={{ maxHeight: 400, border: 1, borderColor: "divider", borderRadius: 1 }}>
+                <TableContainer role="region" aria-label="Treatment destinations" tabIndex={0}
+                  sx={{
+                    border: 1, borderColor: "divider", borderRadius: 1, overflow: "visible",
+                    ...(pinDestinationSummary && { [roomyReview]: { flex: "1 1 0", minHeight: 0, overflow: "auto" } }),
+                  }}>
                   <Table size="small" stickyHeader aria-label="CSV import review">
                     <TableHead><TableRow>
                       <TableCell padding="checkbox">Import</TableCell>
@@ -608,7 +629,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
               {projectId && (unassignedCount > 0 || unconfirmedCount > 0) && (
                 <Alert severity="info">Close the active well to see the Unassigned recordings catalog.</Alert>
               )}
-              <Stack spacing={0.5} sx={{ maxHeight: 240, overflow: "auto" }}>
+              <Stack spacing={0.5}>
                 {results.map((result, index) => (
                   <Typography key={index} variant="caption">
                     {result.name}: {result.status} — {result.detail}
