@@ -141,6 +141,15 @@ public sealed class RecordingSampleWindowService
         }
     }
 
+    // The archive reader is immutable and supports concurrent reads. Reuse the
+    // same verified interpretation as evidence windows, without allocating a
+    // full recording of API response dictionaries for aggregate report metrics.
+    internal bool TryGetForAudit(Guid recordingId, out ImportedCsvRecording? imported, out string? error)
+    {
+        lock (_gate)
+            return TryGetImported(recordingId, out imported, out error, out _);
+    }
+
     private bool TryGetImported(
         Guid recordingId,
         out ImportedCsvRecording? imported,
