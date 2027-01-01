@@ -10,7 +10,7 @@ interface Props {
   cache: WellTriageCache | null;
   onCache: (value: WellTriageCache | null) => void;
   showStageForensics?: boolean;
-  onOpened: (response: CreateSessionResponse, initialSequence: number | null) => void;
+  onOpened: (response: CreateSessionResponse, initialSequence: number | null, initialChannelName?: string) => void;
   onBulkImport?: () => void;
 }
 

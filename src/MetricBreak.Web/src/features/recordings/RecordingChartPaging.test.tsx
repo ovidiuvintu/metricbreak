@@ -40,6 +40,21 @@ async function expectAxis(min: number, max: number) {
 }
 
 describe("recording chart paging", () => {
+  it.each([5949, 10001])("loads the page containing an initial evidence cursor at %s", async (sequence) => {
+    vi.mocked(recordingApi.getSamples).mockClear();
+    vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
+      sessionId, start, count, totalSamples: 12000,
+      samples: Array.from({ length: count }, (_, index) => ({
+        sequence: start + index, timestampNanoseconds: String(start + index), channels: { pressure: start + index },
+      })),
+    }));
+    render(<RecordingChart {...props} currentSequence={sequence} showCursor />);
+    const start = Math.floor(sequence / 5000) * 5000;
+    await expectAxis(start, Math.min(11999, start + 4999));
+    expect(screen.getByText(new RegExp(`Current sample: ${sequence.toLocaleString()}`))).toBeInTheDocument();
+    expect(recordingApi.getSamples).toHaveBeenNthCalledWith(1, props.sessionId, start, Math.min(5000, 12000 - start));
+  });
+
   it.each([true, false])("rejoins the actual replay page when Play starts from a browsed page (sliding: %s)", async (slidingWindow) => {
     vi.mocked(recordingApi.getSamples).mockImplementation(async (sessionId, start, count) => ({
       sessionId, start, count, totalSamples: 12000,

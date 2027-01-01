@@ -37,6 +37,7 @@ test("well QA/QC scans more than eight archived treatments and opens the duplica
   await expect(flagged.getByText("Review", { exact: true })).toBeVisible();
   await flagged.getByRole("button", { name: /duplicate timestamp groups/i }).click();
   await expect(page.getByText("Current sample: 2")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[aria-label^="Replay cursor."]')).toHaveText("2");
 
   await page.getByRole("button", { name: "Well Triage", exact: true }).click();
   await expect(page.getByText("10/10 processed", { exact: true })).toBeVisible();
@@ -137,4 +138,69 @@ test("well QA/QC confirms recorded aliases before scanning generic frac rules", 
   expect(scanRequests).toHaveLength(2);
   await expect(page.getByText(/Channel 'Treating_Pressure' was not found/)).toHaveCount(0);
   await expect(page.getByText(/Channel 'Slurry_Rate' was not found/)).toHaveCount(0);
+});
+
+test("opens individual late-treatment findings on the exact plotted cursor and channel", async ({ page, request }, testInfo) => {
+  test.setTimeout(120_000);
+  const opened = await request.get("/api/projects/open");
+  expect(opened.ok()).toBe(true);
+  for (const well of await opened.json() as { projectId: string }[]) {
+    expect((await request.post(`/api/projects/${well.projectId}/close`)).ok()).toBe(true);
+  }
+  expect((await request.put("/api/projects/location", { data: { folder: testInfo.outputPath("workspace") } })).ok()).toBe(true);
+  const created = await request.post("/api/projects", { data: { projectName: "Finding navigation well" } });
+  expect(created.ok()).toBe(true);
+  const { projectId } = await created.json();
+  const start = Date.UTC(2026, 11, 20, 10);
+  const csv = [
+    "Timestamp,Treating_Pressure_psi,Wellhead_Pressure_psi,Slurry_Rate_bpm,Friction_Reducer_gpt,Dry_Gel_Additive_lb_min,Proppant_Conc_ppg,Biocide_gpt,Suction_Pressure_psi,Scale_Inhibitor_gpt",
+    ",[psi],[psi],[bbl/min],[gpt],[lbs/min],[ppg],[gpt],[psi],[gpt]",
+    ...Array.from({ length: 10800 }, (_, sequence) => [
+      new Date(start + sequence * 1000).toISOString(), 7000 + sequence % 3, 6800 + sequence % 7, 80,
+      (1 - 0.1 * Math.min(4, Math.max(0, sequence - 5948))).toFixed(3),
+      10 - Math.min(3, Math.max(0, sequence - 10000)), 2, 0.1, 30, 0.1,
+    ].join(",")),
+  ].join("\n");
+  const imported = await request.post("/api/sessions", { multipart: {
+    file: { name: "FindingNavigation.csv", mimeType: "text/csv", buffer: Buffer.from(csv) },
+  } });
+  expect(imported.ok()).toBe(true);
+  const { recordingId, sessionId } = await imported.json();
+  expect((await request.post(`/api/projects/${projectId}/recordings/${recordingId}`)).ok()).toBe(true);
+  expect((await request.delete(`/api/sessions/${sessionId}`)).ok()).toBe(true);
+  expect((await request.post(`/api/projects/${projectId}/activate`)).ok()).toBe(true);
+  await page.addInitScript(id => {
+    localStorage.setItem("metricbreak-engineering-domain", "frac");
+    localStorage.setItem(`metricbreak-replay-resume:${id}`, "123");
+  }, recordingId);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Well - Finding navigation well/ })).toBeVisible();
+  await page.getByRole("button", { name: "Well Triage", exact: true }).click();
+  await page.getByRole("button", { name: /^QA\/QC rules/ }).click();
+  await page.getByRole("button", { name: "Rule library" }).click();
+  await page.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Scan well", exact: true }).click();
+  await expect(page.getByText("1/1 processed", { exact: true })).toBeVisible({ timeout: 90_000 });
+
+  for (const { finding, channel, pageText, minimum } of [
+    { finding: "Friction reducer underdelivery", channel: "Friction_Reducer_gpt", pageText: "Samples 5,001–10,000", minimum: 5000 },
+    { finding: "Dry additive interruption", channel: "Dry_Gel_Additive_lb_min", pageText: "Samples 10,001–10,800", minimum: 10000 },
+  ]) {
+    const link = page.getByRole("button", { name: new RegExp(finding) });
+    await expect(link).toBeVisible();
+    const text = await link.locator("..").getByText(/^First sample /).innerText();
+    const sequence = Number(text.replace("First sample ", "").replaceAll(",", ""));
+    expect(sequence).toBeGreaterThanOrEqual(minimum);
+    await link.click();
+    const label = sequence.toLocaleString("en-US");
+    await expect(page.getByText(`Current sample: ${label}`)).toBeVisible({ timeout: 30_000 });
+    const cursor = page.locator('[aria-label^="Replay cursor."]');
+    await expect(cursor).toBeInViewport();
+    await expect(cursor).toHaveText(label);
+    await expect(page.getByText(pageText, { exact: false })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: channel, exact: true })).toBeChecked();
+    await page.getByRole("button", { name: "Back to Well Triage" }).click();
+    await expect(page.getByText("1/1 processed", { exact: true })).toBeVisible();
+  }
 });
