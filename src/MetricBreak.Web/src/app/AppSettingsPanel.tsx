@@ -37,12 +37,17 @@ export function AppSettingsPanel({
 }: AppSettingsPanelProps) {
   const { domain, setDomain, text: domainText } = useDomainPresentation();
   return (
-    <Box sx={{ flex: 1, minHeight: 0, maxWidth: 1000, overflowY: "auto" }}>
-      <Box sx={{ px: { xs: 1, md: 2 }, pt: { xs: 1, md: 2 }, pb: 1 }}>
+    <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, maxWidth: 1000, overflow: "hidden" }}>
+      <Box sx={{ flexShrink: 0, px: { xs: 1, md: 2 }, pt: { xs: 1, md: 2 }, pb: 1 }}>
         <Typography variant="h6">Settings</Typography>
         <Typography variant="body2" color="text.secondary">{domainText("Application preferences and the project storage location.")}</Typography>
       </Box>
-      <Box sx={{ px: { xs: 1, md: 2 }, pb: { xs: 1, md: 2 } }}>
+      <Box
+        role="region"
+        aria-label="Settings content"
+        tabIndex={0}
+        sx={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehaviorY: "contain", px: { xs: 1, md: 2 }, pb: { xs: 1, md: 2 } }}
+      >
         <Stack spacing={2}>
           <Typography variant="overline" color="text.secondary">General</Typography>
       <Box
