@@ -4,13 +4,22 @@
 
 *Discover anomalies. Set breakpoints. Replay the evidence.*
 
-MetricBreak is an offline-first debugger for recorded engineering data, with a dedicated hydraulic-fracturing workflow for **post-job QA/QC and treatment forensics**. Organize treatment CSVs by well, scan archived treatments for configured conditions, replay suspicious events, inspect related signals, compare treatments, and share reproducible investigations — without writing code. It is designed for post-event investigation, not live monitoring, automated control or fracture simulation.
+MetricBreak is an offline-first, no-code debugger for recorded engineering telemetry. Built around the software-debugging workflow — replay, breakpoint, step, inspect and bookmark — it helps engineers investigate what happened in a recording and preserve reproducible evidence.
 
-> **Source version: 0.1.0-beta.14 — Treatment Identity, Frac QA/QC and Archive Integrity.** Review treatment identification when importing into a well, record an explicit reason for identity conflicts, add editable frac QA/QC rules, and verify archived source bytes on recording import/open paths. Includes a synthetic well-scale benchmark harness. MetricBreak remains an offline-first beta for engineering evaluation; field-data and clean-Windows offline first-launch validation remain ongoing. See [Beta limits and release validation](#beta-limits-and-release-validation).
+**Hydraulic fracturing is the first dedicated engineering workflow:** import treatment CSVs, organize them by well, scan the complete well against QA/QC rules, open an individual finding at its exact sample and channel, and save or export the investigation.
 
-**[Download the Windows beta (v0.1.0-beta.14)](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.14)** — no .NET SDK, Node.js or Docker installation required at runtime. Check **Settings → About** for product version and build identifier, or build from source to evaluate the latest code.
+| Workflow | What MetricBreak does |
+| --- | --- |
+| **Import** | Recognize CSV well identity, review timestamp/channel mappings, and assign treatments to the correct well. |
+| **Screen** | Apply editable data-quality or hydraulic-fracturing rules across archived treatments; save reusable local profiles. |
+| **Investigate** | Replay actual samples, navigate findings and breakpoints, zoom and inspect synchronized channels. |
+| **Preserve evidence** | Bookmark observations, save investigations and revisions, and share Excel, HTML or portable ZIP exports. |
 
-The underlying telemetry engine and storage models remain industry-agnostic. **Hydraulic fracturing** is the default presentation; **General telemetry** supports other industrial equipment, laboratory tests, vehicle telemetry, robotics and infrastructure incident recordings. Processing takes place locally without a cloud account, external inference service or AI assistant.
+**[Windows acceptance beta (v0.1.0-beta.15)](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.15)** · [Quick start](#quick-start) · [Well QA/QC](#well-wide-treatment-triage-and-qaqc) · [Developer setup](#developer-setup)
+
+**Source version: 0.1.0-beta.15 — Well QA/QC and Workflow Acceptance Beta.** This is a feature-frozen acceptance-testing baseline, not a production-qualified release. The versioned Windows archive becomes available when the matching GitHub pre-release is published. Check **Settings → About** for the exact build. MetricBreak is intended for retrospective engineering evaluation, not certified fault diagnosis, live monitoring, automated control or fracture simulation. Field-data and clean-Windows offline first-launch validation remain ongoing; see [beta limits and release validation](#beta-limits-and-release-validation).
+
+The telemetry engine and storage models remain industry-agnostic. **Hydraulic fracturing** is the default presentation; **General telemetry** supports other industrial equipment, laboratory tests, vehicle telemetry, robotics and infrastructure incident recordings. Processing takes place locally without a cloud account or external inference service.
 
 ## Post-job frac QA/QC and stage forensics
 
@@ -26,7 +35,7 @@ For completions engineers, pressure-pumping service companies and consultants, M
 | How does this treatment compare with a reference? | Compare shared compatible channels by sample sequence, elapsed timestamp or event-relative sample position. In the frac well workspace, reference selection is well-scoped. |
 | How can findings be shared? | Save notes and bookmarks; export HTML/Excel evidence or an editable investigation ZIP with the original CSV. |
 
-**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual eight-file chart limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. An optional editable hydraulic-fracturing QA/QC profile is available alongside the default data-quality rules. Treatment identification review and well identity checks help prevent misfiling. Persisted well scan reports, automatic batch anomaly ranking and consolidated well-level exports remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
+**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual eight-file chart limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. The rule library separates data quality, hydraulic fracturing, user-defined profiles and synthetic demonstration profiles. Treatment identification review and well identity checks help prevent misfiling. Persisted well scan reports, automatic batch anomaly ranking and consolidated well-level exports remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
 
 ### Oilfield terminology
 
@@ -102,8 +111,6 @@ All screenshots use synthetic data and the real application; findings and demons
 
 <!-- metricbreak-screenshots:end -->
 
-The screenshots show the synthetic investigation workflows and may use older General telemetry labels. They do not show the newer well-scoped explorer or Well Treatment Matrix; the current navigation is described below.
-
 ## Quick start
 
 ### Local launch (Windows)
@@ -118,7 +125,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 
 **From the downloadable beta:**
 
-1. Open the [beta.14 release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.14) and download `MetricBreak-0.1.0-beta.14-win-x64.zip` and `SHA256SUMS.txt`.
+1. Open the [beta.15 pre-release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.15) and download `MetricBreak-0.1.0-beta.15-win-x64.zip` and `SHA256SUMS.txt`.
 2. Verify the archive checksum against `SHA256SUMS.txt`, then extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
 4. Choose **Dashboard / Overview → Try the sample** for the guided pump-trip exercise, or open your own CSV.
@@ -344,7 +351,7 @@ Existing clients can use `POST /api/sessions/{sessionId}/anomaly-scan`; optional
 - The chart toolbar groups view/layout, Y-axis controls, and horizontal zoom/navigation; sample tooltips remain a separate toggle. Groups wrap together in narrow chart panes.
 - Plot selected numeric channels with independent colors and left/right axis assignments. **By unit** stacks synchronized plots; recognized channel-name suffixes (`_bpm`, `_psi`, `_lbs`, `_gpt`) can infer units when metadata is absent. Inferred units are not verified. Stacked layout is a temporary view.
 - **Sequence** is the chart X-axis: adjacent observations stay adjacent, duplicate timestamps remain separate, and no synthetic observations are inserted. Paginated windows, pointer-wheel zoom, drag zoom, Shift+drag pan, **Fit page**, and full-treatment/current-stage (shown as Current phase in the frac chart) scopes are supported. Fit page restores the full chart page, not the entire recording; use the toolbar or shortcut `0` without moving the replay cursor.
-- **Y-axis zoom:** scroll directly over the left or right Y-axis labels, or hold **Alt** and scroll inside the plot (nearest populated axis in overlay; the hovered group in By unit layout). Scroll up to narrow the value range around the pointer and down to expand it. Each axis scales independently. Zoomed ranges of at least one unit use whole-number bounds and ticks; smaller ranges retain clean decimal precision. Drag directly on the left or right Y-axis labels to pan vertically without changing the value span; Shift+drag inside the plot pans horizontally. Compact label gutters keep the plot and replay cursor steady across ordinary tick digit changes (for example, 9,999 to 10,000). Plot geometry stays fixed during a Y-axis drag; exceptionally long labels may be shortened during the gesture, with full precision and any extra gutter space restored on release. **Fit Y** restores automatic scaling without changing the X-axis viewport or replay cursor. Y ranges are temporary display settings, retained while replaying/paging if the axes stay the same, and cleared on recording, selection, axis-assignment, or layout changes. They are not saved in investigation bookmarks. **Wheel over the plot** zooms X and Y together around the pointer, including both populated overlay Y axes or only the hovered By unit group. **Shift+wheel** zooms only X. **Left-drag inside the plot** selects a rectangle and zooms both X and Y, with the same axis scope as wheel zoom. A nearly horizontal or vertical drag zooms only that dimension. Selections are clipped to the starting subplot and never move the replay cursor. Toolbar X-axis zoom controls and Fit page continue to control X alone.
+- **Y-axis zoom:** scroll directly over the left or right Y-axis labels, or hold **Alt** and scroll inside the plot (nearest populated axis in overlay; the hovered group in By unit layout). Scroll up to narrow the value range around the pointer and down to expand it. Each axis scales independently. Zoomed ranges of at least one unit use whole-number bounds and ticks; smaller ranges retain clean decimal precision. Drag directly on the left or right Y-axis labels to pan vertically without changing the value span; Shift+drag inside the plot pans horizontally. Compact label gutters keep the plot and replay cursor steady across ordinary tick digit changes (for example, 9,999 to 10,000). Plot geometry stays fixed during a Y-axis drag; exceptionally long labels may be shortened during the gesture, with full precision and any extra gutter space restored on release. **Fit Y** restores automatic scaling without changing the X-axis viewport or replay cursor. Y ranges are temporary display settings, retained while replaying/paging if the axes stay the same, and cleared on recording, selection, axis-assignment, or layout changes. They are not saved in investigation bookmarks. **Wheel over the plot** zooms X and Y together around the pointer, including both populated overlay Y axes or only the hovered By unit group. **Shift+wheel** zooms only X. **Left-drag inside the plot** selects a rectangle and zooms both X and Y, with the same axis scope as wheel zoom. A nearly horizontal or vertical drag zooms only that dimension. Selections are clipped to the starting subplot and never move the replay cursor. Toolbar X-axis zoom controls and **Fit page** continue to control X alone. Manual viewport changes remain in place while playback advances; the cursor is hidden outside the viewport and shown when it enters. Explicit seek/navigation or fitting can change the view. Use the toolbar to fit the page rather than double-clicking the plot.
 - Hover inside a plot for a neutral dashed crosshair and corresponding sequence and Y-axis coordinate labels. Both populated axes show their own value in overlay mode; in **By unit** layout the vertical line follows the shared sequence while the horizontal line appears only in the hovered subplot. Hovering does not seek or move the orange replay cursor, and the crosshair remains available with sample-value tooltips off.
 - Numeric traces break at actual recording discontinuities and missing channel values. Consecutive samples where all selected series are missing are shaded as **No Data**.
 - Inspect discontinuity markers for exact boundary samples, elapsed interval, representative cadence and estimated excess interval. Confirmed gaps use a stable Balanced cadence policy, independent of anomaly sensitivity or chart viewport. Irregular cadence alone cannot establish missing observations. A recorded 61-second interval at a representative one-second cadence has an estimated 60-second excess, not 61 seconds of known missing measurements.
@@ -390,10 +397,21 @@ See [Bookmark evidence workflow](docs/bookmark-evidence-workflow.md) and [exampl
 With a well active in Hydraulic fracturing presentation, choose **Well Triage → Well QA/QC**. The **Well Treatment Matrix** lists all treatment recordings already registered in the well.
 
 1. Import treatments through **Treatments → Import treatments** (folder or multi-file, one confirmed mapping from the majority header signature) or single-file **Import treatment** / **Import CSV** when a file needs calculated channels. Files with a different header signature are skipped rather than remapped automatically. After bulk import, **Review in Well QA/QC** returns to this matrix.
-2. Open the matrix. Expand **QA/QC rules** to review or edit the rules. The initial rules detect missing rows and duplicate timestamps. Choose **Rule library** to add individual rules or an editable built-in profile without overwriting existing settings. Data quality includes missing rows, duplicate timestamps, frozen rows and missing-data checks. **Hydraulic fracturing QA/QC** contains illustrative pressure/rate screening rules requiring confirmed canonical channels and units. **Falcon 61H — Demonstration QA/QC** adds the 12 synthetic training checks for treatments 061–069 using their exact headers and declared units; it is not a field alarm profile. Review mappings and thresholds, name rules as needed, then scan. Existing disabled rules stay off; built-in rules can be reset explicitly. A scan can apply at most 20 enabled rules.
+2. Open the matrix. Expand **QA/QC rules** to review or edit the rules. The initial rules detect missing rows and duplicate timestamps. Choose **Rule library** to add individual rules or an editable built-in profile without overwriting existing rules. Save a named copy of the current rules for reuse, or load a saved profile after confirming replacement. Review mappings and thresholds before scanning. Existing disabled rules stay off; built-in rules can be reset explicitly. A scan can apply at most 20 enabled rules.
 3. Select **Scan well** to process the catalog, one treatment at a time. Progress counts processed recordings (including failed scans). Use **Cancel scan** to stop scheduling more work.
 4. Review each treatment's recorded sample count, recorded span, matched rule count, individual matches and first evidence sample when available. Recorded span is not pumping time.
-5. Select a matched finding to open the corresponding archived treatment at the first matching sample (sample zero when a rule has no sample-level location). Use replay, breakpoints and bookmarks to investigate and save the evidence. Choose **Back to Well Triage** to return.
+5. Select a matched finding in its treatment row to open the archived recording at the precise evidence sample, on the page containing that sample, with the associated channel selected when available (sample zero when no sample-level location exists). Use replay, breakpoints and bookmarks to investigate and save the evidence. Choose **Back to Well Triage** to return to the matrix.
+
+#### Rule library and reusable profiles
+
+| Category | Purpose |
+| --- | --- |
+| Data quality | Recording integrity checks: missing rows, duplicate timestamps, frozen rows/channels and missing data. Channel-specific templates may be initially disabled. |
+| Hydraulic fracturing | Editable pressure and rate screening rules requiring verified channel mappings and compatible units. Thresholds are illustrative, not certified operating limits. |
+| User-defined profiles | Save a named snapshot of the current definitions, thresholds and enabled/disabled states. Load after explicit replacement confirmation, or delete the saved copy without changing active rules. |
+| Demonstration profiles | The Falcon 61H training profile contains 12 checks tuned to synthetic treatments 061–069. Do not use its thresholds as field alarm limits. |
+
+Built-in profiles append only missing rules; user-defined profiles replace the active rule set only when confirmed. Saved custom profiles are local to the browser/application origin and reusable across wells on that origin, not files stored with a well or part of an investigation ZIP. Confirm channel compatibility for each well and rescan after editing or loading rules. General telemetry manual triage exposes Data quality and User-defined profiles.
 
 | Matrix status | Interpretation |
 | --- | --- |
@@ -437,7 +455,8 @@ The single-active-well workspace, bulk treatment intake, and Well Treatment Matr
 | Priority area | Planned work (not implemented in this snapshot) |
 | --- | --- |
 | Bulk well intake | Treatment-attempt metadata, deliberate duplicate-content review, import recovery and calculated-channel configuration during folder import. |
-| Frac-specific QA/QC | Expand the existing editable screening profile into reusable rule/calculated-channel packs; validate thresholds and gating on field data. |
+| Frac-specific QA/QC | Validate configurable screening rules on independently labeled field data; evaluate additional pressure, proppant, additive, blender and supply signatures. Keep demonstration thresholds separate from field settings. |
+| Multiwell analysis | Synchronized replay and correlation of recorded pressure signals across wells (for example, investigation of possible well interference); not an automated frac-hit detector. |
 | Persistent well results and exports | Save complete/partial well scans, design-vs-actual treatment scorecards, and consolidated HTML/Excel well reports. |
 | Large recordings | Increase validated recording capacity while preserving full-fidelity replay and bounded memory. |
 | Reusable investigations | Apply investigation profiles across compatible recordings; verify vendor-specific templates against representative exports. |
@@ -471,8 +490,8 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
 | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
 | [Calculated-channel guide](docs/calculated-channels.md) | Hydraulic horsepower and stage-based engineering calculations |
-| [Generated HPLC exercise](samples/chromatography/walkthroughs/GENERATED_DEMO.md) | Matched chromatography scenarios, presets and answer keys |
-| [Heart-rate telemetry](samples/healthcare/heart_rate_3hr_1s_30channels_events_stages.csv) | Multichannel health-style telemetry with events and stages |
+| [Generated HPLC exercise](tools/MetricBreak.SampleGenerator/README.md) | Generate matched chromatography scenarios, presets and answer keys |
+| [Falcon 61H — treatments 061–069](samples/well/) | Nine synthetic three-hour treatments with well metadata, recorded stages/events, nominal and intentional abnormal scenarios; use the Demonstration profiles tab |
 | [Sample catalog](samples/README.md) | Generate domain demos; checked-in samples and walkthroughs |
 | [Generated regression fixtures](tests/fixtures/recordings/README.md) | Small deterministic inputs for automated tests |
 | [Deterministic sample generator](tools/MetricBreak.SampleGenerator/README.md) | Generate matched clean/fault recordings, native presets and ground truth offline |
@@ -500,7 +519,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 | Manual file triage | Up to 8 files in the card-based UI; 512 MiB aggregate upload budget per selection |
 | Bulk treatment intake | Up to 100 CSV files per batch across existing wells and unassigned recordings; sequential import; normal per-file sample/channel limits |
 | Well QA/QC | All registered treatments in the active well; sequential archive scans, per-recording import limits, in-memory scan results only |
-| Rule limit | Up to 20 triage rules per scan |
+| Rule limit | Up to 20 **enabled** triage rules per scan; disabled drafts are retained |
 | UI anomaly retention | Up to 100 individual findings or 100 episodes; episode grouping processes up to 10,000 eligible findings |
 | Hosting | Local Windows package or Docker; no required cloud account, production multi-user service or live telemetry ingestion |
 | Native input formats | CSV; no native XLSX, WITSML/XML, LAS, Parquet or proprietary binary telemetry import |
@@ -511,9 +530,9 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 - Statistical detection and ranking are heuristics. Independently labeled field recordings and sustained slow ramps still require validation; the documented synthetic incipient-screenout ramp (ANOM-05) was not reliably detected in previous validation. Use an explicit breakpoint when the behavior is known.
 - History-based replay resets at authoritative recording discontinuities. Legacy triage frozen-channel/frozen-row duration rules can still span a recording gap, and mixed stateful/pointwise OR can rearm at a discontinuity. Ordinary coverage elapsed-time statistics can include unobserved intervals. Interpret those outputs cautiously on discontinuous recordings until the corresponding semantics are corrected and regression-tested.
 - A 100,000-sample anomaly benchmark is a standalone engine workload, not a supported 100,000-row replay import or a guarantee of sub-1.5-second scans. See the documented [benchmark and calibration results](docs/phase-2.8-anomaly-validation.md) and [normalization report](docs/phase-2.9.2-statistical-normalization.md).
-- CSV alias templates are suggestions, not certified vendor import formats. Confirm channel meaning and units; mappings do not infer undeclared units. Manual file triage does not apply saved import mappings; Well QA/QC uses the archived treatment's confirmed mappings and calculated definitions. Bulk intake confirms one mapping for files with the same ordered headers and declared units; mismatched headers are skipped. Mapped investigations use schema v4; existing unmapped schema-v3 documents remain supported. Do not downgrade a workspace containing mapped recordings to an older version.
+- CSV alias templates are suggestions, not certified vendor import formats. Confirm channel meaning and units; mappings do not infer undeclared units. Manual file triage does not apply saved import mappings; Well QA/QC uses the archived treatment's confirmed mappings and calculated definitions. Bulk intake separates timestamp, channel-mapping and well-destination review into visible sections. It confirms one mapping for files with the same ordered headers and declared units; mismatched headers are skipped. Mapped investigations use schema v4; existing unmapped schema-v3 documents remain supported. Do not downgrade a workspace containing mapped recordings to an older version.
 - Treatment identity checks depend on the metadata available to the import form and the configured destination well. Review suggestions and overrides; not all parsed metadata fields flow into the UI. Identical source bytes can still be registered under distinct recording IDs. Automatic orphan cleanup after a process crash and complete concurrent-import guarantees remain unverified.
-- Public README screenshots may show older General telemetry labels; the gallery regeneration workflow is available in [docs/screenshots](docs/screenshots/README.md).
+- Custom rule profiles are stored locally in browser storage, not portable across different browsers, application origins or well archives. Back up/export of user-defined rule profiles is not implemented.
 - This beta is intended for engineering evaluation, not production monitoring or control. Clean-machine offline installation and broader field validation remain outstanding. Verify frontend warnings, chart lifecycle, backend memory, session replacement, well switching, archive scan accuracy and cancellation, startup ownership, investigation recovery and usability on the exact distributed build.
 
 ### Developer setup
@@ -572,7 +591,7 @@ Before distributing the Windows beta, return to the repository root, close the r
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\packaging\windows\Test-MetricBreakStartup.ps1 -PackageDir .\artifacts\metricbreak-windows
 ```
 
-To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.14`. Keep the committed product version and release-notes heading consistent with the release tag.
+To create the versioned self-contained release ZIP and SHA-256 checksum, run `.\Launch-MetricBreak.cmd -ReleaseArchive` from the repository root. The archive is written under `artifacts\releases\0.1.0-beta.15`. Keep the committed product version and release-notes heading consistent with the release tag.
 
 Before release, also exercise the single-active-well, bulk import and well-wide triage browser tests from the web directory: `npx playwright test e2e/single-active-well.spec.ts e2e/bulk-treatment-intake.spec.ts e2e/guided-well-creation.spec.ts e2e/well-triage.spec.ts`. These tests require a built API and the usual Playwright setup. The startup test uses isolated temporary data and loopback ports. It exercises repeated and simultaneous launches, preservation of a live replay session, occupied ports (including misleading HTTP responses), same-data-directory ownership, independent workspaces and crash recovery. After passing these checks:
 
@@ -581,6 +600,8 @@ Before release, also exercise the single-active-well, bulk import and well-wide 
 - [ ] Exercise repeated recording replacements, long replay/scan sessions and chart lifecycle memory behavior. During playback of a long recording with enabled breakpoints, verify that the hit-status refresh no longer inserts a progress bar or causes the chart to pulse.
 - [ ] Save, reopen, revise and export an investigation; verify backup and restore with original recording checksums. Open the guided pump-trip sample in the packaged beta, verify that replay starts at sequence zero and reaches the first breakpoint at sample 92. Verify that additional synthetic CSVs and presets can still be imported manually. Export a saved investigation ZIP, import it into another project, reopen it, and verify that its recording, cursor, chart layout, rules and bookmarks are restored without changing the original.
 - [ ] Open two wells in sequence and verify only the selected well remains active; exercise save/discard/cancel while switching, reopen an independently archived treatment, and verify saved investigations remain isolated by recording identity.
+- [ ] Exercise all four rule-library categories. Save and load a named profile in another well, cancel replacement, verify disabled rules are preserved, confirm channel mappings and require a rescan after changes. Delete the saved profile without changing active rules.
+- [ ] Zoom ahead of and behind the cursor; play, pause/resume, drag either Y-axis, reach a breakpoint outside the viewport and finish playback. Verify the viewport stays fixed until explicitly navigated or fitted.
 - [ ] Import at least ten treatments into a well, scan all of them with known rules, confirm counts and status categories, click a matched rule to navigate to the exact sample, cancel an in-progress scan, and return from replay without losing completed results. Exercise a 40-treatment workload with representative real data to measure performance and memory; verify missing archives and unevaluated rules are not treated as clean. Confirm manual eight-file triage still works.
 - [ ] Import a CSV with recognized aliases and declared units; review and apply suggestions, save a mapping, then reopen a second file with the same header signature. Verify converted values, unchanged original CSV bytes, and restoration of the same mapping in an exported and reimported investigation ZIP. Verify an ambiguous header and a missing unit are not silently resolved.
 - [ ] Check treatment/well identity conflicts and overrides, registration failure/retry behavior, and tampered archives on the exact build. Run the synthetic workload benchmark per [benchmarks/README.md](benchmarks/README.md) (start with one treatment, then 10 and 40). Do not interpret synthetic results as field-data guarantees.
@@ -589,6 +610,10 @@ Before release, also exercise the single-active-well, bulk import and well-wide 
 - [ ] Have an external engineer complete the first investigation using the tutorial without developer assistance.
 
 Check the actual version/build in **Settings → About** or `/api/about`. The README documents implemented code and reproducible commands; these checkboxes require actual execution, and do not assert historical tests passed on this revision.
+
+### Structured acceptance testing
+
+The beta evaluation should test complete engineering workflows as well as isolated features: import → identity review → mapping → well scan → finding navigation → replay → breakpoint/bookmark → save/reopen → export. Use independently specified synthetic answer keys, clean recordings with normal transitions, missing/ambiguous metadata, mismatched channels and overlapping abnormalities. Record the exact build, test case, expected and observed outcomes, and defect reference. A synthetic screening result validates software behavior, not a physical diagnosis. No acceptance-test pass or field-data performance is implied until measured on the release build.
 
 ## Documentation
 
