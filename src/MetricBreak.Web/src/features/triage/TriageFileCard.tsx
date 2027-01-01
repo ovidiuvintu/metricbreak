@@ -262,7 +262,9 @@ function RuleTable({ file }: { file: TriageFile }) {
                 key={`${file.filePath}:${result.ruleIndex}`}
                 sx={{ "& td": { color: result.status === "Matched" ? "text.primary" : "text.secondary" } }}
               >
-                <TableCell>{result.summary}</TableCell>
+                <TableCell>{result.name || result.summary}
+                  {result.name && result.name !== result.summary && <Typography sx={{ display: "block" }} variant="caption" color="text.secondary">{result.summary}</Typography>}
+                </TableCell>
                 <TableCell>{ruleResultValue(result)}</TableCell>
                 <TableCell sx={{ whiteSpace: "nowrap" }}>{ruleFirst(result, file.timestampStart)}</TableCell>
               </TableRow>

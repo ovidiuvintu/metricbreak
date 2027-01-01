@@ -2,7 +2,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordingCatalogApi, type RecordingCatalogItem } from "../recordings/recordingCatalogApi";
 import { WellTriagePanel, type WellTriageCache } from "./WellTriagePanel";
-import { triageApi, type TriageFile } from "./triageApi";
+import { triageApi, type TriageChannelSchema, type TriageFile } from "./triageApi";
+import { createDefaultTriageRules } from "./triageRules";
+import { createFracQaQcProfile } from "./fracQaQcProfile";
+
+const falconChannels: TriageChannelSchema[] = [
+  ["Treating_Pressure_psi", "psi"], ["Slurry_Rate_bpm", "bbl/min"], ["Wellhead_Pressure_psi", "psi"],
+  ["Friction_Reducer_gpt", "gpt"], ["Dry_Gel_Additive_lb_min", "lbs/min"], ["Proppant_Conc_ppg", "ppg"],
+  ["Biocide_gpt", "gpt"], ["Suction_Pressure_psi", "psi"], ["Scale_Inhibitor_gpt", "gpt"],
+].map(([name, unit]) => ({ name, unit, valueType: "Numeric" }));
 
 const treatments = Array.from({ length: 40 }, (_, i): RecordingCatalogItem => ({
   recordingId: `id-${i}`, name: `Treatment ${i + 1}`, sourceName: `treatment-${i + 1}.csv`,
@@ -23,7 +31,7 @@ function result(index: number): TriageFile {
     ], matchedRuleCount: index === 7 ? 1 : 0, firstRuleSampleSequence: index === 7 ? 2 : null, firstRuleTimestamp: null,
   };
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
 describe("WellTriagePanel", () => {
   it("scans all forty archived treatments sequentially, preserves IDs, and opens the exact evidence", async () => {
@@ -104,6 +112,224 @@ describe("WellTriagePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
     await waitFor(() => expect(scan).toHaveBeenCalledTimes(4));
     expect(scan.mock.calls[3][2]).toEqual([{ kind: "MissingRows", sampleCount: 1 }]);
+  });
+
+  it("renders the scanned rule name and technical evidence, and adds the Falcon profile in one action", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 1) });
+    vi.spyOn(triageApi, "getProjectRecordingChannels").mockResolvedValue(falconChannels);
+    const scan = vi.spyOn(triageApi, "scanProjectRecording").mockImplementation(async (_well, _id, rules) => ({
+      ...result(0), matchedRuleCount: 1,
+      ruleResults: rules.map((rule, ruleIndex) => ({
+        ruleIndex, name: rule.name, summary: ruleIndex === 2 ? "Slurry_Rate_bpm rate of change < -0.7/s" : rule.kind,
+        status: ruleIndex === 2 ? "Matched" : "Unmatched", matchCount: ruleIndex === 2 ? 1 : 0,
+        firstSampleSequence: ruleIndex === 2 ? 2 : null, firstTimestamp: null, detail: null,
+      })),
+    }));
+    render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /QA\/QC rules/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Rule library" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: "QA/QC rules (12/12 enabled)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await screen.findByRole("button", { name: "Pump interruption · 1 match" });
+    expect(screen.getByText("Slurry_Rate_bpm rate of change < -0.7/s")).toBeInTheDocument();
+    expect(scan.mock.calls[0][2]).toHaveLength(12);
+    expect(scan.mock.calls[0][2][2]).toMatchObject({ name: "Pump interruption", threshold: -0.7 });
+  });
+
+  it("preflights generic rules once, confirms both Falcon aliases, maps gates and reuses confirmations across remounts", async () => {
+    const recordings = treatments.slice(0, 2);
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings });
+    const channels = vi.spyOn(triageApi, "getProjectRecordingChannels").mockResolvedValue(falconChannels);
+    const scan = vi.spyOn(triageApi, "scanProjectRecording").mockImplementation(async (_well, id) => result(Number(id.slice(3))));
+    const onCache = vi.fn();
+    const cache: WellTriageCache = {
+      projectId: "well-a", catalogKey: JSON.stringify(recordings.map(r => [r.recordingId, r.sourceContentHash, r.sourceSizeInBytes]).sort()),
+      rules: [...createDefaultTriageRules(), ...createFracQaQcProfile()],
+      rows: recordings.map((r, i) => ({ recordingId: r.recordingId, file: result(i) })),
+      scannedAt: "2026-12-31T15:00:00Z",
+    };
+    const view = render(<WellTriagePanel projectId="well-a" cache={cache} onCache={onCache} onOpened={vi.fn()} />);
+    await screen.findByText("2/2 processed");
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    let dialog = await screen.findByRole("dialog", { name: "Rule channel mappings" });
+    expect(channels).toHaveBeenCalledTimes(2);
+    expect(scan).not.toHaveBeenCalled();
+    expect(onCache).not.toHaveBeenCalled();
+    expect(within(dialog).getAllByText("Suggested — confirm")).toHaveLength(2);
+    expect(within(dialog).getByRole("combobox", { name: "Map Treating_Pressure" })).toHaveTextContent("Treating_Pressure_psi");
+    expect(within(dialog).getByRole("combobox", { name: "Map Slurry_Rate" })).toHaveTextContent("Slurry_Rate_bpm");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("2/2 processed")).toBeInTheDocument();
+    expect(screen.getByText("2 rule channels need a confirmed compatible mapping before scanning.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review mappings" }));
+    dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm mappings" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Channel mappings (2/2 ready)" })).toBeInTheDocument();
+    expect(screen.getByText(/Rules have changed/)).toBeInTheDocument();
+    expect(scan).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scan well" })).toBeEnabled());
+    expect(channels).toHaveBeenCalledTimes(2);
+    const effective = scan.mock.calls[0][2];
+    expect(effective.slice(2).map(rule => rule.channelName)).toEqual([
+      "Treating_Pressure_psi", "Treating_Pressure_psi", "Slurry_Rate_bpm", "Treating_Pressure_psi", "Slurry_Rate_bpm",
+    ]);
+    expect(effective[2].gate?.channelName).toBe("Slurry_Rate_bpm");
+    expect(effective[3].gate?.channelName).toBe("Slurry_Rate_bpm");
+    expect(effective[2].expectedUnit).toBe("psi");
+    const scanned = onCache.mock.calls.at(-1)?.[0] as WellTriageCache;
+    expect(scanned.rules[2].channelName).toBe("Treating_Pressure");
+    expect(scanned.channelMappings).toHaveLength(2);
+    view.unmount();
+    render(<WellTriagePanel projectId="well-a" cache={scanned} onCache={vi.fn()} onOpened={vi.fn()} />);
+    await screen.findByText("2/2 processed");
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(4));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(scan.mock.calls[2][2]).toEqual(effective);
+  }, 20_000);
+
+  it("blocks incompatible mixed treatment schemas instead of repeatedly evaluating missing channels", async () => {
+    const recordings = treatments.slice(0, 2);
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings });
+    vi.spyOn(triageApi, "getProjectRecordingChannels").mockImplementation(async (_project, id) =>
+      id === "id-0" ? falconChannels : falconChannels.map(channel => channel.unit === "psi" ? { ...channel, unit: "kPa" } : channel));
+    const scan = vi.spyOn(triageApi, "scanProjectRecording");
+    const cache: WellTriageCache = {
+      projectId: "well-a", catalogKey: JSON.stringify(recordings.map(r => [r.recordingId, r.sourceContentHash, r.sourceSizeInBytes]).sort()),
+      rows: [], scannedAt: "2026-12-31T15:00:00Z", rules: createFracQaQcProfile(),
+    };
+    render(<WellTriagePanel projectId="well-a" cache={cache} onCache={vi.fn()} onOpened={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scan well" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("No compatible channel")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Confirm mappings" })).toBeDisabled();
+    expect(scan).not.toHaveBeenCalled();
+  });
+
+  it("allows loading channel choices even with an unfinished custom rule", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 1) });
+    vi.spyOn(triageApi, "getProjectRecordingChannels").mockResolvedValue(falconChannels);
+    render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /QA\/QC rules/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(screen.getByRole("button", { name: "Scan well" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Load channels" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Load channels" })).not.toBeInTheDocument());
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Channel" }));
+    expect(await screen.findByRole("option", { name: "Treating_Pressure_psi" })).toBeInTheDocument();
+  });
+
+  it("reports a failed schema check once and preserves the previous scan", async () => {
+    const recordings = treatments.slice(0, 2);
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings });
+    vi.spyOn(triageApi, "getProjectRecordingChannels").mockRejectedValue(new Error("Archive missing"));
+    const scan = vi.spyOn(triageApi, "scanProjectRecording");
+    const cache: WellTriageCache = {
+      projectId: "well-a", catalogKey: JSON.stringify(recordings.map(r => [r.recordingId, r.sourceContentHash, r.sourceSizeInBytes]).sort()),
+      rows: recordings.map((r, i) => ({ recordingId: r.recordingId, file: result(i) })),
+      scannedAt: "2026-12-31T15:00:00Z", rules: createFracQaQcProfile(),
+    };
+    render(<WellTriagePanel projectId="well-a" cache={cache} onCache={vi.fn()} onOpened={vi.fn()} />);
+    await screen.findByText("2/2 processed");
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    expect(await screen.findByText(/Unable to verify channel compatibility for 2 of 2 treatments/)).toBeInTheDocument();
+    expect(screen.getByText("2/2 processed")).toBeInTheDocument();
+    expect(scan).not.toHaveBeenCalled();
+  });
+
+  it("keeps an eighteen-rule panel compact, collapsible, and resizable without losing rules or scan results", async () => {
+    const recordings = treatments.slice(0, 9);
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings });
+    const scan = vi.spyOn(triageApi, "scanProjectRecording").mockImplementation(async (_well, id) => result(Number(id.slice(3))));
+    const rules = Array.from({ length: 18 }, (_, index) => ({
+      ...createDefaultTriageRules()[index % 2], id: `test-rule-${index}`, name: `Check ${index + 1}`,
+    }));
+    const cache: WellTriageCache = {
+      projectId: "well-a",
+      catalogKey: JSON.stringify(recordings.map(r => [r.recordingId, r.sourceContentHash, r.sourceSizeInBytes]).sort()),
+      rules, rows: recordings.map((recording, index) => ({ recordingId: recording.recordingId, file: result(index) })),
+      scannedAt: "2026-12-31T15:00:00Z",
+    };
+    render(<WellTriagePanel projectId="well-a" cache={cache} onCache={vi.fn()} onOpened={vi.fn()} />);
+    const toggle = await screen.findByRole("button", { name: "QA/QC rules (18/18 enabled)" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getByText("9/9 processed")).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const list = screen.getByRole("region", { name: "QA/QC rule list" });
+    expect(within(list).getAllByRole("switch")).toHaveLength(18);
+    expect(within(list).getAllByRole("button", { name: /^Edit rule / })).toHaveLength(18);
+    expect(within(list).queryByRole("textbox", { name: "Rule name (optional)" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rule library" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add rule" })).toBeInTheDocument();
+    const divider = screen.getByRole("separator", { name: "Resize QA/QC rules and treatment matrix" });
+    const initialHeight = Number(divider.getAttribute("aria-valuenow"));
+    fireEvent.keyDown(divider, { key: "ArrowDown", shiftKey: true });
+    expect(divider).toHaveAttribute("aria-valuenow", String(initialHeight + 50));
+    fireEvent.keyDown(divider, { key: "Home" });
+    expect(divider).toHaveAttribute("aria-valuenow", divider.getAttribute("aria-valuemin"));
+    fireEvent.keyDown(divider, { key: "ArrowUp" });
+    expect(divider).toHaveAttribute("aria-valuenow", divider.getAttribute("aria-valuemin"));
+    fireEvent.keyDown(divider, { key: "End" });
+    expect(divider).toHaveAttribute("aria-valuenow", divider.getAttribute("aria-valuemax"));
+    fireEvent.keyDown(divider, { key: "ArrowDown" });
+    expect(divider).toHaveAttribute("aria-valuenow", divider.getAttribute("aria-valuemax"));
+    fireEvent.doubleClick(divider);
+    expect(divider).toHaveAttribute("aria-valuenow", String(initialHeight));
+    const capture = vi.fn();
+    const release = vi.fn();
+    Object.assign(divider, { setPointerCapture: capture, hasPointerCapture: () => true, releasePointerCapture: release });
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientY: 300 });
+    expect(capture).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(divider, { pointerId: 2, clientY: 400 });
+    expect(divider).toHaveAttribute("aria-valuenow", String(initialHeight));
+    fireEvent.pointerMove(divider, { pointerId: 1, clientY: 350 });
+    expect(divider).toHaveAttribute("aria-valuenow", String(initialHeight + 50));
+    fireEvent.pointerUp(divider, { pointerId: 1, clientY: 350 });
+    expect(release).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(divider, { pointerId: 1, clientY: 450 });
+    expect(divider).toHaveAttribute("aria-valuenow", String(initialHeight + 50));
+
+    fireEvent.click(within(list).getByRole("switch", { name: /Enable rule 18:/ }));
+    expect(screen.getByText(/Rules have changed/)).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("region", { name: "QA/QC rule list" })).not.toBeInTheDocument();
+    expect(screen.getByText("9/9 processed")).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", String(initialHeight + 50));
+    expect(screen.getByRole("switch", { name: /Enable rule 18:/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Scan well" }));
+    await waitFor(() => expect(scan).toHaveBeenCalledTimes(9));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Scan well" })).toBeEnabled());
+    expect(scan.mock.calls[0][2]).toHaveLength(17);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", String(initialHeight + 50));
+    expect(screen.queryByText(/Rules have changed/)).not.toBeInTheDocument();
+  }, 20_000);
+
+  it("expands newly added rules and keeps invalid rules editable while blocking scans", async () => {
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: treatments.slice(0, 1) });
+    render(<WellTriagePanel projectId="well-a" cache={null} onCache={vi.fn()} onOpened={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /QA\/QC rules/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(screen.getByRole("button", { name: /Collapse rule 3:/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Rule name (optional)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scan well" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /QA\/QC rules/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Rule 3 needs a channel name.");
+    expect(screen.getByRole("button", { name: "Scan well" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /QA\/QC rules/ }));
+    expect(screen.getByRole("button", { name: /Collapse rule 3:/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("cancels a scan without marking missing results as clean", async () => {

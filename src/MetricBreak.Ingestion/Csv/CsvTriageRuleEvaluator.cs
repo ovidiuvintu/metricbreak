@@ -29,7 +29,8 @@ public static class CsvTriageRuleEvaluator
         for (var index = 0; index < rules.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results[index] = EvaluateRule(imported, rules[index], index, cancellationToken, sampling);
+            results[index] = EvaluateRule(imported, rules[index], index, cancellationToken, sampling)
+                with { Name = rules[index].Name };
         }
 
         return results;

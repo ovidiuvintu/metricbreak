@@ -28,7 +28,14 @@ internal static class CsvTriageRuleReader
 
         var resolved = new CsvTriageRule[rules.Count];
         for (var index = 0; index < rules.Count; index++)
-            resolved[index] = ReadOne(rules[index], index);
+        {
+            var rule = ReadOne(rules[index], index);
+            var name = rules[index].Name?.Trim();
+            if (name is { Length: > 100 } || (name is not null && name.Any(char.IsControl)))
+                throw new TriageRuleException($"Rule {index + 1} name must be at most 100 characters without control characters.");
+
+            resolved[index] = rule with { Name = string.IsNullOrEmpty(name) ? null : name };
+        }
 
         return resolved;
     }
@@ -240,4 +247,5 @@ public sealed record CsvTriageRuleRequest(
     double? DurationSeconds = null,
     StatefulBreakpointOptions? Stateful = null,
     string? ExpectedUnit = null,
-    CsvTriageRuleRequest? Gate = null);
+    CsvTriageRuleRequest? Gate = null,
+    string? Name = null);

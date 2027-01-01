@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MetricBreak.Domain.Breakpoints;
 
 namespace MetricBreak.Ingestion.Csv;
@@ -7,6 +8,10 @@ public abstract record CsvTriageRule
     private CsvTriageRule()
     {
     }
+
+    // Presentation metadata only; never changes how a rule is evaluated.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
 
     public sealed record Condition(
         string ChannelName,
@@ -62,4 +67,8 @@ public sealed record CsvTriageRuleResult(
     long MatchCount,
     long? FirstSampleSequence,
     string? FirstTimestamp,
-    string? Detail);
+    string? Detail)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+}

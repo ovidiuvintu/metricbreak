@@ -3,6 +3,9 @@ import type { TriageRuleKind, TriageRuleRequest } from "./triageApi";
 
 export interface TriageRuleDraft {
   id: string;
+  name?: string;
+  // An unbound missing-channel template must be mapped before it is enabled.
+  requiresChannel?: boolean;
   // Older saved drafts have no enabled flag and remain enabled.
   enabled?: boolean;
   kind: TriageRuleKind;
@@ -125,6 +128,10 @@ export function rulesFromDrafts(drafts: TriageRuleDraft[]): { rules: TriageRuleR
 
 function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleRequest } | { error: string } {
   const label = `Rule ${number}`;
+  const name = draft.name?.trim();
+  if (name && (name.length > 100 || Array.from(name).some(char => { const code = char.charCodeAt(0); return code < 32 || (code >= 127 && code <= 159); })))
+    return { error: `${label} name must be at most 100 characters without control characters.` };
+  const named = name ? { name } : {};
   const channelName = draft.channelName.trim();
 
   if (draft.kind === "Condition") {
@@ -151,6 +158,7 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     return {
       rule: {
         kind: "Condition",
+        ...named,
         expectedUnit: draft.expectedUnit || undefined,
         gate: gate && "rule" in gate ? gate.rule : undefined,
         channelName,
@@ -168,6 +176,7 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
   }
 
   if (draft.kind === "MissingData") {
+    if (draft.requiresChannel && !channelName) return { error: `${label} needs a channel name.` };
     const minimumSeconds = parseNumber(draft.minimumSeconds);
     if (minimumSeconds === null || minimumSeconds <= 0) {
       return { error: `${label} needs a missing-data duration greater than zero.` };
@@ -175,6 +184,7 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     return {
       rule: {
         kind: "MissingData",
+        ...named,
         channelName: channelName || undefined,
         minimumSeconds,
       },
@@ -183,13 +193,13 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
 
   if (draft.kind === "RequiredChannel" || draft.kind === "AbsentChannel") {
     if (!channelName) return { error: `${label} needs a channel name.` };
-    return { rule: { kind: draft.kind, channelName } };
+    return { rule: { ...named, kind: draft.kind, channelName } };
   }
 
   if (draft.kind === "MinimumSamples" || draft.kind === "MaximumSamples") {
     const sampleCount = parseCount(draft.sampleCount);
     if (sampleCount === null) return { error: `${label} needs a sample count of zero or more.` };
-    return { rule: { kind: draft.kind, sampleCount } };
+    return { rule: { ...named, kind: draft.kind, sampleCount } };
   }
 
   if (draft.kind === "MissingRows") {
@@ -197,7 +207,7 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     if (sampleCount === null || sampleCount < 1) {
       return { error: `${label} needs a missing-row count of one or more.` };
     }
-    return { rule: { kind: "MissingRows", sampleCount } };
+    return { rule: { ...named, kind: "MissingRows", sampleCount } };
   }
 
   if (draft.kind === "DuplicateTimestamps") {
@@ -205,7 +215,7 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     if (sampleCount === null || sampleCount < 1) {
       return { error: `${label} needs a duplicate-timestamp count of one or more.` };
     }
-    return { rule: { kind: "DuplicateTimestamps", sampleCount } };
+    return { rule: { ...named, kind: "DuplicateTimestamps", sampleCount } };
   }
 
   if (draft.kind === "FrozenChannel") {
@@ -214,7 +224,7 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     if (minimumSeconds === null || minimumSeconds <= 0) {
       return { error: `${label} needs a duration greater than zero.` };
     }
-    return { rule: { kind: "FrozenChannel", channelName, minimumSeconds } };
+    return { rule: { ...named, kind: "FrozenChannel", channelName, minimumSeconds } };
   }
 
   if (draft.kind === "FrozenRow") {
@@ -222,14 +232,14 @@ function parseDraft(draft: TriageRuleDraft, number: number): { rule: TriageRuleR
     if (minimumSeconds === null || minimumSeconds <= 0) {
       return { error: `${label} needs a duration greater than zero.` };
     }
-    return { rule: { kind: "FrozenRow", minimumSeconds } };
+    return { rule: { ...named, kind: "FrozenRow", minimumSeconds } };
   }
 
   const durationSeconds = parseNumber(draft.durationSeconds);
   if (durationSeconds === null || durationSeconds < 0) {
     return { error: `${label} needs a duration of zero or more seconds.` };
   }
-  return { rule: { kind: draft.kind, durationSeconds } };
+  return { rule: { ...named, kind: draft.kind, durationSeconds } };
 }
 
 function parseNumber(text: string): number | null {

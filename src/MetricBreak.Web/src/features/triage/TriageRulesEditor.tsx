@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -13,7 +13,9 @@ import AddIcon from "@mui/icons-material/Add";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 
 import type { ComparisonOperator } from "../recordings/breakpointApi";
-import type { TriageRuleKind } from "./triageApi";
+import type { TriageChannelSchema, TriageRuleKind } from "./triageApi";
+import { addLibraryRules, createRuleLibrary, resetLibraryRule } from "./triageRuleLibrary";
+import { TriageRuleLibraryDialog } from "./TriageRuleLibraryDialog";
 import {
   conditionOperators,
   createRuleDraft,
@@ -26,7 +28,10 @@ import {
 interface TriageRulesEditorProps {
   rules: TriageRuleDraft[];
   channelNames?: string[];
+  observedChannels?: TriageChannelSchema[];
+  includeFracProfiles?: boolean;
   disabled?: boolean;
+  collapsible?: { expanded: boolean; onToggle: () => void };
   onChange: (rules: TriageRuleDraft[]) => void;
   onCommit?: (rules: TriageRuleDraft[]) => void;
 }
@@ -34,11 +39,43 @@ interface TriageRulesEditorProps {
 export function TriageRulesEditor({
   rules,
   channelNames = [],
+  observedChannels = [],
+  includeFracProfiles = false,
   disabled = false,
+  collapsible,
   onChange,
   onCommit,
 }: TriageRulesEditorProps) {
-  const [expandedId, setExpandedId] = useState<string | null>(() => rules.at(-1)?.id ?? null);
+  const [expandedId, setExpandedId] = useState<string | null>(() => collapsible ? null : rules.at(-1)?.id ?? null);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+  const revealRuleId = useRef<string | null>(null);
+  const expanded = collapsible?.expanded ?? true;
+  const compact = !!collapsible;
+  const enabledCount = rules.filter(isRuleEnabled).length;
+
+  // New rules are appended, possibly far below the visible part of the list.
+  useEffect(() => {
+    const list = listRef.current;
+    const id = revealRuleId.current;
+    if (!list || !id || !expanded) return;
+    const row = Array.from(list.children).find(child => (child as HTMLElement).dataset.ruleId === id);
+    if (row) {
+      list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      revealRuleId.current = null;
+    }
+  }, [rules, expanded]);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const profiles = useMemo(() => createRuleLibrary(includeFracProfiles), [includeFracProfiles]);
+
+  function addBuiltIn(candidates: readonly TriageRuleDraft[]) {
+    const next = addLibraryRules(rules, candidates);
+    if (next === rules) return;
+    setExpandedId(next[rules.length].id);
+    if (compact) revealRuleId.current = next[rules.length].id;
+    onChange(next);
+    onCommit?.(next);
+  }
 
   function update(id: string, patch: Partial<TriageRuleDraft>, commit = false) {
     const next = rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule));
@@ -47,43 +84,61 @@ export function TriageRulesEditor({
   }
 
   return (
-    <Stack spacing={1.5} sx={{ minHeight: 0, flex: 1 }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <Typography variant="subtitle1" sx={{ flex: 1 }}>
-          Rules · {rules.filter(isRuleEnabled).length}/{rules.length} enabled
-        </Typography>
-        <Button
-          size="small"
-          startIcon={<AddIcon />}
-          disabled={disabled}
-          onClick={() => {
-            const rule = createRuleDraft();
-            const next = [...rules, rule];
-            setExpandedId(rule.id);
-            onChange(next);
-            onCommit?.(next);
-          }}
-        >
-          Add rule
-        </Button>
+    <Stack spacing={compact ? 0.5 : 1.5} sx={{ minHeight: 0, flex: 1 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
+        {collapsible ? (
+          <Button color="inherit" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
+            startIcon={<ExpandMoreIcon sx={{ transform: expanded ? undefined : "rotate(-90deg)" }} />}
+            onClick={collapsible.onToggle}
+            sx={{ flex: 1, justifyContent: "flex-start", textTransform: "none" }}>
+            QA/QC rules ({enabledCount}/{rules.length} enabled)
+          </Button>
+        ) : (
+          <Typography variant="subtitle1" sx={{ flex: 1 }}>
+            Rules · {enabledCount}/{rules.length} enabled
+          </Typography>
+        )}
+        {expanded && <>
+          <Button size="small" disabled={disabled} onClick={() => setLibraryOpen(true)}>Rule library</Button>
+          <Button
+            size="small"
+            startIcon={<AddIcon />}
+            disabled={disabled}
+            onClick={() => {
+              const rule = createRuleDraft();
+              const next = [...rules, rule];
+              setExpandedId(rule.id);
+              if (compact) revealRuleId.current = rule.id;
+              onChange(next);
+              onCommit?.(next);
+            }}
+          >
+            Add rule
+          </Button>
+        </>}
       </Stack>
-        <Typography variant="body2" color="text.secondary">
-        A typed value is applied when you leave the field. Disabled rules are kept but not evaluated. With no enabled rules, a scan lists metadata only.
-      </Typography>
-      {rules.length === 0 ? null : (
-        <Stack spacing={1} sx={{ minHeight: 0, flex: 1, overflowY: "auto" }}>
+      {expanded && <>
+        <Typography variant={compact ? "caption" : "body2"} color="text.secondary" sx={{ flexShrink: 0 }}>
+          A typed value is applied when you leave the field. Disabled rules are kept but not evaluated. With no enabled rules, a scan lists metadata only.
+        </Typography>
+        <Stack id={listId} ref={listRef} role={compact ? "region" : undefined} aria-label={compact ? "QA/QC rule list" : undefined}
+          tabIndex={compact && rules.length > 0 ? 0 : undefined} spacing={compact ? 0.5 : 1}
+          sx={{ minHeight: 0, flex: 1, overflowY: "auto", overflowX: compact ? "hidden" : undefined, scrollbarGutter: compact ? "stable" : undefined }}>
+          {compact && rules.length === 0 && <Typography variant="body2" color="text.secondary">No rules configured. Add a rule or choose one from the library.</Typography>}
           {rules.map((rule, index) => {
             const enabled = isRuleEnabled(rule);
             const pending = ruleDraftError(rule, index + 1);
             return (
               <Box
                 key={rule.id}
-                sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}
+                data-rule-id={rule.id}
+                sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: compact ? 0.5 : 1.5, flexShrink: 0 }}
               >
-                <Stack spacing={1.5}>
+                <Stack spacing={compact && expandedId !== rule.id ? 0.5 : 1.5}>
                   <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                     <Button
                       color="inherit"
+                      size={compact ? "small" : "medium"}
                       endIcon={<ExpandMoreIcon sx={{ transform: expandedId === rule.id ? "rotate(180deg)" : undefined }} />}
                       aria-expanded={expandedId === rule.id}
                       aria-label={`${expandedId === rule.id ? "Collapse" : "Edit"} rule ${index + 1}: ${ruleSummary(rule)}`}
@@ -130,6 +185,10 @@ export function TriageRulesEditor({
                       "& > *": { minWidth: 0 },
                     }}
                   >
+                    <TextField fullWidth size="small" label="Rule name (optional)" value={rule.name ?? ""}
+                      disabled={disabled} slotProps={{ htmlInput: { maxLength: 100 } }}
+                      onChange={(event) => update(rule.id, { name: event.target.value })} onBlur={() => onCommit?.(rules)}
+                      sx={{ gridColumn: "1 / -1" }} />
                     <TextField
                       select
                       fullWidth
@@ -161,6 +220,15 @@ export function TriageRulesEditor({
                           onBlur={() => onCommit?.(rules)} />
                       </Stack>
                     </Box>}
+                    {resetLibraryRule(rule, profiles) && (
+                      <Button size="small" disabled={disabled} sx={{ justifySelf: "start" }} onClick={() => {
+                        const original = resetLibraryRule(rule, profiles);
+                        if (!original) return;
+                        const next = rules.map(item => item.id === rule.id ? original : item);
+                        onChange(next);
+                        onCommit?.(next);
+                      }}>Reset to built-in settings</Button>
+                    )}
                     {pending && (
                       <Typography variant="body2" color="text.secondary" sx={{ gridColumn: "1 / -1" }}>
                         {pending}
@@ -172,14 +240,17 @@ export function TriageRulesEditor({
             );
           })}
         </Stack>
-      )}
+      </>}
+      {libraryOpen && <TriageRuleLibraryDialog open onClose={() => setLibraryOpen(false)}
+        onAdd={addBuiltIn} current={rules} profiles={profiles} channelNames={channelNames}
+        observedChannels={observedChannels} disabled={disabled} />}
     </Stack>
   );
 }
 
 function ruleSummary(rule: TriageRuleDraft): string {
   const label = ruleKindOptions.find(option => option.value === rule.kind)?.label ?? rule.kind;
-  const parts = [label];
+  const parts = [...(rule.name?.trim() ? [rule.name.trim()] : []), label];
   if (rule.channelName.trim()) parts.push(rule.channelName.trim());
   if (rule.kind === "Condition") {
     const mode = rule.conditionMode ?? "None";
@@ -283,10 +354,10 @@ function RuleFields({
     <>
       {needsChannel && (
         <ChannelSelect
-          label={rule.kind === "MissingData" ? "Channel (optional)" : "Channel"}
+          label={rule.kind === "MissingData" && !rule.requiresChannel ? "Channel (optional)" : "Channel"}
           value={rule.channelName}
           channelNames={channelNames}
-          emptyLabel={rule.kind === "MissingData" ? "Any timestamp gap" : undefined}
+          emptyLabel={rule.kind === "MissingData" && !rule.requiresChannel ? "Any timestamp gap" : undefined}
           disabled={disabled}
           onChange={(channelName) => onChange({ channelName }, true)}
         />

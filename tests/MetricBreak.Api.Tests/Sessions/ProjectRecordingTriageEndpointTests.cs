@@ -35,6 +35,9 @@ public sealed class ProjectRecordingTriageEndpointTests
             form.Add(new StringContent("RelativeElapsedSeconds"), "timestampFormat");
             CsvChannelMapping[] mappings = [new("TR_PRESS", "psi", "Treating pressure", "kPa")];
             form.Add(new StringContent(JsonSerializer.Serialize(mappings, new JsonSerializerOptions(JsonSerializerDefaults.Web))), "channelMappings");
+            form.Add(new StringContent("""
+                [{"name":"Derived Pressure","unit":"kPa","operation":"Add","leftChannel":"Treating pressure","rightChannel":"Treating pressure"}]
+                """), "calculatedChannels");
             using var import = await client.PostAsync("/api/sessions", form);
             import.EnsureSuccessStatusCode();
             using var imported = JsonDocument.Parse(await import.Content.ReadAsStringAsync());
@@ -47,7 +50,20 @@ public sealed class ProjectRecordingTriageEndpointTests
             var sessionCount = factory.SessionManager.ActiveSessionCount;
             var createdCount = factory.SessionManager.CreatedSessionCount;
 
-            var request = new { rules = new[] { new { kind = "Condition", channelName = "Treating pressure", @operator = "GreaterThan", threshold = 693 } } };
+            using var schemaResponse = await client.GetAsync(route + "/triage-channels");
+            schemaResponse.EnsureSuccessStatusCode();
+            using var schema = JsonDocument.Parse(await schemaResponse.Content.ReadAsStringAsync());
+            var channels = schema.RootElement.EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!);
+            Assert.Equal("kPa", channels["Treating pressure"].GetProperty("unit").GetString());
+            Assert.Equal("Numeric", channels["Treating pressure"].GetProperty("valueType").GetString());
+            Assert.Equal("kPa", channels["Derived Pressure"].GetProperty("unit").GetString());
+            Assert.Equal("Numeric", channels["Derived Pressure"].GetProperty("valueType").GetString());
+            Assert.DoesNotContain("TR_PRESS", channels.Keys);
+            Assert.Equal(sessionCount, factory.SessionManager.ActiveSessionCount);
+            Assert.Equal(createdCount, factory.SessionManager.CreatedSessionCount);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{otherProject}/recordings/{recordingId}/triage-channels")).StatusCode);
+
+            var request = new { rules = new[] { new { kind = "Condition", name = "  Pressure screening  ", channelName = "Treating pressure", @operator = "GreaterThan", threshold = 693 } } };
             using var result = await client.PostAsJsonAsync(route + "/triage", request);
             result.EnsureSuccessStatusCode();
             using var document = JsonDocument.Parse(await result.Content.ReadAsStringAsync());
@@ -59,6 +75,8 @@ public sealed class ProjectRecordingTriageEndpointTests
             Assert.Equal("kPa", channel.GetProperty("unit").GetString());
             var finding = Assert.Single(triage.GetProperty("ruleResults").EnumerateArray());
             Assert.Equal("Matched", finding.GetProperty("status").GetString());
+            Assert.Equal("Pressure screening", finding.GetProperty("name").GetString());
+            Assert.Equal("Treating pressure > 693", finding.GetProperty("summary").GetString());
             Assert.Equal(1L, finding.GetProperty("matchCount").GetInt64());
             Assert.Equal(1L, finding.GetProperty("firstSampleSequence").GetInt64());
             Assert.Equal(sessionCount, factory.SessionManager.ActiveSessionCount);
@@ -68,6 +86,7 @@ public sealed class ProjectRecordingTriageEndpointTests
             // A modified archive must not be reported as a successfully evaluated treatment.
             var archive = Directory.GetFiles(Path.Combine(root, "A"), "*.csv", SearchOption.AllDirectories).Single();
             await File.AppendAllTextAsync(archive, "2,102,80\n");
+            Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(route + "/triage-channels")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(route + "/triage", request)).StatusCode);
             Assert.Equal(createdCount, factory.SessionManager.CreatedSessionCount);
         }

@@ -7,7 +7,7 @@ import ReactECharts from "echarts-for-react";
 import { assignChartSeriesColors, getSeriesStyle } from "../../theme/chartTheme";
 import { useTooltipsEnabled } from "../../theme/tooltipPreferenceContext";
 import type { TriageFile, TriageRuleResult } from "./triageApi";
-import { sortedResults, triageVerdict, type TriageVerdict } from "./triageVerdict";
+import { ruleDisplayLabel, sortedResults, triageVerdict, type TriageVerdict } from "./triageVerdict";
 
 function outlineColor(verdict: TriageVerdict): string {
   if (verdict === "matched") return "error.main";
@@ -19,13 +19,13 @@ function ruleLine(result: TriageRuleResult): { label: string; detail: string } {
   if (result.status === "Matched") {
     const hits = `${result.matchCount.toLocaleString()} ${result.matchCount === 1 ? "hit" : "hits"}`;
     const when = result.firstTimestamp ? formatClock(result.firstTimestamp) : "time unavailable";
-    return { label: "Matched", detail: `${result.summary} · ${hits} · ${when}` };
+    return { label: "Matched", detail: `${ruleDisplayLabel(result)} · ${hits} · ${when}` };
   }
   if (result.status === "Unmatched") {
-    return { label: "No match", detail: `${result.summary} · 0 hits` };
+    return { label: "No match", detail: `${ruleDisplayLabel(result)} · 0 hits` };
   }
   const reason = result.detail?.trim() || "This rule could not be evaluated.";
-  return { label: "Not evaluated", detail: `${result.summary} · ${reason}` };
+  return { label: "Not evaluated", detail: `${ruleDisplayLabel(result)} · ${reason}` };
 }
 
 function formatClock(iso: string): string {

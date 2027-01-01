@@ -196,3 +196,30 @@ describe("TriageRulesEditor enable switches", () => {
     expect(screen.getByRole("switch", { name: /Enable rule 1:/ })).toBeDisabled();
   });
 });
+
+describe("TriageRulesEditor library", () => {
+  it("adds the Falcon demo once, retains default switches, and resets an edited named rule", async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [rules, setRules] = useState<TriageRuleDraft[]>([
+        { ...missingRule(), id: "default-missing-rows", kind: "MissingRows", sampleCount: "1", enabled: false },
+      ]);
+      return <TriageRulesEditor rules={rules} onChange={setRules} includeFracProfiles />;
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Rule library" }));
+    const add = screen.getByRole("button", { name: "Add Falcon 61H — Demonstration QA/QC profile" });
+    await user.click(add);
+    expect(add).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText("Rules · 11/12 enabled")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Enable rule 1:/ })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: /Edit rule 3: Pump interruption/ }));
+    const name = screen.getByRole("textbox", { name: "Rule name (optional)" });
+    await user.clear(name);
+    await user.type(name, "My pump rule");
+    expect(name).toHaveValue("My pump rule");
+    await user.click(screen.getByRole("button", { name: "Reset to built-in settings" }));
+    expect(name).toHaveValue("Pump interruption");
+  }, 15_000);
+});

@@ -1,4 +1,5 @@
 import type { TriageFile } from "./triageApi";
+import { ruleDisplayLabel } from "./triageVerdict";
 
 export const triageStatuses = [
   "Unreviewed",
@@ -81,7 +82,7 @@ export function ruleFilterOptions(files: TriageFile[]): { value: string; label: 
     { value: "Unmatched", label: "Matched no rule" },
     ...results.map((result) => ({
       value: `rule:${result.ruleIndex}`,
-      label: result.summary,
+      label: ruleDisplayLabel(result),
     })),
   ];
 }
