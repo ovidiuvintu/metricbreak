@@ -359,7 +359,7 @@ public sealed class InvestigationBookmarkEndpointTests
     }
 
     [Fact]
-    public async Task Export_WritesOneSheetPerBookmarkUsingTheSavedWindow()
+    public async Task Export_WritesAuditSummaryAndOneSheetPerBookmarkUsingTheSavedWindow()
     {
         using var factory = new MetricBreakApiFactory();
         using var client = factory.CreateClient();
@@ -429,9 +429,12 @@ public sealed class InvestigationBookmarkEndpointTests
             using var stream = new MemoryStream(bytes);
             using var workbook = new XLWorkbook(stream);
 
-            Assert.Equal(2, workbook.Worksheets.Count);
-            var windowSheet = workbook.Worksheet(1);
-            var spanSheet = workbook.Worksheet(2);
+            Assert.Equal(3, workbook.Worksheets.Count);
+            var summary = workbook.Worksheet(1);
+            Assert.Equal("Audit Summary", summary.Name);
+            Assert.Equal("OBSERVATIONS LOGGED — VERIFY", summary.Cell(2, 1).GetString());
+            var windowSheet = workbook.Worksheet(2);
+            var spanSheet = workbook.Worksheet(3);
             Assert.Equal("Pressure window", windowSheet.Name);
             Assert.Equal("Whole span", spanSheet.Name);
 
@@ -475,6 +478,8 @@ public sealed class InvestigationBookmarkEndpointTests
                 spanSheet.Cell(9, 2).GetString());
 
             using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+            AssertInternalLinks(package, "Audit Summary", "Pressure window", "Whole span");
+            AssertInternalLinks(package, "Pressure window", "Audit Summary");
             var formulas = ChartFormulas(package, "Pressure window");
             Assert.Contains(formulas, formula => formula.Contains("$D$7:$D$8", StringComparison.Ordinal));
             Assert.DoesNotContain(formulas, formula => formula.Contains("$E$", StringComparison.Ordinal));
@@ -519,7 +524,7 @@ public sealed class InvestigationBookmarkEndpointTests
             using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
             var formulas = ChartFormulas(package, "Gap");
             Assert.Contains(formulas, formula => formula.Contains("$D$7:$D$27", StringComparison.Ordinal));
-            var chartSpace = package.WorkbookPart!.WorksheetParts.Single().DrawingsPart!.ChartParts.Single().ChartSpace!;
+            var chartSpace = package.WorkbookPart!.WorksheetParts.Single(part => part.DrawingsPart is not null).DrawingsPart!.ChartParts.Single().ChartSpace!;
             Assert.Equal(Chart.DisplayBlanksAsValues.Gap, chartSpace.Descendants<Chart.DisplayBlanksAs>().Single().Val!.Value);
             var layout = Assert.Single(chartSpace.Descendants<Chart.ManualLayout>());
             Assert.Equal(Chart.LayoutTargetValues.Inner, layout.GetFirstChild<Chart.LayoutTarget>()!.Val!.Value);
@@ -532,7 +537,7 @@ public sealed class InvestigationBookmarkEndpointTests
                 .Single(item => item.AxisPosition?.Val?.Value == Chart.AxisPositionValues.Bottom);
             Assert.Equal(10, axis.Scaling!.GetFirstChild<Chart.MinAxisValue>()!.Val!.Value);
             Assert.Equal(30, axis.Scaling!.GetFirstChild<Chart.MaxAxisValue>()!.Val!.Value);
-            Assert.Equal("Bookmark at sample 15", chartSpace.Descendants<Chart.Title>().Single().InnerText);
+            Assert.Equal("Bookmark at sample 15", chartSpace.GetFirstChild<Chart.Chart>()!.GetFirstChild<Chart.Title>()!.InnerText);
             Assert.Equal("Gap", sheet.Cell(1, 2).GetString());
             using var report = await client.GetAsync($"/api/investigations/{investigationId}/report.html?projectId={projectId}");
             report.EnsureSuccessStatusCode();
@@ -777,6 +782,133 @@ public sealed class InvestigationBookmarkEndpointTests
         {
             DeleteRoot(rootPath);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExportWorkbook_ExecutiveTreatmentScorecardSupportsHitOnlyAndMixedEvidence(bool withBookmark)
+    {
+        using var factory = new MetricBreakApiFactory();
+        using var client = factory.CreateClient();
+        var rootPath = CreateRootPath();
+        try
+        {
+            var (projectId, _) = await ExportInvestigationAsync(client, rootPath, _csvContent);
+            var epoch = DateTimeOffset.Parse("2026-11-08T10:00:00Z");
+            var rows = Enumerable.Range(0, 401).Select(i =>
+                $"{epoch.AddSeconds(i):O},{(i == 400 ? 9800 : 8100)},{(i is >= 10 and < 20 ? 40 : 82)},{100 + i * 2},{500 + i * 3},{2000 + i * 100}");
+            var csv = "Well Name,Falcon 61H\nAPI,42-999-00061\n\n" +
+                "Timestamp,Treating_Pressure_psi,Slurry_Rate_bpm,Cumulative_Clean_Volume_bbl,Cumulative_Slurry_Volume_bbl,Cumulative_Proppant_lb\n" +
+                ",[psi],[bbl/min],[bbl],[bbl],[lb]\n" + string.Join("\n", rows);
+            var sessionId = await CreateSessionAsync(client, csv);
+            Assert.True(factory.SessionManager.TryExportInvestigation(sessionId, null, out var investigation));
+            Assert.NotNull(investigation);
+            var rule = new BreakpointExportSnapshot(Guid.NewGuid(), "Slurry_Rate_bpm", "LessThan", 50, true);
+            var bookmarkId = Guid.NewGuid();
+            var bookmark = new InvestigationBookmarkSnapshot(bookmarkId, 300,
+                TelemetryTimestamp.FromDateTimeOffset(epoch.AddSeconds(300)).UnixNanoseconds,
+                "History", "=1+1", epoch, epoch, new BookmarkChartSnapshot(0, 20, ["Treating_Pressure_psi"]));
+            var store = factory.Services.GetRequiredService<ProjectWorkspaceStore>();
+            Assert.True(store.TrySaveInvestigation(projectId, investigation with
+            {
+                Breakpoints = [rule],
+                Bookmarks = withBookmark ? [bookmark] : [],
+                Session = investigation.Session with { BreakpointHit = new(10, rule.BreakpointId, "Pump interruption") },
+                UiState = new InvestigationUiStateSnapshot([], [], null, ["Treating_Pressure_psi"], ["Slurry_Rate_bpm"], Presentation: "frac"),
+            }, out _, out var error), error?.Message);
+
+            using var response = await client.GetAsync($"/api/investigations/{investigation.InvestigationId}/bookmarks.xlsx?projectId={projectId}");
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            using var workbook = new XLWorkbook(new MemoryStream(bytes));
+            var audit = workbook.Worksheet(1);
+            Assert.Equal("Audit Summary", audit.Name);
+            Assert.Equal("EXCEPTION FLAGGED — REVIEW REQUIRED", audit.Cell(2, 1).GetString());
+            Assert.Equal(withBookmark ? 3 : 2, workbook.Worksheets.Count);
+
+            void CheckMetric(string label, double value, string? unit = null)
+            {
+                var row = audit.CellsUsed().Single(cell => cell.GetString() == label).Address.RowNumber;
+                Assert.Equal(value, audit.Cell(row, 3).GetDouble());
+                if (unit is not null) Assert.Equal(unit, audit.Cell(row, 4).GetString());
+            }
+            CheckMetric("Peak treating pressure", 9800, "psi");
+            CheckMetric("Peak slurry rate", 82, "bbl/min");
+            CheckMetric("Recorded clean fluid volume", 800, "bbl");
+            CheckMetric("Recorded slurry volume", 1200, "bbl");
+            CheckMetric("Recorded proppant mass", 40000, "lb");
+            CheckMetric("Measured exception duration", 10, "s");
+            CheckMetric("Total saved findings", withBookmark ? 2 : 1);
+
+            var hitRow = audit.CellsUsed().Single(cell => cell.GetString() == "Breakpoint hit" && cell.Address.ColumnNumber == 1).Address.RowNumber;
+            Assert.Equal(10, audit.Cell(hitRow, 2).GetDouble());
+            Assert.Contains("Minimum 40 bbl/min", audit.Cell(hitRow, 6).GetString());
+            var hit = workbook.Worksheet(2);
+            Assert.Equal("Breakpoint hit", hit.Name);
+            Assert.Equal(10, hit.Cell(3, 2).GetDouble());
+            Assert.Contains("Slurry_Rate_bpm < 50", hit.Cell(1, 5).GetString());
+            Assert.Equal("Slurry_Rate_bpm (bbl/min)", hit.Cell(6, 5).GetString());
+            Assert.True(hit.Cell(17, 1).Style.Font.Bold);
+
+            using var package = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
+            AssertInternalLinks(package, "Audit Summary", withBookmark ? ["Breakpoint hit", "History 2"] : ["Breakpoint hit"]);
+            AssertInternalLinks(package, "Breakpoint hit", "Audit Summary");
+            Assert.NotEmpty(ChartFormulas(package, "Breakpoint hit"));
+
+            if (withBookmark)
+            {
+                var detail = workbook.Worksheet(3);
+                Assert.Equal("History 2", detail.Name);
+                Assert.Equal("=1+1", detail.Cell(2, 2).GetString());
+                Assert.False(detail.Cell(2, 2).HasFormula);
+                var focused = detail.Column(1).CellsUsed().Single(cell => cell.Address.RowNumber >= 7 && cell.GetDouble() == 300);
+                Assert.True(focused.Style.Font.Bold);
+                Assert.Equal(260, detail.Cell(7, 1).GetDouble());
+                Assert.Contains(audit.CellsUsed(), cell => cell.GetString() == "=1+1" && !cell.HasFormula);
+                AssertInternalLinks(package, detail.Name, "Audit Summary");
+                Assert.NotEmpty(ChartFormulas(package, detail.Name));
+            }
+        }
+        finally
+        {
+            DeleteRoot(rootPath);
+        }
+    }
+
+    [Theory]
+    [InlineData("=1+1")]
+    [InlineData("+1")]
+    [InlineData("-150 psi drop")]
+    [InlineData("@operator")]
+    [InlineData("'quoted")]
+    [InlineData("A\u0000B\u001FC")]
+    public void WorkbookTextStoresLiteralStrings(string value)
+    {
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Notes");
+        WorkbookText.Set(sheet.Cell(1, 1), value);
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        stream.Position = 0;
+        using var reloaded = new XLWorkbook(stream);
+        var cell = reloaded.Worksheet(1).Cell(1, 1);
+        Assert.Equal(WorkbookText.XmlSafe(value), cell.GetString());
+        Assert.Equal(XLDataType.Text, cell.DataType);
+        Assert.False(cell.HasFormula);
+    }
+
+    private static void AssertInternalLinks(SpreadsheetDocument package, string source, params string[] targets)
+    {
+        var part = package.WorkbookPart!;
+        var sheet = part.Workbook.Descendants<DocumentFormat.OpenXml.Spreadsheet.Sheet>().Single(item => item.Name == source);
+        var worksheet = (WorksheetPart)part.GetPartById(sheet.Id!);
+        var links = worksheet.Worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.Hyperlink>().ToArray();
+        Assert.Equal(targets.Length, links.Length);
+        foreach (var target in targets)
+            Assert.Contains(links, link => link.Id is null &&
+                ((link.Location?.Value ?? "").Replace("$", "", StringComparison.Ordinal) is var location &&
+                    (location == $"'{target}'!A1" || location == $"{target}!A1")));
     }
 
     [Fact]

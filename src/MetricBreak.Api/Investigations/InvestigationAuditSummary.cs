@@ -53,9 +53,10 @@ internal sealed record InvestigationAuditSummary(
             new("Primary exception trigger", hit is null ? "None saved" : primaryTitle ?? "Saved breakpoint hit",
                 "Pinned hit only; no new breakpoint or anomaly scan."),
             new("Measured exception duration", hit is null ? "—" : Duration(episode),
-                "One saved hit; measured only from established continuous evidence."),
+                "One saved hit; measured only from established continuous evidence.",
+                episode is { Complete: true, DurationSeconds: decimal seconds } ? (double)seconds : null, "s"),
             new("Total saved findings", ordered.Length.ToString("N0", CultureInfo.InvariantCulture),
-                $"{(hit is null ? "0 saved hits" : "1 saved hit")} · {bookmarks.Count} {(bookmarks.Count == 1 ? "bookmark" : "bookmarks")}"),
+                $"{(hit is null ? "0 saved hits" : "1 saved hit")} · {bookmarks.Count} {(bookmarks.Count == 1 ? "bookmark" : "bookmarks")}", ordered.Length),
         };
 
         var reader = recording.Reader;
@@ -64,10 +65,11 @@ internal sealed record InvestigationAuditSummary(
         var last = reader.Read(sampleCount - 1).Timestamp.UnixNanoseconds;
         var discontinuities = recording.Continuity.Discontinuities;
         var span = (decimal)last - first;
+        var spanKnown = span >= 0 && !discontinuities.Any(gap => gap.Classification == "BackwardTimestamp");
         metrics.Add(new(InvestigationPresentation.Text(investigation, "Recorded span", "Treatment recorded span"),
-            span >= 0 && !discontinuities.Any(gap => gap.Classification == "BackwardTimestamp")
-                ? Seconds(span / 1_000_000_000m) : "Not established",
-            "First-to-last recorded timestamp; includes idle time and gaps. Not pumping duration."));
+            spanKnown ? Seconds(span / 1_000_000_000m) : "Not established",
+            "First-to-last recorded timestamp; includes idle time and gaps. Not pumping duration.",
+            spanKnown ? (double)(span / 1_000_000_000m) : null, "s"));
 
         if (InvestigationPresentation.IsFrac(investigation))
             metrics.AddRange(TreatmentAuditMetrics.Measure(recording));
@@ -99,7 +101,7 @@ internal sealed record InvestigationAuditSummary(
 }
 
 internal sealed record InvestigationAuditIdentity(string Label, string Value);
-internal sealed record InvestigationAuditMetric(string Label, string Value, string Detail);
+internal sealed record InvestigationAuditMetric(string Label, string Value, string Detail, double? NumericValue = null, string? Unit = null);
 internal sealed record InvestigationAuditFinding(
     string Type, long Sequence, string Timestamp, string Title, string Duration, string Extreme, string? Notes, string EvidenceAnchor);
 
@@ -196,11 +198,11 @@ internal static class TreatmentAuditMetrics
                 return new(definition.Label, "Not available", $"{source}: no finite recorded readings.");
             if (!definition.Cumulative)
                 return new(definition.Label, InvestigationAuditSummary.NumberWithUnit(_maximum, Channel.Unit),
-                    $"{source}: observed maximum; {_validCount.ToString("N0", CultureInfo.InvariantCulture)} / {count.ToString("N0", CultureInfo.InvariantCulture)} valid samples.");
+                    $"{source}: observed maximum; {_validCount.ToString("N0", CultureInfo.InvariantCulture)} / {count.ToString("N0", CultureInfo.InvariantCulture)} valid samples.", _maximum, Channel.Unit);
             if (count < 2 || _validCount != count || !continuous || _decreased || _negative || !double.IsFinite(_last - _first))
                 return new(definition.Label, "Not available", $"{source}: total requires at least two continuous, complete, nonnegative, nondecreasing counter readings. No reset or gap estimation.");
             return new(definition.Label, InvestigationAuditSummary.NumberWithUnit(_last - _first, Channel.Unit),
-                $"{source}: last minus first recorded counter; excludes any pre-recording accumulation.");
+                $"{source}: last minus first recorded counter; excludes any pre-recording accumulation.", _last - _first, Channel.Unit);
         }
     }
 }

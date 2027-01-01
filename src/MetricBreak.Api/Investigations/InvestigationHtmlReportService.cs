@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using MetricBreak.Api.Analysis;
 using MetricBreak.Api.Recordings;
 using MetricBreak.Api.Sessions;
 using MetricBreak.Api.Workspaces;
 using MetricBreak.Domain.Breakpoints;
 using static MetricBreak.Api.Investigations.InvestigationExportData;
+using static MetricBreak.Api.Investigations.InvestigationAuditEvidence;
 
 namespace MetricBreak.Api.Investigations;
 
@@ -113,14 +113,8 @@ public sealed class InvestigationHtmlReportService(
         var bookmarks = InvestigationBookmarkMutations.Sort(investigation.Bookmarks!);
         var hit = investigation.Session.BreakpointHit;
         var focus = hit?.SequenceNumber ?? investigation.Session.SequenceNumber;
-        var focusBookmark = bookmarks.FirstOrDefault(bookmark =>
-            bookmark.SampleSequence == focus &&
-            bookmark.Chart is { } view &&
-            TryResolveWindow(focus, view, sampleCount, out var start, out var count) &&
-            focus >= start && focus - start < count);
-        var rule = hit?.BreakpointId is Guid id
-            ? investigation.Breakpoints.FirstOrDefault(breakpoint => breakpoint.BreakpointId == id)
-            : null;
+        var focusBookmark = PrimaryBookmark(bookmarks, focus, sampleCount);
+        var rule = Rule(investigation);
         if (!TryReadEvidence(recordingId, sampleCount, focus, focusBookmark?.Chart, includeSampleSummary: true,
                 out var primaryWindow, out error) || primaryWindow is null)
             return false;
@@ -132,9 +126,7 @@ public sealed class InvestigationHtmlReportService(
         }
 
         var episode = InvestigationReportEpisode.Measure(rule, primaryWindow, focus);
-        var primaryTitle = hit is null ? null : TextOr(hit.Label, rule is null ? "Saved breakpoint hit" :
-            rule.Conditions is { Count: > 0 } ? $"Composite {rule.Operator.ToUpperInvariant()} breakpoint" :
-            DescribeCondition(rule.ChannelName, rule.Operator, rule.Threshold, rule.Value, rule.Stateful, investigation));
+        var primaryTitle = PrimaryTitle(investigation, rule);
         var summary = InvestigationAuditSummary.Build(investigation, recording, episode, primaryTitle);
         WriteExecutiveSummary(html, investigation, summary);
 
@@ -275,55 +267,6 @@ public sealed class InvestigationHtmlReportService(
         Element(html, "p", DescribeCondition(rule.ChannelName, rule.Operator, rule.Threshold, rule.Value, rule.Stateful, investigation));
     }
 
-    private static string DescribeCondition(
-        string channel, string op, double threshold, string? value, StatefulBreakpointOptions? stateful, ExportedInvestigation investigation)
-    {
-        static string Exact(double number) => number.ToString("R", CultureInfo.InvariantCulture);
-
-        var scope = TextOr(channel, InvestigationPresentation.Text(investigation, "Recording", "Treatment"));
-        switch (op)
-        {
-            case FrozenRowBreakpoint.OperatorName:
-                return $"Frozen Row: all channels unchanged for more than {Exact(threshold)} seconds";
-            case MissingDataBreakpoint.OperatorName:
-                return string.IsNullOrWhiteSpace(channel)
-                    ? $"{InvestigationPresentation.Text(investigation, "Recording", "Treatment")} timestamp gap longer than {Exact(threshold)} seconds"
-                    : $"{scope} missing for more than {Exact(threshold)} seconds";
-            case TimelineBreakpoint.EventOperatorName:
-                return $"Event: {TextOr(value, "Any")}";
-            case TimelineBreakpoint.StageOperatorName:
-                return $"{InvestigationPresentation.Text(investigation, "Stage", "Treatment stage")}: {TextOr(value, "Any")}";
-        }
-
-        var mode = stateful?.Kind ?? StatefulConditionKind.None;
-        var comparison = Enum.TryParse<ComparisonOperator>(op, ignoreCase: true, out var parsed)
-            ? BreakpointDescription.Symbol(parsed)
-            : op;
-        var operand = parsed == ComparisonOperator.Changed ? "" : $" {value ?? Exact(threshold)}";
-        var description = mode switch
-        {
-            StatefulConditionKind.RateOfChange =>
-                $"{scope} {(stateful!.UseAbsoluteRate ? "absolute" : "signed")} rate of change {comparison}{operand} per second",
-            StatefulConditionKind.Flatline => $"{scope} flatline",
-            _ => $"{scope} {comparison}{operand}",
-        };
-        var settings = new List<string>();
-        if (stateful?.MinHoldSeconds is double seconds)
-            settings.Add($"Minimum hold: {Exact(seconds)} seconds");
-        if (stateful?.MinHoldSamples is int samples)
-            settings.Add($"Minimum hold samples: {samples.ToString(CultureInfo.InvariantCulture)}");
-        if (mode == StatefulConditionKind.RateOfChange)
-            settings.Add($"Lookback samples: {stateful!.LookbackSamples.ToString(CultureInfo.InvariantCulture)}");
-        if (mode == StatefulConditionKind.Flatline)
-        {
-            settings.Add($"Tolerance: {Exact(stateful!.FlatlineTolerance)}");
-            settings.Add($"Minimum window samples: {stateful.MinWindowSamples.ToString(CultureInfo.InvariantCulture)}");
-            settings.Add($"Ignore zero values: {(stateful.IgnoreZeroValues ? "Yes" : "No")}");
-        }
-
-        return settings.Count == 0 ? description : $"{description} ({string.Join(" · ", settings)})";
-    }
-
     private bool TryReadEvidence(
         Guid recordingId,
         long sampleCount,
@@ -334,18 +277,10 @@ public sealed class InvestigationHtmlReportService(
         out ProjectStoreError? error)
     {
         window = null;
-        if (!TryResolveWindow(sequence, chart, sampleCount, out var start, out var count))
+        if (!TryResolveEvidenceWindow(sequence, chart, sampleCount, includeSampleSummary, out var start, out var count))
         {
             error = new ProjectStoreError("SampleReadFailed", "Unable to read the investigation samples.");
             return false;
-        }
-
-        // Keep explicitly saved evidence windows. For a primary hit with no saved
-        // window, provide enough post-hit context to see a typical recovery.
-        if (includeSampleSummary && chart is null && sequence >= 0 && sequence < sampleCount)
-        {
-            start = sampleCount <= 250 ? 0 : Math.Max(0, sequence - 60);
-            count = (int)Math.Min(sampleCount - start, sampleCount <= 250 ? sampleCount : sequence - start + 121);
         }
 
         if (!samples.TryRead(recordingId, start, count, out window, out _, out _) ||

@@ -2760,6 +2760,7 @@ export function RecordingDashboard({
       onListChanged={() => setBookmarkRevision((value) => value + 1)}
     >
       {(view) => <InvestigationPanel
+        savedRevision={bookmarkRevision}
         view={view}
         sessionId={session?.sessionId ?? null}
         recordingName={session?.recordingName ?? null}
