@@ -17,14 +17,11 @@ public sealed class IndexedCsvParserParityTests
         // No telemetry channels
         { "Timestamp\n2026-11-15T10:00:00Z" },
 
-        // Duplicate channel names
-        { "Timestamp,Pressure,Pressure\n2026-11-15T10:00:00Z,1200,1300" },
-
         // Invalid timestamp
         { "Timestamp,Pressure\ninvalid-date,1200" },
 
-        // Incorrect column count
-        { "Timestamp,Pressure,Flow\n2026-11-15T10:00:00Z,1200" },
+        // Nonempty surplus column cannot be repaired safely.
+        { "Timestamp,Pressure,Flow\n2026-11-15T10:00:00Z,1200,1,3" },
 
         // No telemetry samples
         { "Timestamp,Pressure" }

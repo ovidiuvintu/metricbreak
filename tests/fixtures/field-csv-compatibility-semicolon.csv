@@ -1,0 +1,18 @@
+sep=;
+Well_Name;MetricBreak Compatibility Demo 61H
+Well_API;42-999-00061
+
+ Timestamp ;Treating Pressure;Slurry Rate;Slurry Rate;Proppant Concentration;Optional sensor
+UTC;psi;bpm;bpm;ppg;psi
+2026-11-08T10:00:00Z;8500;50;50.1;1.0;
+2026-11-08T10:00:01Z;8550;51;51.2;1.1;;
+2026-11-08T10:00:02Z;BAD;52;52.1;1.2;
+
+2026-11-08T10:00:03Z;8650;53;53.1;1.3
+2026-11-08T10:00:04Z;-999.0;54;54.1;1.4;
+2026-11-08T10:00:05Z;8700;55;55.2;1.5;
+
+
+Timestamp;Type;Name;Description
+2026-11-08T10:00:02Z;Event;Pressure quality loss;Bad-quality token
+2026-11-08T10:00:03Z;Stage;Proppant ramp;Continued after blank row

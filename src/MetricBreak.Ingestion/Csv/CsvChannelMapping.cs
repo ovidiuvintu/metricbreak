@@ -37,6 +37,25 @@ public static class CsvChannelMappings
         ["°F"] = new("temperature", 5d / 9, -32 * (5d / 9)),
     };
 
+    // Recognizing a declared unit is distinct from assigning a conversion.
+    // In particular, bpm can mean barrels/minute OR beats/minute; ppa and ppg
+    // can use different reference volumes. Preserve these as written.
+    private static readonly HashSet<string> AdditionalUnitTokens = new(StringComparer.Ordinal)
+    {
+        "UTC", "utc", "s", "sec", "seconds", "ms", "us", "ns", "min", "hr", "h",
+        "bpm", "BPM", "gpm", "GPM", "gal/min", "gal", "gpt", "gal/1000gal",
+        "ppg", "PPG", "ppa", "PPA", "lb/gal", "kg/m3", "kg/m³",
+        "lb", "lbs", "klb", "klbs", "ton", "tons", "kg", "t",
+        "lb/min", "lbs/min", "kg/min", "ft", "m", "in", "hp", "hhp", "rpm", "spm", "Hz", "%",
+        "unitless", "count",
+    };
+
+    internal static bool IsKnownUnitToken(string unit) =>
+        Units.ContainsKey(unit) || AdditionalUnitTokens.Contains(unit);
+
+    internal static bool IsMeasurementUnit(string? unit) => unit is not null &&
+        unit is not ("UTC" or "utc" or "unitless" or "count") && IsKnownUnitToken(unit);
+
     /// <summary>Validate the full final channel namespace and exact source signature.</summary>
     public static void Validate(IReadOnlyList<string> headers, IReadOnlyList<string?> units,
         int timestampColumnIndex, IReadOnlyList<CsvChannelMapping>? mappings)

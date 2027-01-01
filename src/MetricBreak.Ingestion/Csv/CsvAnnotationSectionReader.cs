@@ -5,14 +5,13 @@ namespace MetricBreak.Ingestion.Csv;
 internal static class CsvAnnotationSectionReader
 {
     public static RecordingTimeline TryRead(
-        TextReader reader,
+        IReadOnlyList<string>? header,
+        Func<List<string>?> readRecord,
         TimestampFormat timestampFormat,
         IReadOnlyList<TelemetrySample> samples)
     {
-        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(readRecord);
         ArgumentNullException.ThrowIfNull(samples);
-
-        var header = ReadNextNonBlankRecord(reader);
         if (header is null || !TryMapColumns(header, out var columns))
             return RecordingTimeline.Empty;
 
@@ -21,7 +20,7 @@ internal static class CsvAnnotationSectionReader
 
         while (true)
         {
-            var fields = CsvRecordReader.ReadRecord(reader);
+            var fields = readRecord();
             if (fields is null)
                 break;
 
@@ -130,18 +129,8 @@ internal static class CsvAnnotationSectionReader
     private static bool IsStage(string kind) =>
         string.Equals(kind.Trim(), "stage", StringComparison.OrdinalIgnoreCase);
 
-    private static List<string>? ReadNextNonBlankRecord(TextReader reader)
-    {
-        while (true)
-        {
-            var fields = CsvRecordReader.ReadRecord(reader);
-            if (fields is null)
-                return null;
-
-            if (!IsBlankRow(fields))
-                return fields;
-        }
-    }
+    internal static bool IsAnnotationHeader(IReadOnlyList<string> fields) =>
+        TryMapColumns(fields, out _);
 
     private static bool IsBlankRow(IReadOnlyList<string> fields) =>
         fields.All(string.IsNullOrWhiteSpace);

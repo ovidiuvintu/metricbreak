@@ -5,8 +5,14 @@ namespace MetricBreak.Ingestion.Csv;
 
 internal static class CsvRecordReader
 {
-    public static List<string>? ReadRecord(TextReader reader, int recordNumber = 0)
+    public static List<string>? ReadRecord(TextReader reader, int recordNumber = 0) =>
+        ReadRecord(reader, recordNumber, ',', false, out _);
+
+    internal static List<string>? ReadRecord(
+        TextReader reader, int recordNumber, char delimiter, bool allowLiteralQuotes,
+        out int literalQuoteColumn)
     {
+        literalQuoteColumn = 0;
         var fields = new List<string>();
         var field = new StringBuilder();
 
@@ -60,7 +66,7 @@ internal static class CsvRecordReader
                 continue;
             }
 
-            if (c == ',')
+            if (c == delimiter)
             {
                 fields.Add(field.ToString());
                 field.Clear();
@@ -90,10 +96,15 @@ internal static class CsvRecordReader
             {
                 if (!atFieldStart)
                 {
-                    throw new FormatException(Locate(
-                        "Unexpected quote inside unquoted CSV field",
-                        recordNumber,
-                        fields.Count + 1));
+                    if (!allowLiteralQuotes)
+                        throw new FormatException(Locate(
+                            "Unexpected quote inside unquoted CSV field",
+                            recordNumber,
+                            fields.Count + 1));
+
+                    if (literalQuoteColumn == 0) literalQuoteColumn = fields.Count + 1;
+                    field.Append(c);
+                    continue;
                 }
 
                 inQuotes = true;
