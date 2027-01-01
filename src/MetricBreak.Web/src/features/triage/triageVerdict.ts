@@ -1,5 +1,10 @@
 import type { TriageFile, TriageRuleResult } from "./triageApi";
 
+// Keep evidence text alongside a friendly name, and support older unnamed scans.
+export function ruleDisplayLabel(result: TriageRuleResult): string {
+  return result.name && result.name !== result.summary ? `${result.name} (${result.summary})` : result.summary;
+}
+
 export type TriageVerdict = "matched" | "no-match" | "not-evaluated";
 
 export function triageVerdict(file: TriageFile): { verdict: TriageVerdict; reason: string | null } {
@@ -25,7 +30,7 @@ export function triageVerdict(file: TriageFile): { verdict: TriageVerdict; reaso
     return {
       verdict: "not-evaluated",
       reason: unevaluated
-        .map((result) => result.detail?.trim() || `${result.summary} could not be evaluated.`)
+        .map((result) => result.detail?.trim() || `${ruleDisplayLabel(result)} could not be evaluated.`)
         .join(" "),
     };
   }

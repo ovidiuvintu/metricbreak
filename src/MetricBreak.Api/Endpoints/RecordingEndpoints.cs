@@ -212,6 +212,41 @@ internal static class RecordingEndpoints
                     : Results.BadRequest(new { Error = error?.Message });
             }).WithName("UpdateProjectRecordingMetadata").WithTags(_recordingTag);
 
+        // The well preflight uses the same verified archive and mapping as a scan.
+        // Return only the final channel names, units and value types; no replay session,
+        // sampling analysis, or QA/QC rule evaluation is performed.
+        app.MapGet("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/triage-channels",
+            (Guid projectId, Guid recordingId, ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
+                CsvRecordingImporter importer, CancellationToken cancellationToken) =>
+            {
+                if (!projects.TryResolveRecording(projectId, recordingId, out var item, out var path, out var error)
+                    || item is null || path is null)
+                    return Results.NotFound(new { Error = error?.Message });
+                var snapshot = ResolveProjectSnapshot(projectId, item, projects, catalog);
+                if (snapshot is null)
+                    return Results.Conflict(new { Error = "Recording mapping metadata is unavailable. Reimport the original CSV." });
+                try
+                {
+                    var imported = ImportForTriage(importer, recordingId, item, path, snapshot, cancellationToken);
+                    var channels = imported.Channels.Select(channel =>
+                        new TriageChannelDescriptor(channel.Name, channel.Unit, channel.ValueType.ToString())).ToArray();
+                    if (!projects.TryResolveRecording(projectId, recordingId, out _, out _, out _))
+                        return Results.NotFound(new { Error = "Recording project is no longer open." });
+                    return Results.Ok(channels);
+                }
+                catch (RecordingIntegrityException exception)
+                {
+                    return Results.Conflict(new { Code = "RecordingIntegrityFailure", Error = exception.Message });
+                }
+                catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    return Results.BadRequest(new { Error = exception.Message });
+                }
+            }).WithName("GetProjectRecordingTriageChannels").WithTags("Triage")
+            .Produces<TriageChannelDescriptor[]>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
         // Scan an archived recording using exactly its saved import configuration,
         // without creating a replay session or accepting a filesystem path from the browser.
         app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/triage",
@@ -228,20 +263,7 @@ internal static class RecordingEndpoints
                 try
                 {
                     var rules = CsvTriageRuleReader.Read(request.Rules);
-                    TimestampMapping? mapping = null;
-                    if (snapshot.TimestampMapping is { } saved)
-                    {
-                        if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format) || !Enum.IsDefined(format))
-                            return Results.BadRequest(new { Error = "Invalid archived timestamp mapping." });
-                        mapping = new TimestampMapping(saved.ColumnIndex, format);
-                    }
-                    var imported = importer.Import(path, mapping, recordingId: recordingId,
-                        cancellationToken: cancellationToken, channelMappings: snapshot.ChannelMappings,
-                        expectedContentHash: item.SourceContentHash ?? "", expectedSizeInBytes: item.SourceSizeInBytes);
-                    if (!string.Equals(imported.Recording.Source.ContentHash, item.SourceContentHash, StringComparison.OrdinalIgnoreCase)
-                        || imported.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
-                        return Results.Conflict(new { Error = "Archived recording content does not match project metadata." });
-                    imported = imported.WithCalculatedChannels(snapshot.CalculatedChannels, cancellationToken);
+                    var imported = ImportForTriage(importer, recordingId, item, path, snapshot, cancellationToken);
                     var result = CsvCatalogScanner.DescribeArchived(item.SourceName, imported, rules, cancellationToken);
                     // Do not return a completed scan for a well that was closed while scanning.
                     if (!projects.TryResolveRecording(projectId, recordingId, out _, out _, out _))
@@ -497,6 +519,25 @@ internal static class RecordingEndpoints
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    private static ImportedCsvRecording ImportForTriage(CsvRecordingImporter importer, Guid recordingId,
+        ProjectRecordingIndexItem item, string path, RecordingExportSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        TimestampMapping? mapping = null;
+        if (snapshot.TimestampMapping is { } saved)
+        {
+            if (!Enum.TryParse<TimestampFormat>(saved.Format, true, out var format) || !Enum.IsDefined(format))
+                throw new ArgumentException("Invalid archived timestamp mapping.");
+            mapping = new TimestampMapping(saved.ColumnIndex, format);
+        }
+        var imported = importer.Import(path, mapping, recordingId: recordingId,
+            cancellationToken: cancellationToken, channelMappings: snapshot.ChannelMappings,
+            expectedContentHash: item.SourceContentHash ?? "", expectedSizeInBytes: item.SourceSizeInBytes);
+        if (!string.Equals(imported.Recording.Source.ContentHash, item.SourceContentHash, StringComparison.OrdinalIgnoreCase)
+            || imported.Recording.Source.SizeInBytes != item.SourceSizeInBytes)
+            throw new RecordingIntegrityException("Archived recording content does not match project metadata.");
+        return imported.WithCalculatedChannels(snapshot.CalculatedChannels, cancellationToken);
+    }
+
     private static RecordingExportSnapshot Snapshot(RecordingCatalogStore.RecordingCatalogEntry entry) =>
         new(entry.SourceName, entry.SourceContentHash, entry.SourceSizeInBytes, entry.Name,
             entry.SampleCount, entry.RecordingId,
@@ -525,6 +566,8 @@ internal static class RecordingEndpoints
 
 public sealed record RecordingListResponse(
     IReadOnlyList<RecordingCatalogItemResponse> Recordings);
+
+public sealed record TriageChannelDescriptor(string Name, string? Unit, string ValueType);
 
 public sealed record ScanProjectRecordingRequest(IReadOnlyList<CsvTriageRuleRequest>? Rules = null);
 

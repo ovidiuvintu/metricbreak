@@ -2,10 +2,13 @@ import type { StatefulBreakpointOptions } from "../recordings/breakpointApi";
 import { apiRequest } from "../../shared/api/httpClient";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 
-export interface TriageChannel {
+export interface TriageChannelSchema {
   name: string;
   unit: string | null;
   valueType: string;
+}
+
+export interface TriageChannel extends TriageChannelSchema {
   missingCount: number;
 }
 
@@ -40,6 +43,7 @@ export type TriageRuleKind =
 
 export interface TriageRuleRequest {
   kind: TriageRuleKind;
+  name?: string;
   channelName?: string;
   operator?: string;
   threshold?: number;
@@ -54,6 +58,7 @@ export interface TriageRuleRequest {
 
 export interface TriageRuleResult {
   ruleIndex: number;
+  name?: string | null;
   summary: string;
   status: string;
   matchCount: number;
@@ -118,6 +123,10 @@ export interface TriageStaleReport {
 }
 
 export const triageApi = {
+  getProjectRecordingChannels(projectId: string, recordingId: string, signal?: AbortSignal): Promise<TriageChannelSchema[]> {
+    return apiRequest<TriageChannelSchema[]>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/triage-channels`, { signal });
+  },
+
   scanProjectRecording(projectId: string, recordingId: string, rules: TriageRuleRequest[], signal?: AbortSignal): Promise<TriageFile> {
     return apiRequest<TriageFile>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/triage`, {
       method: "POST",

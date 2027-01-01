@@ -343,6 +343,7 @@ public sealed class TriageCatalogEndpointTests
                         new
                         {
                             kind = "Condition",
+                            name = "Pressure screening",
                             channelName = "Pressure",
                             @operator = "GreaterThan",
                             threshold = 11,
@@ -359,7 +360,17 @@ public sealed class TriageCatalogEndpointTests
             Assert.Equal("2026-11-08T10:00:01Z", file.GetProperty("firstRuleTimestamp").GetString());
             var rule = Assert.Single(file.GetProperty("ruleResults").EnumerateArray());
             Assert.Equal("Matched", rule.GetProperty("status").GetString());
+            Assert.Equal("Pressure screening", rule.GetProperty("name").GetString());
+            Assert.Equal("Pressure > 11", rule.GetProperty("summary").GetString());
             Assert.Equal(1, rule.GetProperty("matchCount").GetInt32());
+
+            var manifestId = scan.RootElement.GetProperty("manifestId").GetGuid();
+            using var savedResponse = await client.GetAsync($"/api/triage/manifests/{manifestId}");
+            savedResponse.EnsureSuccessStatusCode();
+            using var saved = JsonDocument.Parse(await savedResponse.Content.ReadAsStringAsync());
+            var savedFile = Assert.Single(saved.RootElement.GetProperty("files").EnumerateArray());
+            var savedRule = Assert.Single(savedFile.GetProperty("ruleResults").EnumerateArray());
+            Assert.Equal("Pressure screening", savedRule.GetProperty("name").GetString());
         }
         finally
         {

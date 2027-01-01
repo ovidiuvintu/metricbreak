@@ -32,3 +32,14 @@ describe("triage rule enable state", () => {
     expect(withDefaultTriageRules(saved)).toEqual(saved);
   });
 });
+
+describe("triage rule names", () => {
+  it("keeps names optional, trims named requests, and leaves legacy requests unchanged", () => {
+    const [missing] = createDefaultTriageRules();
+    expect(rulesFromDrafts([{ ...missing, name: "  Missing samples  " }])).toEqual({
+      rules: [{ kind: "MissingRows", sampleCount: 1, name: "Missing samples" }],
+    });
+    expect(rulesFromDrafts([{ ...missing, name: " " }])).toEqual(rulesFromDrafts([missing]));
+    expect(rulesFromDrafts([{ ...missing, name: "x".repeat(101) }])).toHaveProperty("error");
+  });
+});

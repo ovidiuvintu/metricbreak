@@ -145,6 +145,17 @@ describe("TriageMiniChart tooltip", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("shows the saved friendly name with the technical condition", async () => {
+    const user = userEvent.setup();
+    const file = createFile();
+    file.ruleResults = file.ruleResults?.map(result => result.ruleIndex === 0
+      ? { ...result, name: "Pressure screening" } : result) ?? [];
+    render(<TriageMiniChart file={file} onOpen={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Rule details for pump.csv" }));
+    expect(screen.getByRole("dialog", { name: "Rule results: pump.csv" }))
+      .toHaveTextContent("Pressure screening (Pressure > 11)");
+  });
+
   it("uses a green outline when no rule was violated", () => {
     const theme = createTheme();
     const file = createFile();
