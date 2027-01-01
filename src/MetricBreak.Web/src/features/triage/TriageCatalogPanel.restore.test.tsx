@@ -577,6 +577,129 @@ describe("TriageCatalogPanel restore flow", () => {
     expect(names).toEqual(["b.csv", "c.csv"]);
   });
 
+  it("scans the entire batch, prioritizes matches, filters globally and clamps pages after removal", async () => {
+    const user = userEvent.setup();
+    const files = Array.from({ length: 17 }, (_, index) => {
+      const name = `treatment-${index + 1}.csv`;
+      const matched = index === 16;
+      const failed = index === 15;
+      return {
+        ...createScan("upload").files[0],
+        fileName: name,
+        filePath: name,
+        status: failed ? "Failed" as const : "Scanned" as const,
+        matchedRuleCount: matched ? 1 : 0,
+        firstRuleSampleSequence: matched ? 1 : null,
+        ruleResults: [{
+          ruleIndex: 0,
+          summary: "Duplicate timestamps",
+          status: matched ? "Matched" as const : "Unmatched" as const,
+          matchCount: matched ? 1 : 0,
+          firstSampleSequence: matched ? 1 : null,
+          firstTimestamp: null,
+          detail: null,
+        }],
+      };
+    });
+    triageApiMocks.scanFiles.mockResolvedValue({
+      ...createScan("upload"), folderPath: null, manifestId: null, files,
+    });
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, files.map(file => new File(["data"], file.fileName, { type: "text/csv" })));
+    await screen.findByText("Page 1 of 3");
+    expect(triageApiMocks.scanFiles.mock.calls[0][0].getAll("files")).toHaveLength(17);
+    expect(screen.getAllByRole("button", { name: /^Remove treatment-/ })).toHaveLength(8);
+    expect(screen.getByRole("button", { name: "treatment-17.csv, matched" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "treatment-16.csv, not evaluated" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Showing 9–16 of 17 files")).toBeInTheDocument();
+    expect(screen.queryByText("treatment-17.csv")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Remove treatment-/ })).toHaveLength(8);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Showing 17–17 of 17 files")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: /^Remove treatment-/ })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Remove treatment-15.csv" }));
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Result" }));
+    await user.click(screen.getByRole("option", { name: /^Matched$/ }));
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1–1 of 1 filtered files")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "treatment-17.csv, matched" })).toBeInTheDocument();
+    expect(screen.getByLabelText("File status summary")).toHaveTextContent("Matched 1 · No match 14 · Not evaluated 1");
+    expect(screen.getAllByRole("button", { name: /^Remove treatment-/ })).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Remove treatment-17.csv" }));
+    expect(screen.getByText("No files match this filter.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add rule" })).toBeEnabled();
+    await user.click(screen.getByRole("combobox", { name: "Result" }));
+    await user.click(screen.getByRole("option", { name: "All files" }));
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts 100 unique files and rejects a 101st without replacing the batch", async () => {
+    const user = userEvent.setup();
+    const files = Array.from({ length: 100 }, (_, index) => ({
+      ...createScan("upload").files[0],
+      fileName: `file-${index + 1}.csv`,
+      filePath: `file-${index + 1}.csv`,
+    }));
+    triageApiMocks.scanFiles.mockResolvedValue({ ...createScan("upload"), folderPath: null, manifestId: null, files });
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, files.map(file => new File(["data"], file.fileName, { type: "text/csv" })));
+    expect(await screen.findByText("Page 1 of 13")).toBeInTheDocument();
+    expect(triageApiMocks.scanFiles.mock.calls[0][0].getAll("files")).toHaveLength(100);
+    expect(screen.getAllByRole("button", { name: /^Remove file-/ })).toHaveLength(8);
+
+    await user.upload(input, new File(["data"], "file-101.csv", { type: "text/csv" }));
+    expect(screen.getByText("Triage already has 100 CSV files.")).toBeInTheDocument();
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Page 1 of 13")).toBeInTheDocument();
+  });
+
+  it("restores the filtered page and opens its recording at the reported match", async () => {
+    const user = userEvent.setup();
+    const manifestId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const files = Array.from({ length: 9 }, (_, index) => ({
+      ...createScan(manifestId).files[0],
+      fileName: `matched-${index + 1}.csv`,
+      filePath: `matched-${index + 1}.csv`,
+      matchedRuleCount: 1,
+      firstRuleSampleSequence: index + 1,
+    }));
+    const scan = { ...createScan(manifestId), folderPath: null, files };
+    triageApiMocks.scanFiles.mockResolvedValue(scan);
+    triageApiMocks.getManifestScan.mockResolvedValue(scan);
+    triageApiMocks.checkStale.mockResolvedValue({ manifestId, scannedAtUtc: scan.scannedAtUtc, files: [] });
+    const opened = { sessionId: "session", recordingId: "recording", recordingName: "matched-9.csv", sampleCount: 10, status: "Ready", warnings: null };
+    recordingApiMocks.importCsv.mockResolvedValue(opened);
+    const onOpened = vi.fn();
+    const view = render(<TriageCatalogPanel onOpened={onOpened} />);
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, files.map(file => new File(["data"], file.fileName, { type: "text/csv" })));
+    await screen.findByText("Page 1 of 2");
+    await user.click(screen.getByRole("combobox", { name: "Result" }));
+    await user.click(screen.getByRole("option", { name: /^Matched$/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "matched-9.csv, matched" }));
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(opened, 9));
+    view.unmount();
+
+    render(<TriageCatalogPanel onOpened={onOpened} />);
+    await screen.findByText("Restored from last scan snapshot.");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Showing 9–9 of 9 filtered files")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "matched-9.csv, matched" })).toBeInTheDocument();
+    expect(screen.queryByText("matched-1.csv")).not.toBeInTheDocument();
+    expect(triageApiMocks.scanFiles).toHaveBeenCalledTimes(1);
+  });
+
   it("warns and leaves out files once the upload reaches 512 MB", async () => {
     const user = userEvent.setup();
     triageApiMocks.scanFiles.mockResolvedValue({
