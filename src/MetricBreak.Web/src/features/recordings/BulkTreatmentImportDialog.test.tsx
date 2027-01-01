@@ -26,8 +26,22 @@ const matched = (well: WellAssignmentDestination): WellMatchResult => ({
   status: "Matched", detectedWellName: well.wellName, normalizedApiUwi: well.apiUwi,
   suggestedWell: { ...well, matchesName: true, matchesApi: true }, candidates: [], issues: [],
 });
+const gamma: WellAssignmentDestination = { projectId: "well-c", wellName: "Falcon 61H", apiUwi: "42999000061", rootPath: "C:/wells/Falcon" };
 const unidentified: WellMatchResult = { status: "Unassigned", detectedWellName: null, normalizedApiUwi: null,
   suggestedWell: null, candidates: [], issues: [] };
+
+const unmatched = (wellName: string | null, apiUwi: string | null): WellMatchResult => ({
+  ...unidentified, status: "NoMatch", detectedWellName: wellName, normalizedApiUwi: apiUwi,
+});
+
+async function confirmCreation(user: ReturnType<typeof userEvent.setup>, file: File) {
+  await user.click(await screen.findByRole("button", { name: `Create well for ${file.name}` }));
+  const dialog = screen.getByRole("dialog", { name: "Create well from CSV metadata" });
+  const confirm = within(dialog).getByRole("button", { name: "Create on import" });
+  expect(confirm).toBeDisabled();
+  await user.click(within(dialog).getByRole("checkbox", { name: "I confirm this well identity" }));
+  await user.click(confirm);
+}
 
 function mockImports() {
   vi.spyOn(recordingCatalogApi, "listWellDestinations").mockResolvedValue([alpha, beta]);
@@ -37,7 +51,8 @@ function mockImports() {
   }));
   const assign = vi.spyOn(recordingCatalogApi, "assignUnassigned").mockResolvedValue(undefined);
   const close = vi.spyOn(recordingApi, "closeSession").mockResolvedValue(undefined);
-  return { imported, assign, close };
+  const create = vi.spyOn(recordingCatalogApi, "createWellFromRecording").mockResolvedValue(gamma);
+  return { imported, assign, close, create };
 }
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -178,7 +193,7 @@ describe("BulkTreatmentImportDialog", () => {
       if (file === unavailable) return matching;
       return { ...matching, wellMatch: unidentified };
     });
-    const { imported, assign, close } = mockImports();
+    const { imported, assign, close, create } = mockImports();
     const user = userEvent.setup();
     render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
     await user.upload(screen.getByLabelText("Select CSV files"), [unknown, conflict, noMatch, unavailable]);
@@ -193,6 +208,7 @@ describe("BulkTreatmentImportDialog", () => {
     expect(await screen.findByText("0 assigned · 4 unassigned · 0 assignment unconfirmed")).toBeVisible();
     expect(imported).toHaveBeenCalledTimes(4);
     expect(assign).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledTimes(4);
   }, 20_000);
 
@@ -219,7 +235,6 @@ describe("BulkTreatmentImportDialog", () => {
   });
 
   it.each([
-    ["NoMatch", "No matching well. Import unassigned, then use Assign to well"],
     ["Ambiguous", "Resolve duplicate well identities before assigning."],
     ["ReviewRequired", "Review the CSV well name and API/UWI against the well identity before assigning."],
     ["Unavailable", "Well identity could not be verified."],
@@ -237,6 +252,168 @@ describe("BulkTreatmentImportDialog", () => {
     expect(within(table).getByText(explanation, { exact: false })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Import 1 file" }));
     expect(await screen.findByText("0 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("confirms one new well for a batch, defers creation until import, and preserves treatment labels", async () => {
+    const files = Array.from({ length: 3 }, (_, index) =>
+      new File(["csv"], `Treatment0${index + 1}.csv`, { type: "text/csv" }));
+    const noMatch = new File(["csv"], "OtherWell.csv", { type: "text/csv" });
+    vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async file => ({
+      ...matching, wellMatch: file === noMatch ? unmatched("Other well", null) : unmatched(gamma.wellName, gamma.apiUwi),
+    }));
+    const { imported, assign, create, close } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId="well-a" onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [...files, noMatch]);
+    const firstRow = await screen.findByText(files[0].name, { exact: true });
+    await confirmCreation(user, files[0]);
+    expect(create).not.toHaveBeenCalled();
+    expect(imported).not.toHaveBeenCalled();
+    const table = screen.getByRole("table", { name: "CSV import review" });
+    expect(within(table).getAllByRole("combobox", { name: "Destination" })).toHaveLength(3);
+    expect(screen.getByText(/3 to 1 new well · 1 unassigned/)).toBeVisible();
+    const label = within(firstRow.closest("tr")!).getByRole("textbox", { name: "Treatment name" });
+    await user.clear(label);
+    await user.type(label, "Reviewed Falcon treatment");
+    await user.click(screen.getByRole("button", { name: "Import 4 files" }));
+    expect(await screen.findByText("3 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(screen.getByText(/1 new well created/)).toBeVisible();
+    expect(create).toHaveBeenCalledExactlyOnceWith("id-Treatment01.csv", {
+      wellName: gamma.wellName, apiUwi: gamma.apiUwi, confirmed: true,
+    });
+    expect(imported.mock.invocationCallOrder[1]).toBeLessThan(create.mock.invocationCallOrder[0]);
+    expect(create.mock.invocationCallOrder[0]).toBeLessThan(assign.mock.invocationCallOrder[0]);
+    expect(assign).toHaveBeenCalledTimes(3);
+    expect(assign).toHaveBeenCalledWith("id-Treatment01.csv", gamma.projectId, {
+      treatmentName: "Reviewed Falcon treatment", stageNumber: "01",
+      expectedWellName: gamma.wellName, expectedApiUwi: gamma.apiUwi,
+    });
+    expect(assign).toHaveBeenCalledWith("id-Treatment02.csv", gamma.projectId, expect.anything());
+    expect(assign).toHaveBeenCalledWith("id-Treatment03.csv", gamma.projectId, expect.anything());
+    expect(close).toHaveBeenCalledTimes(4);
+  }, 30_000);
+
+  it("creates independent wells only for individually confirmed non-overlapping identities", async () => {
+    const delta = { ...gamma, projectId: "well-d", wellName: "Delta 2H", apiUwi: "42999000062", rootPath: "C:/wells/Delta" };
+    vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async file => ({
+      ...matching, wellMatch: file === first ? unmatched(gamma.wellName, gamma.apiUwi) : unmatched(delta.wellName, delta.apiUwi),
+    }));
+    const { create, assign } = mockImports();
+    create.mockResolvedValueOnce(gamma).mockResolvedValueOnce(delta);
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    await confirmCreation(user, first);
+    expect(screen.getByText(/1 to 1 new well · 1 unassigned/)).toBeVisible();
+    await confirmCreation(user, second);
+    expect(screen.getByText(/2 to 2 new wells · 0 unassigned/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("2 assigned · 0 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(screen.getByText(/2 new wells created/)).toBeVisible();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(assign).toHaveBeenCalledWith("id-Treatment01.csv", gamma.projectId, expect.anything());
+    expect(assign).toHaveBeenCalledWith("id-Treatment02.csv", delta.projectId, expect.anything());
+  }, 20_000);
+
+  it("can cancel the confirmation, undo a plan, and import without creating a well", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: unmatched(gamma.wellName, gamma.apiUwi) });
+    const { create, assign } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    await user.click(await screen.findByRole("button", { name: `Create well for ${first.name}` }));
+    const dialog = screen.getByRole("dialog", { name: "Create well from CSV metadata" });
+    expect(dialog).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Create well from CSV metadata" })).not.toBeInTheDocument();
+    await confirmCreation(user, first);
+    await user.click(screen.getByRole("button", { name: "Undo well creation" }));
+    expect(screen.getByText(/0 to existing wells · 2 unassigned/)).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("0 assigned · 2 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("does not create from excluded or individually unassigned rows; requires the missing well name", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: unmatched(null, gamma.apiUwi) });
+    const third = new File(["csv"], "Treatment03.csv", { type: "text/csv" });
+    const { create, assign, imported } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second, third]);
+    await user.click(await screen.findByRole("checkbox", { name: `Include ${first.name}` }));
+    await user.click(screen.getByRole("button", { name: `Create well for ${second.name}` }));
+    const dialog = screen.getByRole("dialog", { name: "Create well from CSV metadata" });
+    const confirm = within(dialog).getByRole("button", { name: "Create on import" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "I confirm this well identity" }));
+    expect(confirm).toBeDisabled();
+    const name = within(dialog).getByRole("textbox", { name: "Well name" });
+    await user.type(name, gamma.wellName);
+    expect(confirm).toBeDisabled(); // edits require a fresh explicit confirmation
+    await user.click(within(dialog).getByRole("checkbox", { name: "I confirm this well identity" }));
+    await user.click(confirm);
+    const row = screen.getByText(second.name, { exact: true }).closest("tr")!;
+    await user.click(within(row).getByRole("combobox", { name: "Destination" }));
+    await user.click(screen.getByRole("option", { name: "Unassigned (no well)" }));
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("1 assigned · 1 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(imported).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledExactlyOnceWith("id-Treatment03.csv", {
+      wellName: gamma.wellName, apiUwi: gamma.apiUwi, confirmed: true,
+    });
+    expect(assign).toHaveBeenCalledExactlyOnceWith("id-Treatment03.csv", gamma.projectId, expect.anything());
+  }, 30_000);
+
+  it("uses the first successful archived treatment as seed if an earlier import fails", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: unmatched(gamma.wellName, gamma.apiUwi) });
+    const { create, assign, imported } = mockImports();
+    imported.mockRejectedValueOnce(new Error("Bad recording."));
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    await confirmCreation(user, first);
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("1 imported · 0 skipped · 1 failed")).toBeVisible();
+    expect(create).toHaveBeenCalledExactlyOnceWith("id-Treatment02.csv", expect.objectContaining({ confirmed: true }));
+    expect(assign).toHaveBeenCalledExactlyOnceWith("id-Treatment02.csv", gamma.projectId, expect.anything());
+  });
+
+  it("preserves the archived treatments and never retries an uncertain creation response", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: unmatched(gamma.wellName, gamma.apiUwi) });
+    const { create, assign, imported, close } = mockImports();
+    create.mockRejectedValueOnce(new Error("Catalog changed."));
+    const onImported = vi.fn();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={onImported} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    await confirmCreation(user, first);
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("0 assigned · 0 unassigned · 2 assignment unconfirmed")).toBeVisible();
+    expect(screen.getAllByText(/Recording saved; well creation not confirmed/)).toHaveLength(2);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(imported).toHaveBeenCalledTimes(2);
+    expect(assign).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(onImported).toHaveBeenCalledOnce();
+  });
+
+  it("blocks well creation when two selected NoMatch identities conflict", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async file => ({
+      ...matching, wellMatch: unmatched(gamma.wellName, file === first ? gamma.apiUwi : "42999000062"),
+    }));
+    const { create, assign } = mockImports();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    const table = await screen.findByRole("table", { name: "CSV import review" });
+    expect(within(table).queryAllByRole("button", { name: /^Create well for/ })).toHaveLength(0);
+    expect(within(table).getAllByText(/Conflicting identities share a well name/)).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("0 assigned · 2 unassigned · 0 assignment unconfirmed")).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });
 

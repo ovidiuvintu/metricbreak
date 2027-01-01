@@ -7,6 +7,8 @@ import {
 } from "@mui/material";
 import { ModalDialog } from "../../shared/ModalDialog";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
+import { BulkNewWellDialog } from "./BulkNewWellDialog";
+import { groupNewWells, type WellIdentity } from "./bulkWellCreation";
 import { ChannelMappingEditor } from "./ChannelMappingEditor";
 import { effectiveChannelMappings, mappingValidationError, type CsvChannelMapping } from "./channelMappings";
 import { csvMappingApi } from "./csvMappingApi";
@@ -45,7 +47,8 @@ interface ReviewRow {
   detectedApi: string;
   match: WellMatchResult | null;
   destinations: WellAssignmentDestination[];
-  destination: string; // Empty means no well.
+  destination: string; // Empty means no existing well.
+  newWellKey?: string; // Explicitly confirmed, deferred creation.
   treatmentName: string;
   stageNumber: string;
 }
@@ -93,7 +96,7 @@ function unavailableDestinationReason(row: ReviewRow, catalogUnavailable: boolea
   }
 }
 
-function destinationLabel(well: WellAssignmentDestination): string {
+function destinationLabel(well: WellIdentity): string {
   return well.apiUwi ? `${well.wellName} · ${well.apiUwi}` : well.wellName;
 }
 
@@ -126,6 +129,10 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const [results, setResults] = useState<BulkImportResult[]>([]);
   const [reviewRows, setReviewRows] = useState<ReviewRow[]>([]);
   const [catalogWarning, setCatalogWarning] = useState("");
+  const [catalogWells, setCatalogWells] = useState<WellAssignmentDestination[]>([]);
+  const [newWellPlans, setNewWellPlans] = useState<Record<string, WellIdentity>>({});
+  const [reviewNewWellKey, setReviewNewWellKey] = useState<string | null>(null);
+  const [createdWellCount, setCreatedWellCount] = useState(0);
   const requestRef = useRef(0);
   const updateRow = (index: number, values: Partial<ReviewRow>) =>
     setReviewRows(rows => rows.map((row, rowIndex) => rowIndex === index ? { ...row, ...values } : row));
@@ -160,12 +167,41 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     setResults([]);
     setReviewRows([]);
     setCatalogWarning("");
+    setCatalogWells([]);
+    setNewWellPlans({});
+    setReviewNewWellKey(null);
+    setCreatedWellCount(0);
     return invalidatePendingRequests;
   }, [open, invalidatePendingRequests]);
 
   const importable = reviewRows.filter(row => row.included && row.readable && row.headerMatches);
-  const invalidLabels = importable.some(row => !!row.destination &&
-    (!row.treatmentName.trim() || !row.destinations.some(well => well.projectId === row.destination)));
+  const newWellGroups = catalogWarning ? [] : groupNewWells(reviewRows.map(row =>
+    row.readable && row.headerMatches ? row.match : null));
+  const newWellByRow = new Map(newWellGroups.flatMap(group =>
+    group.rowIndexes.map(index => [index, group] as const)));
+  const reviewNewWell = newWellGroups.find(group => group.key === reviewNewWellKey && !group.conflicting);
+  const selectedNewWellKeys = new Set(importable.flatMap(row => row.newWellKey ? [row.newWellKey] : []));
+  const invalidLabels = importable.some(row =>
+    (!!row.destination && (!row.treatmentName.trim() || !row.destinations.some(well => well.projectId === row.destination))) ||
+    (!!row.newWellKey && (!row.treatmentName.trim() || !newWellPlans[row.newWellKey] || !!row.destination)));
+
+  function confirmNewWell(key: string, identity: WellIdentity) {
+    const group = newWellGroups.find(item => item.key === key && !item.conflicting);
+    if (!group) return;
+    setNewWellPlans(plans => ({ ...plans, [key]: identity }));
+    setReviewRows(rows => rows.map((row, index) =>
+      row.included && group.rowIndexes.includes(index) ? { ...row, newWellKey: key } : row));
+    setReviewNewWellKey(null);
+  }
+
+  function undoNewWell(key: string) {
+    setNewWellPlans(plans => {
+      const next = { ...plans };
+      delete next[key];
+      return next;
+    });
+    setReviewRows(rows => rows.map(row => row.newWellKey === key ? { ...row, newWellKey: undefined } : row));
+  }
 
   const mappingError = preview && columnIndex !== ""
     ? mappingValidationError(preview.columns, columnIndex, channelMappings) : "";
@@ -185,6 +221,9 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     setFiles(collected.csvFiles);
     setReviewRows([]);
     setCatalogWarning("");
+    setCatalogWells([]);
+    setNewWellPlans({});
+    setReviewNewWellKey(null);
     const request = ++requestRef.current;
     const current = () => request === requestRef.current;
     setPhase("reading");
@@ -223,6 +262,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         setCatalogWarning("The local well catalog is unavailable. Matching files can still be imported without a well.");
       }
       if (!current()) return;
+      setCatalogWells(wells);
       const byIndex = new Map(readable.map(item => [item.index, item]));
       setReviewRows(collected.csvFiles.map((file, index) => {
         const item = byIndex.get(index);
@@ -286,6 +326,10 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     const confirmed = { columnIndex, format };
     const mappings = effectiveChannelMappings(channelMappings);
     const nextResults: BulkImportResult[] = [];
+    // Cache the outcome of the first creation attempt per confirmed identity.
+    // A lost response could mean creation committed: never automatically retry.
+    const newWellOutcomes = new Map<string, { well: WellAssignmentDestination } | { error: string }>();
+    setCreatedWellCount(0);
     let importedAny = false;
     for (let index = 0; index < files.length; index++) {
       if (request !== requestRef.current) return;
@@ -318,7 +362,32 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           : await recordingApi.importCsv(file, confirmed);
         importedAny = true; // Global recording is already durable, even if assignment fails.
         try {
-          const destination = row.destinations.find(well => well.projectId === row.destination);
+          let destination = row.destinations.find(well => well.projectId === row.destination);
+          if (row.newWellKey && request === requestRef.current) {
+            const key = row.newWellKey;
+            let outcome = newWellOutcomes.get(key);
+            if (!outcome) {
+              try {
+                // This API validates the actual archived source, checks for
+                // duplicate identities and creates a closed well. The review
+                // alone never creates a well or changes the active well.
+                const well = await recordingCatalogApi.createWellFromRecording(created.recordingId, {
+                  ...newWellPlans[key], confirmed: true,
+                });
+                outcome = { well };
+                if (request === requestRef.current) setCreatedWellCount(count => count + 1);
+              } catch (failure) {
+                outcome = { error: failure instanceof Error ? failure.message : "Unable to confirm new well." };
+              }
+              newWellOutcomes.set(key, outcome);
+            }
+            if ("error" in outcome) {
+              nextResults.push({ name, status: "imported", destination: "unconfirmed",
+                detail: `Recording saved; well creation not confirmed. Check Wells and Unassigned recordings before retrying. ${outcome.error}` });
+              continue;
+            }
+            destination = outcome.well;
+          }
           if (destination && request === requestRef.current) {
             // Server recomputes the match from saved source metadata and checks
             // membership, then archives the verified source to the chosen well.
@@ -514,7 +583,11 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                       <TableCell>Identity status</TableCell>
                       <TableCell>Destination</TableCell>
                     </TableRow></TableHead>
-                    <TableBody>{reviewRows.map((row, index) => (
+                    <TableBody>{reviewRows.map((row, index) => {
+                      const group = newWellByRow.get(index);
+                      const plan = group && newWellPlans[group.key];
+                      const firstIncluded = group?.rowIndexes.find(rowIndex => reviewRows[rowIndex].included) === index;
+                      return (
                       <TableRow key={index}>
                         <TableCell padding="checkbox">
                           <Checkbox checked={row.included} slotProps={{ input: { "aria-label": `Include ${row.name}` } }}
@@ -522,7 +595,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                         </TableCell>
                         <TableCell sx={{ minWidth: 175, overflowWrap: "anywhere" }}>
                           <Typography variant="body2">{row.name}</Typography>
-                          {row.included && row.destination && row.headerMatches && <>
+                          {row.included && (row.destination || row.newWellKey) && row.headerMatches && <>
                             <TextField size="small" fullWidth label="Treatment name" value={row.treatmentName}
                               onChange={event => updateRow(index, { treatmentName: event.target.value })} sx={{ mt: 1 }} />
                             <TextField size="small" fullWidth label="Stage number" value={row.stageNumber}
@@ -539,6 +612,26 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                         </TableCell>
                         <TableCell sx={{ minWidth: 220 }}>
                           {!row.included || !row.readable || !row.headerMatches ? "Not imported" :
+                            group && !group.conflicting ? (
+                              <Stack spacing={0.5}>
+                                {plan ? <>
+                                  <TextField select size="small" fullWidth label="Destination"
+                                    value={row.newWellKey ?? ""}
+                                    slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+                                    onChange={event => updateRow(index, { newWellKey: event.target.value || undefined })}>
+                                    <MenuItem value="">Unassigned (no well)</MenuItem>
+                                    <MenuItem value={group.key}>New well: {destinationLabel(plan)}</MenuItem>
+                                  </TextField>
+                                  {firstIncluded && <Button size="small" sx={{ alignSelf: "flex-start" }}
+                                    onClick={() => undoNewWell(group.key)}>Undo well creation</Button>}
+                                </> : <>
+                                  <Typography variant="body2">Unassigned (no well)</Typography>
+                                  <Button size="small" variant="outlined" sx={{ alignSelf: "flex-start" }}
+                                    aria-label={`Create well for ${row.name}`}
+                                    onClick={() => setReviewNewWellKey(group.key)}>Create well</Button>
+                                </>}
+                              </Stack>
+                            ) :
                             !row.destinations.length ? (
                               <Stack spacing={0.25}>
                                 <Typography variant="body2">Unassigned (no well)</Typography>
@@ -546,7 +639,9 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                                   Catalog well: {destinationLabel(row.match.suggestedWell)}
                                 </Typography>}
                                 <Typography variant="caption" color="text.secondary">
-                                  {unavailableDestinationReason(row, !!catalogWarning)}
+                                  {group?.conflicting
+                                    ? "Conflicting identities share a well name or API/UWI. Review them separately."
+                                    : unavailableDestinationReason(row, !!catalogWarning)}
                                 </Typography>
                               </Stack>
                             ) :
@@ -567,11 +662,14 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                             </TextField>}
                         </TableCell>
                       </TableRow>
-                    ))}</TableBody>
+                      );
+                    })}</TableBody>
                   </Table>
                 </TableContainer>
                 <Typography variant="body2" color="text.secondary">
-                  {importable.filter(row => row.destination).length} to existing wells · {importable.filter(row => !row.destination).length} unassigned.
+                  {importable.filter(row => row.destination).length} to existing wells · {selectedNewWellKeys.size > 0 &&
+                    `${importable.filter(row => row.newWellKey).length} to ${selectedNewWellKeys.size} new ${selectedNewWellKeys.size === 1 ? "well" : "wells"} · `}
+                  {importable.filter(row => !row.destination && !row.newWellKey).length} unassigned.
                   Missing identity may be assigned manually; conflicting identities must remain unassigned for review.
                 </Typography>
               </Stack>
@@ -650,6 +748,9 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
                 {importedCount} imported · {skippedCount} skipped · {failedCount} failed
               </Alert>
               <Typography variant="body2">{assignedCount} assigned · {unassignedCount} unassigned · {unconfirmedCount} assignment unconfirmed</Typography>
+              {createdWellCount > 0 && <Typography variant="body2">
+                {createdWellCount} new {createdWellCount === 1 ? "well" : "wells"} created. New wells remain closed until you open them.
+              </Typography>}
               {projectId && (unassignedCount > 0 || unconfirmedCount > 0) && (
                 <Alert severity="info">Close the active well to see the Unassigned recordings catalog.</Alert>
               )}
@@ -681,6 +782,13 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           <Button variant="contained" onClick={onReviewWell}>{domainText("Review in Well QA/QC")}</Button>
         )}
       </DialogActions>
+      {phase === "confirm" && reviewNewWell && (
+        <BulkNewWellDialog key={reviewNewWell.key} group={reviewNewWell}
+          selectedCount={reviewNewWell.rowIndexes.filter(index => reviewRows[index].included).length}
+          wells={catalogWells} groups={newWellGroups} plans={newWellPlans}
+          onClose={() => setReviewNewWellKey(null)}
+          onConfirm={identity => confirmNewWell(reviewNewWell.key, identity)} />
+      )}
     </ModalDialog>
   );
 }
