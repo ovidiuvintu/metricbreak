@@ -274,6 +274,7 @@ public sealed class CsvCatalogScanner
                 rules,
                 cancellationToken,
                 health);
+            ruleResults = CsvTriageEvidenceCapture.Attach(imported, rules, ruleResults, cancellationToken);
             matchedRuleCount = 0;
             foreach (var result in ruleResults)
             {
@@ -313,7 +314,11 @@ public sealed class CsvCatalogScanner
             matchedRuleCount,
             firstRuleSample,
             firstRuleTimestamp,
-            includePreview ? BuildPreview(imported) : null);
+            includePreview ? BuildPreview(imported) : null)
+        {
+            SourceContentHash = imported.Recording.Source.ContentHash,
+            Metadata = imported.Metadata,
+        };
     }
 
     private static IReadOnlyList<CsvCatalogPreviewSeries> BuildPreview(ImportedCsvRecording imported)
@@ -457,7 +462,12 @@ public sealed record CsvCatalogFile(
     int? MatchedRuleCount = null,
     long? FirstRuleSampleSequence = null,
     string? FirstRuleTimestamp = null,
-    IReadOnlyList<CsvCatalogPreviewSeries>? Preview = null);
+    IReadOnlyList<CsvCatalogPreviewSeries>? Preview = null)
+{
+    public string? SourceContentHash { get; init; }
+    public IReadOnlyList<RecordingMetadataValue>? Metadata { get; init; }
+    public Guid? AuditReceiptId { get; init; }
+}
 
 public sealed record CsvCatalogPreviewSeries(
     string Name,

@@ -63,7 +63,8 @@ public sealed class ProjectRecordingTriageEndpointTests
             Assert.Equal(createdCount, factory.SessionManager.CreatedSessionCount);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{otherProject}/recordings/{recordingId}/triage-channels")).StatusCode);
 
-            var request = new { rules = new[] { new { kind = "Condition", name = "  Pressure screening  ", channelName = "Treating pressure", @operator = "GreaterThan", threshold = 693 } } };
+            var batchId = Guid.NewGuid();
+            var request = new { auditBatchId = batchId, rules = new[] { new { kind = "Condition", name = "  Pressure screening  ", channelName = "Treating pressure", @operator = "GreaterThan", threshold = 693 } } };
             using var result = await client.PostAsJsonAsync(route + "/triage", request);
             result.EnsureSuccessStatusCode();
             using var document = JsonDocument.Parse(await result.Content.ReadAsStringAsync());
@@ -83,12 +84,62 @@ public sealed class ProjectRecordingTriageEndpointTests
             Assert.Equal(createdCount, factory.SessionManager.CreatedSessionCount);
             Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/projects/{otherProject}/recordings/{recordingId}/triage", request)).StatusCode);
 
+            // Audit export uses the mapped scan receipt, not a fresh import or a replay session.
+            var receiptId = triage.GetProperty("auditReceiptId").GetGuid();
+            var auditRequest = new { batchId, receiptIds = new[] { receiptId }, recordingIds = new[] { recordingId } };
+            using var report = await client.PostAsJsonAsync($"/api/projects/{projectId}/triage/report.html", auditRequest);
+            report.EnsureSuccessStatusCode();
+            var html = await report.Content.ReadAsStringAsync();
+            Assert.Contains("Well QA/QC Exception Report", html);
+            Assert.Contains("Pressure screening", html);
+            Assert.Contains("kPa", html);
+            Assert.Contains("data-verdict=\"exception\"", html);
+            Assert.Contains("class=\"focus\"><td>1</td>", html);
+            Assert.DoesNotContain("TR_PRESS", html);
+            Assert.Equal(createdCount, factory.SessionManager.CreatedSessionCount);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/projects/{projectId}/triage/report.html",
+                new { batchId = Guid.NewGuid(), receiptIds = new[] { receiptId }, recordingIds = new[] { recordingId } })).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/projects/{projectId}/triage/report.html",
+                new { batchId, receiptIds = new[] { receiptId }, recordingIds = new[] { recordingId, Guid.NewGuid() } })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/triage/manifests/{receiptId}/report.html")).StatusCode);
+
             // A modified archive must not be reported as a successfully evaluated treatment.
             var archive = Directory.GetFiles(Path.Combine(root, "A"), "*.csv", SearchOption.AllDirectories).Single();
             await File.AppendAllTextAsync(archive, "2,102,80\n");
             Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(route + "/triage-channels")).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(route + "/triage", request)).StatusCode);
             Assert.Equal(createdCount, factory.SessionManager.CreatedSessionCount);
+            // A later catalog expansion invalidates the old report request. An explicitly
+            // incomplete batch report must keep the additional treatment out of No findings.
+            using var extraForm = new MultipartFormDataContent();
+            using var extraFile = new ByteArrayContent(Encoding.UTF8.GetBytes("time,Pressure\n0,10\n1,11\n"));
+            extraFile.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+            extraForm.Add(extraFile, "file", "unscanned-treatment.csv");
+            using var extraImport = await client.PostAsync("/api/sessions", extraForm);
+            extraImport.EnsureSuccessStatusCode();
+            using var extraDoc = JsonDocument.Parse(await extraImport.Content.ReadAsStringAsync());
+            var extraId = extraDoc.RootElement.GetProperty("recordingId").GetGuid();
+            var extraSession = extraDoc.RootElement.GetProperty("sessionId").GetGuid();
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/projects/{projectId}/recordings/{extraId}", null)).StatusCode);
+            Assert.True((await client.DeleteAsync($"/api/sessions/{extraSession}")).IsSuccessStatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/projects/{projectId}/triage/report.html", auditRequest)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/projects/{projectId}/triage/report.html",
+                new { batchId, receiptIds = new[] { receiptId }, recordingIds = new[] { recordingId, extraId } })).StatusCode);
+            var partialBatchId = Guid.NewGuid();
+            using var scannedExtra = await client.PostAsJsonAsync($"/api/projects/{projectId}/recordings/{extraId}/triage",
+                new { auditBatchId = partialBatchId, rules = new[] { new { kind = "Condition", channelName = "Pressure", @operator = "GreaterThan", threshold = 5 } } });
+            scannedExtra.EnsureSuccessStatusCode();
+            using var partialScan = JsonDocument.Parse(await scannedExtra.Content.ReadAsStringAsync());
+            var extraReceipt = partialScan.RootElement.GetProperty("auditReceiptId").GetGuid();
+            using var partial = await client.PostAsJsonAsync($"/api/projects/{projectId}/triage/report.html",
+                new { batchId = partialBatchId, receiptIds = new[] { extraReceipt }, recordingIds = new[] { recordingId, extraId } });
+            partial.EnsureSuccessStatusCode();
+            var partialHtml = await partial.Content.ReadAsStringAsync();
+            Assert.Contains("unscanned-treatment.csv", partialHtml);
+            Assert.Contains("data-verdict=\"incomplete\"", partialHtml);
+            Assert.Contains("No saved result", partialHtml);
+            Assert.DoesNotContain("id=\"treatment-1\"", partialHtml);
+            Assert.Contains("id=\"treatment-2\"", partialHtml);
         }
         finally
         {

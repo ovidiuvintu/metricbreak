@@ -19,6 +19,7 @@ vi.mock("../recordings/recordingApi", () => ({
 
 const triageApiMocks = vi.hoisted(() => ({
   openFile: vi.fn(),
+  downloadBatchAuditReport: vi.fn<(manifestId: string) => Promise<void>>(),
   openUpload: vi.fn(),
   scanFiles: vi.fn<(files: FormData) => Promise<TriageScan>>(),
   getManifestScan: vi.fn<(manifestId: string) => Promise<TriageScan>>(),
@@ -31,6 +32,7 @@ vi.mock("./triageApi", async () => {
     ...actual,
     triageApi: {
       scanFolder: vi.fn(),
+      downloadBatchAuditReport: triageApiMocks.downloadBatchAuditReport,
       scanFiles: triageApiMocks.scanFiles,
       openFile: triageApiMocks.openFile,
       openUpload: triageApiMocks.openUpload,
@@ -120,6 +122,8 @@ describe("TriageCatalogPanel restore flow", () => {
     localStorage.clear();
     recordingApiMocks.importCsv.mockReset();
     triageApiMocks.openFile.mockReset();
+    triageApiMocks.downloadBatchAuditReport.mockReset();
+    triageApiMocks.downloadBatchAuditReport.mockResolvedValue();
     triageApiMocks.openUpload.mockReset();
     triageApiMocks.openUpload.mockRejectedValue(
       new ApiError(409, "UploadNotFound", "Choose the CSV again to open this chart."),
@@ -154,6 +158,21 @@ describe("TriageCatalogPanel restore flow", () => {
       expect(triageApiMocks.getManifestScan).toHaveBeenCalledWith(manifestId);
       expect(triageApiMocks.checkStale).toHaveBeenCalledWith(manifestId);
     });
+  });
+
+  it("downloads the full persisted manual scan, regardless of the result filter", async () => {
+    const user = userEvent.setup();
+    const manifestId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    saveSessionWithLastScan(manifestId);
+    triageApiMocks.getManifestScan.mockResolvedValue(createScan(manifestId));
+    triageApiMocks.checkStale.mockResolvedValue({ manifestId, scannedAtUtc: "2026-11-08T10:00:00Z", files: [] });
+    render(<TriageCatalogPanel onOpened={() => {}} />);
+    const exportButton = await screen.findByRole("button", { name: "Export QA/QC report" });
+    expect(exportButton).toBeEnabled();
+    await user.click(screen.getByRole("combobox", { name: "Result" }));
+    await user.click(screen.getByRole("option", { name: "Matched" }));
+    await user.click(exportButton);
+    expect(triageApiMocks.downloadBatchAuditReport).toHaveBeenCalledWith(manifestId);
   });
 
   it("keeps a warning when a restored scan cannot be reevaluated with the new switches", async () => {

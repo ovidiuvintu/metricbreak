@@ -1,5 +1,5 @@
 import type { StatefulBreakpointOptions } from "../recordings/breakpointApi";
-import { apiRequest } from "../../shared/api/httpClient";
+import { ApiError, apiRequest } from "../../shared/api/httpClient";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 
 export interface TriageChannelSchema {
@@ -97,6 +97,7 @@ export interface TriageFile {
   isStale?: boolean;
   staleReason?: string | null;
   preview?: TriagePreviewSeries[] | null;
+  auditReceiptId?: string | null;
 }
 
 export interface TriageScan {
@@ -127,12 +128,21 @@ export const triageApi = {
     return apiRequest<TriageChannelSchema[]>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/triage-channels`, { signal });
   },
 
-  scanProjectRecording(projectId: string, recordingId: string, rules: TriageRuleRequest[], signal?: AbortSignal): Promise<TriageFile> {
+  scanProjectRecording(projectId: string, recordingId: string, rules: TriageRuleRequest[], signal?: AbortSignal, auditBatchId?: string): Promise<TriageFile> {
     return apiRequest<TriageFile>(`/api/projects/${encodeURIComponent(projectId)}/recordings/${encodeURIComponent(recordingId)}/triage`, {
       method: "POST",
-      body: JSON.stringify({ rules }),
+      body: JSON.stringify({ rules, auditBatchId }),
       signal,
     });
+  },
+
+  downloadWellAuditReport(projectId: string, batchId: string, receiptIds: string[], recordingIds: string[]): Promise<void> {
+    return downloadAuditFile(`/api/projects/${encodeURIComponent(projectId)}/triage/report.html`,
+      "MetricBreak-well-qaqc-report.html", { method: "POST", body: JSON.stringify({ batchId, receiptIds, recordingIds }) });
+  },
+
+  downloadBatchAuditReport(manifestId: string): Promise<void> {
+    return downloadAuditFile(`/api/triage/manifests/${encodeURIComponent(manifestId)}/report.html`, "MetricBreak-batch-qaqc-report.html");
   },
 
   scanFolder(folderPath: string, rules: TriageRuleRequest[]): Promise<TriageScan> {
@@ -175,3 +185,28 @@ export const triageApi = {
     return apiRequest<TriageScan>(`/api/triage/manifests/${encodeURIComponent(manifestId)}`);
   },
 };
+
+
+async function downloadAuditFile(path: string, fileName: string, options?: RequestInit): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...options,
+      headers: { "X-MetricBreak-Browser-Session": "1", ...(options?.body ? { "Content-Type": "application/json" } : {}) },
+    });
+  } catch {
+    throw new ApiError(0, "NetworkError", "Cannot connect to the MetricBreak API.");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string; Error?: string; code?: string } | null;
+    throw new ApiError(response.status, body?.code ?? "AuditExportFailed", body?.error ?? body?.Error ?? `Report export failed (${response.status}).`);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MetricBreak.Api.Persistence;
+using MetricBreak.Api.Workspaces;
 using MetricBreak.Ingestion.Csv;
 
 namespace MetricBreak.Api.Triage;
@@ -33,7 +34,8 @@ internal sealed class TriageScanManifestStore
     public bool TrySave(
         CsvCatalogScan scan,
         IReadOnlyList<CsvTriageRule> rules,
-        out TriageScanManifestInfo info)
+        out TriageScanManifestInfo info,
+        WellAuditReceipt? wellReceipt = null)
     {
         ArgumentNullException.ThrowIfNull(scan);
         ArgumentNullException.ThrowIfNull(rules);
@@ -61,7 +63,9 @@ internal sealed class TriageScanManifestStore
                     file.LastWriteTimeUtc,
                     file.Status))
                 .ToArray(),
-            Scan: scanWithMetadata);
+            Scan: scanWithMetadata,
+            Rules: rules.Select(TriageAuditRuleDescription.Describe).ToArray(),
+            WellReceipt: wellReceipt);
 
         var json = JsonSerializer.Serialize(manifest, _json);
         var path = Path.Combine(_rootDirectory, $"{manifestId:N}.json");
@@ -115,7 +119,7 @@ internal sealed class TriageScanManifestStore
         return true;
     }
 
-    private bool TryLoad(Guid manifestId, out TriageScanManifest? manifest)
+    internal bool TryLoad(Guid manifestId, out TriageScanManifest? manifest)
     {
         manifest = null;
 
@@ -310,7 +314,13 @@ internal sealed class TriageScanManifestStore
 
     private static string ComputeRulesVersion(IReadOnlyList<CsvTriageRule> rules)
     {
-        var json = JsonSerializer.Serialize(rules, _json);
+        // Serialize the concrete rule type, not the abstract base record.
+        // Otherwise rules differing only in threshold/channel/units hash identically.
+        var json = JsonSerializer.Serialize(rules.Select(rule => new
+        {
+            Kind = rule.GetType().Name,
+            Parameters = JsonSerializer.SerializeToElement(rule, rule.GetType(), _json),
+        }).ToArray(), _json);
         var bytes = Encoding.UTF8.GetBytes(json);
         var hash = SHA256.HashData(bytes);
         return Convert.ToHexString(hash).ToLowerInvariant();
@@ -343,7 +353,19 @@ internal sealed record TriageScanManifest(
     string RulesVersion,
     string ParserVersion,
     IReadOnlyList<TriageScanManifestFile> Files,
-    CsvCatalogScan? Scan = null);
+    CsvCatalogScan? Scan = null,
+    IReadOnlyList<string>? Rules = null,
+    WellAuditReceipt? WellReceipt = null);
+
+internal sealed record WellAuditReceipt(Guid ProjectId, Guid RecordingId, Guid BatchId, string SourceContentHash, long SourceSizeInBytes, string CatalogVersion)
+{
+    internal static string Version(IReadOnlyList<ProjectRecordingIndexItem> items)
+    {
+        var source = items.OrderBy(item => item.RecordingId)
+            .Select(item => new { item.RecordingId, item.SourceContentHash, item.SourceSizeInBytes }).ToArray();
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source))).ToLowerInvariant();
+    }
+}
 
 internal sealed record TriageScanManifestFile(
     string FilePath,

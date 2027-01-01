@@ -35,7 +35,7 @@ For completions engineers, pressure-pumping service companies and consultants, M
 | How does this treatment compare with a reference? | Compare shared compatible channels by sample sequence, elapsed timestamp or event-relative sample position. In the frac well workspace, reference selection is well-scoped. |
 | How can findings be shared? | Save notes and bookmarks; export HTML/Excel evidence or an editable investigation ZIP with the original CSV. |
 
-**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual batch limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. The rule library separates data quality, hydraulic fracturing, user-defined profiles and synthetic demonstration profiles. Treatment identification review and well identity checks help prevent misfiling. Persisted well scan reports, automatic batch anomaly ranking and consolidated well-level exports remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
+**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual batch limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. The rule library separates data quality, hydraulic fracturing, user-defined profiles and synthetic demonstration profiles. Treatment identification review and well identity checks help prevent misfiling. Saved scan evidence can be exported as a consolidated offline HTML QA/QC Exception Report from the well matrix or manual batch. Full well scan history, consolidated well Excel exports and automatic batch anomaly ranking remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
 
 ### Oilfield terminology
 
@@ -409,7 +409,8 @@ With a well active in Hydraulic fracturing presentation, choose **Well Triage �
 2. Open the matrix. Expand **QA/QC rules** to review or edit the rules. The initial rules detect missing rows and duplicate timestamps. Choose **Rule library** to add individual rules or an editable built-in profile without overwriting existing rules. Save a named copy of the current rules for reuse, or load a saved profile after confirming replacement. Review mappings and thresholds before scanning. Existing disabled rules stay off; built-in rules can be reset explicitly. A scan can apply at most 20 enabled rules.
 3. Select **Scan well** to process the catalog, one treatment at a time. Progress counts processed recordings (including failed scans). Use **Cancel scan** to stop scheduling more work.
 4. Review each treatment's recorded sample count, recorded span, matched rule count, individual matches and first evidence sample when available. Recorded span is not pumping time.
-5. Select a matched finding in its treatment row to open the archived recording at the precise evidence sample, on the page containing that sample, with the associated channel selected when available (sample zero when no sample-level location exists). Use replay, breakpoints and bookmarks to investigate and save the evidence. Choose **Back to Well Triage** to return to the matrix.
+5. Choose **Export QA/QC report** to download the full treatment scorecard and exception-only evidence packet. Filters do not limit the report.
+6. Select a matched finding in its treatment row to open the archived recording at the precise evidence sample, on the page containing that sample, with the associated channel selected when available (sample zero when no sample-level location exists). Use replay, breakpoints and bookmarks to investigate and save the evidence. Choose **Back to Well Triage** to return to the matrix.
 
 #### Rule library and reusable profiles
 
@@ -432,7 +433,7 @@ Built-in profiles append only missing rules; user-defined profiles replace the a
 
 **Archive fidelity:** the scan uses each treatment's saved timestamp mapping, canonical channel names, unit conversion and calculated channel configuration, validates the archived CSV's size and SHA-256, and rejects missing metadata or unreadable archives rather than silently reporting success. The same deterministic rule evaluator is reused without creating a replay session for every treatment. A match count uses that rule's existing semantics (for example, samples or duplicate groups), not a verified number of equipment failures.
 
-**Capacity and persistence:** there is no manual batch limit on the archived well catalog scan. Bulk intake accepts up to 100 CSV files per batch and reuses the normal per-file import/replay limits. The UI imports and scans sequentially to bound concurrent recording memory. Results are retained in the active workspace in memory, including on returning from replay if the catalog identity/hash data still match; switching wells or reloading discards the matrix results. Changing the rules requires a rescan. Persistent well scan manifests, engineering scorecards and consolidated well QA/QC exports are planned. The opt-in synthetic [commercial workload benchmark](benchmarks/README.md) measures import, scan, replay and memory behavior for batches of 1–100 treatments. It is not a measured field-data throughput or 40-treatment timing guarantee.
+**Capacity and persistence:** there is no manual batch limit on the archived well catalog scan. Bulk intake accepts up to 100 CSV files per batch and reuses the normal per-file import/replay limits. The UI imports and scans sequentially to bound concurrent recording memory. Results are retained in the active workspace in memory, including on returning from replay if the catalog identity/hash data still match; switching wells or reloading discards the matrix results. Changing the rules requires a rescan. The scan persists bounded per-treatment audit receipts locally for HTML report generation, associated with one scan batch. Reports can include incomplete/cancelled scans when at least one receipt exists; treatments without a receipt are explicitly not evaluated. Full well scan history/reopen and consolidated Excel exports remain planned. The opt-in synthetic [commercial workload benchmark](benchmarks/README.md) measures import, scan, replay and memory behavior for batches of 1–100 treatments. It is not a measured field-data throughput or 40-treatment timing guarantee.
 
 See [Well-wide treatment QA/QC](docs/well-treatment-triage.md).
 
@@ -443,7 +444,8 @@ The original card-based workflow is available in **Well Triage → Manual file t
 1. Choose CSV files; charts are created or updated for each selection. A batch supports up to 100 files, subject to the existing 512 MiB aggregate upload budget per scan. All loaded files are evaluated even when their charts are on other pages.
 2. Configure rules in the collapsible **Rules** drawer. Completed rules apply automatically; an incomplete rule prevents applying the updated set.
 3. Navigate the eight cards per page using **Previous** and **Next**, or use **Result** to filter the entire batch. Matched files appear first, then files not evaluated, then no-match files. The summary always covers the full batch. Use **Rule details** for individual outcomes, counts, first-hit times and not-applicable reasons.
-4. Open a matching file at its reported first match; select **Back to triage / Back to Well Triage** to return.
+4. Choose **Export QA/QC report** to download the full saved batch (including filtered-out, off-page and removed cards); rescan when rules change.
+5. Open a matching file at its reported first match; select **Back to triage / Back to Well Triage** to return.
 
 | Card status | Interpretation |
 | --- | --- |
@@ -454,6 +456,10 @@ The original card-based workflow is available in **Well Triage → Manual file t
 Both triage workflows support channel threshold/edge conditions, numeric hold, signed rate-of-change and flatline conditions; missing channel values or timestamp gaps; implied missing rows at confirmed cadence; duplicate timestamps; frozen channels/rows; required/absent channels; sample-count and recording-duration bounds. Manual preview traces retain actual gap and missing-channel boundaries even if this exceeds the nominal downsampling point budget.
 
 Manual triage snapshots, rule results and imported copies persist locally across reloads; manual rule and scan references are scoped per well in the frac workspace. Manual file triage does not reuse saved import mappings or calculated definitions; use the Well QA/QC matrix for exact archived import configurations. The matrix's in-memory results are separate from manual scan manifests.
+
+#### Multi-treatment QA/QC Exception Report
+
+Open the downloaded HTML offline, then use the browser's **Print / Save as PDF**. The scorecard lists every treatment in scan order, with exception/no-findings/not-fully-evaluated status, applied rule coverage, first match, source SHA-256 and numeric min/max at actual matched samples when available. Only flagged treatments have expanded evidence: up to 61 exact samples per first-match window, up to four chosen channels with independent chart scales, a highlighted sample and nearby sample table. Gaps and missing measurements break traces. For stateful rules these are raw channel readings at the evaluator's hit indices, not derived rate extrema or complete-episode severity. Recording-wide rules may have no sample evidence. Evidence uses the scan-time import and rules; export does not read or rescan the CSVs. Well labels are taken from the current verified catalog; the export rejects changed membership, mixed-batch receipts and different source hashes. No findings under applied rules is not a pass certification. A report can span multiple summary pages; pagination depends on the number and length of findings. Existing scans made before audit capture must be rerun.
 
 **Zero-rule, automatic statistical anomaly ranking across treatments is not implemented**; run anomaly discovery on an opened recording or configure triage rules. Never interpret “No findings” or a green card as proof of healthy equipment.
 
@@ -466,7 +472,7 @@ The single-active-well workspace, bulk treatment intake, and Well Treatment Matr
 | Bulk well intake | Treatment-attempt metadata, deliberate duplicate-content review, import recovery and calculated-channel configuration during folder import. |
 | Frac-specific QA/QC | Validate configurable screening rules on independently labeled field data; evaluate additional pressure, proppant, additive, blender and supply signatures. Keep demonstration thresholds separate from field settings. |
 | Multiwell analysis | Synchronized replay and correlation of recorded pressure signals across wells (for example, investigation of possible well interference); not an automated frac-hit detector. |
-| Persistent well results and exports | Save complete/partial well scans, design-vs-actual treatment scorecards, and consolidated HTML/Excel well reports. |
+| Persistent well results and exports | Consolidated HTML exception reporting implemented; full scan history/reopen, design-vs-actual scorecards and consolidated Excel well reports remain planned. |
 | Large recordings | Increase validated recording capacity while preserving full-fidelity replay and bounded memory. |
 | Reusable investigations | Apply investigation profiles across compatible recordings; verify vendor-specific templates against representative exports. |
 | Engineering analysis | Enhance existing recording comparison with well-scoped visual treatment overlays, linked axes and cursors, and cumulative-volume alignment; add wellbore transit time, automated ISIP, net-pressure analysis and offset-well synchronization. |
@@ -527,7 +533,7 @@ All examples and demo thresholds are educational fixtures. Results on real custo
 | Concurrent full anomaly scans | One per backend |
 | Manual file triage | Up to 100 files per batch; eight charts per page; 512 MiB aggregate upload budget per scan |
 | Bulk treatment intake | Up to 100 CSV files per batch across existing wells and unassigned recordings; sequential import; normal per-file sample/channel limits |
-| Well QA/QC | All registered treatments in the active well; sequential archive scans, per-recording import limits, in-memory scan results only |
+| Well QA/QC | All registered treatments in the active well; sequential archive scans, per-recording import limits, in-memory matrix with persisted audit receipts |
 | Rule limit | Up to 20 **enabled** triage rules per scan; disabled drafts are retained |
 | UI anomaly retention | Up to 100 individual findings or 100 episodes; episode grouping processes up to 10,000 eligible findings |
 | Hosting | Local Windows package or Docker; no required cloud account, production multi-user service or live telemetry ingestion |
