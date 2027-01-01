@@ -1,6 +1,6 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
 import { useSessionHandoff } from "./useSessionHandoff";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
@@ -16,9 +16,22 @@ import {
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DriveFolderUploadIcon from "@mui/icons-material/DriveFolderUpload";
 
+import { ApiError } from "../../shared/api/httpClient";
 import { recordingCatalogApi, type RecordingCatalogItem } from "./recordingCatalogApi";
 import { AssignUnassignedRecordingDialog } from "./AssignUnassignedRecordingDialog";
 import type { CreateSessionResponse } from "./recordingTypes";
+
+const CONNECTION_CHECK_MS = 5000;
+const CONNECTION_WARNING = "MetricBreak API is unavailable. Reconnect or start the API. The catalog will recover when the connection returns.";
+
+function isConnectionError(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0
+    || [502, 503, 504].includes(error.status)
+    // The development proxy can return an empty HTTP 500 if its target is stopped.
+    || (error.status === 500 && error.code === "RequestFailed" && error.message === "Request failed (500)."));
+}
+
+type GuardAction = (action: () => void | Promise<void>) => Promise<void>;
 
 interface RecordingsCatalogPanelProps {
   onImport: () => void;
@@ -29,7 +42,7 @@ interface RecordingsCatalogPanelProps {
   projectId?: string | null;
   unassignedOnly?: boolean;
   onAssignmentChanged?: () => void;
-  children?: ReactNode;
+  children?: ReactNode | ((guard: GuardAction, disabled: boolean) => ReactNode);
 }
 
 export function RecordingsCatalogPanel({
@@ -44,38 +57,136 @@ export function RecordingsCatalogPanel({
   const [items, setItems] = useState<RecordingCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const [checkingAction, setCheckingAction] = useState(false);
+  const generation = useRef(0);
+  const loadInFlight = useRef(false);
+  const actionInFlight = useRef(false);
+  const probeInFlight = useRef<Promise<boolean> | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [assignTarget, setAssignTarget] = useState<RecordingCatalogItem | null>(null);
 
-  const load = useCallback(async () => {
+  const markOffline = useCallback(() => {
+    setOffline(true);
+    setError(CONNECTION_WARNING);
+    setOperationError(null);
+  }, []);
+
+  const load = useCallback(async (reset = false) => {
+    if (loadInFlight.current) return;
+    const request = generation.current;
+    loadInFlight.current = true;
     setLoading(true);
-    setError(null);
+    if (reset) {
+      setItems([]);
+      setOpeningId(null);
+      setAssignTarget(null);
+      setCheckingAction(false);
+      setError(null);
+      setOffline(false);
+      setOperationError(null);
+    }
+    // Do not clear the warning or the last successful list during a retry.
     try {
       const response = await (projectId ? recordingCatalogApi.list(projectId) : unassignedOnly ? recordingCatalogApi.listUnassigned() : recordingCatalogApi.list());
+      if (generation.current !== request) return;
       setItems(response.recordings);
+      setError(null);
+      setOffline(false);
+      setOperationError(null);
     } catch (err) {
-      setItems([]);
-      setError(err instanceof Error ? err.message : domainText("Unable to load recordings."));
+      if (generation.current !== request) return;
+      if (isConnectionError(err)) markOffline();
+      else {
+        setOffline(false);
+        setError(err instanceof Error ? err.message : domainText("Unable to load recordings."));
+      }
     } finally {
-      setLoading(false);
+      if (generation.current === request) {
+        loadInFlight.current = false;
+        setLoading(false);
+      }
     }
-  }, [projectId, unassignedOnly, domainText]);
+  }, [projectId, unassignedOnly, domainText, markOffline]);
 
   useEffect(() => {
-    void load();
+    void load(true);
+    return () => {
+      generation.current++;
+      loadInFlight.current = false;
+      probeInFlight.current = null;
+      actionInFlight.current = false;
+    };
   }, [load]);
+
+  const verifyConnection = useCallback((): Promise<boolean> => {
+    if (probeInFlight.current) return probeInFlight.current;
+    const request = generation.current;
+    const probe = recordingCatalogApi.checkConnection()
+      .then(() => generation.current === request)
+      .catch(() => {
+        if (generation.current === request) markOffline();
+        return false;
+      })
+      .finally(() => {
+        if (probeInFlight.current === probe) probeInFlight.current = null;
+      });
+    probeInFlight.current = probe;
+    return probe;
+  }, [markOffline]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (loadInFlight.current || actionInFlight.current || probeInFlight.current) return;
+      if (offline) {
+        // A successful reload is required before enabling treatments.
+        void load();
+      } else if (!error) {
+        void verifyConnection();
+      }
+    }, CONNECTION_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [offline, error, load, verifyConnection]);
+
+  const actionsDisabled = busy || loading || !!error || checkingAction || openingId !== null;
+
+  const guardAction: GuardAction = async (action) => {
+    if (actionsDisabled || actionInFlight.current) return;
+    const request = generation.current;
+    actionInFlight.current = true;
+    setCheckingAction(true);
+    setOperationError(null);
+    try {
+      if (await verifyConnection() && generation.current === request) await action();
+    } catch (err) {
+      if (generation.current === request) {
+        if (isConnectionError(err)) markOffline();
+        else setOperationError(err instanceof Error ? err.message : "Unable to complete the action.");
+      }
+    } finally {
+      if (generation.current === request) {
+        actionInFlight.current = false;
+        setCheckingAction(false);
+      }
+    }
+  };
 
   const handleOpen = async (recordingId: string) => {
     const handoff = beginHandoff();
+    const request = generation.current;
     setOpeningId(recordingId);
-    setError(null);
+    setOperationError(null);
     try {
       const response = await (projectId ? recordingCatalogApi.open(recordingId, projectId) : recordingCatalogApi.open(recordingId));
       handoff(response, onOpened);
     } catch (err) {
-      setError(err instanceof Error ? err.message : domainText("Unable to open recording."));
+      if (generation.current === request) {
+        if (isConnectionError(err)) markOffline();
+        else setOperationError(err instanceof Error ? err.message : domainText("Unable to open recording."));
+      }
     } finally {
-      setOpeningId(null);
+      if (generation.current === request) setOpeningId(null);
     }
   };
 
@@ -87,48 +198,51 @@ export function RecordingsCatalogPanel({
 
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
           {onTrySample && (
-            <Button variant="contained" onClick={onTrySample} disabled={busy}>
+            <Button variant="contained" onClick={() => void guardAction(onTrySample)} disabled={actionsDisabled}>
               Try the sample
             </Button>
           )}
           <Button
             variant={onTrySample ? "outlined" : "contained"}
             startIcon={<UploadFileIcon />}
-            onClick={onImport}
-            disabled={busy}
+            onClick={() => void guardAction(onImport)}
+            disabled={actionsDisabled}
           >{domainText("Import recording")}</Button>
           {onBulkImport && (
             <Button
               variant="outlined"
               startIcon={<DriveFolderUploadIcon />}
-              onClick={onBulkImport}
-              disabled={busy}
+              onClick={() => void guardAction(onBulkImport)}
+              disabled={actionsDisabled}
             >Bulk import treatments</Button>
           )}
         </Stack>
 
-        {error && <Alert severity="error" action={<Button size="small" color="inherit" onClick={() => void load()}>Retry</Button>}>{error}</Alert>}
+        {error && <Alert severity={offline ? "warning" : "error"} action={
+          <Button size="small" color="inherit" disabled={loading} onClick={() => void load()}>Retry</Button>
+        }>{error}</Alert>}
+        {operationError && !error && <Alert severity="error" onClose={() => setOperationError(null)}>{operationError}</Alert>}
       </Stack>
 
       <Box role="region" aria-label="Recording catalog content" tabIndex={0}
         sx={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehaviorY: "contain" }}>
         <Stack spacing={2} sx={{ maxWidth: 640, px: 2, pb: 2 }}>
-          {loading ? (
+          {loading && !error && items.length === 0 ? (
             <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
               <CircularProgress size={28} />
             </Box>
-          ) : error ? null : items.length === 0 ? (
+          ) : error && items.length === 0 ? null : items.length === 0 ? (
             <Typography variant="body2" color="text.secondary">{unassignedOnly ? "No unassigned recordings." : domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
           ) : (
             <List disablePadding>
               {items.map((item) => (
                 <ListItem key={item.recordingId} disablePadding
-                  secondaryAction={unassignedOnly ? <Button size="small" disabled={busy || openingId !== null}
-                    aria-label={`Assign ${item.name} to well`} onClick={() => setAssignTarget(item)}>Assign to well</Button> : undefined}>
+                  secondaryAction={unassignedOnly ? <Button size="small" disabled={actionsDisabled}
+                    aria-label={`Assign ${item.name} to well`} onClick={() => void guardAction(() => setAssignTarget(item))}>Assign to well</Button> : undefined}>
                   <ListItemButton
-                    disabled={busy || openingId !== null}
+                    disabled={actionsDisabled}
                     sx={unassignedOnly ? { pr: 16 } : undefined}
-                    onClick={() => void handleOpen(item.recordingId)}
+                    onClick={() => void guardAction(() => handleOpen(item.recordingId))}
                   >
                     <ListItemText
                       primary={item.name}
@@ -143,7 +257,9 @@ export function RecordingsCatalogPanel({
             </List>
           )}
         </Stack>
-        {children && <Box sx={{ mt: 3 }}>{children}</Box>}
+        {children && !loading && !error && <Box sx={{ mt: 3 }}>
+          {typeof children === "function" ? children(guardAction, actionsDisabled) : children}
+        </Box>}
       </Box>
       {assignTarget && <AssignUnassignedRecordingDialog key={assignTarget.recordingId} recording={assignTarget}
         onClose={() => setAssignTarget(null)} onAssigned={() => {
