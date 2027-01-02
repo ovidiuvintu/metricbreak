@@ -106,28 +106,6 @@ async function checkDataQuality(request: APIRequestContext, path: string, channe
   expect(after.currentSample.channels).toEqual(before.currentSample.channels);
 }
 
-async function checkHplcQuality(request: APIRequestContext, path: string, channel: (name: string) => string) {
-  const uv = channel("UV_254_mAU");
-  const held = await range(request, path, 2199, 101);
-  const anchor = held.samples[0].channels[uv];
-  expect(typeof anchor).toBe("number");
-  expect(held.samples.slice(1).map(row => row.channels[uv])).toEqual(Array(100).fill(anchor));
-
-  const uv280 = channel("UV_280_mAU");
-  const missing = await range(request, path, 8299, 12);
-  expect(typeof missing.samples[0].channels[uv280]).toBe("number");
-  for (const row of missing.samples.slice(1, 11)) expectMissing(row, uv280);
-  expect(typeof missing.samples[11].channels[uv280]).toBe("number");
-  const dropout = await json<AnomalyScanResult>(await request.post(`${path}/anomaly-scan`, {
-    data: { sensitivity: "Balanced", anomalyType: "Dropout", channelId: uv280, maximumSuggestions: 100 },
-  }));
-  expect(dropout.samplesAnalyzed).toBe(9000);
-  expect(dropout.suggestions).toContainEqual(expect.objectContaining({
-    scope: "Channel", channelId: uv280, type: "Dropout", startSequence: 8300, endSequence: 8309,
-    evidenceType: "ChannelDropoutEvidence", evidence: expect.objectContaining({ invalidSampleCount: 10 }),
-  }));
-}
-
 for (const spec of scenarioChecks) {
   test(`${spec.id}: real API import, native rules, complete hit windows and replay`, async ({ request }, testInfo) => {
     const sample = generate(spec, testInfo);
@@ -172,13 +150,9 @@ for (const spec of scenarioChecks) {
         if (typeof n !== "number" || !Number.isFinite(n)) throw new Error("Missing calculated value: " + name);
         return n;
       };
-      if (spec.domain === "fracturing") {
-        expect(value("Hydraulic_Horsepower_HHP")).toBeCloseTo(value("Treating_Pressure_psi") * value("Slurry_Rate_bpm") / 40.8, 8);
-        expect(value("Proppant_Delivery_Rate_lb_min")).toBeCloseTo(value("Slurry_Rate_bpm") * 42 * value("Proppant_Conc_ppg"), 8);
-        expect(value("Pressure_Rate_of_Change_psi_sec")).toBeCloseTo(value("Treating_Pressure_psi") - calculationRows[0].channels[channel("Treating_Pressure_psi")]!, 8);
-      } else {
-        expect(value("Flow_Deviation_mL_min")).toBeCloseTo(value("Pump_Flow_mL_min") - value("Pump_Flow_Setpoint_mL_min"), 8);
-      }
+      expect(value("Hydraulic_Horsepower_HHP")).toBeCloseTo(value("Treating_Pressure_psi") * value("Slurry_Rate_bpm") / 40.8, 8);
+      expect(value("Proppant_Delivery_Rate_lb_min")).toBeCloseTo(value("Slurry_Rate_bpm") * 42 * value("Proppant_Conc_ppg"), 8);
+      expect(value("Pressure_Rate_of_Change_psi_sec")).toBeCloseTo(value("Treating_Pressure_psi") - calculationRows[0].channels[channel("Treating_Pressure_psi")]!, 8);
 
       // Bind the portable preset through the production frontend binder,
       // creating the same real backend rules as the browser import wizard.
@@ -225,7 +199,6 @@ for (const spec of scenarioChecks) {
       }
 
       if (spec.id === "frac-data-quality") await checkDataQuality(request, path, channel);
-      if (spec.id === "hplc-instrument-faults") await checkHplcQuality(request, path, channel);
     } finally {
       const closed = await request.delete(path);
       expect(closed.status()).toBe(204);
@@ -270,14 +243,4 @@ test("generated fracturing demo loads a real preset and navigates three disturba
   await navigate(page, /^Next hit for Treating_Pressure_psi > 8,500 AND/, 7200);
   await navigate(page, /^Next hit for Treating_Pressure_psi >= 9,200$/, 7240);
   await navigate(page, /^Previous hit for Treating_Pressure_psi > 8,500 AND/, 7239);
-});
-
-test("generated chromatography demo navigates imported instrument fault rules both ways", async ({ page }, testInfo) => {
-  await openWithPreset(page, scenarioChecks.find(item => item.id === "hplc-instrument-faults")!, testInfo,
-    ["UV_254_mAU", "Column_Pressure_bar", "Pump_Flow_mL_min", "Flow_Deviation_mL_min"]);
-  await navigate(page, /^Next hit for Column_Pressure_bar/, 1000);
-  await navigate(page, /^Next hit for Pump_Flow_mL_min/, 1800);
-  await navigate(page, /^Next hit for Column_Temperature_degC/, 6000);
-  await navigate(page, /^Next hit for Solvent_B_pct/, 7000);
-  await navigate(page, /^Previous hit for Column_Temperature_degC/, 6149);
 });

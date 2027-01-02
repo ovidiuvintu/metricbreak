@@ -8,7 +8,7 @@ type HitWindow = readonly [first: number, last: number];
 type Windows = Readonly<Record<string, HitWindow>>;
 export interface ScenarioCheck {
   id: string;
-  domain: "fracturing" | "chromatography";
+  domain: "fracturing";
   nominalSamples: number;
   recordedSamples: number;
   intervalMilliseconds: number;
@@ -19,15 +19,10 @@ export interface ScenarioCheck {
 
 const frac = (id: string, windows: Windows = {}, nominalSamples = 10_800, recordedSamples = nominalSamples): ScenarioCheck =>
   ({ id, domain: "fracturing", nominalSamples, recordedSamples, intervalMilliseconds: 1000, stageCount: 8, eventCount: 1, windows });
-const hplc = (id: string, windows: Windows = {}, runs = 2): ScenarioCheck =>
-  ({ id, domain: "chromatography", nominalSamples: runs * 4500, recordedSamples: runs * 4500,
-    intervalMilliseconds: 200, stageCount: runs * 5, eventCount: runs * 2, windows });
-
 const pump: Windows = { "Pump trip": [3600, 3719] };
 const cavitation: Windows = { "Blender suction cavitation": [2400, 2459] };
 const screenout: Windows = { "Screenout signature": [7200, 7319], "Over-pressure demonstration limit": [7240, 7319] };
 const fracRuleNames = ["Pump trip", "Blender suction cavitation", "Screenout signature", "Over-pressure demonstration limit", "Extreme pressure reading"];
-const hplcRuleNames = ["High column pressure", "Low pump flow", "Temperature excursion", "Unexpected solvent composition"];
 
 // These checkpoints intentionally live outside the generator and its answer keys.
 // A mistakenly shifted fault and answer key must not silently shift this contract.
@@ -38,11 +33,9 @@ export const scenarioChecks: ScenarioCheck[] = [
   frac("frac-cavitation", cavitation),
   frac("frac-data-quality", { "Extreme pressure reading": [1800, 1800], "Over-pressure demonstration limit": [1800, 1800] }, 10_800, 10_785),
   frac("frac-multiple-faults", { ...cavitation, ...pump, ...screenout }),
+  frac("frac-sensor-faults", { "Extreme pressure reading": [1800, 1800], "Over-pressure demonstration limit": [1800, 1800] }),
+  frac("frac-recording-gaps", {}, 10_800, 10_785),
   frac("frac-extended", {}, 28_800),
-  hplc("hplc-reference"),
-  hplc("hplc-instrument-faults", { "High column pressure": [1000, 1004], "Low pump flow": [1800, 1859],
-    "Temperature excursion": [6000, 6149], "Unexpected solvent composition": [7000, 7119] }),
-  hplc("hplc-repeated-injections", {}, 4),
 ];
 
 interface AnswerKey {
@@ -90,7 +83,7 @@ export function loadGeneratedSample(outputRoot: string, spec: ScenarioCheck) {
   // Exercise the actual production parser; don't invent a second preset schema.
   const preset = parseForensicsPreset(readFileSync(presetPath, "utf8"), recordedNames);
   assert.equal(preset.name, spec.id);
-  const ruleNames = spec.domain === "fracturing" ? fracRuleNames : hplcRuleNames;
+  const ruleNames = fracRuleNames;
   assert.deepEqual(preset.breakpoints.map(rule => rule.name).sort(), [...ruleNames].sort());
   assert.deepEqual([...key.rulesExpectedNeverToMatch].sort(), ruleNames.filter(name => !spec.windows[name]).sort());
   const keyWindows = Object.fromEntries(key.events.filter(event => event.breakpointName != null).map(event => {

@@ -5,7 +5,7 @@ namespace MetricBreak.SampleGenerator;
 public static class ScenarioCatalog
 {
     public static IReadOnlyList<Scenario> All() =>
-        [.. FracturingScenarios.All(), .. ChromatographyScenarios.All(), Performance()];
+        [.. FracturingScenarios.All(), Performance()];
 
     private static Scenario Performance()
     {

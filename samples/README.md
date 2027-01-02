@@ -17,7 +17,6 @@ From the repository root, using the .NET 10 SDK:
 ```powershell
 dotnet run --project tools/MetricBreak.SampleGenerator -- --list
 dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-multiple-faults
-dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario hplc-instrument-faults
 ```
 
 The [sample generator](../tools/MetricBreak.SampleGenerator/README.md) writes each scenario to `<domain>/recordings/`, with a matching native import preset under `<domain>/presets/` and independent ground truth under `<domain>/answer-keys/`. Generated files do not need to be committed for the automated tests to run. Use `--output <folder>` for a separate demo delivery; use `--all` for the complete catalog, including the large performance recording.
@@ -33,13 +32,9 @@ The [sample generator](../tools/MetricBreak.SampleGenerator/README.md) writes ea
 | `frac-recording-gaps` | 10,785 | Missing rows and duplicate timestamp only |
 | `frac-multiple-faults` | 10,800 | Combined investigation |
 | `frac-extended` | 28,800 | Longer clean treatment |
-| `hplc-reference` | 9,000 | Matched normal injections |
-| `hplc-instrument-faults` | 9,000 | Instrument fault exercise |
-| `hplc-repeated-injections` | 18,000 | Repeated injections and retention shifts |
 | `performance-max` | 32,400 × 100 channels | Maximum supported replay size |
 
 - [Fracturing walkthrough](fracturing/walkthroughs/GENERATED_DEMO.md)
-- [Chromatography walkthrough](chromatography/walkthroughs/GENERATED_DEMO.md)
 - [Scenario checkpoints and migration plan](../docs/sample-modernization.md)
 
 ## Checked-in demos (no generation required)

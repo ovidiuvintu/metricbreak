@@ -13,8 +13,7 @@ public sealed class SyntheticSampleGeneratorTests
     public static TheoryData<string> DemoIds => new()
     {
         "frac-clean", "frac-pump-trip", "frac-screenout", "frac-cavitation",
-        "frac-data-quality", "frac-multiple-faults", "frac-sensor-faults", "frac-recording-gaps", "frac-extended",
-        "hplc-reference", "hplc-instrument-faults", "hplc-repeated-injections"
+        "frac-data-quality", "frac-multiple-faults", "frac-sensor-faults", "frac-recording-gaps", "frac-extended"
     };
 
     [Theory]
@@ -140,6 +139,16 @@ public sealed class SyntheticSampleGeneratorTests
             if (tick >= 3600 && tick < 3720) continue;
             Assert.Equal(clean.Row(tick)!.Values, faulty.Row(tick)!.Values);
         }
+    }
+
+    [Fact]
+    public void Catalog_ContainsOnlyFracturingDemosAndPerformanceScenario()
+    {
+        var scenarios = ScenarioCatalog.All();
+        Assert.Equal(10, scenarios.Count);
+        Assert.Equal(9, scenarios.Count(item => item.Domain == "fracturing"));
+        Assert.Equal("performance-max", Assert.Single(scenarios, item => item.Domain == "performance").Id);
+        Assert.Equal(scenarios.Count, scenarios.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
