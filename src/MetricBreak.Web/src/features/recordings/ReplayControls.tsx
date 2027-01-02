@@ -16,6 +16,7 @@ import StopIcon from "@mui/icons-material/Stop";
 import FastForwardIcon from "@mui/icons-material/FastForward";
 
 interface ReplayControlsProps {
+  showDebugControls?: boolean;
   currentSequence: number;
   sampleCount: number;
   busy: boolean;
@@ -30,6 +31,7 @@ interface ReplayControlsProps {
 }
 
 export function ReplayControls({
+  showDebugControls = true,
   currentSequence,
   sampleCount,
   busy,
@@ -59,6 +61,7 @@ export function ReplayControls({
       }}
     >
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
+        {showDebugControls && <>
         <Typography variant="caption" color="text.secondary">Step</Typography>
         <Tooltip title="Reset to beginning">
           <span>
@@ -99,6 +102,7 @@ export function ReplayControls({
           </span>
         </Tooltip>
 
+        </>}
         <Tooltip title="Play samples in recorded time; stops at enabled breakpoints">
           <span>
             <Button
@@ -124,7 +128,7 @@ export function ReplayControls({
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title="Continue to the next matching enabled breakpoint, not just one sample">
+        {showDebugControls && <Tooltip title="Continue to the next matching enabled breakpoint, not just one sample">
           <span>
             <Button
               size="small"
@@ -136,7 +140,7 @@ export function ReplayControls({
               Find next hit
             </Button>
           </span>
-        </Tooltip>
+        </Tooltip>}
       </Box>
 
       <Typography

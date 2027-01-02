@@ -1,7 +1,8 @@
 import { useDomainPresentation } from "../../presentation/DomainPresentationProvider";
 import { maintainReplaySessionLease, releaseUnadoptedSession } from "./sessionLifecycle";
 import { RecordingInspector, type InspectorTab } from "./RecordingInspector";
-import { RecordingToolbar } from "./RecordingToolbar";
+import { RecordingToolbar, type TreatmentWorkspaceMode } from "./RecordingToolbar";
+import { TreatmentOverviewTimeline } from "./TreatmentOverviewTimeline";
 import { SaveInvestigationDialog } from "./SaveInvestigationDialog";
 import { useRecordingChartChannels } from "./useRecordingChartChannels";
 import { useRecordingChartViewport } from "./useRecordingChartViewport";
@@ -39,7 +40,7 @@ import { BulkTreatmentImportDialog } from "./BulkTreatmentImportDialog";
 import { bulkImportNoticeText, type BulkImportSummary } from "./bulkImportCompletion";
 import { ReplayControls } from "./ReplayControls";
 import { BreakpointPanel } from "./BreakpointPanel";
-import { AnomalyScanPanel } from "./AnomalyScanPanel";
+import { AnomalyScanPanel, type TimelineScanState } from "./AnomalyScanPanel";
 import { RecordingTimelinePanel } from "./RecordingTimelinePanel";
 import { recordingTimelineApi } from "./recordingTimelineApi";
 import type { RecordingTimeline } from "./recordingTimelineTypes";
@@ -147,6 +148,9 @@ const SLIDING_WINDOW_STORAGE_KEY = "metricbreak-sliding-window";
 const NEW_PROJECT_DESTINATION = "__new_project__";
 const DRAFT_INVESTIGATION_LABEL = "Draft investigation";
 const UNSAVED_INVESTIGATION_LABEL = "Unsaved investigation";
+// Keep automatic analysis bounded for large/high-cadence recordings.
+// Full scans are still available on demand.
+const MAX_BACKGROUND_SCAN_VALUES = 1_000_000;
 
 function readSlidingWindowEnabled(): boolean {
   try {
@@ -232,6 +236,16 @@ export function RecordingDashboard({
   const [compositeBreakpoints, setCompositeBreakpoints] = useState<CompositeBreakpoint[]>([]);
   const [breakpointCoverage, setBreakpointCoverage] = useState<BreakpointCoverage[]>([]);
 
+  const [workspaceMode, setWorkspaceMode] = useState<TreatmentWorkspaceMode>("inspect");
+  const inspectMode = domain === "frac" && workspaceMode === "inspect";
+  const [inspectorRevealRequest, setInspectorRevealRequest] = useState(0);
+  const [timelineScan, setTimelineScan] = useState<TimelineScanState | null>(null);
+  const [backgroundScanSessionId, setBackgroundScanSessionId] = useState<string | null>(null);
+  const revealInspector = () => setInspectorRevealRequest(value => value + 1);
+  const enterDebug = () => {
+    setWorkspaceMode("debug");
+    revealInspector();
+  };
   const [inspectorTab, setInspectorTab] =
     useState<InspectorTab>(0);
   const [retainedWorkspaceSessionId, setRetainedWorkspaceSessionId] = useState<string | null>(null);
@@ -305,7 +319,10 @@ export function RecordingDashboard({
   const [firstInvestigationGuide, setFirstInvestigationGuide] = useState(false);
   const [importGuideSessionId, setImportGuideSessionId] = useState<string | null>(null);
   const [initialScanSessionId, setInitialScanSessionId] = useState<string | null>(null);
-  const clearInitialScan = useCallback(() => setInitialScanSessionId(null), []);
+  const clearInitialScan = useCallback(() => {
+    setInitialScanSessionId(null);
+    setBackgroundScanSessionId(null);
+  }, []);
   const [mustangDemoOpen, setMustangDemoOpen] = useState(false);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
@@ -691,6 +708,14 @@ export function RecordingDashboard({
         clearInvestigation();
         setDraftMode(false);
         setQuickOpenNotice(null);
+        setWorkspaceMode(options?.initialSequence != null || options?.resumeCursor === false ? "debug" : "inspect");
+        setTimelineScan(null);
+        setInitialScanSessionId(null);
+        // Background scan starts only once the replay workspace is mounted.
+        // Saved investigations and exact triage evidence use their own context.
+        setBackgroundScanSessionId(domain === "frac" && options?.selectChannels !== "none" &&
+          options?.initialSequence == null && options?.resumeCursor !== false &&
+          loadedSession.sampleCount * loadedChannels.length <= MAX_BACKGROUND_SCAN_VALUES ? sessionId : null);
         setDraftBookmarks([]);
         setBookmarkEdits({});
         setDeletedBookmarkIds([]);
@@ -805,6 +830,8 @@ export function RecordingDashboard({
         // Evidence navigation owns its viewport, not the previous recording's
         // zoom, stage, manual page or saved investigation restore request.
         resetViewport();
+        setWorkspaceMode("debug");
+        setBackgroundScanSessionId(null);
         setChartNavigationEpoch(value => value + 1);
         setInspectorTab(0);
         setReplayCursorVisible(true);
@@ -1421,6 +1448,7 @@ export function RecordingDashboard({
   };
 
   const handleOpenBreakpointDialog = (draft: BreakpointDialogDraft) => {
+    enterDebug();
     setBreakpointDraft(draft);
     setBreakpointDialogOpen(true);
     setInspectorTab(1);
@@ -1722,6 +1750,7 @@ export function RecordingDashboard({
 
   const replayControls = session ? (
     <ReplayControls
+      showDebugControls={!inspectMode}
       currentSequence={session.currentSample?.sequence ?? 0}
       sampleCount={session.sampleCount}
       busy={loading || seeking || breakpointBusy || playbackBusy}
@@ -1742,6 +1771,11 @@ export function RecordingDashboard({
 
   const toolbar = (
     <RecordingToolbar
+      mode={domain === "frac" ? workspaceMode : undefined}
+      onModeChange={(mode) => {
+        if (mode === "debug") enterDebug();
+        else setWorkspaceMode("inspect");
+      }}
       recordingName={session?.recordingName ?? null}
       sampleCount={session?.sampleCount ?? null}
       investigationLabel={session && (context.investigationName || domain === "frac" || draftMode || pendingBookmarkWork || notesDirty)
@@ -2256,6 +2290,7 @@ export function RecordingDashboard({
     if (!firstInvestigationGuide) setImportGuideSessionId(session.sessionId);
     onSelectSection(mode === "investigate" ? "investigations" : "recordings");
     setReplayCursorVisible(true);
+    setWorkspaceMode(mode === "investigate" ? "inspect" : "debug");
     setInspectorTab(breakpointCount > 0 ? 1 : 0);
     if (mode !== "run") return;
 
@@ -2312,6 +2347,8 @@ export function RecordingDashboard({
         >
           <RecordingChart
             key={chartNavigationEpoch}
+            defaultStackedByUnit={inspectMode}
+            showBreakpointTimeline={!inspectMode}
             sessionId={session.sessionId}
             sampleCount={session.sampleCount}
             channels={channels}
@@ -2332,7 +2369,7 @@ export function RecordingDashboard({
             onSeek={handleSeek}
             onScrubStart={handleScrubStart}
             onScrubEnd={(sequence) => void handleScrubEnd(sequence)}
-            onOpenBreakpointDialog={handleOpenBreakpointDialog}
+            onOpenBreakpointDialog={inspectMode ? undefined : handleOpenBreakpointDialog}
             onQuickBookmarkSample={(payload) => void handleQuickBookmark(payload)}
             investigationBookmarks={chartInvestigationBookmarks}
             timelineEvents={recordingTimeline?.events ?? []}
@@ -2432,6 +2469,7 @@ export function RecordingDashboard({
 
   const channelPanel = (
     <RecordingInspector
+      showBreakpoints={!inspectMode}
       activeTab={inspectorTab}
       onTabChange={setInspectorTab}
       channels={
@@ -2453,6 +2491,7 @@ export function RecordingDashboard({
             channels={channels}
             selectedChannelIds={selectedChannelIds}
             seriesColors={valueSeriesColors}
+            showChangeNavigation={!inspectMode}
             navigationBusy={loading || breakpointBusy || playbackRunningRef.current || playbackBusy}
             onNextChange={(channelId) => void handleChangeNavigation(channelId, "next")}
             onPreviousChange={(channelId) => void handleChangeNavigation(channelId, "previous")}
@@ -2482,7 +2521,10 @@ export function RecordingDashboard({
           sessionId={session.sessionId}
           channels={channels}
           timestampOrigin={session.timestampOrigin}
-          onInitialScan={initialScanSessionId === session.sessionId ? clearInitialScan : undefined}
+          onInitialScan={initialScanSessionId === session.sessionId ||
+            (inspectMode && backgroundScanSessionId === session.sessionId) ? clearInitialScan : undefined}
+          deferInitialScan={initialScanSessionId !== session.sessionId && backgroundScanSessionId === session.sessionId}
+          onScanStateChange={setTimelineScan}
           onJumpToSample={(sequence, channelId, range) => { void handleSeek(sequence, channelId, false, range); }}
           onBookmark={(suggestion) => {
             const sessionId = session.sessionId;
@@ -2492,6 +2534,7 @@ export function RecordingDashboard({
             });
           }}
           onCreateBreakpoint={(draft) => {
+            enterDebug();
             setBreakpointError(null);
             setBreakpointDraft(draft);
             setBreakpointDialogOpen(true);
@@ -2580,6 +2623,7 @@ export function RecordingDashboard({
       });
       if (!loadedChannels || !isCurrentRequest() || activeSessionIdRef.current !== opened.sessionId) return;
 
+      setWorkspaceMode("debug");
       const savedHit = document.session.breakpointHit;
       setBreakpointHitDismissed(false);
       setBreakpointHit(savedHit
@@ -2908,6 +2952,7 @@ export function RecordingDashboard({
       onOpenRecording={(result) => void handleImportSuccess(result)}
       onResumeDebugging={() => onSelectSection("recordings")}
       onManageBreakpoints={() => {
+        enterDebug();
         onSelectSection("recordings");
         setInspectorTab(1);
       }}
@@ -2967,11 +3012,13 @@ export function RecordingDashboard({
               <Button size="small" onClick={() => {
                 setImportGuideSessionId(null);
                 setInitialScanSessionId(session.sessionId);
+                revealInspector();
                 setInspectorTab(4);
                 onSelectSection("recordings");
               }}>Scan for anomalies</Button>
               <Button size="small" onClick={() => {
                 setImportGuideSessionId(null);
+                enterDebug();
                 setBreakpointError(null);
                 setBreakpointDraft(selectedChannelIds.length === 1 ? { channelId: selectedChannelIds[0] } : null);
                 setInspectorTab(1);
@@ -2986,6 +3033,7 @@ export function RecordingDashboard({
         {firstInvestigationGuide && session && section === "recordings" && (
           <FirstInvestigationGuide
             standalone={domain === "frac" && !activeProjectId}
+            onStepThrough={inspectMode ? () => { enterDebug(); setInspectorTab(1); } : undefined}
             step={firstInvestigationStep({
               breakpointCount: breakpoints.length + compositeBreakpoints.length,
               hasHit: breakpointHit !== null,
@@ -3014,8 +3062,9 @@ export function RecordingDashboard({
               ...selectedChannelIds, ...hiddenHitChannels.map(channel => channel.channelId),
             ])}
             onDismiss={() => setBreakpointHitDismissed(true)}
+            onStepThrough={inspectMode ? enterDebug : undefined}
           >
-            <HitChangePanel
+            {!inspectMode && <HitChangePanel
               key={`${session.sessionId}:${breakpointHit.breakpointId ?? "hit"}:${breakpointHit.sequence}`}
               sessionId={session.sessionId}
               hitSequence={breakpointHit.sequence}
@@ -3032,7 +3081,7 @@ export function RecordingDashboard({
                   evidenceChannelIds: pinnedHitChannelIds,
                 });
               }}
-            />
+            />}
           </BreakpointHitPanel>
         )}
 
@@ -3114,6 +3163,19 @@ export function RecordingDashboard({
               chart={chart}
               channels={channelPanel}
               revealInspector={initialScanSessionId === session.sessionId}
+              revealInspectorRequestId={inspectorRevealRequest}
+              overviewTimeline={domain === "frac" ? <TreatmentOverviewTimeline
+                key={session.sessionId}
+                sampleCount={session.sampleCount}
+                sequence={session.currentSample?.sequence ?? 0}
+                busy={loading || seeking || breakpointBusy || playbackBusy}
+                scan={timelineScan?.sessionId === session.sessionId ? timelineScan : null}
+                onSeek={sequence => void handleNavigateToSample(sequence)}
+                onFinding={finding => void handleSeek(finding.triggerSequence,
+                  finding.scope === "Channel" ? finding.channelId ?? undefined : undefined, false,
+                  { startSequence: finding.startSequence, endSequence: finding.endSequence })}
+                onViewAnomalies={() => { setInspectorTab(4); revealInspector(); }}
+              /> : undefined}
               replayControls={replayControls}
               details={details}
             />

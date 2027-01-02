@@ -15,12 +15,13 @@ interface BreakpointHitPanelProps {
   hiddenChannelNames?: string[];
   onShowChannels?: () => void;
   children: ReactNode;
+  onStepThrough?: () => void;
 }
 
 /** The hit describes a recorded observation, not the mutable replay cursor. */
 export function BreakpointHitPanel({
   sequence, label, currentSequence, playing, busy,
-  onGoToHit, onBookmarkHit, onDismiss, hiddenChannelNames = [], onShowChannels, children,
+  onGoToHit, onBookmarkHit, onDismiss, hiddenChannelNames = [], onShowChannels, children, onStepThrough,
 }: BreakpointHitPanelProps) {
   const atHit = !playing && currentSequence === sequence;
   const summary = `${atHit ? "Breakpoint hit" : "Last breakpoint hit"} at sample ${sequence.toLocaleString()}${label ? ` (${label})` : ""}.`;
@@ -92,7 +93,7 @@ export function BreakpointHitPanel({
         </Stack>
         {atHit && (
           <Typography variant="caption" color="inherit">
-            Step backward to inspect the lead-up.
+            {onStepThrough ? <Button size="small" color="inherit" onClick={onStepThrough}>Step through</Button> : "Step backward to inspect the lead-up."}
           </Typography>
         )}
       </Alert>

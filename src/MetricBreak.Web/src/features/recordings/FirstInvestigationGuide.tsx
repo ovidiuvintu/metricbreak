@@ -34,11 +34,13 @@ export function FirstInvestigationGuide({
   onDismiss,
   onSave,
   standalone = false,
+  onStepThrough,
 }: {
   step: FirstInvestigationStep;
   onDismiss: () => void;
   onSave?: () => void;
   standalone?: boolean;
+  onStepThrough?: () => void;
 }) {
   const domainText = useDomainText();
   const progress = firstInvestigationProgress(step);
@@ -49,6 +51,9 @@ export function FirstInvestigationGuide({
       sx={{ flexShrink: 0, mb: 0.5 }}
       action={
         <>
+          {onStepThrough && (step === "breakpoint" || step === "hit") && (
+            <Button color="inherit" size="small" onClick={onStepThrough}>Step through</Button>
+          )}
           {step === "save" && onSave && (
             <Button color="inherit" size="small" onClick={onSave}>
               {standalone ? "Save your findings" : "Save investigation"}
@@ -63,7 +68,7 @@ export function FirstInvestigationGuide({
       <Typography variant="body2" sx={{ fontWeight: 700 }}>
         {progress ? `${progress}. ${text.title}` : text.title}
       </Typography>
-      <Typography variant="body2">{step === "save" ? (standalone ? "Save this investigation on its own. Assign the treatment to a well whenever you are ready." : domainText(text.detail)) : text.detail}</Typography>
+      <Typography variant="body2">{step === "save" ? (standalone ? "Save this investigation on its own. Assign the treatment to a well whenever you are ready." : domainText(text.detail)) : onStepThrough && (step === "breakpoint" || step === "hit") ? "Inspect the sample treatment, then choose Step through to investigate the planted pump trip." : text.detail}</Typography>
     </Alert>
   );
 }

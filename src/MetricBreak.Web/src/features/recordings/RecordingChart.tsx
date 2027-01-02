@@ -134,6 +134,8 @@ function markLineViewportFromChart(
 }
 
 interface RecordingChartProps {
+  defaultStackedByUnit?: boolean;
+  showBreakpointTimeline?: boolean;
   sessionId: string;
   sampleCount: number;
   channels: ChannelMetadata[];
@@ -232,6 +234,8 @@ function keepPointerVisible(chart: EChartsType) {
 }
 
 export function RecordingChart({
+  defaultStackedByUnit = false,
+  showBreakpointTimeline = true,
   sessionId,
   sampleCount,
   channels,
@@ -348,7 +352,13 @@ export function RecordingChart({
   }, [sessionId, effectiveRightIds, onEffectiveRightAxisChange]);
 
   const [stageView, setStageView] = useState(false);
-  const [stackedByUnit, setStackedByUnit] = useState(false);
+  const [stackedByUnit, setStackedByUnit] = useState(defaultStackedByUnit);
+  const layoutSessionRef = useRef(sessionId);
+  useEffect(() => {
+    if (layoutSessionRef.current === sessionId) return;
+    layoutSessionRef.current = sessionId;
+    if (defaultStackedByUnit) setStackedByUnit(true);
+  }, [sessionId, defaultStackedByUnit]);
   // Absolute Y values survive replay and paging, but not a different recording
   // or explicit channel/layout/axis-assignment change.
   const yZoomScope = JSON.stringify([sessionId, stackedByUnit, [...selectedChannelIds].sort(),
@@ -2560,7 +2570,7 @@ const publishEventTip = (next: TimelineEventHit | null) => {
         )}
       </Box>
 
-      {sampleCount > 0 && (
+      {showBreakpointTimeline && sampleCount > 0 && (
         <BreakpointHitTimeline
           sessionId={sessionId}
           pageStart={plotSamples.length > 0 ? plotPageStart : pageStart}

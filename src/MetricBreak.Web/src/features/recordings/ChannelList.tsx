@@ -28,6 +28,7 @@ interface ChannelListProps {
   selectedChannelIds?: string[];
   seriesColors?: Record<string, string>;
   navigationBusy?: boolean;
+  showChangeNavigation?: boolean;
   onNextChange?: (channelId: string) => void;
   onPreviousChange?: (channelId: string) => void;
 }
@@ -122,6 +123,7 @@ export function ChannelList({
   selectedChannelIds,
   seriesColors,
   navigationBusy = false,
+  showChangeNavigation = true,
   onNextChange,
   onPreviousChange,
 }: ChannelListProps) {
@@ -242,7 +244,7 @@ export function ChannelList({
           flex: 1,
           minHeight: 0,
           display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) fit-content(26%) minmax(0, 4.75rem) max-content",
+          gridTemplateColumns: showChangeNavigation ? "minmax(0, 1fr) fit-content(26%) minmax(0, 4.75rem) max-content" : "minmax(0, 1fr) fit-content(26%) minmax(0, 5.5rem)",
           alignItems: "start",
           alignContent: "start",
         }}
@@ -371,7 +373,7 @@ export function ChannelList({
                 </Tooltip>
               </Box>
 
-              <Box
+              {showChangeNavigation && <Box
                 sx={{
                   whiteSpace: "nowrap",
                   py: 0.25,
@@ -407,7 +409,7 @@ export function ChannelList({
                     </span>
                   </Tooltip>
                 </Box>
-              </Box>
+              </Box>}
             </Box>
           );
         })}
