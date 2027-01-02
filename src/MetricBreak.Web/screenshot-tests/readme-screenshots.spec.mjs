@@ -9,16 +9,23 @@ const readmePath = join(repository, "README.md");
 const startMarker = "<!-- metricbreak-screenshots:start -->";
 const endMarker = "<!-- metricbreak-screenshots:end -->";
 const wellName = "MetricBreak Synthetic Falcon 61H";
-const sampleFolder = join(repository, "samples", "well");
+// This directory also contains later exercises. Select exactly the Falcon fixture.
+const sampleFiles = Array.from({ length: 9 }, (_, i) =>
+  join(repository, "samples", "well", `Treatment_${String(61 + i).padStart(3, "0")}_3hr.csv`));
 const captures = [
   ["well-treatment-matrix.png", "Well-wide QA/QC", "Scan archived treatments and navigate each matching rule to its recorded evidence.", "MetricBreak Well Treatment Matrix with nine synthetic three-hour treatments"],
+  ["mustang-demo-launcher.png", "Mustang Draw demo", "Start the locally generated 48-treatment demo without mapping CSVs.", "Overview with the four-well Permian demo loader"],
+  ["mustang-demo-dialog.png", "Load the demo", "Review the four-well exercise before starting the local import.", "Mustang Draw demo import confirmation"],
+  ["wells-workspace.png", "Well workspace", "Identify the active well and its treatment and investigation counts.", "Falcon well with archived treatments and a saved investigation"],
   ["import-channel-mapping.png", "Treatment import", "Review channel mapping, timestamps and well destinations before importing.", "Bulk treatment import with the Channel mapping tab selected"],
   ["rule-library.png", "Rule library", "Choose data quality, hydraulic fracturing, user-defined or demonstration profiles.", "MetricBreak rule library showing the four categories"],
   ["user-rule-profiles.png", "Reusable rule profiles", "Save a named copy of editable rules and reuse it in other wells.", "A locally saved synthetic Falcon review rule profile"],
   ["replay-debugger.png", "Replay debugger", "Open the exact sample and channel for a QA/QC finding.", "Replay chart at a synthetic friction reducer interruption"],
   ["breakpoint-editor.png", "Stateful breakpoints", "Configure a rate-of-change rule and its hold time.", "MetricBreak breakpoint editor showing a rate-of-change condition"],
   ["well-investigation-tree.png", "Stage investigations", "Browse archived treatments and open saved investigation evidence.", "Active well's treatment and investigation hierarchy"],
-  ["investigation-report.png", "Investigation report", "Read the actual saved HTML evidence offline or print it to PDF.", "Generated offline HTML report for the synthetic investigation"],
+  ["reports-workspace.png", "Reports", "Preview and export saved well and investigation evidence in one place.", "Reports workspace with a completed QA/QC scan and a saved investigation"],
+  ["well-qaqc-report.png", "Well QA/QC scorecard", "Review every treatment and follow links to exception evidence.", "Actual offline well QA/QC Exception Report"],
+  ["investigation-report.png", "Investigation report", "Review the executive QA/QC scorecard and saved evidence; print HTML to PDF.", "Actual offline HTML investigation report with executive scorecard"],
 ];
 
 function readmeGallery() {
@@ -26,7 +33,7 @@ function readmeGallery() {
   const image = ([name, , , alt]) => `![${alt}](docs/screenshots/${name})`;
   return [
     startMarker, "## See MetricBreak in action", "", image(hero), "", hero[2], "",
-    "All screenshots use synthetic data and the real application; findings and demonstration thresholds are not validated field diagnoses.", "",
+    "All screenshots use synthetic data and the real application: the Mustang Draw loader and the Falcon 61H QA/QC and reporting exercise. Demonstration thresholds are not validated field diagnoses. [Regenerate the screenshot gallery](docs/screenshots/README.md) from a current source checkout.", "",
     ...details.flatMap(entry => [
       `<details><summary><strong>${entry[1]}</strong> — ${entry[2]}</summary>`,
       "", image(entry), "", "</details>", "",
@@ -45,19 +52,23 @@ async function capture(page, path) {
   await page.screenshot({ path, animations: "disabled", caret: "hide", fullPage: false });
 }
 
-async function createWell(request, testInfo) {
+async function expectApiSuccess(response, action) {
+  expect(response.ok(), `${action}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
+}
+
+async function createWell(request) {
   const opened = await request.get("/api/projects/open");
-  expect(opened.ok()).toBe(true);
+  await expectApiSuccess(opened, "List open wells");
   for (const project of await opened.json()) {
-    expect((await request.post(`/api/projects/${project.projectId}/close`)).ok()).toBe(true);
+    await expectApiSuccess(await request.post(`/api/projects/${project.projectId}/close`), "Close well");
   }
-  expect((await request.put("/api/projects/location", {
-    data: { folder: testInfo.outputPath("workspace") },
-  })).ok()).toBe(true);
+  // The screenshot config already starts the API with an isolated temporary
+  // METRICBREAK_WORKSPACE_DIR. Use it instead of a deeply nested test-results
+  // directory, which can exceed Windows path limits for archived data.
   const created = await request.post("/api/projects", { data: { projectName: wellName, apiUwi: "42-999-00061" } });
-  expect(created.ok()).toBe(true);
+  await expectApiSuccess(created, "Create screenshot well");
   const { projectId } = await created.json();
-  expect((await request.post(`/api/projects/${projectId}/activate`)).ok()).toBe(true);
+  await expectApiSuccess(await request.post(`/api/projects/${projectId}/activate`), "Activate screenshot well");
   return projectId;
 }
 
@@ -71,7 +82,7 @@ test("capture current well-centric documentation gallery from real application",
   expect(original.split(startMarker).length).toBe(2);
   expect(original.split(endMarker).length).toBe(2);
   const file = name => join(staging, name);
-  const projectId = await createWell(request, testInfo);
+  const projectId = await createWell(request);
   await page.addInitScript(() => {
     localStorage.setItem("metricbreak-engineering-domain", "frac");
     localStorage.setItem("metricbreak-theme", "dark");
@@ -79,12 +90,25 @@ test("capture current well-centric documentation gallery from real application",
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Well - MetricBreak Synthetic Falcon 61H/ })).toBeVisible();
 
+  // Show the actual Mustang loader, without importing another 48 treatments into
+  // this nine-treatment documentation fixture.
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const demo = page.getByRole("button", { name: "Load 4-well Permian demo pad", exact: true });
+  await expect(demo).toBeEnabled();
+  await capture(page, file("mustang-demo-launcher.png"));
+  await demo.click();
+  const demoDialog = page.getByRole("dialog", { name: "Load 4-well Permian demo pad" });
+  await expect(demoDialog.getByRole("button", { name: "Load 48 treatments", exact: true })).toBeEnabled();
+  await capture(page, file("mustang-demo-dialog.png"));
+  await demoDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(demoDialog).not.toBeVisible();
+
   // Use the nine checked-in Falcon CSVs, including real metadata, stages and events.
   // Keep original channel names: the demonstration profile uses these exact headers.
   await page.getByRole("button", { name: "Treatments", exact: true }).click();
   await page.getByRole("button", { name: "Bulk import treatments", exact: true }).click();
   const intake = page.getByRole("dialog", { name: "Import treatments" });
-  await intake.getByLabel("Select folder").setInputFiles(sampleFolder);
+  await intake.getByLabel("Select CSV files").setInputFiles(sampleFiles);
   await expect(intake.getByText(/9 to existing wells · 0 unassigned/)).toBeVisible({ timeout: 90_000 });
   const tabs = intake.getByRole("tablist", { name: "Import review sections" });
   await tabs.getByRole("tab", { name: /Channel mapping/ }).click();
@@ -133,7 +157,8 @@ test("capture current well-centric documentation gallery from real application",
   expect(sample).toBeGreaterThan(5000);
   const label = sample.toLocaleString("en-US");
   await match.click();
-  await expect(page.getByText(`Current sample: ${label}`)).toBeVisible({ timeout: 30_000 });
+  const sampleLabel = page.getByText(new RegExp(`^Current sample: ${label}(?: · |$)`));
+  await expect(sampleLabel).toBeVisible({ timeout: 30_000 });
   const cursor = page.locator('[aria-label^="Replay cursor."]');
   await expect(cursor).toBeInViewport();
   await expect(cursor).toHaveText(label);
@@ -158,6 +183,16 @@ test("capture current well-centric documentation gallery from real application",
   await editor.getByRole("button", { name: "Create Breakpoint" }).click();
   await expect(editor).not.toBeVisible();
 
+  // Reproduce the finding with the created breakpoint so the saved report
+  // contains a measured hit and an exportable workbook, not just a replay point.
+  await page.getByRole("button", { name: "Stop playback", exact: true }).click();
+  await expect(page.getByText(/^Current sample: 0(?: · |$)/)).toBeVisible();
+  await page.getByRole("button", { name: "Find next hit", exact: true }).click();
+  const bookmarkHit = page.getByRole("button", { name: "Bookmark hit", exact: true });
+  await expect(bookmarkHit).toBeVisible({ timeout: 30_000 });
+  await bookmarkHit.click();
+  await expect(page.getByText(/Bookmarked sample [\d,]+ in draft investigation/)).toBeVisible();
+
   await page.getByRole("button", { name: "Save as investigation", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save as investigation" });
   await save.getByRole("textbox", { name: "Investigation name" }).fill("Friction reducer delivery review");
@@ -173,12 +208,46 @@ test("capture current well-centric documentation gallery from real application",
 
   await page.getByRole("button", { name: "Stage investigations", exact: true }).click();
   const tree = page.getByRole("region", { name: wellName, exact: true });
-  const treatment = tree.getByRole("button", { name: /^(Expand|Collapse) treatment Treatment[_ ]062(?:_3hr)?(?:\.csv)?$/ });
+  const treatment = tree.getByRole("button", { name: /^(Expand|Collapse) treatment Treatment[_ ]062(?:[_ ]3hr)?(?:\.csv)?$/ });
   await expect(treatment).toBeVisible();
   if (await treatment.getAttribute("aria-expanded") === "false") await treatment.click();
   const investigation = tree.getByRole("button", { name: /^Friction reducer delivery review/ });
   await expect(investigation).toBeVisible();
   await capture(page, file("well-investigation-tree.png"));
+
+  // Reports uses the same current scan snapshot and saved investigation.
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  const wellReport = page.getByRole("region", { name: "Well QA/QC Exception Report" });
+  await expect(wellReport.getByRole("button", { name: "Preview HTML", exact: true })).toBeEnabled({ timeout: 30_000 });
+  const investigationReports = page.getByRole("region", { name: "Treatment QA/QC & investigation reports" });
+  await expect(investigationReports.getByRole("button", { name: "Download Excel", exact: true })).toBeEnabled({ timeout: 30_000 });
+  await capture(page, file("reports-workspace.png"));
+
+  const wellResponse = page.waitForResponse(response => response.request().method() === "POST" &&
+    response.url().endsWith("/triage/report.html"));
+  await wellReport.getByRole("button", { name: "Preview HTML", exact: true }).click();
+  const wellHtml = await wellResponse;
+  expect(wellHtml.ok()).toBe(true);
+  const preview = page.getByRole("dialog", { name: "Well QA/QC Exception Report" });
+  await expect(preview.getByTitle("HTML report preview")).toBeVisible();
+  const wellReportPage = await context.newPage();
+  try {
+    await wellReportPage.setViewportSize({ width: 1280, height: 1440 });
+    await wellReportPage.setContent(await wellHtml.text());
+    await expect(wellReportPage.getByRole("heading", { name: "Treatment scorecard", exact: true })).toBeVisible();
+    await expect(wellReportPage.locator("[data-verdict]")).toHaveCount(9);
+    await expect(wellReportPage.locator('[data-verdict="exception"]').first()).toBeVisible();
+    await capture(wellReportPage, file("well-qaqc-report.png"));
+  } finally {
+    await wellReportPage.close();
+  }
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.getByRole("button", { name: "Wells", exact: true }).click();
+  await expect(page.getByText("Active well", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Treatments: 9 · Investigations: 1/)).toBeVisible();
+  await capture(page, file("wells-workspace.png"));
 
   const report = await request.get(`/api/investigations/${investigationId}/report.html?projectId=${projectId}`);
   expect(report.ok()).toBe(true);
@@ -187,6 +256,7 @@ test("capture current well-centric documentation gallery from real application",
     await reportPage.setViewportSize({ width: 1280, height: 1440 });
     await reportPage.setContent(await report.text());
     await expect(reportPage.getByRole("heading", { name: "Friction reducer delivery review", exact: true })).toBeVisible();
+    await expect(reportPage.getByRole("heading", { name: "Executive QA/QC scorecard", exact: true })).toBeVisible();
     await capture(reportPage, file("investigation-report.png"));
   } finally {
     await reportPage.close();

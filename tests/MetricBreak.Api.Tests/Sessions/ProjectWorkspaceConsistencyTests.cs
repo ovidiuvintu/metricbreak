@@ -8,6 +8,88 @@ namespace MetricBreak.Api.Tests.Sessions;
 
 public sealed class ProjectWorkspaceConsistencyTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenProject_MissingStorageOrManifest_ReturnsProjectNotFound(bool createStorageFolder)
+    {
+        var root = Directory.CreateTempSubdirectory("mb-missing-project-").FullName;
+        try
+        {
+            var projectRoot = Path.Combine(root, "Well");
+            Directory.CreateDirectory(projectRoot);
+            if (createStorageFolder)
+                Directory.CreateDirectory(Path.Combine(projectRoot, ".metricbreak"));
+
+            var store = new ProjectWorkspaceStore(Path.Combine(root, "workspace.json"));
+
+            Assert.False(store.TryOpenProject(projectRoot, out var project, out var error));
+            Assert.Null(project);
+            Assert.Equal("ProjectNotFound", error?.Code);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenProject_RejectsLinkedStorageOrManifest(bool linkManifest)
+    {
+        if (OperatingSystem.IsWindows()) return; // Creating symlinks may require elevated privileges.
+        var root = Directory.CreateTempSubdirectory("mb-linked-project-").FullName;
+        try
+        {
+            var store = new ProjectWorkspaceStore(Path.Combine(root, "workspace.json"));
+            var originalRoot = Path.Combine(root, "Original");
+            Assert.True(store.TryCreateProject("Original", originalRoot, out var original, out var createError),
+                createError?.Message);
+            Assert.NotNull(original);
+
+            var originalStorage = Path.Combine(originalRoot, ".metricbreak");
+            var originalManifest = Path.Combine(originalStorage, "project.mbproj.json");
+            var contents = File.ReadAllText(originalManifest);
+            var linkedRoot = Path.Combine(root, "Linked");
+            Directory.CreateDirectory(linkedRoot);
+            var linkedStorage = Path.Combine(linkedRoot, ".metricbreak");
+            if (linkManifest)
+            {
+                Directory.CreateDirectory(linkedStorage);
+                File.CreateSymbolicLink(Path.Combine(linkedStorage, "project.mbproj.json"), originalManifest);
+            }
+            else
+            {
+                Directory.CreateSymbolicLink(linkedStorage, originalStorage);
+            }
+
+            Assert.False(store.TryOpenProject(linkedRoot, out var project, out var error));
+            Assert.Null(project);
+            Assert.Equal("InvalidProjectStoragePath", error?.Code);
+            Assert.Equal(contents, File.ReadAllText(originalManifest));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void OpenProject_DeepOrdinaryStoragePath_CanActivateAndReopen()
+    {
+        var root = Directory.CreateTempSubdirectory("mb-deep-project-").FullName;
+        try
+        {
+            // Exercise the ordinary directory on a path longer than the
+            // traditional Windows MAX_PATH limit without a long component.
+            var projectRoot = Path.Combine(root, new string('a', 90), new string('b', 90), new string('c', 90));
+            var store = new ProjectWorkspaceStore(Path.Combine(root, "workspace.json"));
+            Assert.True(store.TryCreateProject("Deep well", projectRoot, out var project, out var createError),
+                createError?.Message);
+            Assert.NotNull(project);
+            Assert.True(store.TryActivateProject(project.ProjectId, out var activateError), activateError?.Message);
+            Assert.True(store.TryCloseProject(project.ProjectId, out var closeError), closeError?.Message);
+            Assert.True(store.TryOpenProject(projectRoot, out var reopened, out var openError), openError?.Message);
+            Assert.Equal(project.ProjectId, reopened?.ProjectId);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void WellIdentity_EnforcesRegistrationAndMetadataUpdates()
     {

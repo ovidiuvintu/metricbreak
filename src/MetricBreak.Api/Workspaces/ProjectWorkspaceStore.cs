@@ -1732,24 +1732,47 @@ public sealed class ProjectWorkspaceStore
         manifest = null;
         error = null;
 
-        var storageRoot = Path.GetFullPath(GetProjectDirectory(rootPath));
-        if (HasReparsePointInPath(storageRoot, storageRoot))
+        string json;
+        try
         {
-            error = new ProjectStoreError("InvalidProjectStoragePath", "Project storage must remain inside the project directory.");
-            return false;
+            // Inspect the storage root itself. A missing directory or an
+            // unreadable path is not evidence of a symbolic link. Avoid
+            // probing a redundant "." path when validating the root.
+            var storageRoot = Path.GetFullPath(GetProjectDirectory(rootPath));
+            var storageAttributes = File.GetAttributes(storageRoot);
+            if ((storageAttributes & FileAttributes.ReparsePoint) != 0 ||
+                (storageAttributes & FileAttributes.Directory) == 0)
+            {
+                error = new ProjectStoreError("InvalidProjectStoragePath",
+                    "The .metricbreak storage folder must be a regular directory, not a symbolic link, junction or file.");
+                return false;
+            }
+
+            var manifestPath = GetManifestPath(rootPath);
+            var manifestAttributes = File.GetAttributes(manifestPath);
+            if ((manifestAttributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+            {
+                error = new ProjectStoreError("InvalidProjectStoragePath",
+                    "The project manifest must be a regular file inside the .metricbreak storage folder.");
+                return false;
+            }
+
+            json = File.ReadAllText(manifestPath);
         }
-
-        var manifestPath = GetManifestPath(rootPath);
-
-        if (!File.Exists(manifestPath))
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
             error = new ProjectStoreError(
                 "ProjectNotFound",
-                "No MetricBreak project was found at the provided path.");
+                "No MetricBreak project was found at the provided path. Check that the .metricbreak folder and project manifest exist.");
             return false;
         }
-
-        var json = File.ReadAllText(manifestPath);
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error = new ProjectStoreError(
+                "ProjectStorageUnavailable",
+                "Unable to read the project storage. Check that the folder is accessible, its permissions allow reading, and the path is not too long.");
+            return false;
+        }
 
         try
         {
