@@ -43,7 +43,7 @@ import {
   type TimestampMapping,
   type TimestampPreview,
 } from "./recordingApi";
-import type { CreateSessionResponse } from "./recordingTypes";
+import type { CreateSessionResponse, WellMatchResult } from "./recordingTypes";
 import type { ChannelMetadata } from "./channelMetadata";
 import { breakpointApi, type Breakpoint, type CompositeBreakpoint } from "./breakpointApi";
 import { bindPresetBreakpoints, parseForensicsPreset, type ForensicsPreset } from "./forensicsPreset";
@@ -79,6 +79,8 @@ interface CsvOpenWizardProps {
   onSetBreakpointEnabled: (breakpointId: string, isEnabled: boolean) => void;
   onDeleteBreakpoint: (breakpointId: string) => void;
   onImported: (session: CreateSessionResponse, keepUnassigned?: boolean) => Promise<boolean>;
+  /** Quick-open completes on successful import instead of requiring setup steps. */
+  onQuickOpened?: (session: CreateSessionResponse, warnings: string[], match: WellMatchResult | null, hasPreset: boolean) => void;
   onClose: (imported: boolean) => void;
   onFinish: (mode: CsvWizardFinish) => Promise<void>;
 }
@@ -102,6 +104,7 @@ export function CsvOpenWizard({
   onSetBreakpointEnabled,
   onDeleteBreakpoint,
   onImported,
+  onQuickOpened,
   onClose,
   onFinish,
 }: CsvOpenWizardProps) {
@@ -184,6 +187,7 @@ export function CsvOpenWizard({
     selectedPreset: ForensicsPreset | null = null,
     mappingToSave?: SaveCsvMappingRequest,
     mapped: CsvChannelMapping[] = [],
+    quickMatch: WellMatchResult | null = null,
   ) {
     if (importingRef.current || !stillCurrent(request)) return;
     if (treatmentWell && assignToActiveWell && (!metadata?.treatmentName.trim() || (!identity?.identity || !identityReady(metadata, treatmentWell.name, expectedApi)))) return;
@@ -246,7 +250,7 @@ export function CsvOpenWizard({
         void releaseReplaySession(session.sessionId);
         return;
       }
-      const loaded = treatmentWell && !assignToActiveWell
+      const loaded = onQuickOpened || (treatmentWell && !assignToActiveWell)
         ? await onImportedRef.current(session, true)
         : await onImportedRef.current(session);
       if (!stillCurrent(request)) return;
@@ -263,6 +267,10 @@ export function CsvOpenWizard({
         }
       }
       if (!stillCurrent(request)) return;
+      if (onQuickOpened) {
+        onQuickOpened(session, importWarnings, quickMatch, selectedPreset !== null);
+        return;
+      }
       setCreated(session);
       setWarnings(importWarnings);
       setPhase("setup");
@@ -309,13 +317,14 @@ export function CsvOpenWizard({
 
       const detected = !nextPreview.ambiguous
         && nextPreview.suggestedFormat.trim().length > 0
-        && Number.isInteger(nextPreview.suggestedColumnIndex);
+        && Number.isInteger(nextPreview.suggestedColumnIndex)
+        && (!onQuickOpened || nextPreview.preview.length > 0);
 
-      if (detected && !treatmentWell && !confirm && !nextPreview.savedMapping && !nextPreview.mappingWarning) {
+      if (detected && !treatmentWell && !confirm && !nextPreview.savedMapping && !nextPreview.mappingWarning && !nextPreview.savedMappingRejected) {
         await commitImport(
           selected,
           makeTimestampMapping(nextPreview.suggestedColumnIndex, nextPreview.suggestedFormat, nextPreview.suggestedTimeColumnIndex),
-          request,
+          request, [], null, undefined, [], detectedWell ?? null,
         );
         return;
       }
@@ -421,7 +430,7 @@ export function CsvOpenWizard({
           {title}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Choose which channels to display, or configure breakpoints before opening the investigation.
+          {onQuickOpened ? "Open the treatment to inspect it now. You can save or assign it to a well later." : "Choose which channels to display, or configure breakpoints before opening the investigation."}
         </Typography>
       </DialogTitle>
 
@@ -432,13 +441,13 @@ export function CsvOpenWizard({
           gap: 2,
         }}
       >
-        <Stepper activeStep={phase === "setup" ? step : -1}>
+        {!onQuickOpened && <Stepper activeStep={phase === "setup" ? step : -1}>
           {steps.map((label) => (
             <Step key={label}>
               <StepLabel>{label}</StepLabel>
             </Step>
           ))}
-        </Stepper>
+        </Stepper>}
 
         {error && <Alert severity="error">{error}</Alert>}
         {warnings.length > 0 && (
@@ -454,7 +463,7 @@ export function CsvOpenWizard({
         {phase === "pick" && (
           <Stack spacing={1.5} sx={{ alignItems: "flex-start", pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Choose a CSV, then select the channels to display.
+              {onQuickOpened ? "Choose a treatment CSV." : "Choose a CSV, then select the channels to display."}
             </Typography>
             <Button component="label" variant="contained" startIcon={<UploadFileIcon />}>
               Choose CSV
@@ -895,10 +904,10 @@ export function CsvOpenWizard({
                 ...(timeColumnIndex !== "" ? { timestampTimeColumnIndex: timeColumnIndex } : {}),
                 ...(mapped.length ? { channelMappings: mapped } : {}),
               } : undefined;
-              void commitImport(file, makeTimestampMapping(columnIndex, format, timeColumnIndex), requestRef.current, calculations, preset, mappingToSave, mapped);
+              void commitImport(file, makeTimestampMapping(columnIndex, format, timeColumnIndex), requestRef.current, calculations, preset, mappingToSave, mapped, preview.wellMatch ?? null);
             }}
           >
-            Continue
+            {onQuickOpened ? "Open treatment" : "Continue"}
           </Button>
         )}
         {phase === "setup" && sessionReady && step > 0 && (

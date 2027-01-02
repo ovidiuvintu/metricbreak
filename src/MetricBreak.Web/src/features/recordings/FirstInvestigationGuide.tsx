@@ -33,10 +33,12 @@ export function FirstInvestigationGuide({
   step,
   onDismiss,
   onSave,
+  standalone = false,
 }: {
   step: FirstInvestigationStep;
   onDismiss: () => void;
   onSave?: () => void;
+  standalone?: boolean;
 }) {
   const domainText = useDomainText();
   const progress = firstInvestigationProgress(step);
@@ -49,7 +51,7 @@ export function FirstInvestigationGuide({
         <>
           {step === "save" && onSave && (
             <Button color="inherit" size="small" onClick={onSave}>
-              Save investigation
+              {standalone ? "Save your findings" : "Save investigation"}
             </Button>
           )}
           <Button color="inherit" size="small" onClick={onDismiss}>
@@ -61,7 +63,7 @@ export function FirstInvestigationGuide({
       <Typography variant="body2" sx={{ fontWeight: 700 }}>
         {progress ? `${progress}. ${text.title}` : text.title}
       </Typography>
-      <Typography variant="body2">{step === "save" ? domainText("Save your changes to the investigation in its project.") : text.detail}</Typography>
+      <Typography variant="body2">{step === "save" ? (standalone ? "Save this investigation on its own. Assign the treatment to a well whenever you are ready." : domainText(text.detail)) : text.detail}</Typography>
     </Alert>
   );
 }

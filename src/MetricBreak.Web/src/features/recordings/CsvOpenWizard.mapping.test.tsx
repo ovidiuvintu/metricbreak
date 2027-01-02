@@ -22,12 +22,13 @@ const saved = {
 };
 const created = { sessionId: "session", recordingId: "recording", recordingName: "test", sampleCount: 2, status: "Ready" };
 
-function showWizard(confirmTimestamp: boolean, initialFile = file, treatmentWell?: { projectId: string; name: string }) {
+function showWizard(confirmTimestamp: boolean, initialFile = file, treatmentWell?: { projectId: string; name: string }, quick = false) {
   const props = {
     initialFile, confirmTimestamp, treatmentWell, sessionReady: true, channels: [], selectedChannelIds: [],
     onSelectionChange: vi.fn(), breakpoints: [], compositeBreakpoints: [], breakpointBusy: false,
     breakpointError: null, onAddBreakpoint: vi.fn(), onAddComposite: vi.fn(),
     onSetBreakpointEnabled: vi.fn(), onDeleteBreakpoint: vi.fn(), onImported: vi.fn().mockResolvedValue(true),
+    onQuickOpened: quick ? vi.fn() : undefined,
     onClose: vi.fn(), onFinish: vi.fn().mockResolvedValue(undefined),
   };
   const view = render(<CsvOpenWizard {...props} open={false} />);
@@ -291,3 +292,49 @@ it("does not permit an active-well assignment when the detected identity is ambi
   await waitFor(() => expect(props.onImported).toHaveBeenCalledWith(created, true));
   expect(save).not.toHaveBeenCalled();
 }, 15_000);
+
+describe("Investigate-first treatment quick-open", () => {
+  it("adopts a clear CSV as unassigned, returns detected identity and warnings, and skips setup", async () => {
+    const wellMatch = {
+      status: "Matched" as const, detectedWellName: "Falcon 61H", normalizedApiUwi: null,
+      candidates: [], issues: [], suggestedWell: {
+        projectId: "well", wellName: "Falcon 61H", apiUwi: null, rootPath: "well",
+        matchesName: true, matchesApi: false,
+      },
+    };
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...preview, wellMatch });
+    const imported = { ...created, warnings: ["A trailing empty value was recovered."] };
+    vi.spyOn(recordingApi, "importCsv").mockResolvedValue(imported);
+    const register = vi.spyOn(recordingCatalogApi, "registerTreatment");
+    const props = showWizard(false, file, undefined, true);
+    await waitFor(() => expect(props.onQuickOpened).toHaveBeenCalledWith(imported, imported.warnings, wellMatch, false));
+    expect(props.onImported).toHaveBeenCalledWith(imported, true);
+    expect(register).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Configure breakpoints" })).not.toBeInTheDocument();
+    expect(props.onFinish).not.toHaveBeenCalled();
+  });
+
+  it("still requires confirmation for a saved mapping, then opens directly", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...preview, savedMapping: saved });
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const user = userEvent.setup();
+    const props = showWizard(false, file, undefined, true);
+    expect(await screen.findByText(/Matching CSV mapping: Treatment logger/)).toBeVisible();
+    expect(imported).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Open treatment" }));
+    await waitFor(() => expect(props.onQuickOpened).toHaveBeenCalledWith(created, [], null, false));
+    expect(props.onImported).toHaveBeenCalledWith(created, true);
+  });
+
+  it("never auto-opens a CSV whose date order needs review", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({
+      ...preview, ambiguous: true, appliedFormat: "", suggestedFormat: "",
+      timestampOrigin: null, preview: [], note: "Choose the timestamp format explicitly.",
+    });
+    const imported = vi.spyOn(recordingApi, "importCsv").mockResolvedValue(created);
+    const props = showWizard(false, file, undefined, true);
+    expect(await screen.findByRole("button", { name: "Open treatment" })).toBeDisabled();
+    expect(imported).not.toHaveBeenCalled();
+    expect(props.onQuickOpened).not.toHaveBeenCalled();
+  });
+});
