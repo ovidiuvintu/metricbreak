@@ -232,7 +232,10 @@ export function RecordingsCatalogPanel({
               <CircularProgress size={28} />
             </Box>
           ) : error && items.length === 0 ? null : items.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">{unassignedOnly ? "No unassigned recordings." : domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
+            <Box>
+              <Typography variant="body2" color="text.secondary">{unassignedOnly ? "No unassigned recordings." : domainText("No recordings in the catalog yet. Import a CSV to get started.")}</Typography>
+              {unassignedOnly && <Typography variant="body2" color="text.secondary">Open a well to view its assigned treatments.</Typography>}
+            </Box>
           ) : (
             <List disablePadding>
               {items.map((item) => (

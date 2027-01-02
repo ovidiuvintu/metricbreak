@@ -58,6 +58,68 @@ function mockImports() {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("BulkTreatmentImportDialog", () => {
+  it("offers to open the only confirmed destination after successful import, without automatically switching", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
+    mockImports();
+    const onOpenWell = vi.fn().mockResolvedValue(true);
+    const onImported = vi.fn();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={onClose} onImported={onImported} onOpenWell={onOpenWell} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    await user.click(await screen.findByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("2 imported · 0 skipped · 0 failed")).toBeVisible();
+    expect(screen.getByText("2 treatments assigned")).toBeVisible();
+    expect(onImported).toHaveBeenCalledWith(expect.objectContaining({
+      imported: 2, assigned: 2, wells: [{ well: alpha, count: 2 }],
+    }));
+    expect(onOpenWell).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Stay here" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "View treatments in Alpha 1H" }));
+    expect(onOpenWell).toHaveBeenCalledWith(alpha);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps completed import evidence visible if opening its destination fails", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockResolvedValue({ ...matching, wellMatch: matched(alpha) });
+    const { imported } = mockImports();
+    const onOpenWell = vi.fn().mockRejectedValueOnce(new Error("Well storage unavailable.")).mockResolvedValueOnce(false);
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={onClose} onImported={vi.fn()} onOpenWell={onOpenWell} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), first);
+    await user.click(await screen.findByRole("button", { name: "Import 1 file" }));
+    const view = await screen.findByRole("button", { name: "View treatments in Alpha 1H" });
+    await user.click(view);
+    expect(await screen.findByText(/Treatments remain imported, but the well could not be opened.*Well storage unavailable/)).toBeVisible();
+    expect(screen.getByText("1 imported · 0 skipped · 0 failed")).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(view);
+    expect(await screen.findByText(/The well was not opened. Your imported treatments remain saved/)).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(imported).toHaveBeenCalledOnce();
+  });
+
+  it("offers each confirmed well for a multi-well import rather than selecting one arbitrarily", async () => {
+    vi.spyOn(recordingApi, "previewTimestamp").mockImplementation(async file => ({
+      ...matching, wellMatch: matched(file === first ? alpha : beta),
+    }));
+    mockImports();
+    const onOpenWell = vi.fn().mockResolvedValue(true);
+    const onViewWells = vi.fn();
+    const user = userEvent.setup();
+    render(<BulkTreatmentImportDialog open projectId={null} onClose={vi.fn()} onImported={vi.fn()}
+      onOpenWell={onOpenWell} onViewWells={onViewWells} />);
+    await user.upload(screen.getByLabelText("Select CSV files"), [first, second]);
+    await user.click(await screen.findByRole("button", { name: "Import 2 files" }));
+    expect(await screen.findByText("2 imported · 0 skipped · 0 failed")).toBeVisible();
+    expect(onOpenWell).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "View wells" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "View treatments in Alpha 1H · 0112345678" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "View treatments in Beta 2H · 0212345678" }));
+    expect(onOpenWell).toHaveBeenCalledWith(beta);
+  });
+
   it("confirms detected separate date and time columns for bulk imports", async () => {
     const raw = new File(["Date,Time,Pressure\n05/06/2026,09:05:00,100\n"], "split.csv", { type: "text/csv" });
     const unresolved: TimestampPreview = {

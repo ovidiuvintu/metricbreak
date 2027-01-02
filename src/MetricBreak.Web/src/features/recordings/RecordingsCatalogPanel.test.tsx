@@ -164,6 +164,7 @@ describe("RecordingsCatalogPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Assign" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Assign" }));
     await screen.findByText("No unassigned recordings.");
+    expect(screen.getByText("Open a well to view its assigned treatments.")).toBeVisible();
     expect(assign).toHaveBeenCalledWith("unassigned", "well-a", expect.objectContaining({ expectedWellName: well.wellName, expectedApiUwi: well.apiUwi }));
     expect(list).toHaveBeenCalledTimes(2);
     expect(onAssignmentChanged).toHaveBeenCalledOnce();

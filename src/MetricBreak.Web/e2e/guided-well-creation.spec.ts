@@ -114,8 +114,19 @@ test("creates one explicitly confirmed well during a nine-treatment bulk import"
   expect(createdWells).toHaveLength(1);
   expect(createdWells[0].apiUwi).toBe(apiUwi);
   expect(await (await request.get("/api/projects/open")).json()).toEqual([]);
-  const response = await request.post("/api/projects/open", { data: { rootPath: createdWells[0].rootPath } });
-  expect(response.ok()).toBe(true);
+  // Even after dismissing the completion dialog, the successful import
+  // must stay visible and offer the destination instead of a dead end.
+  await expect(dialog.getByRole("button", { name: `View treatments in ${wellName}` })).toBeVisible();
+  await dialog.getByRole("button", { name: "Stay here", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  const notice = page.getByRole("alert").filter({ hasText: `9 treatments imported. 9 assigned to ${wellName}.` });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "View treatments", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Treatments", exact: true })).toBeVisible();
+  const catalog = page.getByRole("region", { name: "Recording catalog content" });
+  for (const file of files) await expect(catalog.getByText(file.name, { exact: false })).toBeVisible();
+  expect((await (await request.get("/api/projects/open")).json()).map((well: { projectId: string }) => well.projectId))
+    .toEqual([createdWells[0].projectId]);
   const saved = await request.get(`/api/projects/${createdWells[0].projectId}/recordings`);
   expect(saved.ok()).toBe(true);
   const assigned = (await saved.json()).recordings as { sourceName: string; sampleCount: number }[];
