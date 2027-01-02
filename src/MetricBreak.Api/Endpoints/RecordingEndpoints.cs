@@ -252,7 +252,7 @@ internal static class RecordingEndpoints
         app.MapPost("/api/projects/{projectId:guid}/recordings/{recordingId:guid}/triage",
             (Guid projectId, Guid recordingId, ScanProjectRecordingRequest request,
                 ProjectWorkspaceStore projects, RecordingCatalogStore catalog,
-                CsvRecordingImporter importer, CancellationToken cancellationToken) =>
+                CsvRecordingImporter importer, TriageScanManifestStore manifestStore, CancellationToken cancellationToken) =>
             {
                 if (!projects.TryResolveRecording(projectId, recordingId, out var item, out var path, out var error)
                     || item is null || path is null)
@@ -268,6 +268,15 @@ internal static class RecordingEndpoints
                     // Do not return a completed scan for a well that was closed while scanning.
                     if (!projects.TryResolveRecording(projectId, recordingId, out _, out _, out _))
                         return Results.NotFound(new { Error = "Recording project is no longer open." });
+                    if (request.AuditBatchId is Guid batchId && batchId != Guid.Empty &&
+                        projects.TryListRecordings(projectId, out var auditCatalog, out _))
+                    {
+                        var receipt = new WellAuditReceipt(projectId, recordingId, batchId, item.SourceContentHash, item.SourceSizeInBytes,
+                            WellAuditReceipt.Version(auditCatalog));
+                        var auditScan = new CsvCatalogScan(null, DateTimeOffset.UtcNow, [result], false, 0);
+                        if (manifestStore.TrySave(auditScan, rules, out var info, receipt))
+                            result = result with { AuditReceiptId = info.ManifestId };
+                    }
                     return Results.Ok(result);
                 }
                 catch (TriageRuleException exception)
@@ -569,7 +578,7 @@ public sealed record RecordingListResponse(
 
 public sealed record TriageChannelDescriptor(string Name, string? Unit, string ValueType);
 
-public sealed record ScanProjectRecordingRequest(IReadOnlyList<CsvTriageRuleRequest>? Rules = null);
+public sealed record ScanProjectRecordingRequest(IReadOnlyList<CsvTriageRuleRequest>? Rules = null, Guid? AuditBatchId = null);
 
 public sealed record TreatmentMetadataRequest(
     string TreatmentName,

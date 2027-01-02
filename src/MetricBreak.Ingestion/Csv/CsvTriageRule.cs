@@ -71,4 +71,16 @@ public sealed record CsvTriageRuleResult(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Name { get; init; }
+
+    // Numeric readings at the actual rule hit indices, not the extrema of an
+    // entire episode or of a derived condition such as a rate of change.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CsvTriageNumericRange? MatchedValueRange { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CsvTriageEvidenceWindow? Evidence { get; init; }
 }
+
+
+public sealed record CsvTriageNumericRange(
+    string ChannelName, string? Unit, double Minimum, double Maximum, long ReadingCount);

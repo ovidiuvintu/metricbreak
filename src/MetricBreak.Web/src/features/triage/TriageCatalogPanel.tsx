@@ -73,6 +73,20 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
   const [warning, setWarning] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exportingReport, setExportingReport] = useState(false);
+
+  async function exportAuditReport(manifestId: string) {
+    if (exportingReport) return;
+    setExportingReport(true);
+    setError(null);
+    try {
+      await triageApi.downloadBatchAuditReport(manifestId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to export the QA/QC report.");
+    } finally {
+      setExportingReport(false);
+    }
+  }
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [rules, setRules] = useState<TriageRuleDraft[]>(
     withDefaultTriageRules(restoredSession?.rules ?? createDefaultTriageRules()),
@@ -700,6 +714,9 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
       <ToolWindow title={domainText("Triage results")} grow>
       {scan ? (
         <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", p: 1.5 }}>
+          {removedFilePaths.length > 0 && <Typography variant="caption" color="text.secondary">
+            The QA/QC report includes the full saved scan, even cards removed from this view.
+          </Typography>}
           {scan.truncated && (
             <Alert severity="warning">
               {scan.omittedFileCount.toLocaleString()} more CSV file{scan.omittedFileCount === 1 ? "" : "s"} were left out of this scan.
@@ -733,6 +750,12 @@ export function TriageCatalogPanel({ onOpened, showStageForensics = false, proje
                     ? `Showing ${pageStart + 1}–${pageStart + pageFiles.length} of ${shown.length} ${verdictFilter === "all" ? "files" : "filtered files"}`
                     : "0 filtered files"}
                 </Typography>
+                <Button variant="outlined" size="small"
+                  disabled={busy || exportingReport || !scan.manifestId || rulesChangedSinceScan}
+                  title="Export the full saved scan, including filtered, paginated or removed cards."
+                  onClick={() => { if (scan.manifestId) void exportAuditReport(scan.manifestId); }}>
+                  {exportingReport ? "Exporting…" : "Export QA/QC report"}
+                </Button>
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
                   <Button size="small" disabled={currentPage === 0} onClick={() => setPageIndex(currentPage - 1)}>
                     Previous

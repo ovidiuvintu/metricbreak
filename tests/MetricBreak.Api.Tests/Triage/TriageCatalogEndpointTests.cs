@@ -117,6 +117,98 @@ public sealed class TriageCatalogEndpointTests
     }
 
     [Fact]
+    public async Task AuditReport_UsesSavedEvidenceAndExpandsOnlyFlaggedTreatments()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            // One flagged treatment with distinct pressure values,
+            // one fully evaluated clean treatment, one unreadable treatment.
+            await File.WriteAllTextAsync(Path.Combine(folder, "001-exception.csv"),
+                "Timestamp,Treating pressure,Slurry rate\n,[psi],[bpm]\n2026-11-08T10:00:00Z,100,80\n2026-11-08T10:00:01Z,200,72\n2026-11-08T10:00:02Z,300,71\n2026-11-08T10:00:03Z,110,80\n");
+            await File.WriteAllTextAsync(Path.Combine(folder, "002-clear.csv"),
+                "Timestamp,Treating pressure,Slurry rate\n,[psi],[bpm]\n2026-11-08T10:00:00Z,100,80\n2026-11-08T10:00:01Z,110,80\n");
+            await File.WriteAllTextAsync(Path.Combine(folder, "003-failed.csv"), "");
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+
+            async Task<(Guid Id, string Hash)> Scan(double threshold)
+            {
+                using var response = await client.PostAsync("/api/triage/scans", Json(new
+                {
+                    folderPath = folder,
+                    rules = new[] { new { kind = "Condition", channelName = "Treating pressure", @operator = "GreaterThan", threshold, name = "<vendor review>" } },
+                }));
+                response.EnsureSuccessStatusCode();
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return (json.RootElement.GetProperty("manifestId").GetGuid(), json.RootElement.GetProperty("rulesVersion").GetString()!);
+            }
+
+            var scan = await Scan(150);
+            var other = await Scan(250);
+            Assert.NotEqual(scan.Hash, other.Hash);
+            // Historical evidence must not change after the original CSV changes.
+            await File.WriteAllTextAsync(Path.Combine(folder, "001-exception.csv"), "Timestamp,Pressure\n2026-11-08T10:00:00Z,99999\n");
+            using var response = await client.GetAsync($"/api/triage/manifests/{scan.Id}/report.html");
+            response.EnsureSuccessStatusCode();
+            Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("qaqc-report.html", response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName ?? "");
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("data-verdict=\"exception\"", html);
+            Assert.Contains("data-verdict=\"clear\"", html);
+            Assert.Contains("data-verdict=\"incomplete\"", html);
+            Assert.Contains("001-exception.csv", html);
+            Assert.Contains("002-clear.csv", html);
+            Assert.Contains("003-failed.csv", html);
+            Assert.Contains("Treating pressure: 200 – 300 psi (2 hit readings)", WebUtility.HtmlDecode(html));
+            Assert.Contains("class=\"focus\"><td>1</td>", html);
+            Assert.Contains("&lt;vendor review&gt;", html);
+            Assert.DoesNotContain("<vendor review>", html);
+            Assert.DoesNotContain("<td>99999</td>", html);
+            Assert.Contains("<svg", html);
+            Assert.Contains("Slurry rate", html);
+            Assert.Contains("href=\"#treatment-1\"", html);
+            Assert.Contains("id=\"treatment-1\"", html);
+            Assert.DoesNotContain("id=\"treatment-2\"", html);
+            Assert.DoesNotContain("id=\"treatment-3\"", html);
+            Assert.DoesNotContain("<script", html);
+            Assert.Contains("not a certification of compliance", html);
+            Assert.Contains("Applied QA/QC rules", html);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/triage/manifests/{Guid.NewGuid()}/report.html")).StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AuditReport_NoEnabledRulesNeverProducesNoFindingsVerdict()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "metadata.csv"), "Timestamp,Pressure\n0,100\n1,110\n");
+            using var factory = new MetricBreakApiFactory();
+            using var client = factory.CreateClient();
+            using var response = await client.PostAsync("/api/triage/scans", Json(new { folderPath = folder }));
+            response.EnsureSuccessStatusCode();
+            using var scan = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            using var report = await client.GetAsync($"/api/triage/manifests/{scan.RootElement.GetProperty("manifestId").GetGuid()}/report.html");
+            report.EnsureSuccessStatusCode();
+            var html = await report.Content.ReadAsStringAsync();
+            Assert.Contains("data-verdict=\"incomplete\"", html);
+            Assert.Contains("Metadata only: no enabled rules.", html);
+            Assert.DoesNotContain("data-verdict=\"clear\"", html);
+            Assert.DoesNotContain("<svg", html);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task StaleCheck_ReportsUnchangedChangedAndMissingFiles()
     {
         var folder = CreateFolder();

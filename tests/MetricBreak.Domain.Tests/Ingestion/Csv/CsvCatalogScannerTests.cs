@@ -1,4 +1,5 @@
 using MetricBreak.Ingestion.Csv;
+using MetricBreak.Domain.Breakpoints;
 
 namespace MetricBreak.Domain.Tests.Ingestion.Csv;
 
@@ -123,6 +124,41 @@ public sealed class CsvCatalogScannerTests
             Assert.Contains(rate, point => point.Sequence == 80 && point.Value is null && !point.BreakBefore);
             Assert.Contains(rate, point => point.Sequence == 79 && point.Value == 158);
             Assert.Contains(rate, point => point.Sequence == 81 && point.Value == 162);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AuditEvidence_PreservesActualMissingValuesAndGapBoundariesWithinBoundedWindow()
+    {
+        var folder = CreateFolder();
+        try
+        {
+            var rows = Enumerable.Range(0, 200).Select(index =>
+                $"{DateTimeOffset.UnixEpoch.AddSeconds(index + (index >= 101 ? 10 : 0)):O},{(index == 100 ? "" : index.ToString())},{index * 2}");
+            File.WriteAllText(Path.Combine(folder, "recording.csv"), "Timestamp,Pressure,Rate\n,[psi],[bpm]\n" + string.Join("\n", rows));
+            var scan = new CsvCatalogScanner().ScanFolder(folder,
+                [new CsvTriageRule.Condition("Pressure", ComparisonOperator.GreaterThan, 94, null)]);
+            var finding = Assert.Single(Assert.Single(scan.Files).RuleResults!);
+            Assert.Equal(CsvTriageRuleEvaluator.MatchedStatus, finding.Status);
+            Assert.NotNull(finding.MatchedValueRange);
+            Assert.Equal(95d, finding.MatchedValueRange.Minimum);
+            Assert.Equal(199d, finding.MatchedValueRange.Maximum);
+            Assert.Equal(finding.MatchCount, finding.MatchedValueRange.ReadingCount);
+            var window = finding.Evidence;
+            Assert.NotNull(window);
+            Assert.Equal(95L, window.FocusSequence);
+            Assert.Equal(61, window.Rows.Count);
+            Assert.Equal(65L, window.Rows[0].Sequence);
+            Assert.Equal(125L, window.Rows[^1].Sequence);
+            Assert.Equal("Pressure", window.Channels[0].Name);
+            Assert.Equal("psi", window.Channels[0].Unit);
+            Assert.Null(window.Rows.Single(row => row.Sequence == 100).Values[0]);
+            Assert.True(window.Rows.Single(row => row.Sequence == 101).BreakBefore);
+            Assert.Equal(101d, window.Rows.Single(row => row.Sequence == 101).Values[0]!.Numeric);
         }
         finally
         {

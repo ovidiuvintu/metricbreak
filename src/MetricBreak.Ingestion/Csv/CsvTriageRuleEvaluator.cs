@@ -151,7 +151,7 @@ public static class CsvTriageRuleEvaluator
                 return Result(index, summary, NotApplicableStatus, 0, null, null, exception.Message);
             }
         }
-        var hits = CountHits(imported, breakpoint, cancellationToken);
+        var hits = CountHits(imported, breakpoint, cancellationToken, channel);
         if (hits.Count == 0 && rule.ExpectedUnit is not null)
         {
             var gateChannel = rule.Gate is null ? null : FindChannel(imported, rule.Gate.ChannelName);
@@ -164,7 +164,7 @@ public static class CsvTriageRuleEvaluator
                     return Result(index, summary, NotApplicableStatus, 0, null, null, "Incomplete measurements prevent a no-findings verdict.");
             }
         }
-        return FromHits(imported, index, summary, hits);
+        return FromHits(imported, index, summary, hits) with { MatchedValueRange = hits.Range };
     }
 
     private static CsvTriageRuleResult EvaluateMissingData(
@@ -669,15 +669,38 @@ public static class CsvTriageRuleEvaluator
     private static HitCount CountHits(
         ImportedCsvRecording imported,
         IBreakpoint breakpoint,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ChannelDefinition? metricChannel = null)
     {
         var reader = imported.Reader;
+        var minimum = double.PositiveInfinity;
+        var maximum = double.NegativeInfinity;
+        long readings = 0;
+        void Observe(TelemetrySample sample)
+        {
+            if (metricChannel is null || sample.GetValue(metricChannel.Id) is not double value || !double.IsFinite(value))
+                return;
+            minimum = Math.Min(minimum, value);
+            maximum = Math.Max(maximum, value);
+            readings++;
+        }
+        CsvTriageNumericRange? Range() => metricChannel is null || readings == 0 ? null :
+            new(metricChannel.Name, metricChannel.Unit, minimum, maximum, readings);
+
         if (StatefulBreakpointEvaluator.IsStateful(breakpoint))
         {
             var hits = StatefulBreakpointEvaluator.Compile(breakpoint, reader.SampleCount, reader.Read, imported.Continuity, cancellationToken).HitSampleIndices;
-            return hits.Length == 0
-                ? new HitCount(0, null, null)
-                : new HitCount(hits.Length, hits[0], reader.Read(hits[0]).Timestamp.UnixNanoseconds);
+            if (hits.Length == 0)
+                return new HitCount(0, null, null);
+            if (metricChannel?.ValueType == ChannelValueType.Numeric)
+            {
+                foreach (var hit in hits)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Observe(reader.Read(hit));
+                }
+            }
+            return new HitCount(hits.Length, hits[0], reader.Read(hits[0]).Timestamp.UnixNanoseconds, Range());
         }
 
         long count = 0;
@@ -692,6 +715,7 @@ public static class CsvTriageRuleEvaluator
             if (BreakpointEvaluator.Evaluate(breakpoint, sample, previous, reader.Read))
             {
                 count++;
+                Observe(sample);
                 if (firstSequence is null)
                 {
                     firstSequence = sequence;
@@ -702,7 +726,7 @@ public static class CsvTriageRuleEvaluator
             previous = sample;
         }
 
-        return new HitCount(count, firstSequence, firstNanoseconds);
+        return new HitCount(count, firstSequence, firstNanoseconds, Range());
     }
 
     private static ChannelValue? ExpectedValue(
@@ -791,5 +815,6 @@ public static class CsvTriageRuleEvaluator
     private readonly record struct HitCount(
         long Count,
         long? FirstSequence,
-        long? FirstNanoseconds);
+        long? FirstNanoseconds,
+        CsvTriageNumericRange? Range = null);
 }

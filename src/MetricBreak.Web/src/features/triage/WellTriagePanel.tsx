@@ -37,6 +37,7 @@ export interface WellTriageCache {
   rules: TriageRuleDraft[];
   scannedAt: string;
   channelMappings?: ConfirmedRuleChannel[];
+  auditBatchId?: string;
 }
 
 function catalogKey(recordings: RecordingCatalogItem[]) {
@@ -87,6 +88,8 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
   const [scannedAt, setScannedAt] = useState<string | null>(null);
   const [scanRulesKey, setScanRulesKey] = useState<string | null>(null);
   const [scanCatalogKey, setScanCatalogKey] = useState<string | null>(null);
+  const [auditBatchId, setAuditBatchId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [checkingChannels, setCheckingChannels] = useState(false);
@@ -119,6 +122,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
         setScannedAt(retained.scannedAt);
         setScanRulesKey(scanKey(retained.rules, retained.channelMappings ?? []));
         setScanCatalogKey(retained.catalogKey);
+        setAuditBatchId(retained.auditBatchId ?? null);
       }
     }).catch(err => { if (!cancelled) setError(message(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -171,6 +175,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
         setScannedAt(null);
         setScanRulesKey(null);
         setScanCatalogKey(null);
+        setAuditBatchId(null);
         onCache(null);
       }
       if (!list.length) return;
@@ -218,12 +223,14 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
       setScannedAt(null);
       setScanRulesKey(scanKey(rules, channelMappings));
       setScanCatalogKey(key);
+      const batchId = crypto.randomUUID();
+      setAuditBatchId(batchId);
       onCache(null);
       for (const recording of list) {
         if (controller.signal.aborted) break;
         let row: WellRow;
         try {
-          const file = await triageApi.scanProjectRecording(projectId, recording.recordingId, effectiveRules, controller.signal);
+          const file = await triageApi.scanProjectRecording(projectId, recording.recordingId, effectiveRules, controller.signal, batchId);
           row = { recordingId: recording.recordingId, file };
         } catch (err) {
           if (controller.signal.aborted) break;
@@ -236,7 +243,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
       if (mounted.current) {
         const finishedAt = new Date().toISOString();
         setScannedAt(finishedAt);
-        onCache({ projectId, catalogKey: key, rows: results, rules, channelMappings, scannedAt: finishedAt });
+        onCache({ projectId, catalogKey: key, rows: results, rules, channelMappings, scannedAt: finishedAt, auditBatchId: batchId });
       }
     } catch (err) {
       if (!controller.signal.aborted && mounted.current) setError(message(err));
@@ -283,7 +290,22 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
   const noFindings = rows.filter(row => verdict(row).label === "No findings").length;
   const incomplete = rows.length - review - noFindings;
   const visible = recordings.filter(recording => !onlyReview || verdict(rowsById.get(recording.recordingId)).label !== "No findings");
-  const busy = running || checkingChannels || opening !== null;
+  const busy = running || checkingChannels || opening !== null || exporting;
+  const receiptIds = rows.flatMap(row => row.file?.auditReceiptId ? [row.file.auditReceiptId] : []);
+  const canExport = !!scannedAt && !!auditBatchId && receiptIds.length > 0 && !staleRules &&
+    scanCatalogKey === currentCatalogKey && !busy && !loading;
+  const exportReport = async () => {
+    if (!canExport || !auditBatchId) return;
+    setExporting(true);
+    setError(null);
+    try {
+      await triageApi.downloadWellAuditReport(projectId, auditBatchId, receiptIds, recordings.map(recording => recording.recordingId));
+    } catch (err) {
+      if (mounted.current) setError(message(err));
+    } finally {
+      if (mounted.current) setExporting(false);
+    }
+  };
 
   function startRulesResize(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || rulesDrag.current) return;
@@ -334,6 +356,9 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
             ? `Channel mappings${currentSchemas ? ` (${mappingRows.length - unresolved}/${mappingRows.length} ready)` : ""}`
             : "Load channels"}</Button>}
         {onBulkImport && <Button variant="outlined" disabled={busy} onClick={onBulkImport}>Import treatments</Button>}
+        <Button variant="outlined" disabled={!canExport}
+          title="Export all treatments in the saved scan, including incomplete and failed treatments. Filters do not limit the report."
+          onClick={() => void exportReport()}>{exporting ? "Exporting…" : "Export QA/QC report"}</Button>
         <Button variant="contained" disabled={busy || loading || recordings.length === 0 || !!rulesError} onClick={() => void scan()}>Scan well</Button>
         {(running || checkingChannels) && <Button variant="outlined" onClick={() => scanRef.current?.abort()}>{checkingChannels ? "Cancel check" : "Cancel scan"}</Button>}
       </Stack>
@@ -387,6 +412,11 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
         <Button size="small" variant={onlyReview ? "contained" : "outlined"} onClick={() => setOnlyReview(value => !value)}
           aria-pressed={onlyReview}>Hide no findings</Button>
       </Stack>
+      {!running && scannedAt && !auditBatchId && <Alert severity="info">Scan this well again to capture audit report evidence.</Alert>}
+      {!running && scannedAt && auditBatchId && receiptIds.length === 0 &&
+        <Alert severity="warning">No audit receipts are available. Complete at least one treatment scan to export a report.</Alert>}
+      {!running && scannedAt && auditBatchId && receiptIds.length > 0 && receiptIds.length < rows.filter(row => row.file?.status === "Scanned").length &&
+        <Alert severity="warning">Some scan receipts could not be saved. Those treatments will be marked not fully evaluated in the export.</Alert>}
       {!running && scannedAt && <Typography variant="caption" color="text.secondary">
         {rows.length < recordings.length ? "Partial scan" : "Last scan"} · {new Date(scannedAt).toLocaleString()}. Results apply only to the enabled rules at the time of the scan.
       </Typography>}

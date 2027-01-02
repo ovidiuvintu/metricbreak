@@ -356,6 +356,7 @@ internal static class TriageEndpoints
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
 
+        app.MapPadAuditReportEndpoints();
         return app;
     }
 
