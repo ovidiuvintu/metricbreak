@@ -1,3 +1,4 @@
+import { createMustangDemoProfile } from "../demo/mustangDrawProfile";
 import { createFracQaQcProfile } from "./fracQaQcProfile";
 import { createDefaultTriageRules, createRuleDraft, isRuleEnabled, type TriageRuleDraft } from "./triageRules";
 import type { TriageChannelSchema } from "./triageApi";
@@ -65,6 +66,11 @@ export function createRuleLibrary(includeFracProfiles: boolean): RuleLibraryProf
       id: "falcon-demo", category: "demonstration", title: "Falcon 61H — Demonstration QA/QC",
       description: "Twelve rules tuned to synthetic Falcon 61H treatments 061–069 (including data quality). Training and regression testing only, not field limits.",
       rules: createFalconDemoProfile(),
+    },
+    {
+      id: "mustang-draw-demo", category: "demonstration", title: "Mustang Draw — Demonstration QA/QC",
+      description: "Eight rules for the 48 synthetic Mustang Draw treatments. Training only; not field limits or equipment diagnoses.",
+      rules: createMustangDemoProfile(),
     },
   );
   return profiles;

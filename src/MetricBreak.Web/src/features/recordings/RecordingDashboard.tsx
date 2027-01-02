@@ -34,6 +34,7 @@ import {
   RecordingChart,
 } from "./RecordingChart";
 import { CsvOpenWizard, type CsvWizardFinish } from "./CsvOpenWizard";
+import { MustangDrawDemoDialog } from "../demo/MustangDrawDemoDialog";
 import { BulkTreatmentImportDialog } from "./BulkTreatmentImportDialog";
 import { bulkImportNoticeText, type BulkImportSummary } from "./bulkImportCompletion";
 import { ReplayControls } from "./ReplayControls";
@@ -303,6 +304,7 @@ export function RecordingDashboard({
   const [importGuideSessionId, setImportGuideSessionId] = useState<string | null>(null);
   const [initialScanSessionId, setInitialScanSessionId] = useState<string | null>(null);
   const clearInitialScan = useCallback(() => setInitialScanSessionId(null), []);
+  const [mustangDemoOpen, setMustangDemoOpen] = useState(false);
   const [sampleRecordingBusy, setSampleRecordingBusy] = useState(false);
   const [draftMode, setDraftMode] = useState(false);
   const [draftBookmarks, setDraftBookmarks] = useState<DraftBookmark[]>([]);
@@ -2878,6 +2880,7 @@ export function RecordingDashboard({
       onOpenTriage={() => onSelectSection("triage")}
       onQuickOpenFile={(file) => requestCsvWizardRef.current(file, false)}
       quickOpenBusy={wizardOpen || sampleRecordingBusy}
+      onLoadMustangDemo={() => setMustangDemoOpen(true)}
       onTrySample={() => void openSampleRecording()}
       projectId={domain === "frac" ? activeProjectId : null}
       onOpenRecording={(result) => void handleImportSuccess(result)}
@@ -3129,6 +3132,11 @@ export function RecordingDashboard({
           : sectionPlaceholder}
       </Box>
 
+      {domain === "frac" && mustangDemoOpen && (
+        <MustangDrawDemoDialog onClose={() => setMustangDemoOpen(false)}
+          onChanged={() => { notifyProjectsChanged(); setCatalogEpoch(value => value + 1); }}
+          onViewWells={() => { setMustangDemoOpen(false); onSelectSection("projects"); }} />
+      )}
       {domain === "frac" && (
         <BulkTreatmentImportDialog
           open={bulkImportOpen}

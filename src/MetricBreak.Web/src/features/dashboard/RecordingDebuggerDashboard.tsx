@@ -43,6 +43,7 @@ interface RecordingDebuggerDashboardProps {
     onQuickOpenFile: (file: File) => void;
     quickOpenBusy?: boolean;
     onTrySample?: () => void;
+    onLoadMustangDemo?: () => void;
     onOpenRecording?: (response: CreateSessionResponse) => void;
     onResumeDebugging: () => void;
     onManageBreakpoints: () => void;
@@ -80,6 +81,7 @@ export function RecordingDebuggerDashboard({
     onQuickOpenFile,
     quickOpenBusy = false,
     onTrySample,
+    onLoadMustangDemo,
     onOpenRecording,
     onResumeDebugging,
     onManageBreakpoints,
@@ -92,7 +94,7 @@ export function RecordingDebuggerDashboard({
     investigationLabel = null,
     bookmarksAreDraft = false,
 }: RecordingDebuggerDashboardProps) {
-  const domainText = useDomainText();
+    const { domain, text: domainText } = useDomainPresentation();
     const [durationLabel, setDurationLabel] = useState<string | null>(null);
     const [bookmarks, setBookmarks] = useState<InvestigationBookmark[]>([]);
     const [activeInvestigationName, setActiveInvestigationName] = useState<string | null>(null);
@@ -230,6 +232,11 @@ export function RecordingDebuggerDashboard({
                 <Typography variant="h6">{domainText("Recording Dashboard")}</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>{domainText("Learn the debugger with Pump Trip, or drop a CSV here to investigate it without a project.")}</Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "center" }}>
+                    {domain === "frac" && onLoadMustangDemo && (
+                        <Button variant="contained" size="small" onClick={onLoadMustangDemo} disabled={quickOpenBusy}>
+                            Load 4-well Permian demo pad
+                        </Button>
+                    )}
                     {onTrySample && (
                         <Button
                             variant="contained"
