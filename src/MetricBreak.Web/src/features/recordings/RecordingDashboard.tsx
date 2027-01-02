@@ -115,7 +115,7 @@ import {
   type CreateTimelineBreakpointRequest,
 } from "./breakpointApi";
 
-import type { CreateSessionResponse } from "./recordingTypes";
+import type { CreateSessionResponse, WellMatchResult } from "./recordingTypes";
 import type { SessionState } from "./sessionTypes";
 import type { ChannelExtent, ChannelMetadata } from "./channelMetadata";
 
@@ -146,6 +146,7 @@ function errorMessage(error: unknown, fallback: string): string {
 const SLIDING_WINDOW_STORAGE_KEY = "metricbreak-sliding-window";
 const NEW_PROJECT_DESTINATION = "__new_project__";
 const DRAFT_INVESTIGATION_LABEL = "Draft investigation";
+const UNSAVED_INVESTIGATION_LABEL = "Unsaved investigation";
 
 function readSlidingWindowEnabled(): boolean {
   try {
@@ -274,6 +275,7 @@ export function RecordingDashboard({
     string | null
   >(null);
 
+  const [quickOpenNotice, setQuickOpenNotice] = useState<{ sessionId: string; warnings: string[]; match: WellMatchResult | null } | null>(null);
   const [autoSaveProjectImport, setAutoSaveProjectImport] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
@@ -611,7 +613,7 @@ export function RecordingDashboard({
 
   const loadRecording = async (
     sessionId: string,
-    options?: { selectChannels?: "default" | "none"; resumeCursor?: boolean; initialSequence?: number | null; initialChannelName?: string; version?: number; sourceProjectId?: string | null; destinationProjectId?: string | null },
+    options?: { selectChannels?: "default" | "none"; resumeCursor?: boolean; initialSequence?: number | null; initialChannelName?: string; version?: number; sourceProjectId?: string | null; destinationProjectId?: string | null; leaveWell?: boolean; numericDefaults?: boolean },
   ): Promise<ChannelMetadata[] | null> => {
     const version = options?.version ?? ++loadVersionRef.current;
     const sourceProjectId = options?.sourceProjectId === undefined ? activeProjectId : options.sourceProjectId;
@@ -669,6 +671,13 @@ export function RecordingDashboard({
         setReplayCursorVisible(explicitSequence);
       }
 
+      // Prepare the replacement before leaving the active well.
+      if (options?.leaveWell && sourceProjectId) {
+        await projectApi.closeProject(sourceProjectId);
+        if (!isCurrent()) return null;
+        setWorkspaceProject(null, { keepSession: true });
+      }
+
       activeSessionIdRef.current = loadedSession.sessionId;
       adopted = true;
 
@@ -681,6 +690,7 @@ export function RecordingDashboard({
       if (!isSameSession) {
         clearInvestigation();
         setDraftMode(false);
+        setQuickOpenNotice(null);
         setDraftBookmarks([]);
         setBookmarkEdits({});
         setDeletedBookmarkIds([]);
@@ -708,7 +718,9 @@ export function RecordingDashboard({
         const includeEvidence = (ids: string[]) => evidenceId && !ids.includes(evidenceId) ? [...ids, evidenceId] : ids;
         if (!isSameSession) {
           if (options?.selectChannels === "none") return [];
-          return includeEvidence(loadedChannels
+          return includeEvidence((options?.numericDefaults
+            ? loadedChannels.filter(channel => channel.valueType === undefined || channel.valueType === "Numeric")
+            : loadedChannels)
             .slice(0, 3)
             .map((channel) => channel.channelId));
         }
@@ -1732,9 +1744,9 @@ export function RecordingDashboard({
     <RecordingToolbar
       recordingName={session?.recordingName ?? null}
       sampleCount={session?.sampleCount ?? null}
-      investigationLabel={session && (context.investigationName || draftMode || pendingBookmarkWork || notesDirty)
+      investigationLabel={session && (context.investigationName || domain === "frac" || draftMode || pendingBookmarkWork || notesDirty)
         ? !context.investigationId
-          ? `Investigation: ${DRAFT_INVESTIGATION_LABEL} (unsaved)`
+          ? domain === "frac" ? UNSAVED_INVESTIGATION_LABEL : `Investigation: ${DRAFT_INVESTIGATION_LABEL} (unsaved)`
           : `Investigation: ${context.investigationName ?? DRAFT_INVESTIGATION_LABEL}${(pendingBookmarkWork || notesDirty || breakpointsDirty) ? " (unsaved)" : ""}`
         : null}
       investigationSaved={Boolean(context.investigationId)}
@@ -1924,11 +1936,12 @@ export function RecordingDashboard({
   const hasUnsavedInvestigationWork = useCallback(() => {
     return pendingBookmarkWork
       || draftMode
+      || (domain === "frac" && !context.investigationId && Boolean(breakpointHit))
       || notesDirty
       || (investigationNameDraft !== null && investigationNameDraft !== context.investigationName)
       || breakpointsDirty
       || isInvestigationUiDirty();
-  }, [draftMode, pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
+  }, [domain, context.investigationId, breakpointHit, draftMode, pendingBookmarkWork, notesDirty, investigationNameDraft, context.investigationName, breakpointsDirty, isInvestigationUiDirty]);
 
   useEffect(() => {
     registerProjectChangeGuard(async () => {
@@ -2085,21 +2098,10 @@ export function RecordingDashboard({
 
   const handleWizardImported = async (result: CreateSessionResponse, keepUnassigned = false) => {
     const sourceProjectId = currentProjectIdRef.current;
-    if (domain === "frac" && keepUnassigned && sourceProjectId) {
-      try {
-        // The explicit no-well choice leaves the active well without discarding
-        // the current session until the imported session is ready to replace it.
-        await projectApi.closeProject(sourceProjectId);
-        setWorkspaceProject(null, { keepSession: true });
-      } catch (error) {
-        void releaseUnadoptedSession(result.sessionId, activeSessionIdRef.current);
-        setLoadError(errorMessage(error, "Unable to leave the active well. The CSV is still in the local catalog."));
-        return false;
-      }
-    }
+    const quick = domain === "frac" && !wizardConfirmTimestamp;
     const loaded = await loadRecording(result.sessionId, {
-      selectChannels: "none", sourceProjectId,
-      ...(keepUnassigned ? { destinationProjectId: null } : {}),
+      selectChannels: quick ? "default" : "none", numericDefaults: quick, sourceProjectId,
+      ...(keepUnassigned ? { destinationProjectId: null, leaveWell: domain === "frac" } : {}),
     });
     if (!loaded || activeSessionIdRef.current !== result.sessionId) return false;
     setWizardSessionId(result.sessionId);
@@ -2114,6 +2116,20 @@ export function RecordingDashboard({
     return activeSessionIdRef.current === result.sessionId;
   };
 
+  const finishQuickOpen = (result: CreateSessionResponse, warnings: string[], match: WellMatchResult | null, hasPreset: boolean) => {
+    if (activeSessionIdRef.current !== result.sessionId) return;
+    setWizardOpen(false);
+    setWizardFile(null);
+    setWizardSessionId(null);
+    setShowWellCatalog(false);
+    setReturnToTriage(false);
+    setReplayCursorVisible(true);
+    setDraftMode(hasPreset);
+    setImportSuccess(null);
+    setQuickOpenNotice({ sessionId: result.sessionId, warnings, match });
+    onSelectSection("recordings");
+  };
+
   const launchSampleRecording = async () => {
     if (sampleRecordingBusy) return;
     setSampleRecordingBusy(true);
@@ -2122,7 +2138,7 @@ export function RecordingDashboard({
     setLoadError(null);
     setFirstInvestigationGuide(false);
     try {
-      if (!activeProject) {
+      if (!activeProject && domain !== "frac") {
         const projects = await projectApi.getAvailableProjects();
         const names = new Set(projects.map((project) => project.projectName.toLowerCase()));
         let projectName = "Sample project";
@@ -2140,7 +2156,11 @@ export function RecordingDashboard({
       const blob = await response.blob();
       const file = new File([blob], FIRST_INVESTIGATION_FILE, { type: "text/csv" });
       const created = await recordingApi.importCsv(file);
-      const loaded = await loadRecording(created.sessionId, { selectChannels: "default", version, destinationProjectId: sampleProjectId });
+      const loaded = await loadRecording(created.sessionId, {
+        selectChannels: "default", version,
+        destinationProjectId: domain === "frac" ? null : sampleProjectId,
+        leaveWell: domain === "frac", numericDefaults: domain === "frac",
+      });
       if (version !== loadVersionRef.current) return;
       if (!loaded) {
         throw new Error(domainText("The sample recording could not be opened."));
@@ -2151,7 +2171,9 @@ export function RecordingDashboard({
         // The guide asks for the breakpoint when it could not be added.
       }
       if (version !== loadVersionRef.current || activeSessionIdRef.current !== created.sessionId) return;
-      setAutoSaveProjectImport(created.sessionId);
+      if (domain !== "frac") setAutoSaveProjectImport(created.sessionId);
+      setShowWellCatalog(false);
+      setReturnToTriage(false);
       setFirstInvestigationGuide(true);
       onSelectSection("recordings");
     } catch (error) {
@@ -2211,7 +2233,7 @@ export function RecordingDashboard({
         void registerSessionInActiveProject().catch((error) => {
           setLoadError(error instanceof Error ? error.message : domainText("Unable to save this recording in the active project."));
         });
-      } else {
+      } else if (domain !== "frac" || breakpoints.length || compositeBreakpoints.length) {
         setDraftMode(true);
       }
       onSelectSection("recordings");
@@ -2222,7 +2244,7 @@ export function RecordingDashboard({
     if (!session) throw new Error(domainText("A recording is required."));
     if (activeProject) {
       await registerSessionInActiveProject();
-    } else {
+    } else if (domain !== "frac" || breakpoints.length || compositeBreakpoints.length) {
       setDraftMode(true);
     }
     const breakpointCount = breakpoints.length + compositeBreakpoints.length;
@@ -2831,7 +2853,7 @@ export function RecordingDashboard({
         onOpenInvestigation={handleOpenInvestigation}
         breakpointHit={breakpointHitPayload()}
         pendingBookmarks={pendingBookmarks}
-        isolateDraft={(draftMode || (domain === "frac" && Boolean(activeProjectId))) && !context.investigationId}
+        isolateDraft={(draftMode || (domain === "frac" && Boolean(session))) && !context.investigationId}
         linkedProjectId={domain === "frac" ? activeProjectId : savedProjectId}
         name={investigationName}
         onNameChange={setInvestigationNameDraft}
@@ -2899,7 +2921,7 @@ export function RecordingDashboard({
       liveBookmarks={chartInvestigationBookmarks}
       investigationLabel={
         context.investigationName
-        ?? ((draftMode || pendingBookmarkWork) ? DRAFT_INVESTIGATION_LABEL : null)
+        ?? ((domain === "frac" && session) ? UNSAVED_INVESTIGATION_LABEL : (draftMode || pendingBookmarkWork) ? DRAFT_INVESTIGATION_LABEL : null)
       }
       bookmarksAreDraft={!context.investigationId && (draftMode || pendingBookmarkWork)}
     />
@@ -2963,6 +2985,7 @@ export function RecordingDashboard({
 
         {firstInvestigationGuide && session && section === "recordings" && (
           <FirstInvestigationGuide
+            standalone={domain === "frac" && !activeProjectId}
             step={firstInvestigationStep({
               breakpointCount: breakpoints.length + compositeBreakpoints.length,
               hasHit: breakpointHit !== null,
@@ -3059,6 +3082,28 @@ export function RecordingDashboard({
               </Alert>
             )}
           </Box>
+        )}
+
+        {quickOpenNotice && quickOpenNotice.sessionId === session?.sessionId && section === "recordings" && (
+          <Stack spacing={0.5} sx={{ flexShrink: 0, pb: 0.5 }}>
+            {quickOpenNotice.warnings.length > 0 && (
+              <Alert severity="warning" onClose={() => setQuickOpenNotice(current => current && { ...current, warnings: [] })}>
+                {quickOpenNotice.warnings.map((warning, index) => <Typography key={index} variant="body2">{warning}</Typography>)}
+              </Alert>
+            )}
+            {!activeProjectId && !showWellCatalog && quickOpenNotice.match && quickOpenNotice.match.status !== "Unassigned" && (
+              <Alert severity="info" action={<Stack direction="row" spacing={0.5}>
+                <Button color="inherit" size="small" onClick={() => setShowWellCatalog(true)}>Review well assignment</Button>
+                <Button color="inherit" size="small" onClick={() => setQuickOpenNotice(current => current && { ...current, match: null })}>Dismiss</Button>
+              </Stack>}>
+                {quickOpenNotice.match.status === "Matched" && quickOpenNotice.match.suggestedWell
+                  ? `Matching well: ${quickOpenNotice.match.suggestedWell.wellName}. Treatment remains unassigned.`
+                  : quickOpenNotice.match.status === "NoMatch"
+                    ? `Detected well: ${[quickOpenNotice.match.detectedWellName, quickOpenNotice.match.normalizedApiUwi].filter(Boolean).join(" · ")}. No matching well; assignment is optional.`
+                    : "Well identity needs review. Treatment remains unassigned."}
+              </Alert>
+            )}
+          </Stack>
         )}
 
         {domain === "frac" && session && section === "recordings" && <Box sx={{ pb: 0.5 }}><Button size="small" variant="outlined" onClick={() => setShowWellCatalog(value => !value)}>{showWellCatalog ? "Return to replay" : activeProjectId ? "Treatment list" : "Unassigned recordings"}</Button></Box>}
@@ -3163,7 +3208,7 @@ export function RecordingDashboard({
 
       <CsvOpenWizard
         open={wizardOpen}
-        treatmentWell={domain === "frac" && activeProject ? { projectId: activeProject.projectId, name: activeProject.projectName } : undefined}
+        treatmentWell={domain === "frac" && wizardConfirmTimestamp && activeProject ? { projectId: activeProject.projectId, name: activeProject.projectName } : undefined}
         initialFile={wizardFile}
         confirmTimestamp={wizardConfirmTimestamp}
         guide={wizardFile?.name === FIRST_INVESTIGATION_FILE}
@@ -3187,6 +3232,7 @@ export function RecordingDashboard({
         onSetBreakpointEnabled={handleSetBreakpointEnabled}
         onDeleteBreakpoint={handleDeleteBreakpoint}
         onImported={handleWizardImported}
+        onQuickOpened={domain === "frac" && !wizardConfirmTimestamp ? finishQuickOpen : undefined}
         onClose={closeCsvWizard}
         onFinish={completeCsvWizard}
       />
