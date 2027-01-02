@@ -11,6 +11,7 @@ const validSections: AppSection[] = [
     "triage",
     "recordings",
     "investigations",
+    "reports",
     "projects",
     "settings",
 ];

@@ -35,7 +35,7 @@ For completions engineers, pressure-pumping service companies and consultants, M
 | How does this treatment compare with a reference? | Compare shared compatible channels by sample sequence, elapsed timestamp or event-relative sample position. In the frac well workspace, reference selection is well-scoped. |
 | How can findings be shared? | Save notes and bookmarks; export HTML/Excel evidence or an editable investigation ZIP with the original CSV. |
 
-**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual batch limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. The rule library separates data quality, hydraulic fracturing, user-defined profiles and synthetic demonstration profiles. Treatment identification review and well identity checks help prevent misfiling. Saved scan evidence can be exported as a consolidated offline HTML QA/QC Exception Report from the well matrix or manual batch. Full well scan history, consolidated well Excel exports and automatic batch anomaly ranking remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
+**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual batch limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. The rule library separates data quality, hydraulic fracturing, user-defined profiles and synthetic demonstration profiles. Treatment identification review and well identity checks help prevent misfiling. The dedicated **Reports** workspace centralizes saved investigation HTML and Excel exports and consolidated offline HTML QA/QC Exception Reports, alongside the existing contextual exports in the well matrix and manual triage. Full well scan history, consolidated well Excel exports and automatic batch anomaly ranking remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
 
 ### Oilfield terminology
 
@@ -456,6 +456,16 @@ The original card-based workflow is available in **Well Triage → Manual file t
 Both triage workflows support channel threshold/edge conditions, numeric hold, signed rate-of-change and flatline conditions; missing channel values or timestamp gaps; implied missing rows at confirmed cadence; duplicate timestamps; frozen channels/rows; required/absent channels; sample-count and recording-duration bounds. Manual preview traces retain actual gap and missing-channel boundaries even if this exceeds the nominal downsampling point budget.
 
 Manual triage snapshots, rule results and imported copies persist locally across reloads; manual rule and scan references are scoped per well in the frac workspace. Manual file triage does not reuse saved import mappings or calculated definitions; use the Well QA/QC matrix for exact archived import configurations. The matrix's in-memory results are separate from manual scan manifests.
+
+### Reports workspace
+
+Choose **Reports** below Stage investigations (or Investigations in General telemetry) to generate deliverables without opening a replay or changing the source recording.
+
+- **Well QA/QC Exception Report:** with a well active, run Well Triage first. Reports uses the current workspace's saved scan batch, verifies the treatment catalog against the scan snapshot, and includes every treatment, even when some were not fully evaluated. Editing the rules or channel mappings requires a rescan. Switching wells or reloading still requires a new well scan.
+- **Treatment / recording investigation reports:** choose a saved investigation from the active well/project or, with none active, from standalone investigations. The HTML report uses the saved investigation; the Excel audit workbook requires a saved bookmark or breakpoint hit. Unsaved draft changes are not included.
+- **Manual batch QA/QC Exception Report:** use the saved manual file scan for the current scope, including all files in the scan rather than only the visible results. Changed rules require a new scan. Manual batch membership is not verified well assignment.
+
+Preview HTML in the workspace or download it directly. The preview displays the existing server-generated, self-contained report in a sandboxed frame; downloading from the preview saves those same bytes. Open the downloaded HTML in a browser to Print / Save as PDF. Existing export actions in Well Triage and investigations remain available. Reports does not create a separate scan history, save investigation drafts or certify equipment health.
 
 #### Multi-treatment QA/QC Exception Report
 

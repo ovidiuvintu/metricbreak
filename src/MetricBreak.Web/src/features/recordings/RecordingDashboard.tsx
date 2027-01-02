@@ -68,6 +68,7 @@ import { recordingCatalogApi, type WellAssignmentDestination } from "./recording
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { WellTriageWorkspace } from "../triage/WellTriageWorkspace";
+import { ReportsWorkspace } from "../reports/ReportsWorkspace";
 import type { WellTriageCache } from "../triage/WellTriagePanel";
 import { AppSettingsPanel } from "../../app/AppSettingsPanel";
 import { ProjectDashboard } from "../projects/ProjectDashboard";
@@ -3073,6 +3074,15 @@ export function RecordingDashboard({
 
         {section === "dashboard" ? dashboardView
           : section === "investigations" ? investigationsView
+          : section === "reports" ? (
+            <ReportsWorkspace key={`${domain}-${activeProjectId ?? "workspace"}-${catalogEpoch}-${projectListRevision}-${bookmarkRevision}`}
+              projectId={activeProjectId} projectName={activeProject?.projectName ?? context.projectName}
+              activeInvestigationId={context.investigationId} wellScan={wellTriageCache}
+              onSelectWell={() => onSelectSection("projects")}
+              onOpenTriage={(manual) => { setWellTriageTab(manual ? 1 : 0); onSelectSection("triage"); }}
+              onOpenInvestigations={() => onSelectSection("investigations")}
+              onOpenInvestigation={handleOpenInvestigation} />
+          )
           : section === "triage" ? (
             <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               {domain === "frac" && activeProjectId

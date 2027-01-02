@@ -2,6 +2,7 @@ import type { RecordingMetadataValue } from "../recordings/recordingTypes";
 import { readEngineeringDomain } from "../../presentation/domainPresentation";
 import type { EngineeringDomain } from "../../presentation/domainPresentation";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
+import { downloadReportFile, type ReportFile } from "../../shared/reportFile";
 import type {
     CreateBookmarkRequest,
     ExportInvestigationRequest,
@@ -218,15 +219,15 @@ export const investigationApi = {
         );
     },
 
+    getHtmlReport(investigationId: string, projectId?: string | null): Promise<ReportFile> {
+        return fetchHtmlReport(investigationId, projectId);
+    },
+
     async downloadHtmlReport(
         investigationId: string,
         projectId?: string | null,
     ): Promise<void> {
-        const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
-        await downloadInvestigationFile(
-            `/api/investigations/${encodeURIComponent(investigationId)}/report.html${query}`,
-            "investigation.html",
-        );
+        downloadReportFile(await fetchHtmlReport(investigationId, projectId));
     },
 
     async downloadJson(
@@ -240,22 +241,39 @@ export const investigationApi = {
         );
     },
 
+    getBookmarkWorkbook(investigationId: string, projectId?: string | null): Promise<ReportFile> {
+        return fetchBookmarkWorkbook(investigationId, projectId);
+    },
+
     async downloadBookmarkWorkbook(
         investigationId: string,
         projectId?: string | null,
     ): Promise<void> {
-        const query = projectId
-            ? `?projectId=${encodeURIComponent(projectId)}`
-            : "";
-        await downloadInvestigationFile(
-            `/api/investigations/${encodeURIComponent(investigationId)}/bookmarks.xlsx${query}`,
-            "bookmarks.xlsx",
-        );
+        downloadReportFile(await fetchBookmarkWorkbook(investigationId, projectId));
     },
 };
 
+function fetchHtmlReport(investigationId: string, projectId?: string | null): Promise<ReportFile> {
+    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+    return fetchInvestigationFile(`/api/investigations/${encodeURIComponent(investigationId)}/report.html${query}`, "investigation.html");
+}
+
+function fetchBookmarkWorkbook(investigationId: string, projectId?: string | null): Promise<ReportFile> {
+    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+    return fetchInvestigationFile(`/api/investigations/${encodeURIComponent(investigationId)}/bookmarks.xlsx${query}`, "bookmarks.xlsx");
+}
+
 async function downloadInvestigationFile(path: string, fallbackName: string): Promise<void> {
-    const response = await fetch(path);
+    downloadReportFile(await fetchInvestigationFile(path, fallbackName));
+}
+
+async function fetchInvestigationFile(path: string, fallbackName: string): Promise<ReportFile> {
+    let response: Response;
+    try {
+        response = await fetch(path, { headers: { "X-MetricBreak-Browser-Session": "1" } });
+    } catch {
+        throw new ApiError(0, "NetworkError", "Cannot connect to the MetricBreak API.");
+    }
 
     if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
@@ -282,15 +300,7 @@ async function downloadInvestigationFile(path: string, fallbackName: string): Pr
         throw new ApiError(response.status, code, message);
     }
 
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = downloadFileName(response, fallbackName);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { blob: await response.blob(), fileName: downloadFileName(response, fallbackName) };
 }
 
 function downloadFileName(response: Response, fallbackName: string): string {

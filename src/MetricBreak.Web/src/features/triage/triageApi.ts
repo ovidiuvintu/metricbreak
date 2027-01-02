@@ -1,5 +1,6 @@
 import type { StatefulBreakpointOptions } from "../recordings/breakpointApi";
 import { ApiError, apiRequest } from "../../shared/api/httpClient";
+import { downloadReportFile, type ReportFile } from "../../shared/reportFile";
 import type { CreateSessionResponse } from "../recordings/recordingTypes";
 
 export interface TriageChannelSchema {
@@ -136,13 +137,20 @@ export const triageApi = {
     });
   },
 
-  downloadWellAuditReport(projectId: string, batchId: string, receiptIds: string[], recordingIds: string[]): Promise<void> {
-    return downloadAuditFile(`/api/projects/${encodeURIComponent(projectId)}/triage/report.html`,
-      "MetricBreak-well-qaqc-report.html", { method: "POST", body: JSON.stringify({ batchId, receiptIds, recordingIds }) });
+  getWellAuditReport(projectId: string, batchId: string, receiptIds: string[], recordingIds: string[]): Promise<ReportFile> {
+    return fetchWellReport(projectId, batchId, receiptIds, recordingIds);
   },
 
-  downloadBatchAuditReport(manifestId: string): Promise<void> {
-    return downloadAuditFile(`/api/triage/manifests/${encodeURIComponent(manifestId)}/report.html`, "MetricBreak-batch-qaqc-report.html");
+  async downloadWellAuditReport(projectId: string, batchId: string, receiptIds: string[], recordingIds: string[]): Promise<void> {
+    downloadReportFile(await fetchWellReport(projectId, batchId, receiptIds, recordingIds));
+  },
+
+  getBatchAuditReport(manifestId: string): Promise<ReportFile> {
+    return fetchBatchReport(manifestId);
+  },
+
+  async downloadBatchAuditReport(manifestId: string): Promise<void> {
+    downloadReportFile(await fetchBatchReport(manifestId));
   },
 
   scanFolder(folderPath: string, rules: TriageRuleRequest[]): Promise<TriageScan> {
@@ -187,7 +195,16 @@ export const triageApi = {
 };
 
 
-async function downloadAuditFile(path: string, fileName: string, options?: RequestInit): Promise<void> {
+function fetchWellReport(projectId: string, batchId: string, receiptIds: string[], recordingIds: string[]): Promise<ReportFile> {
+  return fetchAuditFile(`/api/projects/${encodeURIComponent(projectId)}/triage/report.html`,
+    "MetricBreak-well-qaqc-report.html", { method: "POST", body: JSON.stringify({ batchId, receiptIds, recordingIds }) });
+}
+
+function fetchBatchReport(manifestId: string): Promise<ReportFile> {
+  return fetchAuditFile(`/api/triage/manifests/${encodeURIComponent(manifestId)}/report.html`, "MetricBreak-batch-qaqc-report.html");
+}
+
+async function fetchAuditFile(path: string, fileName: string, options?: RequestInit): Promise<ReportFile> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -201,12 +218,5 @@ async function downloadAuditFile(path: string, fileName: string, options?: Reque
     const body = await response.json().catch(() => null) as { error?: string; Error?: string; code?: string } | null;
     throw new ApiError(response.status, body?.code ?? "AuditExportFailed", body?.error ?? body?.Error ?? `Report export failed (${response.status}).`);
   }
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { blob: await response.blob(), fileName };
 }

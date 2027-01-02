@@ -11,10 +11,13 @@ import { triageApi, type TriageFile } from "./triageApi";
 import { createDefaultTriageRules, isRuleEnabled, rulesFromDrafts, type TriageRuleDraft } from "./triageRules";
 import { maxEnabledTriageRules } from "./triageRuleLibrary";
 import { TriageRulesEditor } from "./TriageRulesEditor";
+import { catalogKey, ordered, scanKey, type WellRow, type WellTriageCache } from "./wellTriageSnapshot";
 import { ruleDisplayLabel, sortedResults, triageVerdict } from "./triageVerdict";
 import { WellRuleChannelMappingDialog } from "./WellRuleChannelMappingDialog";
 import { applyChannelMappings, buildChannelMappingRows, loadChannelMappings, mergeChannelMappings,
   ruleChannelRequirements, saveChannelMappings, type ConfirmedRuleChannel, type WellRecordingSchema } from "./wellRuleChannelMapping";
+
+export type { WellTriageCache } from "./wellTriageSnapshot";
 
 const DEFAULT_RULES_HEIGHT = 400;
 const MIN_RULES_HEIGHT = 200;
@@ -22,35 +25,6 @@ const MAX_RULES_HEIGHT = 900;
 
 function clampRulesHeight(height: number) {
   return Math.max(MIN_RULES_HEIGHT, Math.min(MAX_RULES_HEIGHT, height));
-}
-
-interface WellRow {
-  recordingId: string;
-  file?: TriageFile;
-  error?: string;
-}
-
-export interface WellTriageCache {
-  projectId: string;
-  catalogKey: string;
-  rows: WellRow[];
-  rules: TriageRuleDraft[];
-  scannedAt: string;
-  channelMappings?: ConfirmedRuleChannel[];
-  auditBatchId?: string;
-}
-
-function catalogKey(recordings: RecordingCatalogItem[]) {
-  return JSON.stringify(recordings.map(r => [r.recordingId, r.sourceContentHash, r.sourceSizeInBytes]).sort());
-}
-
-function scanKey(rules: TriageRuleDraft[], channelMappings: ConfirmedRuleChannel[]) {
-  return JSON.stringify({ rules, channelMappings });
-}
-
-function ordered(recordings: RecordingCatalogItem[]) {
-  return [...recordings].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
-    || a.recordingId.localeCompare(b.recordingId));
 }
 
 function span(file?: TriageFile) {
@@ -83,7 +57,7 @@ interface Props {
 export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImport }: Props) {
   const retained = cache?.projectId === projectId ? cache : null;
   const [recordings, setRecordings] = useState<RecordingCatalogItem[]>([]);
-  const [rules, setRules] = useState<TriageRuleDraft[]>(retained?.rules ?? createDefaultTriageRules());
+  const [rules, setRules] = useState<TriageRuleDraft[]>(retained?.draftRules ?? retained?.rules ?? createDefaultTriageRules());
   const [rows, setRows] = useState<WellRow[]>([]);
   const [scannedAt, setScannedAt] = useState<string | null>(null);
   const [scanRulesKey, setScanRulesKey] = useState<string | null>(null);
@@ -94,7 +68,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
   const [running, setRunning] = useState(false);
   const [checkingChannels, setCheckingChannels] = useState(false);
   const [checkedCount, setCheckedCount] = useState(0);
-  const [channelMappings, setChannelMappings] = useState(() => loadChannelMappings(projectId));
+  const [channelMappings, setChannelMappings] = useState(() => retained?.draftChannelMappings ?? loadChannelMappings(projectId));
   const [schemaSnapshot, setSchemaSnapshot] = useState<{ catalogKey: string; schemas: WellRecordingSchema[] } | null>(null);
   const [mappingDialogOpen, setMappingDialogOpen] = useState(false);
   const [mappingStorageWarning, setMappingStorageWarning] = useState(false);
@@ -149,9 +123,15 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
     ? currentSchemas.flatMap(schema => schema.channels)
     : rows.flatMap(row => row.file?.channels ?? []);
 
+  function updateRules(next: TriageRuleDraft[]) {
+    setRules(next);
+    if (retained) onCache({ ...retained, draftRules: next, draftChannelMappings: channelMappings });
+  }
+
   function confirmMappings(selected: ConfirmedRuleChannel[]) {
     const next = mergeChannelMappings(channelMappings, selected);
     setChannelMappings(next);
+    if (retained) onCache({ ...retained, draftRules: rules, draftChannelMappings: next });
     setMappingStorageWarning(!saveChannelMappings(projectId, next));
     setMappingDialogOpen(false);
   }
@@ -367,7 +347,7 @@ export function WellTriagePanel({ projectId, cache, onCache, onOpened, onBulkImp
           height: rulesOpen ? rulesHeight : "auto", boxSizing: "border-box", display: "flex", flexDirection: "column",
           minWidth: 0, overflow: "hidden", p: rulesOpen ? 1 : 0.5, border: 1, borderColor: "divider", borderRadius: 1,
         }}>
-          <TriageRulesEditor rules={rules} onChange={setRules} disabled={busy} includeFracProfiles
+          <TriageRulesEditor rules={rules} onChange={updateRules} disabled={busy} includeFracProfiles
             collapsible={{ expanded: rulesOpen, onToggle: () => setRulesOpen(value => !value) }}
             channelNames={[...new Set(observedChannels.map(channel => channel.name))].sort()}
             observedChannels={observedChannels} />

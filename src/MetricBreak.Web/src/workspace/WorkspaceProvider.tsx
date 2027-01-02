@@ -332,7 +332,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         || stored?.projectId
         || last?.projectId
         || "";
-      const urlInvestigationId = url.investigationId?.trim() || "";
+      const urlInvestigationId = url.section === "reports" ? "" : url.investigationId?.trim() || "";
 
       if (!targetId && domain === "frac") {
         try {
@@ -384,7 +384,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      if (cancelled || urlInvestigationId || !last?.investigationId) return;
+      if (cancelled || url.section === "reports" || urlInvestigationId || !last?.investigationId) return;
       if (domain === "frac" && (last.projectId || null) !== (activeProjectRef.current?.projectId ?? null)) return;
       requestOpenInvestigation(last.investigationId, last.projectId || "");
     };
