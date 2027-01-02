@@ -279,7 +279,7 @@ CSV is the primary supported input format. For historical frac data, import the 
 - **Field CSV compatibility:** comma, semicolon and tab separators are detected automatically, including Excel's optional separator directive. Metadata, declared unit rows and timeline annotations use the same separator. Headers are trimmed and duplicate names receive distinct numbered suffixes. Extra empty trailing fields, missing trailing measurements, blank rows during recording and empty optional channels are recovered with import warnings; nonempty surplus fields are not silently discarded. See [CSV mapping profiles](docs/csv-mapping-profiles.md#field-csv-compatibility). Numeric values still use invariant decimal-point notation.
 - **Excel-compatible timestamp formats:** ISO, year-/month-/day-first calendar dates, named months, Excel 1900 and 1904 serial dates, Unix epochs and elapsed seconds. Ambiguous calendar order or Excel date systems require explicit selection with a normalized preview. Unzoned timestamps use UTC, and the confirmed format is used throughout the recording. Separate Date and Time columns are detected or selected explicitly; both clock columns are excluded from telemetry and the mapping is retained when reopening. See [timestamp formats](docs/csv-mapping-profiles.md#timestamp-formats).
 - **Reusable CSV mappings:** save timestamp settings, canonical channel names and confirmed unit conversions once, then review the suggested mapping when another file has the same ordered headers and declared units. Source CSV files are unchanged. Review deterministic header-alias suggestions using the bundled frac template or a local JSON template, and manage confirmed mappings in Settings. See [CSV mapping profiles](docs/csv-mapping-profiles.md).
-- Imported events and stages (Treatment stages in the frac explorer) appear in the Timeline, alongside the recording's existing channels and values. The repository includes the built-in pump-trip demo, the Stage 14 forensics example, health-style telemetry and a deterministic generator for longer fracturing and chromatography recordings.
+- Imported events and stages (Treatment stages in the frac explorer) appear in the Timeline, alongside the recording's existing channels and values. The repository includes the built-in pump-trip demo, the Stage 14 forensics example, health-style telemetry and a deterministic generator for longer fracturing recordings.
 - Local workspace catalog, independent recording archives within the active well, optional project-free investigations, and session management through the ASP.NET Core API.
 
 ### Replay and breakpoints
@@ -333,7 +333,7 @@ See [Calculated channels](docs/calculated-channels.md) for exact formula semanti
 
 Choose **Load forensics preset (optional)** in the explicit CSV import wizard to load a compatible JSON preset containing calculated channels and native breakpoint rules. Review the channel mappings and definitions before continuing. Presets are portable across recordings with compatible channel names and units; they do not represent a full investigation or project backup.
 
-The [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) includes an example preset for investigating a synthetic suction-cavitation scenario and a later screenout precursor. Generated fracturing and chromatography exercises include their own matched presets and answer keys. Rule names, severity labels and optional anomaly-scan recipes are preset metadata; the normal breakpoint expressions are created on import and scan recipes are run separately. This is import preset support, not a general investigation-profile manager.
+The [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) includes an example preset for investigating a synthetic suction-cavitation scenario and a later screenout precursor. Generated fracturing exercises include their own matched presets and answer keys. Rule names, severity labels and optional anomaly-scan recipes are preset metadata; the normal breakpoint expressions are created on import and scan recipes are run separately. This is import preset support, not a general investigation-profile manager.
 
 ### Automated anomaly discovery
 
@@ -515,7 +515,6 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 | [Stage 14 forensics demo](samples/README_FRAC_DEMO.md) | Small checked-in recording and native import preset |
 | [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) | Matched clean/fault recordings and reproducible breakpoint evidence |
 | [Calculated-channel guide](docs/calculated-channels.md) | Hydraulic horsepower and stage-based engineering calculations |
-| [Generated HPLC exercise](tools/MetricBreak.SampleGenerator/README.md) | Generate matched chromatography scenarios, presets and answer keys |
 | [Falcon 61H — treatments 061–069](samples/well/) | Nine synthetic three-hour treatments with well metadata, recorded stages/events, nominal and intentional abnormal scenarios; use the Demonstration profiles tab |
 | [Sample catalog](samples/README.md) | Generate domain demos; checked-in samples and walkthroughs |
 | [Generated regression fixtures](tests/fixtures/recordings/README.md) | Small deterministic inputs for automated tests |
@@ -526,7 +525,6 @@ The guided pump-trip sample is included in the Windows application and Docker. A
 ```powershell
 dotnet run --project tools/MetricBreak.SampleGenerator -- --list
 dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-multiple-faults
-dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario hplc-instrument-faults
 ```
 
 By default, generated recordings, presets and answer keys are stored under `samples/<domain>/`. See the [generator guide](tools/MetricBreak.SampleGenerator/README.md) for output options, reproducibility and all scenarios. Regression fixtures are verified independently of the larger demonstrations.

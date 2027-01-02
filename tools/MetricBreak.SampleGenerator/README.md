@@ -6,7 +6,6 @@ Run from the repository root with the .NET 10 SDK:
 ```powershell
 dotnet run --project tools/MetricBreak.SampleGenerator -- --list
 dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario frac-multiple-faults
-dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario hplc-instrument-faults
 dotnet run --project tools/MetricBreak.SampleGenerator -- --all
 ```
 
@@ -28,7 +27,7 @@ Keep the recording and answer key paired by SHA-256.
 - Answer keys use half-open nominal grid windows `[startTick,endTickExclusive)`. They also give actual zero-based recorded sequence bounds, first recorded timestamp, next recorded sequence, and explicit first expected breakpoint hit, when applicable. A missing-row window has no first or last recorded sequence. The duplicate timestamp retains both rows.
 - Threshold rules and negative expectations are planted independently of detector scores; statistical scan recipes are suggestions and not guaranteed findings. Clean process transitions can generate statistical anomalies.
 - Native preset rules are short, deterministic threshold or AND comparisons. Import with **Import CSV → Load forensics preset (optional)**; use the matching preset and select appropriate channels. Rule names/severity remain preset metadata. Save the investigation to persist actual native rules.
-- All channels are synthetic. Concentration lag, correlations, volume conversion, pressure behavior and chromatographic peak shapes are illustrative mathematical models, not validated physical or operational models. Do not infer root cause or safe operating limits from the sample's threshold labels.
+- All channels are synthetic. Concentration lag, correlations, volume conversion, and pressure behavior are illustrative mathematical models, not validated physical or operational models. Do not infer root cause or safe operating limits from the sample's threshold labels.
 
 ## Verification and migration
 

@@ -31,23 +31,21 @@ Run browser suites sequentially; they share dedicated E2E ports 5169 and 5273, n
 | frac-cavitation | 10,800 | Cavitation 2400–2459 |
 | frac-data-quality | 10,785 | Extreme pressure and over-pressure 1800 |
 | frac-multiple-faults | 10,800 | Cavitation 2400–2459; pump trip 3600–3719; screenout 7200–7319; over-pressure 7240–7319 |
+| frac-sensor-faults | 10,800 | Extreme pressure and over-pressure 1800 |
+| frac-recording-gaps | 10,785 | None |
 | frac-extended | 28,800 | None |
-| hplc-reference | 9,000 | None |
-| hplc-instrument-faults | 9,000 | High pressure 1000–1004; low flow 1800–1859; temperature 6000–6149; composition 7000–7119 |
-| hplc-repeated-injections | 18,000 | None |
 
 For every scenario the native preset parser and real API verify channel names, units, numeric types, sample count, timeline, timestamp bounds, calculated values and all matching samples (including expected nonmatches). Each rule is exercised forward and backward from the recording boundaries. Answer-key hashes and expected windows are checked against an independently declared acceptance table rather than trusting the generated answer key alone.
 
-The data-quality recording additionally checks held temperature, 30 absent suction readings, the 16-second interval across 15 missing rows, the retained duplicate timestamp and the absence of a calculated derivative across these discontinuities. The chromatography fault recording checks a held detector value and ten missing UV readings. Statistical scanning must return the planted dropout evidence; the frac scenario also checks recording-gap evidence and that scanning leaves replay unchanged. Statistical findings are not equipment diagnoses; normal stage or gradient transitions can legitimately be suggested as anomalies.
+The data-quality recording additionally checks held temperature, 30 absent suction readings, the 16-second interval across 15 missing rows, the retained duplicate timestamp and the absence of a calculated derivative across these discontinuities. Statistical scanning must return the planted channel-dropout and recording-gap evidence and leave replay unchanged. Statistical findings are not equipment diagnoses; normal treatment stage transitions can legitimately be suggested as anomalies.
 
-Two browser cases import the actual generated CSV plus preset using the native wizard, then navigate through known rule hits in both time directions. The large `performance-max` scenario is excluded from this normal acceptance suite; generate and measure it separately when evaluating replay capacity.
+A browser case imports the actual generated CSV plus preset using the native wizard, then navigates through known rule hits in both time directions. The large `performance-max` scenario is excluded from this normal acceptance suite; generate and measure it separately when evaluating replay capacity.
 
 ## Manual review on Windows
 
 Use `dotnet run --project tools/MetricBreak.SampleGenerator -- --scenario <id> --output C:\temp\metricbreak-validation` from the root, replacing the ID for each exercise.
 
 - [ ] **frac-multiple-faults:** Apply its matching native preset. Visit sequences 2400, 3600, 7200 and 7240. Confirm the chart, replay cursor and Inspector agree. Bookmark the events, save the investigation, reopen it, and export the investigation report. Verify the report distinguishes recorded evidence from interpretation.
-- [ ] **hplc-instrument-faults:** Compare with `hplc-reference`. Inspect the pressure, flow, detector, temperature and composition events, and navigate backward through a known rule. Run Find anomalies and inspect the missing detector values without treating every statistical finding as an instrument fault.
 - [ ] **frac-data-quality:** Inspect the missing-cell span at 4000–4029, the recording gap between 4859 and 4860, and duplicate sequences 6644–6645. Confirm gaps are visually distinguished and duplicates remain separate samples. Test pan, wheel zoom, Fit page, and navigation without inadvertently moving the cursor.
 - [ ] **Optional capacity check:** Generate `performance-max` separately, monitor API/browser memory and responsiveness while opening, switching and closing the recording. Record hardware and dataset dimensions.
 

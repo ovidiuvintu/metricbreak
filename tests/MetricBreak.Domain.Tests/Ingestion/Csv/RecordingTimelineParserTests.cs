@@ -94,19 +94,35 @@ public sealed class RecordingTimelineParserTests
         Assert.True(parsed.Timeline.IsEmpty);
     }
 
-    [Theory]
-    [InlineData("hplc-reference")]
-    [InlineData("hplc-instrument-faults")]
-    public void Parse_GeneratedChromatography_ImportsTelemetryAndInjections(string id)
+    [Fact]
+    public void Parse_SubsecondTimeline_ResolvesExactTelemetrySamples()
     {
-        var parsed = ParseGenerated(id);
-        Assert.Equal(9000, parsed.Samples.Count);
-        Assert.Equal(9, parsed.Channels.Count);
-        Assert.Equal(4, parsed.Timeline.Events.Count);
-        Assert.Equal(10, parsed.Timeline.Stages.Count);
-        Assert.Equal(new long[] { 300, 4800 }, parsed.Timeline.Events
-            .Where(item => item.Name.EndsWith("Sample injection", StringComparison.Ordinal))
-            .Select(item => item.SampleSequence).ToArray());
+        using var reader = new StringReader("""
+            Timestamp,Pressure
+            2026-11-22T08:00:00.000Z,100
+            2026-11-22T08:00:00.200Z,101
+            2026-11-22T08:00:00.400Z,102
+            2026-11-22T08:00:00.600Z,103
+            2026-11-22T08:00:00.800Z,104
+            2026-11-22T08:00:01.000Z,105
+
+            Timestamp,Type,Name,Description
+            2026-11-22T08:00:00.400Z,Stage,Pressure ramp,Subsecond stage marker
+            2026-11-22T08:00:00.800Z,Event,Pressure observation,Subsecond event marker
+            """);
+        var parsed = new IndexedCsvTelemetryParser().Parse(reader);
+        Assert.Equal(6, parsed.Samples.Count);
+        Assert.Single(parsed.Channels);
+        Assert.Equal(200_000_000L, parsed.Samples[1].Timestamp.UnixNanoseconds -
+            parsed.Samples[0].Timestamp.UnixNanoseconds);
+        var stage = Assert.Single(parsed.Timeline.Stages);
+        var observation = Assert.Single(parsed.Timeline.Events);
+        Assert.Equal(2, stage.SampleSequence);
+        Assert.Equal(4, observation.SampleSequence);
+        Assert.Equal(parsed.Samples[2].Timestamp.UnixNanoseconds, stage.TimestampNanoseconds);
+        Assert.Equal(parsed.Samples[4].Timestamp.UnixNanoseconds, observation.TimestampNanoseconds);
+        Assert.Equal("Subsecond stage marker", stage.Description);
+        Assert.Equal("Subsecond event marker", observation.Description);
     }
 
     private static StringBuilder TelemetryRows(int count, string timestampFormat)

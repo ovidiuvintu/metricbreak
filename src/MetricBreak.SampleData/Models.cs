@@ -42,11 +42,4 @@ internal static class Signal
     }
 
     public static bool Between(int tick, int start, int end) => tick >= start && tick < end;
-    public static decimal Peak(int tick, int center, int halfWidth, decimal height)
-    {
-        decimal x = Math.Abs(tick - center) / (decimal)halfWidth;
-        if (x >= 1) return 0;
-        decimal shape = 1 - x * x;
-        return height * shape * shape * shape;
-    }
 }
