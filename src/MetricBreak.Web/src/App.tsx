@@ -27,7 +27,7 @@ function WorkspaceUrlSync({ section }: { section: AppSection }) {
     writeAppUrlState({
       section,
       projectId: context.projectId,
-      investigationId: context.investigationId,
+      investigationId: section === "reports" ? null : context.investigationId,
     });
   }, [section, context.projectId, context.investigationId]);
 
@@ -74,7 +74,7 @@ export default function App() {
     investigationId: string;
     projectId: string;
   } | null>(
-    initialUrl.investigationId
+    initialUrl.section !== "reports" && initialUrl.investigationId
       ? {
           investigationId: initialUrl.investigationId,
           projectId: initialUrl.projectId ?? "",

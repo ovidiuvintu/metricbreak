@@ -26,6 +26,7 @@ import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import ManageSearchOutlinedIcon from "@mui/icons-material/ManageSearchOutlined";
+import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import FolderOpenOutlinedIcon from "@mui/icons-material/FolderOpenOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
@@ -40,6 +41,7 @@ export type AppSection =
   | "triage"
   | "recordings"
   | "investigations"
+  | "reports"
   | "projects"
   | "settings";
 
@@ -47,6 +49,7 @@ const projectNavigation = [
   { id: "recordings", label: "Recordings", icon: StorageOutlinedIcon },
   { id: "triage", label: "Triage", icon: FactCheckOutlinedIcon },
   { id: "investigations", label: "Investigations", icon: ManageSearchOutlinedIcon },
+  { id: "reports", label: "Reports", icon: AssessmentOutlinedIcon },
 ] as const;
 
 const generalNavigation = [

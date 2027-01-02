@@ -97,6 +97,32 @@ describe("WellTriagePanel", () => {
     expect(screen.getByRole("button", { name: "Export QA/QC report" })).toBeDisabled();
   });
 
+  it("retains changed rule drafts across navigation without relabeling saved report receipts", async () => {
+    const recordings = treatments.slice(0, 1);
+    vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings });
+    const scan = vi.spyOn(triageApi, "scanProjectRecording");
+    const original: WellTriageCache = {
+      projectId: "well-a", catalogKey: JSON.stringify(recordings.map(r => [r.recordingId, r.sourceContentHash, r.sourceSizeInBytes]).sort()),
+      rules: createDefaultTriageRules(), rows: [{ recordingId: "id-0", file: { ...result(0), auditReceiptId: "receipt" } }],
+      scannedAt: "2026-12-31T15:00:00Z", auditBatchId: "batch", channelMappings: [],
+    };
+    const onCache = vi.fn();
+    const view = render(<WellTriagePanel projectId="well-a" cache={original} onCache={onCache} onOpened={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export QA/QC report" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /QA\/QC rules/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Enable rule 1:/ }));
+    const edited = onCache.mock.calls.at(-1)?.[0] as WellTriageCache;
+    expect(edited.rules).toEqual(original.rules);
+    expect(edited.draftRules?.[0].enabled).toBe(false);
+    expect(edited.auditBatchId).toBe("batch");
+    expect(edited.rows).toEqual(original.rows);
+    view.unmount();
+    render(<WellTriagePanel projectId="well-a" cache={edited} onCache={onCache} onOpened={vi.fn()} />);
+    await screen.findByText(/Rules have changed/);
+    expect(screen.getByRole("button", { name: "Export QA/QC report" })).toBeDisabled();
+    expect(scan).not.toHaveBeenCalled();
+  });
+
   it("opens each individual match with its own sequence and confirmed channel alias", async () => {
     const archived = { ...treatments[0], sampleCount: 10800 };
     vi.spyOn(recordingCatalogApi, "list").mockResolvedValue({ recordings: [archived] });
