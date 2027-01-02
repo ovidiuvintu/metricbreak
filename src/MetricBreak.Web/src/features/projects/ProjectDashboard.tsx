@@ -239,7 +239,13 @@ export function ProjectDashboard({
                   {project.rootPath}
                 </Typography>
                 <Typography sx={{ mt: 2 }}>
-                  {domain === "frac" && `Treatments: ${project.recordingCount ?? 0} · `}Investigations: {project.investigationCount}{domain === "frac" && project.projectId === activeProject?.projectId ? " · Active well" : ""}
+                  {domain === "frac" && `Treatments: ${project.recordingCount ?? 0} · `}Investigations: {project.investigationCount}
+                  {domain === "frac" && project.projectId === activeProject?.projectId && (
+                    <>
+                      {" · "}
+                      <Box component="span" sx={{ color: "success.main" }}>Active well</Box>
+                    </>
+                  )}
                 </Typography>
                 {onOpenInvestigation && project.investigationCount > 0 && (domain !== "frac" || activeProject?.projectId === project.projectId) && (
                   <Box sx={{ mt: 2 }}>
