@@ -16,6 +16,7 @@ import { csvMappingApi } from "./csvMappingApi";
 import { recordingApi, TIMESTAMP_FORMATS, makeTimestampMapping, type TimestampPreview } from "./recordingApi";
 import { recordingCatalogApi, type WellAssignmentDestination } from "./recordingCatalogApi";
 import type { WellMatchResult } from "./recordingTypes";
+import { summarizeBulkImport, importedWellLabel, type BulkImportResult, type BulkImportSummary } from "./bulkImportCompletion";
 import { releaseReplaySession } from "./sessionLifecycle";
 import { createTreatmentMetadata } from "./treatmentMetadata";
 import {
@@ -30,13 +31,7 @@ type ReviewTab = "destinations" | "timestamp" | "channels";
 // scrollable review pane instead, never a second nested scroll container.
 const roomyReview = "@media (min-height: 700px) and (min-width: 900px)";
 
-export interface BulkImportResult {
-  name: string;
-  status: "imported" | "skipped" | "failed";
-  detail: string;
-  destination?: "well" | "unassigned" | "unconfirmed";
-  projectId?: string;
-}
+export type { BulkImportResult } from "./bulkImportCompletion";
 
 interface ReviewRow {
   name: string;
@@ -106,11 +101,13 @@ interface Props {
   projectId: string | null;
   wellName?: string;
   onClose: () => void;
-  onImported: () => void;
+  onImported: (summary: BulkImportSummary) => void;
   onReviewWell?: () => void;
+  onOpenWell?: (well: WellAssignmentDestination) => Promise<boolean>;
+  onViewWells?: () => void;
 }
 
-export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onClose, onImported, onReviewWell }: Props) {
+export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onClose, onImported, onReviewWell, onOpenWell, onViewWells }: Props) {
   const domainText = useDomainText();
   const [phase, setPhase] = useState<Phase>("pick");
   const [reviewTab, setReviewTab] = useState<ReviewTab>("destinations");
@@ -135,6 +132,8 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
   const [newWellPlans, setNewWellPlans] = useState<Record<string, WellIdentity>>({});
   const [reviewNewWellKey, setReviewNewWellKey] = useState<string | null>(null);
   const [createdWellCount, setCreatedWellCount] = useState(0);
+  const [openingWellId, setOpeningWellId] = useState<string | null>(null);
+  const [openWellError, setOpenWellError] = useState("");
   const requestRef = useRef(0);
   const updateRow = (index: number, values: Partial<ReviewRow>) =>
     setReviewRows(rows => rows.map((row, rowIndex) => rowIndex === index ? { ...row, ...values } : row));
@@ -174,6 +173,8 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     setNewWellPlans({});
     setReviewNewWellKey(null);
     setCreatedWellCount(0);
+    setOpeningWellId(null);
+    setOpenWellError("");
     return invalidatePendingRequests;
   }, [open, invalidatePendingRequests]);
 
@@ -404,7 +405,7 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
               expectedWellName: destination.wellName,
               expectedApiUwi: destination.apiUwi,
             });
-            nextResults.push({ name, status: "imported", destination: "well", projectId: destination.projectId,
+            nextResults.push({ name, status: "imported", destination: "well", well: destination,
               detail: `${created.sampleCount.toLocaleString()} samples · ${destinationLabel(destination)}` });
           } else {
             nextResults.push({ name, status: "imported", destination: "unassigned",
@@ -443,24 +444,34 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
     if (request !== requestRef.current) return;
     setResults(nextResults);
     setPhase("done");
-    if (importedAny) onImported();
+    if (importedAny) onImported(summarizeBulkImport(nextResults));
   }
 
   const mappedCount = effectiveChannelMappings(channelMappings).length;
-  const importedCount = results.filter(result => result.status === "imported").length;
-  const skippedCount = results.filter(result => result.status === "skipped").length;
-  const failedCount = results.filter(result => result.status === "failed").length;
-  const assignedCount = results.filter(result => result.destination === "well").length;
-  const unassignedCount = results.filter(result => result.destination === "unassigned").length;
-  const unconfirmedCount = results.filter(result => result.destination === "unconfirmed").length;
-  const importedIntoActiveWell = !!projectId && results.some(result => result.projectId === projectId);
+  const completion = summarizeBulkImport(results);
+  const { imported: importedCount, skipped: skippedCount, failed: failedCount,
+    assigned: assignedCount, unassigned: unassignedCount, unconfirmed: unconfirmedCount, wells: importedWells } = completion;
+  const importedIntoActiveWell = !!projectId && importedWells.some(group => group.well.projectId === projectId);
   const close = () => { ++requestRef.current; onClose(); };
+  async function viewImportedWell(well: WellAssignmentDestination) {
+    if (!onOpenWell || openingWellId) return;
+    setOpeningWellId(well.projectId);
+    setOpenWellError("");
+    try {
+      if (await onOpenWell(well)) close();
+      else setOpenWellError("The well was not opened. Your imported treatments remain saved; you can open it later from Wells.");
+    } catch (failure) {
+      setOpenWellError(`Treatments remain imported, but the well could not be opened. ${failure instanceof Error ? failure.message : "Open the well from Wells and try again."}`);
+    } finally {
+      setOpeningWellId(null);
+    }
+  }
   const pinDestinationSummary = phase === "confirm" && reviewTab === "destinations" &&
     !error && !catalogWarning && skippedPick.length === 0 && matchCount === files.length &&
     !preview?.savedMapping && !preview?.mappingWarning && !preview?.note;
 
   return (
-    <ModalDialog open={open} onClose={phase === "importing" ? undefined : close} fullWidth maxWidth="lg"
+    <ModalDialog open={open} onClose={phase === "importing" || openingWellId ? undefined : close} fullWidth maxWidth="lg"
       aria-labelledby="bulk-import-title"
       slotProps={{ paper: { sx: { height: phase === "confirm" ? 760 : undefined, overflow: "hidden" } } }}>
       <DialogTitle id="bulk-import-title">{domainText("Import treatments")}</DialogTitle>
@@ -504,11 +515,11 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
             "& > :not(#bulk-destinations-panel)": { flexShrink: 0 },
             ...(pinDestinationSummary && { [roomyReview]: { overflow: "hidden" } }),
           }}>
-          <Typography variant="body2" color="text.secondary">
+          {phase !== "done" && <Typography variant="body2" color="text.secondary">
             Select up to 100 CSV files, review each well destination, and confirm one timestamp and channel mapping.
             Files with different headers are skipped. No wells are created automatically. Calculated channels use single-file import.
             {projectId && wellName ? ` Active well: ${wellName}.` : ""}
-          </Typography>
+          </Typography>}
           {error && <Alert severity="error">{error}</Alert>}
           {catalogWarning && phase === "confirm" && <Alert severity="warning">{catalogWarning}</Alert>}
           {phase === "pick" && (
@@ -775,8 +786,28 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
               </Alert>
               <Typography variant="body2">{assignedCount} assigned · {unassignedCount} unassigned · {unconfirmedCount} assignment unconfirmed</Typography>
               {createdWellCount > 0 && <Typography variant="body2">
-                {createdWellCount} new {createdWellCount === 1 ? "well" : "wells"} created. New wells remain closed until you open them.
+                {createdWellCount} new {createdWellCount === 1 ? "well" : "wells"} created.
               </Typography>}
+              {openWellError && <Alert severity="warning">{openWellError}</Alert>}
+              {importedWells.length > 0 && (
+                <Stack spacing={1}>
+                  <Typography variant="subtitle2">Imported to</Typography>
+                  {importedWells.map(({ well, count }) => (
+                    <Stack key={well.projectId} direction="row" spacing={1}
+                      sx={{ flexWrap: "wrap", justifyContent: "space-between", alignItems: "center" }}>
+                      <Box>
+                        <Typography variant="body2">{importedWellLabel(well)}</Typography>
+                        <Typography variant="caption" color="text.secondary">{count} {count === 1 ? "treatment" : "treatments"} assigned</Typography>
+                      </Box>
+                      {importedWells.length > 1 && onOpenWell && <Button size="small" variant="outlined"
+                        disabled={openingWellId !== null} onClick={() => void viewImportedWell(well)}
+                        aria-label={`View treatments in ${importedWellLabel(well)}`}>
+                        {openingWellId === well.projectId ? "Opening…" : "View treatments"}
+                      </Button>}
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
               {projectId && (unassignedCount > 0 || unconfirmedCount > 0) && (
                 <Alert severity="info">Close the active well to see the Unassigned recordings catalog.</Alert>
               )}
@@ -795,7 +826,9 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
         {phase === "importing" ? (
           <Button onClick={() => { cancelRef.current = true; }}>Cancel remaining</Button>
         ) : (
-          <Button onClick={close}>{phase === "done" ? "Close" : "Cancel"}</Button>
+          <Button disabled={openingWellId !== null} onClick={close}>
+            {phase === "done" ? importedWells.length > 0 && onOpenWell ? "Stay here" : "Close" : "Cancel"}
+          </Button>
         )}
         {phase === "confirm" && (
           <Button variant="contained" disabled={columnIndex === "" || !format || !!mappingError
@@ -805,7 +838,16 @@ export function BulkTreatmentImportDialog({ open, projectId, wellName = "", onCl
           </Button>
         )}
         {phase === "done" && importedIntoActiveWell && onReviewWell && (
-          <Button variant="contained" onClick={onReviewWell}>{domainText("Review in Well QA/QC")}</Button>
+          <Button variant="outlined" disabled={openingWellId !== null} onClick={onReviewWell}>{domainText("Review in Well QA/QC")}</Button>
+        )}
+        {phase === "done" && importedWells.length === 1 && onOpenWell && (
+          <Button variant="contained" disabled={openingWellId !== null}
+            onClick={() => void viewImportedWell(importedWells[0].well)}>
+            {openingWellId ? "Opening well…" : `View treatments in ${importedWells[0].well.wellName}`}
+          </Button>
+        )}
+        {phase === "done" && importedWells.length > 1 && onViewWells && (
+          <Button variant="contained" disabled={openingWellId !== null} onClick={onViewWells}>View wells</Button>
         )}
       </DialogActions>
       {phase === "confirm" && reviewNewWell && (

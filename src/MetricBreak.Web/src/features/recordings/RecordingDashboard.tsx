@@ -35,6 +35,7 @@ import {
 } from "./RecordingChart";
 import { CsvOpenWizard, type CsvWizardFinish } from "./CsvOpenWizard";
 import { BulkTreatmentImportDialog } from "./BulkTreatmentImportDialog";
+import { bulkImportNoticeText, type BulkImportSummary } from "./bulkImportCompletion";
 import { ReplayControls } from "./ReplayControls";
 import { BreakpointPanel } from "./BreakpointPanel";
 import { AnomalyScanPanel } from "./AnomalyScanPanel";
@@ -63,7 +64,7 @@ import {
   type PendingBookmarkChanges,
 } from "../investigations/investigationDraft";
 import { RecordingDebuggerDashboard } from "../dashboard/RecordingDebuggerDashboard";
-import { recordingCatalogApi } from "./recordingCatalogApi";
+import { recordingCatalogApi, type WellAssignmentDestination } from "./recordingCatalogApi";
 import { RecordingsCatalogPanel } from "./RecordingsCatalogPanel";
 import { TriageCatalogPanel } from "../triage/TriageCatalogPanel";
 import { WellTriageWorkspace } from "../triage/WellTriageWorkspace";
@@ -274,6 +275,8 @@ export function RecordingDashboard({
   const [autoSaveProjectImport, setAutoSaveProjectImport] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [bulkImportNotice, setBulkImportNotice] = useState<BulkImportSummary | null>(null);
+  const [bulkDestinationBusy, setBulkDestinationBusy] = useState(false);
   const [catalogEpoch, setCatalogEpoch] = useState(0);
   const [wizardFile, setWizardFile] = useState<File | null>(null);
   const [wizardConfirmTimestamp, setWizardConfirmTimestamp] = useState(false);
@@ -2666,6 +2669,40 @@ export function RecordingDashboard({
     onSelectSection("recordings");
   };
 
+  const openImportedWell = async (well: WellAssignmentDestination): Promise<boolean> => {
+    if (well.projectId !== currentProjectIdRef.current) {
+      const sourceProjectId = currentProjectIdRef.current;
+      if (!await confirmProjectChange() || sourceProjectId !== currentProjectIdRef.current) return false;
+      const project = await projectApi.openProject({ rootPath: well.rootPath });
+      if (project.projectId !== well.projectId) throw new Error("The destination well has changed. Open the correct well from Wells.");
+      // The user requested its treatment list, not an old investigation.
+      await setActiveProject(project, { restoreInvestigation: false });
+    }
+    setShowWellCatalog(true);
+    setReturnToTriage(false);
+    onSelectSection("recordings");
+    return true;
+  };
+
+  const viewBulkImportDestination = async () => {
+    if (!bulkImportNotice || bulkDestinationBusy) return;
+    if (bulkImportNotice.wells.length > 1) {
+      onSelectSection("projects");
+      return;
+    }
+    const destination = bulkImportNotice.wells[0]?.well;
+    if (!destination) return;
+    setBulkDestinationBusy(true);
+    setLoadError(null);
+    try {
+      await openImportedWell(destination);
+    } catch (error) {
+      setLoadError(`Treatments remain imported, but the well could not be opened. ${errorMessage(error, "Open the well from Wells and try again.")}`);
+    } finally {
+      setBulkDestinationBusy(false);
+    }
+  };
+
   const handleOpenInvestigation = async (
     investigationId: string,
     projectId: string,
@@ -2692,6 +2729,13 @@ export function RecordingDashboard({
     onDeepLinkHandled?.();
     void handleOpenInvestigationRef.current(investigationId, projectId);
   }, [deepLinkInvestigation, onDeepLinkHandled]);
+
+  const showBulkNotice = domain === "frac" && !bulkImportOpen && bulkImportNotice &&
+    (section === "recordings" || section === "triage" || section === "projects");
+  const canViewBulkDestination = bulkImportNotice && (bulkImportNotice.wells.length > 1
+    ? section !== "projects"
+    : bulkImportNotice.wells.length === 1 &&
+      (activeProjectId !== bulkImportNotice.wells[0].well.projectId || section !== "recordings" || (session && !showWellCatalog)));
 
   const projectsView = (
     <Box
@@ -2977,6 +3021,20 @@ export function RecordingDashboard({
           </Alert>
         </Snackbar>
 
+        {showBulkNotice && bulkImportNotice && (
+          <Alert severity={bulkImportNotice.failed || bulkImportNotice.unconfirmed ? "warning" : "success"}
+            sx={{ flexShrink: 0, mb: 0.5 }}
+            onClose={() => setBulkImportNotice(null)}
+            action={canViewBulkDestination ? <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+              <Button color="inherit" size="small" disabled={bulkDestinationBusy} onClick={() => void viewBulkImportDestination()}>
+                {bulkDestinationBusy ? "Opening…" : bulkImportNotice.wells.length === 1 ? "View treatments" : "View wells"}
+              </Button>
+              <Button color="inherit" size="small" onClick={() => setBulkImportNotice(null)}>Dismiss</Button>
+            </Stack> : undefined}>
+            {bulkImportNoticeText(bulkImportNotice)}
+          </Alert>
+        )}
+
         {(loadError || importSuccess) && (
           <Box sx={{ flexShrink: 0, mb: 0.5 }}>
             {loadError && (
@@ -3067,12 +3125,19 @@ export function RecordingDashboard({
           projectId={activeProjectId}
           wellName={activeProject?.projectName}
           onClose={() => setBulkImportOpen(false)}
-          onImported={() => {
+          onImported={summary => {
+            setBulkImportNotice(summary);
             notifyProjectsChanged();
             setCatalogEpoch(value => value + 1);
           }}
+          onOpenWell={openImportedWell}
+          onViewWells={() => {
+            setBulkImportOpen(false);
+            onSelectSection("projects");
+          }}
           onReviewWell={() => {
             setBulkImportOpen(false);
+            setWellTriageTab(0);
             onSelectSection("triage");
           }}
         />
