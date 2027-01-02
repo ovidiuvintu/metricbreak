@@ -1,41 +1,39 @@
 # MetricBreak
 
-**Debug your data. No code required.**
+**Post-job hydraulic fracturing QA/QC. From treatment CSVs to defensible evidence.**
 
-*Discover anomalies. Set breakpoints. Replay the evidence.*
+MetricBreak is a local, no-code application for completions engineers, frac service quality teams and consultants. Screen an entire well for exceptions, investigate treating pressure, slurry rate, proppant and chemical delivery at their exact recorded samples, and produce a vendor-review evidence packet — without uploading proprietary well data to the cloud.
 
-MetricBreak is an offline-first, no-code debugger for recorded engineering telemetry. Built around the software-debugging workflow — replay, breakpoint, step, inspect and bookmark — it helps engineers investigate what happened in a recording and preserve reproducible evidence.
-
-**Hydraulic fracturing is the first dedicated engineering workflow:** import treatment CSVs, organize them by well, scan the complete well against QA/QC rules, open an individual finding at its exact sample and channel, and save or export the investigation.
-
-| Workflow | What MetricBreak does |
+| Why MetricBreak | What you can do |
 | --- | --- |
-| **Import** | Recognize CSV well identity, review timestamp/channel mappings, and assign treatments to the correct well. |
-| **Screen** | Apply editable data-quality or hydraulic-fracturing rules across archived treatments; save reusable local profiles. |
-| **Investigate** | Replay actual samples, navigate findings and breakpoints, zoom and inspect synchronized channels. |
-| **Preserve evidence** | Bookmark observations, save investigations and revisions, and share Excel, HTML or portable ZIP exports. |
+| **Deterministic analysis** | Repeat the same rule evaluation and replay against the same recorded data and configuration. Inspect actual samples, not interpolated measurements or AI-generated explanations. |
+| **Well-wide QA/QC** | Bulk-import compatible data-van CSVs, organize treatments by well, and find flagged recordings before reviewing individual traces. |
+| **Time-series debugger** | Open a rule match directly on the chart, set conditional breakpoints, step backward or forward, inspect channels and bookmark evidence. |
+| **Audit-ready reporting** | Share executive scorecards, timestamped evidence and charts in standalone HTML (print to PDF) or individual Excel audit workbooks; preserve investigations for further review. |
+| **Local by design** | No cloud account or external inference service is required. Source recordings remain unchanged during analysis. |
 
-**[Windows acceptance beta (v0.1.0-beta.15)](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.15)** · [Quick start](#quick-start) · [Well QA/QC](#well-wide-treatment-triage-and-qaqc) · [Developer setup](#developer-setup)
+**[Windows acceptance beta (v0.1.0-beta.15)](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.15)** · [Quick start](#quick-start) · [Mustang Draw demo](#try-the-4-well-mustang-draw-demo) · [Well QA/QC](#well-wide-treatment-triage-and-qaqc) · [Reports](#reports-workspace) · [Developer setup](#developer-setup)
 
-**Source version: 0.1.0-beta.15 — Well QA/QC and Workflow Acceptance Beta.** This is a feature-frozen acceptance-testing baseline, not a production-qualified release. The versioned Windows archive becomes available when the matching GitHub pre-release is published. Check **Settings → About** for the exact build. MetricBreak is intended for retrospective engineering evaluation, not certified fault diagnosis, live monitoring, automated control or fracture simulation. Field-data and clean-Windows offline first-launch validation remain ongoing; see [beta limits and release validation](#beta-limits-and-release-validation).
+**Source version: 0.1.0-beta.15.** This README describes the current source workflow, which may be newer than the downloadable beta. Check **Settings → About** for the exact build. MetricBreak is intended for retrospective engineering review, not certified fault diagnosis, live control, production qualification or fracture simulation. See [beta limits and release validation](#beta-limits-and-release-validation).
 
-The telemetry engine and storage models remain industry-agnostic. **Hydraulic fracturing** is the default presentation; **General telemetry** supports other industrial equipment, laboratory tests, vehicle telemetry, robotics and infrastructure incident recordings. Processing takes place locally without a cloud account or external inference service.
+<a id="post-job-frac-qaqc-and-stage-forensics"></a>
+## From import to vendor QA/QC
 
-## Post-job frac QA/QC and stage forensics
+1. **Import:** Use **Treatments → Bulk import treatments** to review timestamp/channel mappings and confirmed well destinations, or **Import treatment** for a single recording and optional calculated channels.
+2. **Screen:** Open a well, then choose **Well Triage → Well QA/QC**. Apply compatible data-quality and hydraulic-fracturing rules or a reusable profile, and scan the archived recordings.
+3. **Investigate:** Open a matched rule at its exact evidence sample and associated channel. Replay, inspect synchronized pressure/rate/additive traces, and use breakpoints to reproduce the condition.
+4. **Preserve:** Bookmark observations, add notes and save a named investigation. Reopen saved investigations or compare compatible recordings.
+5. **Report:** In **Reports**, preview or download the full-well or manual-batch HTML QA/QC Exception Report, or an individual investigation HTML/Excel audit deliverable. Print HTML to PDF using your browser.
 
-For completions engineers, pressure-pumping service companies and consultants, MetricBreak provides a local, no-code way to review recorded frac treatments, identify data-quality and process disturbances, replay the evidence, and prepare investigation reports. Use it alongside existing data-van and completions systems, not as a live control system or fracture simulator.
-
-**Start with the files you already have:** timestamped treatment CSVs from the frac van, typically recorded at one-second intervals. Confirm the channel names, units and timestamp mapping once for a recurring layout. Use the saved mapping on subsequent compatible imports.
-
-| What engineers need to investigate | Current MetricBreak workflow |
+| Review question | Available evidence |
 | --- | --- |
-| Which treatments need attention? | Scan every archived treatment in the active well using the Well Treatment Matrix; click a matched rule to open its evidence. |
-| What happened, and when? | Find anomalies or set a conditional breakpoint; step through actual samples forward or backward. |
-| Did pressure, slurry rate, proppant or chemical delivery change together? | Inspect synchronized channels, use composite/stateful breakpoints, or configure calculated channels on import. |
-| How does this treatment compare with a reference? | Compare shared compatible channels by sample sequence, elapsed timestamp or event-relative sample position. In the frac well workspace, reference selection is well-scoped. |
-| How can findings be shared? | Save notes and bookmarks; export HTML/Excel evidence or an editable investigation ZIP with the original CSV. |
+| Which treatments need review? | Well Treatment Matrix: rule matches, first evidence sample, no-findings and incomplete statuses. |
+| Was additive delivery interrupted while pumping? | Recorded slurry/clean rate, liquid and dry-additive channels, compatible calculated concentrations and configurable rules. |
+| What changed before a pressure or rate excursion? | Conditional breakpoints, sample-by-sample replay and synchronized channel values. |
+| Is a reading missing, frozen or duplicated? | Recording integrity rules and explicit gaps or missing values in replay. |
+| What should a vendor or manager review? | A scorecard of all treatments with expanded evidence for flagged treatments, plus saved investigation reports and Excel audit sheets. |
 
-**Current scope:** with an active well, **Import treatments** archives a folder or set of CSVs after one confirmed mapping, then the [Well Treatment Matrix](#well-wide-treatment-triage-and-qaqc) scans those recordings without the manual batch limit. A separate manual-file triage workflow, detailed single-treatment replay, comparison and individual investigation exports are implemented. The rule library separates data quality, hydraulic fracturing, user-defined profiles and synthetic demonstration profiles. Treatment identification review and well identity checks help prevent misfiling. The dedicated **Reports** workspace centralizes saved investigation HTML and Excel exports and consolidated offline HTML QA/QC Exception Reports, alongside the existing contextual exports in the well matrix and manual triage. Full well scan history, consolidated well Excel exports and automatic batch anomaly ranking remain planned. An opt-in [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel or Python is claimed.
+Rules and anomaly findings are evidence for review, not equipment diagnoses or proof of vendor under-delivery. A no-findings result means the applied rules found no match; incomplete evaluation is reported separately. The engine remains industry-agnostic under the hydraulic-fracturing presentation. The optional [synthetic workload benchmark](benchmarks/README.md) measures local workflows; no field-data throughput or speedup against Excel is claimed.
 
 ### Oilfield terminology
 
@@ -65,7 +63,25 @@ MetricBreak continues to store neutral project, recording, event and stage model
 
 Scan archived treatments and navigate each matching rule to its recorded evidence.
 
-All screenshots use synthetic data and the real application; findings and demonstration thresholds are not validated field diagnoses.
+All screenshots use synthetic data and the real application: the Mustang Draw loader and the Falcon 61H QA/QC and reporting exercise. Demonstration thresholds are not validated field diagnoses. [Regenerate the screenshot gallery](docs/screenshots/README.md) from a current source checkout.
+
+<details><summary><strong>Mustang Draw demo</strong> — Start the locally generated 48-treatment demo without mapping CSVs.</summary>
+
+![Overview with the four-well Permian demo loader](docs/screenshots/mustang-demo-launcher.png)
+
+</details>
+
+<details><summary><strong>Load the demo</strong> — Review the four-well exercise before starting the local import.</summary>
+
+![Mustang Draw demo import confirmation](docs/screenshots/mustang-demo-dialog.png)
+
+</details>
+
+<details><summary><strong>Well workspace</strong> — Identify the active well and its treatment and investigation counts.</summary>
+
+![Falcon well with archived treatments and a saved investigation](docs/screenshots/wells-workspace.png)
+
+</details>
 
 <details><summary><strong>Treatment import</strong> — Review channel mapping, timestamps and well destinations before importing.</summary>
 
@@ -103,9 +119,21 @@ All screenshots use synthetic data and the real application; findings and demons
 
 </details>
 
-<details><summary><strong>Investigation report</strong> — Read the actual saved HTML evidence offline or print it to PDF.</summary>
+<details><summary><strong>Reports</strong> — Preview and export saved well and investigation evidence in one place.</summary>
 
-![Generated offline HTML report for the synthetic investigation](docs/screenshots/investigation-report.png)
+![Reports workspace with a completed QA/QC scan and a saved investigation](docs/screenshots/reports-workspace.png)
+
+</details>
+
+<details><summary><strong>Well QA/QC scorecard</strong> — Review every treatment and follow links to exception evidence.</summary>
+
+![Actual offline well QA/QC Exception Report](docs/screenshots/well-qaqc-report.png)
+
+</details>
+
+<details><summary><strong>Investigation report</strong> — Review the executive QA/QC scorecard and saved evidence; print HTML to PDF.</summary>
+
+![Actual offline HTML investigation report with executive scorecard](docs/screenshots/investigation-report.png)
 
 </details>
 
@@ -128,7 +156,7 @@ The launcher builds the web UI, publishes a self-contained API with bundled web 
 1. Open the [beta.15 pre-release](https://github.com/ovidiuvintu/metricbreak/releases/tag/v0.1.0-beta.15) and download `MetricBreak-0.1.0-beta.15-win-x64.zip` and `SHA256SUMS.txt`.
 2. Verify the archive checksum against `SHA256SUMS.txt`, then extract the entire ZIP to a local folder.
 3. Run `Launch.cmd` inside the extracted folder.
-4. Choose **Dashboard / Overview → Try the sample** for the guided pump-trip exercise, or open your own CSV.
+4. Choose **Overview → Try the sample** for the guided pump-trip exercise, or open your own CSV. The newer Mustang Draw loader and Reports workflow described here require a current source build if they are absent from the downloaded beta.
 
 No .NET SDK, Node.js, Docker, or internet access is required at runtime. When launched from a source checkout, the equivalent package is in `artifacts\metricbreak-windows`. Back up important recordings and investigations before upgrading.
 
@@ -173,21 +201,47 @@ For a source ZIP without Git metadata, use the direct Compose commands with an e
 
 See [development and deployment](docs/development.md) for more details, including port recovery and package validation.
 
+### Try the 4-well Mustang Draw demo
+
+The flagship **Mustang Draw — Wolfcamp** exercise is a synthetic 48-treatment zipper-frac dataset across four fictional Permian wells. Start with a clean baseline, then investigate delivery interruptions, pressure/rate changes and recording-integrity problems before exporting a review packet.
+
+- 12 treatments per well, each approximately 116–124 minutes at 1 Hz.
+- 24 raw measurement channels plus a UTC timestamp, with treatment stages and events. New demo imports request six calculated channels, including chemical concentrations and adjacent-sample pressure derivative.
+- Five deliberately abnormal treatments; 43 baseline treatments under the dedicated demonstration rules. These are expected synthetic outcomes, not verified field-detection accuracy.
+
+| Well | Example findings to investigate |
+| --- | --- |
+| Mustang Draw 1H | 12 baseline treatments |
+| Mustang Draw 2H | Treatment 07: dry friction-reducer feeder interruption and high pressure; treatment 10: biocide delivery interruption |
+| Mustang Draw 3H | Treatment 09: blender sand surge, lagged bottomhole response and high pressure |
+| Mustang Draw 4H | Treatment 04: frozen rows and a timestamp gap; treatment 11: elevated annulus pressure while shut in |
+
+**Try the workflow:**
+
+1. With no replay open, choose **Overview → Load 4-well Permian demo pad → Load 48 treatments**. The demo generates and imports the recordings locally; no separate dataset download or manual channel mapping is required. Initial import duration depends on the computer. You can stop after a treatment and resume without overwriting existing archives.
+2. Choose **View wells**, open **MetricBreak Synthetic Mustang Draw 1H**, then **Well Triage → QA/QC rules → Rule library → Demonstration profiles**. Add **Mustang Draw — Demonstration QA/QC** and retain only its eight checks (including the two default integrity rules). Scan the well.
+3. Repeat the scan for 2H, 3H and 4H. Open a match — for example, the dry FR feeder interruption in 2H treatment 07 — and inspect the affected channel alongside treating pressure and slurry rate.
+4. Bookmark the evidence and save an investigation. Use **Reports** to preview/download the well HTML exception report and the saved investigation's HTML/Excel reports.
+
+For a **single 48-treatment pad scorecard**, generate the companion CSV package and scan all 48 files using **Manual file triage** and the Mustang profile. The current application keeps its normal well-scoped archive and scan model; this is not a separate multi-well workspace or live synchronized pad replay.
+
+See the [complete Mustang Draw walkthrough, expected findings and generator](docs/MUSTANG_DRAW_DEMO.md) for setup, the exact breakpoint exercise and repeatable acceptance checks. The demo does not overwrite user rules or automatically install replay breakpoints.
+
 ### Investigate your first recording
 
-1. Choose **Dashboard / Overview → Try the sample** to open the bundled three-minute synthetic frac stage. If no project or well is active, the sample creates **Sample project** in the configured projects folder (a numbered name if that name is already used) and, in Hydraulic fracturing presentation, makes that well active. If a project or well is already active, the sample is added there. Alternatively, use **Open CSV** to investigate your own recording. With no well active, that import stays project-free. With an active frac well, the imported CSV is archived into that well.
+1. Choose **Dashboard / Overview → Try the sample** to open the bundled three-minute synthetic frac treatment. If no project or well is active, the sample creates **Sample project** in the configured projects folder (a numbered name if that name is already used) and, in Hydraulic fracturing presentation, makes that well active. If a project or well is already active, the sample is added there. Alternatively, use **Open CSV** to investigate your own recording. With no well active, that import stays project-free. Review the detected well identity and proposed destination; leave a recording unassigned if its destination cannot be confirmed.
 2. Select **Find next hit** to jump to the sample where the included slurry-rate condition matches. Use **Step backward** to inspect the preceding pump-count and pressure values.
 3. Open the Inspector's **Anomalies** tab and select **Find anomalies** to discover statistical candidates. Or choose **Add breakpoint** if you already know the condition to look for.
 4. Select a finding to reveal its channel, jump to the trigger sample, and zoom to its context. For a supported finding, choose **Create breakpoint**, review the proposal, and confirm.
 5. Use **Next hit** or **Previous hit** on an individual breakpoint, or **Find next hit** across enabled rules.
 6. Bookmark an interesting sample and add your observation. Choose **Save investigation** for the bundled sample, or **Save as investigation** for a new draft. With an active well, drafts are saved in that well. Without one, an investigation can be saved independently or associated with a project.
-7. Return to **Stage investigations / Investigations** to reopen the investigation or export its evidence.
+7. Return to **Stage investigations / Investigations** to reopen the investigation, or choose **Reports** to preview and export its evidence.
 
 The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
 
 ### Additional synthetic recordings (manual import)
 
-The dashboard has one guided sample: **Try the sample** (Pump Trip). For more practice, import additional recordings and their native presets from the source repository or deterministic sample generator.
+Overview offers the guided **Try the sample** pump-trip exercise and, in hydraulic fracturing mode, the **Load 4-well Permian demo pad** workflow. For more practice, import additional recordings and their native presets from the source repository or deterministic sample generator.
 
 | Recording pack | Purpose |
 | --- | --- |
@@ -199,7 +253,7 @@ Previously created sample projects and investigations can still be reopened norm
 
 ### Share evaluation feedback
 
-Try the built-in pump-trip sample, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
+Try the Mustang Draw demo or the built-in pump-trip sample, then investigate a recording of your own. Report workflow friction, unexpected results, compatibility or performance problems, and whether the application helps you reach a finding faster than your existing tools. Include the product version and build identifier from **Settings → About**, relevant steps to reproduce, and synthetic or sanitized evidence where possible. Do not post confidential operational recordings to public issue trackers.
 
 ## Core concepts
 
@@ -239,7 +293,7 @@ Wells
 └── Eagle Ford B (saved, closed)
 ```
 
-- **Treatments:** import one CSV with **Import treatment** on the Treatments catalog (the replay toolbar and empty replay view still use **Import CSV**), or choose **Import treatments** to select a folder or several CSVs. Bulk intake is available with or without an active frac well. Confirm the timestamp and channel mapping once from the CSV that shares the most common header signature in the batch, then review a destination separately for every matching file. Files whose ordered headers or declared units differ are skipped. Hidden files and non-CSV entries are omitted. At most 100 CSV files per batch. The review table displays the detected CSV well name, API/UWI, match status and destination. Unique existing matches are proposed (including closed wells); missing identity defaults to unassigned but can be explicitly assigned to an existing well. For a valid unmatched CSV identity, select **Create well**, review the identity and explicitly confirm **Create on import**; compatible selected treatments are grouped into one new well. You can undo the plan, keep individual files unassigned, edit treatment/stage labels for assigned files, or exclude files. Conflicting, ambiguous or unavailable identities stay unassigned. Unmatched files also remain unassigned unless you confirm creation. New wells are created only during import and remain closed; the active well is unchanged. **Review in Well QA/QC** opens the active well matrix if that well received a treatment. Calculated channels still use single-file import. The recording is archived independently of any investigation; creating an investigation is not required. Within replay, **Treatment list** returns to the catalog.
+- **Treatments:** import one CSV with **Import treatment** on the Treatments catalog (the replay toolbar and empty replay view still use **Import CSV**), or choose **Bulk import treatments** to select a folder or several CSVs. Bulk intake is available with or without an active frac well. Confirm the timestamp and channel mapping once from the CSV that shares the most common header signature in the batch, then review a destination separately for every matching file. Files whose ordered headers or declared units differ are skipped. Hidden files and non-CSV entries are omitted. At most 100 CSV files per batch. The review table displays the detected CSV well name, API/UWI, match status and destination. Unique existing matches are proposed (including closed wells); missing identity defaults to unassigned but can be explicitly assigned to an existing well. For a valid unmatched CSV identity, select **Create well**, review the identity and explicitly confirm **Create on import**; compatible selected treatments are grouped into one new well. You can undo the plan, keep individual files unassigned, edit treatment/stage labels for assigned files, or exclude files. Conflicting, ambiguous or unavailable identities stay unassigned. Unmatched files also remain unassigned unless you confirm creation. New wells are created only during import and remain closed; the active well is unchanged. **Review in Well QA/QC** opens the active well matrix if that well received a treatment. Calculated channels still use single-file import. The recording is archived independently of any investigation; creating an investigation is not required. Within replay, **Treatment list** returns to the catalog.
 - **Stage investigations:** browse the active well's treatments, including those without saved investigations. Expanding a treatment exposes Channels, Events, Treatment stages, and its saved investigations; expansion alone does not load replay.
 - **Well switching:** save, discard or cancel if a draft has unsaved changes. Opening another well closes the previous well and releases the replaced replay session. Returning to a well can restore the last remembered saved investigation. Closing a well does not delete its recordings or saved revisions.
 - **Scope:** the treatment catalog and comparison reference selector are restricted to the active well. Use one browser workspace at a time; this is local workspace organization, not per-user or per-tab isolation. General telemetry retains the original multi-project and ad hoc workflow.
@@ -310,7 +364,7 @@ Chart selection controls visibility only. All imported channels (including calcu
 
 ### Calculated channels
 
-Create optional derived numeric channels in the explicit CSV import wizard under **Add calculated channels (optional)**. Bulk **Import treatments** does not configure calculated channels. Custom calculations use recorded numeric inputs, a scale and an output unit. Supported operations include Add, Subtract, Multiply, Divide and Integrate. The Stage 14 preset also demonstrates a pressure-rate derivative. Calculated channels work with charts, replay, breakpoints, anomaly detection and bookmarks.
+Create optional derived numeric channels in the explicit CSV import wizard under **Add calculated channels (optional)**. Bulk import does not configure calculated channels for arbitrary CSVs. Custom calculations use recorded numeric inputs, a scale and an output unit. Supported operations include Add, Subtract, Multiply, Divide and Integrate. The Stage 14 preset also demonstrates a pressure-rate derivative. Calculated channels work with charts, replay, breakpoints, anomaly detection and bookmarks.
 
 Optional hydraulic-fracturing templates include:
 
@@ -405,7 +459,7 @@ See [Bookmark evidence workflow](docs/bookmark-evidence-workflow.md) and [exampl
 
 With a well active in Hydraulic fracturing presentation, choose **Well Triage → Well QA/QC**. The **Well Treatment Matrix** lists all treatment recordings already registered in the well.
 
-1. Import treatments through **Treatments → Import treatments** (folder or multi-file, one confirmed mapping from the majority header signature) or single-file **Import treatment** / **Import CSV** when a file needs calculated channels. Files with a different header signature are skipped rather than remapped automatically. After bulk import, **Review in Well QA/QC** returns to this matrix.
+1. Import treatments through **Treatments → Bulk import treatments** or the matrix’s **Import treatments** action (folder or multi-file, one confirmed mapping from the majority header signature) or single-file **Import treatment** / **Import CSV** when a file needs calculated channels. Files with a different header signature are skipped rather than remapped automatically. After bulk import, **Review in Well QA/QC** returns to this matrix.
 2. Open the matrix. Expand **QA/QC rules** to review or edit the rules. The initial rules detect missing rows and duplicate timestamps. Choose **Rule library** to add individual rules or an editable built-in profile without overwriting existing rules. Save a named copy of the current rules for reuse, or load a saved profile after confirming replacement. Review mappings and thresholds before scanning. Existing disabled rules stay off; built-in rules can be reset explicitly. A scan can apply at most 20 enabled rules.
 3. Select **Scan well** to process the catalog, one treatment at a time. Progress counts processed recordings (including failed scans). Use **Cancel scan** to stop scheduling more work.
 4. Review each treatment's recorded sample count, recorded span, matched rule count, individual matches and first evidence sample when available. Recorded span is not pumping time.
@@ -419,7 +473,7 @@ With a well active in Hydraulic fracturing presentation, choose **Well Triage �
 | Data quality | Recording integrity checks: missing rows, duplicate timestamps, frozen rows/channels and missing data. Channel-specific templates may be initially disabled. |
 | Hydraulic fracturing | Editable pressure and rate screening rules requiring verified channel mappings and compatible units. Thresholds are illustrative, not certified operating limits. |
 | User-defined profiles | Save a named snapshot of the current definitions, thresholds and enabled/disabled states. Load after explicit replacement confirmation, or delete the saved copy without changing active rules. |
-| Demonstration profiles | The Falcon 61H training profile contains 12 checks tuned to synthetic treatments 061–069. Do not use its thresholds as field alarm limits. |
+| Demonstration profiles | Falcon 61H has 12 checks for treatments 061–069; Mustang Draw has eight checks for the four-well exercise. Use these only with their synthetic datasets, not as field alarm limits. |
 
 Built-in profiles append only missing rules; user-defined profiles replace the active rule set only when confirmed. Saved custom profiles are local to the browser/application origin and reusable across wells on that origin, not files stored with a well or part of an investigation ZIP. Confirm channel compatibility for each well and rescan after editing or loading rules. General telemetry manual triage exposes Data quality and User-defined profiles.
 
@@ -508,7 +562,8 @@ See [session lifecycle and memory validation](docs/session-lifecycle.md) and [de
 
 | Example | Use |
 | --- | --- |
-| Dashboard → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
+| Overview → Try the sample | Built-in three-minute synthetic incident; no CSV file needed |
+| [Mustang Draw — 4-well demo](docs/MUSTANG_DRAW_DEMO.md) | Generate and import 48 treatments locally; practice well QA/QC, exact evidence navigation and vendor-review reporting |
 | [Stage Forensics](samples/fracturing/walkthroughs/STAGE_FORENSICS.md) | Generate four matched recordings for manual import |
 | [Advanced Frac Treatment](samples/fracturing/walkthroughs/ADVANCED_FRAC_TREATMENT.md) | Manual import of a 90-minute treatment with four planted abnormalities |
 | [Four-Stage Additive Forensics](samples/fracturing/walkthroughs/FOUR_STAGE_ADDITIVE_FORENSICS.md) | Optional eight-hour manual import |
