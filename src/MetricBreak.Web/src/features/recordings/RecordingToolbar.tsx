@@ -1,10 +1,14 @@
 import { useDomainText } from "../../presentation/DomainPresentationProvider";
-import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
+export type TreatmentWorkspaceMode = "inspect" | "debug";
+
 interface RecordingToolbarProps {
+  mode?: TreatmentWorkspaceMode;
+  onModeChange?: (mode: TreatmentWorkspaceMode) => void;
   recordingName: string | null;
   sampleCount: number | null;
   investigationLabel: string | null;
@@ -22,7 +26,7 @@ interface RecordingToolbarProps {
 }
 
 export function RecordingToolbar({
-  recordingName, sampleCount, investigationLabel, investigationSaved, returnToTriage,
+  mode, onModeChange, recordingName, sampleCount, investigationLabel, investigationSaved, returnToTriage,
   busy, saveBusy, hasChannels, onOpenInvestigation, onReturnToTriage,
   onSaveInvestigation, onRefresh, onAddBreakpoint, onImport,
 }: RecordingToolbarProps) {
@@ -51,7 +55,14 @@ export function RecordingToolbar({
         )}
       </Box>
 
-      <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ minWidth: 0, flexShrink: 1, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>
+        {sampleCount !== null && mode && onModeChange && (
+          <ToggleButtonGroup exclusive size="small" value={mode} aria-label="Treatment workspace mode"
+            onChange={(_, value: TreatmentWorkspaceMode | null) => { if (value) onModeChange(value); }}>
+            <ToggleButton value="inspect" sx={{ textTransform: "none" }}>Inspect</ToggleButton>
+            <ToggleButton value="debug" title="Step through and manage breakpoints" sx={{ textTransform: "none" }}>Debug</ToggleButton>
+          </ToggleButtonGroup>
+        )}
         {returnToTriage && (
           <Button size="small" variant="outlined" onClick={onReturnToTriage}>{domainText("Back to triage")}</Button>
         )}
@@ -63,10 +74,10 @@ export function RecordingToolbar({
             <Button size="small" variant="outlined" startIcon={<RefreshIcon />} onClick={onRefresh} disabled={busy}>
               Refresh
             </Button>
-            <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAddBreakpoint}
+            {mode !== "inspect" && <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAddBreakpoint}
               disabled={busy || !hasChannels}>
               Add breakpoint
-            </Button>
+            </Button>}
           </>
         )}
         <Button size="small" variant="contained" startIcon={<UploadFileIcon />} onClick={onImport} disabled={busy}>

@@ -20,7 +20,9 @@ interface RecordingWorkspaceProps {
   chart: ReactNode;
   channels: ReactNode;
   revealInspector?: boolean;
+  revealInspectorRequestId?: number;
   replayControls?: ReactNode;
+  overviewTimeline?: ReactNode;
   currentValues?: ReactNode;
   details?: ReactNode;
 }
@@ -30,13 +32,15 @@ export function RecordingWorkspace({
   chart,
   channels,
   revealInspector,
+  revealInspectorRequestId = 0,
   replayControls,
+  overviewTimeline,
   currentValues,
   details,
 }: RecordingWorkspaceProps) {
   useEffect(() => {
-    if (revealInspector) setChannelsCollapsed(false);
-  }, [revealInspector]);
+    if (revealInspector || revealInspectorRequestId > 0) setChannelsCollapsed(false);
+  }, [revealInspector, revealInspectorRequestId]);
 
   const [channelsCollapsed, setChannelsCollapsed] =
     useState(false);
@@ -164,6 +168,8 @@ export function RecordingWorkspace({
           >
             {chart}
           </Box>
+
+          {overviewTimeline && <Box sx={{ flexShrink: 0, borderTop: 1, borderColor: "divider", px: 1, py: 0.25 }}>{overviewTimeline}</Box>}
 
           {/* Replay controls */}
           {replayControls && (

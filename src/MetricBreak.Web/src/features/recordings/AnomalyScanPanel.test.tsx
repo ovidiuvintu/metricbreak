@@ -233,6 +233,22 @@ describe("AnomalyScanPanel", () => {
     expect(screen.getAllByRole("button", { name: /Zoom to/ })).toHaveLength(2);
   });
 
+  it("starts a deferred scan once and publishes candidates without navigating", async () => {
+    scanAnomalies.mockResolvedValue(result);
+    const onInitialScan = vi.fn();
+    const onScanStateChange = vi.fn();
+    const onJumpToSample = vi.fn();
+    render(<AnomalyScanPanel sessionId="background-session" deferInitialScan
+      onInitialScan={onInitialScan} onScanStateChange={onScanStateChange} onJumpToSample={onJumpToSample} />);
+    expect(scanAnomalies).not.toHaveBeenCalled();
+    await waitFor(() => expect(onScanStateChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      sessionId: "background-session", loading: false, result,
+    })));
+    expect(onInitialScan).toHaveBeenCalledOnce();
+    expect(scanAnomalies).toHaveBeenCalledOnce();
+    expect(onJumpToSample).not.toHaveBeenCalled();
+  });
+
   it("starts the requested post-import scan for the current session", async () => {
     scanAnomalies.mockResolvedValue(result);
     const onInitialScan = vi.fn();

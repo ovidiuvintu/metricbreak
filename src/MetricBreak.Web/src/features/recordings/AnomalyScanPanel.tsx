@@ -30,10 +30,20 @@ import { anomalyBreakpointDraft } from "./anomalyBreakpointDraft";
 import type { BreakpointDialogDraft } from "./BreakpointDialog";
 import type { AnomalyEpisode, AnomalyGateOperator, AnomalyScanNoiseFilters, AnomalyScanResult, AnomalySensitivity, AnomalySuggestion, AnomalyType } from "./anomalyScanTypes";
 
+export interface TimelineScanState {
+  sessionId: string;
+  loading: boolean;
+  result: AnomalyScanResult | null;
+  error: string | null;
+  cancelled: boolean;
+}
+
 interface AnomalyScanPanelProps {
+  onScanStateChange?: (state: TimelineScanState) => void;
   sessionId: string;
   channels?: ChannelMetadata[];
   onInitialScan?: () => void;
+  deferInitialScan?: boolean;
   timestampOrigin?: "Unix" | "Elapsed";
   onJumpToSample: (sequence: number, channelId?: string, range?: ChartSequenceRange) => void;
   onBookmark?: (suggestion: AnomalySuggestion) => void;
@@ -387,7 +397,7 @@ export function AnomalyScanPanel(props: AnomalyScanPanelProps) {
   return <AnomalyScanSession key={props.sessionId} {...props} />;
 }
 
-function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onInitialScan, onJumpToSample, onBookmark, onCreateBreakpoint }: AnomalyScanPanelProps) {
+function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix", onInitialScan, deferInitialScan = false, onJumpToSample, onBookmark, onCreateBreakpoint, onScanStateChange }: AnomalyScanPanelProps) {
   const domainText = useDomainText();
   const [sensitivity, setSensitivity] = useState<AnomalySensitivity>("Balanced");
   const [anomalyType, setAnomalyType] = useState<AnomalyType | "">("");
@@ -398,6 +408,9 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelled, setCancelled] = useState(false);
+  useEffect(() => {
+    onScanStateChange?.({ sessionId, loading, result, error, cancelled });
+  }, [sessionId, loading, result, error, cancelled, onScanStateChange]);
   const [minimumSpikeDelta, setMinimumSpikeDelta] = useState("");
   const [minimumStepDelta, setMinimumStepDelta] = useState("");
   const [minimumFlatlineDurationSeconds, setMinimumFlatlineDurationSeconds] = useState("");
@@ -516,9 +529,19 @@ function AnomalyScanSession({ sessionId, channels = [], timestampOrigin = "Unix"
 
   useEffect(() => {
     if (!onInitialScan) return;
-    onInitialScan();
-    void handleScan();
-  }, [handleScan, onInitialScan]);
+    if (!deferInitialScan) {
+      onInitialScan();
+      void handleScan();
+      return;
+    }
+    // Let the chart's initial range request start first. The scan is not a
+    // prerequisite for rendering or replay; manual scanning wins if requested.
+    const timer = window.setTimeout(() => {
+      onInitialScan();
+      if (!started.current) void handleScan();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [handleScan, onInitialScan, deferInitialScan]);
 
   const changeFilters = (type: AnomalyType | "", channel: string) => {
     setAnomalyType(type);

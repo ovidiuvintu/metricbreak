@@ -230,7 +230,7 @@ See the [complete Mustang Draw walkthrough, expected findings and generator](doc
 ### Investigate your first recording
 
 1. In Hydraulic fracturing mode, choose **Overview → Open CSV** (or drop a CSV on Overview) to reach the chart immediately when timestamp detection is reliable. **Try the sample** opens the bundled three-minute synthetic frac treatment the same way, with its teaching breakpoint. Both open an unsaved investigation without creating a well or adding treatments to an active well. If a well is active, quick-open closes it only after the new replay is ready. Detected well identity can be reviewed and assigned later from **Unassigned recordings**. Use **Import options** or **Import treatment** for explicit mapping and well-aware imports. General telemetry mode retains the guided setup and sample project behavior.
-2. Select **Find next hit** to jump to the sample where the included slurry-rate condition matches. Use **Step backward** to inspect the preceding pump-count and pressure values.
+2. Choose **Debug** (or **Step through** in the sample guide), then select **Find next hit** to jump to the sample where the included slurry-rate condition matches. Use **Step backward** to inspect the preceding pump-count and pressure values.
 3. Open the Inspector's **Anomalies** tab and select **Find anomalies** to discover statistical candidates. Or choose **Add breakpoint** if you already know the condition to look for.
 4. Select a finding to reveal its channel, jump to the trigger sample, and zoom to its context. For a supported finding, choose **Create breakpoint**, review the proposal, and confirm.
 5. Use **Next hit** or **Previous hit** on an individual breakpoint, or **Find next hit** across enabled rules.
@@ -238,6 +238,13 @@ See the [complete Mustang Draw walkthrough, expected findings and generator](doc
 7. Return to **Stage investigations / Investigations** to reopen the investigation, or choose **Reports** to preview and export its evidence.
 
 The sample and anomaly results are illustrative, not automatic equipment diagnoses. See the [customer tutorials](docs/tutorials/README.md) for more workflows and the [Generated fracturing exercise](samples/fracturing/walkthroughs/GENERATED_DEMO.md) for a larger exercise. The first tutorial still describes the earlier Pressure > 150 sample; use the steps above for the current bundled pump-trip demo.
+
+### Inspect, debug and audit
+
+- **Inspect** is the default for newly opened treatments in hydraulic fracturing mode. It keeps the chart, full-treatment position slider, channel selection, sample values, recorded timeline, anomaly candidates, basic playback and bookmarks available. Charts start stacked by unit; use the existing layout control for overlay.
+- **Debug** reveals step-forward/backward, breakpoint controls, occurrence navigation and detailed hit evidence. Switching modes on the same replay does not reload the recording, reset the cursor, or change its chart layout. Opening saved investigations or specific Well Triage findings enters Debug directly. Enabled breakpoints still stop playback in Inspect.
+- Fresh direct-open treatments with at most one million sample-channel values start the existing statistical anomaly scan in the background. Larger recordings scan on demand. The chart does not wait for it. Amber timeline markers represent returned candidates, not confirmed operational exceptions; clustered markers navigate to the earliest actual candidate. Select the scan status to see, cancel, or rerun the scan and review individual evidence. Explicit guided imports can scan on demand.
+- **Audit** remains in **Well Triage** and **Reports** (including single-treatment audits). Rule evaluation, saved investigations, and report semantics remain unchanged.
 
 ### Additional synthetic recordings (manual import)
 
